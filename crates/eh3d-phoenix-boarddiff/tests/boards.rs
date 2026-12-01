@@ -38,6 +38,7 @@ fn pad(number: &str, at: Point, top: Id) -> Pad {
         layers: vec![top],
         roundness: 0,
         plated: true,
+        slot: None,
     }
 }
 

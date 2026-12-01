@@ -353,14 +353,15 @@ fn package_signature(footprint: &Footprint) -> Vec<String> {
         .values()
         .map(|p| {
             format!(
-                "{}|{}|{}|{}|{}|{:?}|{}",
+                "{}|{}|{}|{}|{}|{:?}|{}|{:?}",
                 p.number,
                 Shape::of(p).id(),
                 p.at.x_nm.get(),
                 p.at.y_nm.get(),
                 p.rotation.normalised().get(),
                 p.drill.map(|d| d.get()),
-                p.plated
+                p.plated,
+                p.long_slot().map(|s| (s.length.get(), s.upright))
             )
         })
         .collect();
@@ -1002,6 +1003,18 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     if unplated > 0 {
         left.push(format!(
             "{unplated} holes that are not plated (in the padstacks only)"
+        ));
+    }
+    let slots = board
+        .components
+        .values()
+        .filter_map(|c| board.footprints.get(&c.footprint))
+        .flat_map(|f| f.pads.values())
+        .filter(|p| p.long_slot().is_some())
+        .count();
+    if slots > 0 {
+        left.push(format!(
+            "the length of {slots} slots (written as round holes)"
         ));
     }
     if !settings.include_zones && !board.zones.is_empty() {

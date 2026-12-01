@@ -18,7 +18,7 @@ use super::{
     make, not_judged, AdvancedConfig, IndexMode, RuleInfo, R_ACID_TRAP, R_COPPER_EDGE,
     R_DRILL_CLASS, R_OUTSIDE, R_PAD_EDGE, R_PAD_NO_NET, R_RING, R_VIA_DUP,
 };
-use crate::geometry::{inside_polygon, outline_edges, pad_min_side, Dist2, Near, Prim};
+use crate::geometry::{inside_polygon, outline_edges, Dist2, Near, Prim};
 use crate::items::{pad_prim, placed_pads, track_prim, via_prim, PlacedPad};
 use crate::report::Report;
 
@@ -237,12 +237,12 @@ fn ring_items(ctx: &Ctx<'_>) -> Vec<RingItem> {
     ctx.pads
         .iter()
         .filter_map(|pad| {
-            let drill = pad.drill?;
+            let ring2 = pad.ring2?;
             Some(RingItem {
                 label: pad.label.clone(),
                 net: pad.net,
                 at: (pad.at.x_nm.get(), pad.at.y_nm.get()),
-                ring2: pad_min_side(pad.shape) - i128::from(drill.get()),
+                ring2,
             })
         })
         .collect()
@@ -271,10 +271,9 @@ fn rings(ctx: &Ctx<'_>, out: &mut Report) {
         }
     }
     for pad in &ctx.pads {
-        let Some(drill) = pad.drill else {
+        let Some(ring2) = pad.ring2 else {
             continue;
         };
-        let ring2 = pad_min_side(pad.shape) - i128::from(drill.get());
         if ring2 < 2 * min {
             out.confirmed.push(
                 make(&R_RING, severity, pad.label.clone())

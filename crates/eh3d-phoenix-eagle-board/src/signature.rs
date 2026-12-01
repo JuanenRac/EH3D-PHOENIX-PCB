@@ -82,6 +82,9 @@ pub fn signature(board: &Board) -> Vec<String> {
             if !pad.plated {
                 extra.push_str(" npth");
             }
+            if let Some(slot) = pad.long_slot() {
+                extra.push_str(&format!(" slot {} {}", slot.length.get(), slot.upright));
+            }
             lines.push(format!(
                 "pad {} {} {} at {} rot {} drill {} on {}{}",
                 fp.name,
@@ -325,6 +328,7 @@ mod tests {
                 layers: vec![top],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         pads.insert(
@@ -341,6 +345,7 @@ mod tests {
                 layers: vec![bottom],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         b.footprints.insert(
@@ -364,6 +369,7 @@ mod tests {
                 layers: vec![top, inner, bottom],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         pads.insert(
@@ -380,6 +386,7 @@ mod tests {
                 layers: vec![top, inner, bottom],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         b.footprints.insert(
@@ -549,6 +556,7 @@ mod tests {
                 layers: vec![id(1)],
                 roundness: 500,
                 plated: true,
+                slot: None,
             },
         );
         footprint.pads.insert(
@@ -564,6 +572,7 @@ mod tests {
                 layers: Vec::new(),
                 roundness: 0,
                 plated: false,
+                slot: None,
             },
         );
         assert!(b.is_consistent(), "{:?}", b.validate());

@@ -114,6 +114,7 @@ fn add_pads(b: &mut Board, pads: &[PadSpec]) {
                 layers: p.layers.iter().map(|l| id(*l)).collect(),
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         if let Some(net) = p.net {

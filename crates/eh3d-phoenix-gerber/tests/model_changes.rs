@@ -42,6 +42,7 @@ fn pad(
         layers: vec![id(1), id(5)],
         roundness,
         plated,
+        slot: None,
     }
 }
 

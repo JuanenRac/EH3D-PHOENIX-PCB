@@ -136,7 +136,10 @@ impl BoardShape {
                 continue;
             };
             for (pad_id, pad) in &footprint.pads {
-                let Some(drill) = pad.drill else { continue };
+                // a slot is kept clear of as the disc that holds it
+                let Some(drill) = pad.hole_length_nm() else {
+                    continue;
+                };
                 let at = pad_position(
                     board,
                     PadRef {
@@ -157,7 +160,7 @@ impl BoardShape {
                         x: at.x_nm.get(),
                         y: at.y_nm.get(),
                     },
-                    drill.get(),
+                    drill,
                 ));
             }
         }

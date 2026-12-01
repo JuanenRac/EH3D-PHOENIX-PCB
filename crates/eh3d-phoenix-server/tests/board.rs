@@ -55,6 +55,7 @@ fn pad(number: &str, at: Point, drill: Option<i64>) -> Pad {
         layers: vec![id(1)],
         roundness: 0,
         plated: true,
+        slot: None,
     }
 }
 

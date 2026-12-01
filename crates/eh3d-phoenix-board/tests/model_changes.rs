@@ -33,6 +33,7 @@ fn pad(shape: PadShape, roundness: u16, plated: bool, drill: Option<i64>) -> Pad
         layers: vec![id(1)],
         roundness,
         plated,
+        slot: None,
     }
 }
 

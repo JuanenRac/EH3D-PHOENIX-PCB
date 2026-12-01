@@ -248,6 +248,7 @@ mod tests {
             layers,
             roundness: 0,
             plated: true,
+            slot: None,
         };
         b.footprints.insert(
             id(20),

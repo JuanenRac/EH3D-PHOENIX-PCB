@@ -1014,6 +1014,7 @@ mod tests {
                     layers: vec![top, mask],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
             pad_nets.push(PadNet {

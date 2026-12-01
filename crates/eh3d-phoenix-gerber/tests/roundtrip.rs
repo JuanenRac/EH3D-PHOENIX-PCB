@@ -72,6 +72,7 @@ fn board() -> Board {
         layers,
         roundness: 0,
         plated: true,
+        slot: None,
     };
     let mut pads = BTreeMap::new();
     pads.insert(

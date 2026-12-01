@@ -80,6 +80,7 @@ fn fixture(second_rotation: i64) -> Fixture {
             layers: vec![top, bottom, mask],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     pads.insert(
@@ -96,6 +97,7 @@ fn fixture(second_rotation: i64) -> Fixture {
             layers: vec![top, mask],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     b.footprints.insert(

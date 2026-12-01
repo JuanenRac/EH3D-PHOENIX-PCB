@@ -661,14 +661,23 @@ impl Scene {
                     }
                 }
                 if let Some(drill) = pad.drill {
-                    b.push(
-                        Shape::Circle {
-                            centre: pt(centre),
-                            radius: mm(drill) / 2.0,
+                    let hole = match pad.long_slot() {
+                        Some(slot) if slot.upright => PadShape::Oblong {
+                            width: drill,
+                            height: slot.length,
                         },
+                        Some(slot) => PadShape::Oblong {
+                            width: slot.length,
+                            height: drill,
+                        },
+                        None => PadShape::Circle { diameter: drill },
+                    };
+                    let (shape, width, filled) = pad_shape(hole, pt(centre), angle);
+                    b.push(
+                        shape,
                         Paint {
-                            width: 0.0,
-                            filled: true,
+                            width,
+                            filled,
                             layer: drill_layer,
                             net,
                             item,

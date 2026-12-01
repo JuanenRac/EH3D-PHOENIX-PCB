@@ -65,6 +65,7 @@ fn board_of(blocks: usize) -> Board {
             layers: vec![top],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     board.footprints.insert(

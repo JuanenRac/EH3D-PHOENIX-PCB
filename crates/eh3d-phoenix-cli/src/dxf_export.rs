@@ -309,12 +309,6 @@ pub(crate) fn board_drawing(
                 continue;
             };
             let centre = (at.x_nm.get(), at.y_nm.get());
-            if let Some(drill) = pad.drill {
-                let radius = drill.get() / 2;
-                if radius > 0 {
-                    d.circle(&settings.layer_drills, centre, radius);
-                }
-            }
             let own = pad.rotation.get();
             let angle = component.rotation.get()
                 + if component.side == Side::Bottom {
@@ -322,6 +316,19 @@ pub(crate) fn board_drawing(
                 } else {
                     own
                 };
+            if let Some(drill) = pad.drill {
+                if let Some(slot) = pad.long_slot() {
+                    let (width, height) = if slot.upright {
+                        (drill, slot.length)
+                    } else {
+                        (slot.length, drill)
+                    };
+                    let hole = PadShape::Oblong { width, height };
+                    pad_outline(&mut d, &settings.layer_drills, &hole, centre, angle);
+                } else if drill.get() / 2 > 0 {
+                    d.circle(&settings.layer_drills, centre, drill.get() / 2);
+                }
+            }
             pad_outline(&mut d, &settings.layer_pads, &pad.shape, centre, angle);
         }
     }
@@ -646,6 +653,7 @@ mod tests {
                     layers: vec![top],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         };

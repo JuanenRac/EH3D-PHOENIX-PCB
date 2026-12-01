@@ -282,6 +282,7 @@ mod tests {
                     layers: vec![top],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         }

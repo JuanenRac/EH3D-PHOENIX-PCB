@@ -66,6 +66,7 @@ fn footprint(layer: Id) -> Footprint {
             layers: vec![layer],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     Footprint {

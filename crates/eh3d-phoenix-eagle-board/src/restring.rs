@@ -72,6 +72,22 @@ impl Restring {
     }
 }
 
+/// How much longer than wide a `long` pad is, in percent of its diameter
+/// (`psElongationLong` of the design rules; 100 when the board does not say).
+pub(crate) fn long_elongation(board: &Element) -> i64 {
+    board
+        .child("designrules")
+        .and_then(|rules| {
+            rules
+                .children_named("param")
+                .find(|p| p.attr("name") == Some("psElongationLong"))
+        })
+        .and_then(|p| p.attr("value"))
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|v| (0..=1000).contains(v))
+        .unwrap_or(100)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

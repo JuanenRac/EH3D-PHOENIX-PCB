@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_parser_excellon::{Dialect, ExcellonFile, Hit, Point as EPoint, Slot, Tool, Units};
 use eh3d_phoenix_board::connectivity::pad_position;
+use eh3d_phoenix_board::slot_ends;
 use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, PadShape, Via};
 use eh3d_writer_excellon::{CoordinateStyle, ExcellonOptions};
 
@@ -364,10 +365,17 @@ pub fn write_drill_files(board: &Board, options: &DrillOptions) -> Result<DrillF
             });
             let total = component.pad_angle_udeg(pad.rotation);
             let (x, y) = (at.x_nm.get(), at.y_nm.get());
-            let shape = if options.oblong_as_slot {
-                slot_shape(pad.shape, drill.get(), total, x, y)
-            } else {
-                Shape::Round
+            let shape = match pad.slot {
+                // the design says what the hole is: a slot, or round whatever the pad is
+                Some(_) => match slot_ends(at, total, pad) {
+                    Some((from, to)) if from != to => Shape::Slot(
+                        (from.x_nm.get(), from.y_nm.get()),
+                        (to.x_nm.get(), to.y_nm.get()),
+                    ),
+                    _ => Shape::Round,
+                },
+                None if options.oblong_as_slot => slot_shape(pad.shape, drill.get(), total, x, y),
+                None => Shape::Round,
             };
             let hole = match shape {
                 Shape::Slot(from, to) => Hole {
@@ -378,7 +386,7 @@ pub fn write_drill_files(board: &Board, options: &DrillOptions) -> Result<DrillF
                     to: Some(to),
                 },
                 Shape::Round => {
-                    if !matches!(pad.shape, PadShape::Circle { .. }) {
+                    if pad.slot.is_none() && !matches!(pad.shape, PadShape::Circle { .. }) {
                         non_round += 1;
                     }
                     Hole {

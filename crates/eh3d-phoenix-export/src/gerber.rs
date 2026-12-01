@@ -577,7 +577,10 @@ fn zone_clearing(
                     && !matches!(pad.shape, PadShape::Circle { .. });
                 let key = match hole {
                     Some(drill) => {
-                        ApKey::Circle(hole_width(pad.shape, drill.get()).saturating_add(grow))
+                        let width = pad
+                            .slot
+                            .map_or_else(|| hole_width(pad.shape, drill.get()), |s| s.length.get());
+                        ApKey::Circle(width.saturating_add(grow))
                     }
                     None => adjust(pad_key(pad.shape, swapped), grow),
                 };
@@ -1445,6 +1448,7 @@ mod tests {
             layers: Vec::new(),
             roundness: 500,
             plated: true,
+            slot: None,
         };
         let at = |degrees: i64| Component {
             refdes: "R1".into(),

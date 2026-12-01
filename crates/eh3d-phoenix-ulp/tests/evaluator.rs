@@ -76,6 +76,7 @@ fn board() -> Board {
                 layers: vec![top],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }
@@ -759,6 +760,7 @@ fn richer() -> (Board, Schematic) {
             layers: Vec::new(),
             roundness: 0,
             plated: false,
+            slot: None,
         },
     );
     let top = *b.layers.keys().next().unwrap();

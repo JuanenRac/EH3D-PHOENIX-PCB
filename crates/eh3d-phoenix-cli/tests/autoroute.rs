@@ -72,6 +72,7 @@ fn board(obstacle: bool) -> Board {
                 layers: vec![id(1)],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         pad_nets.push(PadNet {

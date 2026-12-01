@@ -107,6 +107,29 @@ pub struct Pad {
     /// as before, with every hole plated.
     #[serde(default = "plated_default", skip_serializing_if = "is_true")]
     pub plated: bool,
+    /// What the design says of the shape of the hole: a slot, or a hole that is round although
+    /// the pad is not. The drill is then the width of the slot (the tool). `None` when the design
+    /// says nothing: the hole is round, and only the export option `drill.oblong_as_slot` takes
+    /// an oblong pad as a slot. Not written when `None`; a board made before it existed reads as
+    /// before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<DrillSlot>,
+}
+
+/// The length of the hole of a pad and the axis it lies on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrillSlot {
+    /// From one end of the hole to the other. Equal to the drill: the hole is round.
+    pub length: Nm,
+    /// The slot lies along the y axis of the pad and not along its x axis. Not written when
+    /// false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub upright: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -145,6 +168,46 @@ impl Pad {
     /// plated. It has no copper and no annular ring, whatever its shape and layers say.
     pub fn is_npth(&self) -> bool {
         self.drill.is_some() && !self.plated
+    }
+
+    /// The slot of the pad when its hole is longer than it is wide.
+    pub fn long_slot(&self) -> Option<DrillSlot> {
+        let drill = self.drill?;
+        self.slot.filter(|s| s.length > drill)
+    }
+
+    /// The longest side of the hole in nanometres: the length of a slot, else the drill. `None`
+    /// for a pad with no hole.
+    pub fn hole_length_nm(&self) -> Option<i64> {
+        let drill = self.drill?;
+        Some(self.long_slot().map_or(drill, |s| s.length).get())
+    }
+
+    /// Twice the narrowest copper ring around the hole in nanometres (negative when the hole is
+    /// wider than the copper). A slot is compared along and across its axis; around a round pad it
+    /// is its length that counts. `None` for a pad with no hole.
+    pub fn ring2_nm(&self) -> Option<i64> {
+        let drill = self.drill?.get();
+        let length = self.hole_length_nm()?;
+        let upright = self.long_slot().is_some_and(|s| s.upright);
+        let (hole_x, hole_y) = if upright {
+            (drill, length)
+        } else {
+            (length, drill)
+        };
+        Some(match self.shape {
+            PadShape::Circle { diameter } => diameter.get().saturating_sub(length),
+            PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
+                if length == drill {
+                    width.get().min(height.get()).saturating_sub(drill)
+                } else {
+                    width
+                        .get()
+                        .saturating_sub(hole_x)
+                        .min(height.get().saturating_sub(hole_y))
+                }
+            }
+        })
     }
 }
 

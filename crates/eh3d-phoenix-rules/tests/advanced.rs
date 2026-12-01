@@ -136,6 +136,7 @@ fn component(b: &mut Board, at: (i64, i64), pads: Vec<PadSpec>) {
                 layers: layers.into_iter().map(id).collect(),
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         if let Some(net) = net {

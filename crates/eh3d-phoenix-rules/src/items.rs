@@ -4,7 +4,7 @@
 
 use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{
-    arc_chords, ArcSettings, Board, Id, PadRef, PadShape, Segment, Side, Track, Via,
+    arc_chords, slot_ends, ArcSettings, Board, Id, PadRef, PadShape, Segment, Side, Track, Via,
 };
 use eh3d_phoenix_model::{Nm, Point};
 
@@ -25,8 +25,13 @@ pub(crate) struct PlacedPad {
     pub net: Option<Id>,
     /// Its shape.
     pub shape: PadShape,
-    /// Its drill, when it is a through-hole pad.
+    /// Its drill, when it is a through-hole pad (the width of a slot).
     pub drill: Option<Nm>,
+    /// The ends of the centre line of its hole: the two places of the tool of a slot, or the
+    /// centre twice.
+    pub hole: Option<(Point, Point)>,
+    /// Twice the narrowest copper ring around its hole (`Pad::ring2_nm`).
+    pub ring2: Option<i128>,
     /// The layers it appears on.
     pub layers: Vec<Id>,
     /// The angle of the pad on the board, in micro-degrees in `[0, 360)`: the rotation of the
@@ -67,6 +72,8 @@ pub(crate) fn placed_pads(board: &Board) -> Vec<PlacedPad> {
                 net: board.net_of(pad_ref),
                 shape: pad.shape,
                 drill: pad.drill,
+                hole: slot_ends(at, angle_udeg, pad),
+                ring2: pad.ring2_nm().map(i128::from),
                 layers: pad.layers.clone(),
                 angle_udeg,
                 roundness: pad.roundness,
@@ -116,6 +123,11 @@ pub(crate) fn track_prim(track: &Track) -> Option<Prim> {
 pub(crate) fn via_prim(via: &Via) -> Option<Prim> {
     let d = i128::from(via.diameter.get());
     Prim::at_point(via.at, d, d)
+}
+
+/// The wall of a hole as an item: round, or a slot between its two ends.
+pub(crate) fn hole_prim(at: Point, ends: (Point, Point), width: i128) -> Option<Prim> {
+    Prim::new(vec![ends], width, width, false).map(|prim| prim.starting_at(at))
 }
 
 /// A pad as an item: its two readings are the largest circle inside it and the smallest around it.

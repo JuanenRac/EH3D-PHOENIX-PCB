@@ -519,6 +519,7 @@ pub fn to_operation(
                         layers: vec![signal_layer],
                         roundness: 0,
                         plated: true,
+                        slot: None,
                     },
                 );
             }

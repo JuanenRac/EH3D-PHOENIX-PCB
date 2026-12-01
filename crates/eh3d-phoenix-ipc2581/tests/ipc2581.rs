@@ -51,6 +51,7 @@ fn pad(
         layers: layers.to_vec(),
         roundness: 0,
         plated,
+        slot: None,
     }
 }
 

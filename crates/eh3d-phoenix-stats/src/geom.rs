@@ -109,6 +109,7 @@ mod tests {
             layers: Vec::new(),
             roundness: 0,
             plated: true,
+            slot: None,
         }
     }
 

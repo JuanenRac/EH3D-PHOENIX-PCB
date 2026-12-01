@@ -168,6 +168,7 @@ impl Gen {
                         layers: vec![top, bottom],
                         roundness: 0,
                         plated: true,
+                        slot: None,
                     },
                 );
             }

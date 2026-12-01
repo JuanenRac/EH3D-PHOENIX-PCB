@@ -105,6 +105,26 @@ pub fn pad_position(board: &Board, pad: PadRef) -> Option<Point> {
     .ok()
 }
 
+/// The two ends of the centre line of the hole of a pad on the board: the places of the tool at the
+/// ends of a slot, or the centre twice for a round hole. `at` is the centre of the pad, `total_udeg`
+/// its angle on the board (`Component::pad_angle_udeg`) and `pad` the pad. `None` when the pad has no
+/// hole or an end is outside the checked range.
+pub fn slot_ends(at: Point, total_udeg: i64, pad: &crate::model::Pad) -> Option<(Point, Point)> {
+    let drill = pad.drill?;
+    let Some(slot) = pad.long_slot() else {
+        return Some((at, at));
+    };
+    let half = (slot.length.get() - drill.get()) / 2;
+    let axis = if slot.upright { 90_000_000 } else { 0 };
+    let angle = Udeg::new((total_udeg + axis).rem_euclid(360_000_000)).ok()?;
+    let (dx, dy) = rotate(half, 0, angle);
+    let (x, y) = (at.x_nm.get(), at.y_nm.get());
+    Some((
+        Point::from_nm(x.checked_sub(dx)?, y.checked_sub(dy)?).ok()?,
+        Point::from_nm(x.checked_add(dx)?, y.checked_add(dy)?).ok()?,
+    ))
+}
+
 fn rotate(x: i64, y: i64, angle: Udeg) -> (i64, i64) {
     let a = angle.normalised().get();
     match a {
@@ -651,6 +671,7 @@ mod tests {
                     layers: vec![top],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         }

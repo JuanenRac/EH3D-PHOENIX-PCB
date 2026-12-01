@@ -541,6 +541,7 @@ fn pad_board(n: usize) -> Board {
             layers: vec![id(1), id(2)],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     board.footprints.insert(

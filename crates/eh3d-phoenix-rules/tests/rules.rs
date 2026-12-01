@@ -125,6 +125,7 @@ fn component(b: &mut Board, at: (i64, i64), pads: Vec<PadSpec>) {
                 layers: layers.into_iter().map(id).collect(),
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         if let Some(net) = net {
@@ -858,6 +859,7 @@ fn mounting_hole(b: &mut Board, at: (i64, i64)) {
             layers: vec![id(TOP), id(BOT)],
             roundness: 0,
             plated: false,
+            slot: None,
         },
     );
     b.footprints.insert(
@@ -1064,6 +1066,7 @@ fn board_for(parts: &[&str], assign: &[(&str, &str)]) -> Board {
                 layers: vec![id(TOP)],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }
@@ -1605,4 +1608,41 @@ fn the_clearance_of_a_class_is_judged_against_pours() {
     let report = check_classes(&b, &classes, nm(200_000));
     assert_eq!(report.confirmed.len(), 1, "{:?}", report.confirmed);
     assert_eq!(report.confirmed[0].measured_nm, Some(500_000));
+}
+
+#[test]
+fn the_spacing_of_drills_is_measured_from_the_ends_of_a_slot() {
+    let mut b = base();
+    let pad = |number: &'static str, x: i64| -> PadSpec {
+        let shape = PadShape::Oblong {
+            width: nm(2_600_000),
+            height: nm(1_200_000),
+        };
+        (number, (x, 0), shape, Some(500_000), vec![TOP, BOT], None)
+    };
+    component(
+        &mut b,
+        (6_000_000, 5_000_000),
+        vec![pad("1", 0), pad("2", 3_000_000)],
+    );
+    let only = |limit: i64| RuleValues {
+        min_drill_spacing: nm(limit),
+        ..RuleValues::default()
+    };
+    // round holes of 0.5 mm, 3 mm apart: 2.5 mm between the walls
+    assert!(check_board(&b, &only(1_100_000)).confirmed.is_empty());
+    // slots of 2 mm along x reach 0.75 mm towards each other: 1 mm between the walls
+    for footprint in b.footprints.values_mut() {
+        for pad in footprint.pads.values_mut() {
+            pad.slot = Some(eh3d_phoenix_board::DrillSlot {
+                length: nm(2_000_000),
+                upright: false,
+            });
+        }
+    }
+    assert!(check_board(&b, &only(900_000)).confirmed.is_empty());
+    let report = check_board(&b, &only(1_100_000));
+    let found = by_rule(&report, "drill_spacing");
+    assert_eq!(found.len(), 1, "{:?}", report.confirmed);
+    assert_eq!(found[0].measured_nm, Some(1_000_000));
 }

@@ -45,6 +45,7 @@ fn pad(number: &str, shape: PadShape, drill: Option<i64>, plated: bool, layers: 
         layers: layers.to_vec(),
         roundness: 0,
         plated,
+        slot: None,
     }
 }
 

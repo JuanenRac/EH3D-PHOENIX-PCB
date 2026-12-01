@@ -126,6 +126,7 @@ fn board_of(case: &Case) -> Board {
                 layers,
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
         board.footprints.insert(

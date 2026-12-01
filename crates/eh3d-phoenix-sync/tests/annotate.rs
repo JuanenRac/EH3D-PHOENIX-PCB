@@ -87,6 +87,7 @@ impl Fx {
                     layers: vec![],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
             ids.push(pid);

@@ -135,6 +135,7 @@ mod tests {
                     layers: vec![id(1)],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         }

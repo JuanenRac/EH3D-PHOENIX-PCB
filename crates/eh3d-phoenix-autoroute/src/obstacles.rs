@@ -568,8 +568,8 @@ pub(crate) fn build(
             for layer in on {
                 lists[layer].push(obs.clone());
             }
-            if let Some(drill) = pad.drill {
-                let mut hole = Obs::round(None, c, half_up(drill.get()), params.drill_gap);
+            if let Some(length) = pad.hole_length_nm() {
+                let mut hole = Obs::round(None, c, half_up(length), params.drill_gap);
                 hole.hole = true;
                 lists[layers].push(hole);
             }

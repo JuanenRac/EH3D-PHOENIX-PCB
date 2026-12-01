@@ -251,8 +251,16 @@ fn the_pads_of_a_package_take_their_shape_from_the_file() {
     assert!(matches!(three.shape, PadShape::Rect { .. }));
     assert_eq!(three.drill.map(|d| d.get()), Some(mm(0.8)));
     assert_eq!(three.layers.len(), 2);
-    // a shape that the model does not have is read as round
-    assert!(matches!(pad("4").shape, PadShape::Circle { .. }));
+    // a long pad is twice as long as its diameter and keeps a round hole
+    let four = pad("4");
+    match four.shape {
+        PadShape::Oblong { width, height } => {
+            assert_eq!((width.get(), height.get()), (3_200_000, 1_600_000));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(four.drill.map(|d| d.get()), Some(800_000));
+    assert!(four.long_slot().is_none());
 }
 
 #[test]
@@ -333,12 +341,11 @@ fn what_is_not_read_is_counted_by_name_in_order() {
             "1 wire element(s)"
         ]
     );
-    // the long pad was read as round, and the reader says so
-    assert!(read
+    // the long pad is not a simplification any more
+    assert!(!read
         .diagnostics
         .iter()
-        .any(|d| d.code.as_deref() == Some("PHOENIX-EAGLE-020")
-            && d.message.contains("pad 4: the shape long is read as round")));
+        .any(|d| d.message.contains("pad 4: the shape")));
 }
 
 #[test]
@@ -487,4 +494,31 @@ fn the_dimensions_of_a_board_are_written_and_read_back() {
     assert_eq!(again.dimensions.len(), 6);
     // the same board gives the same file
     assert_eq!(written.text, write_board(&read_first).text);
+}
+
+#[test]
+fn a_long_pad_follows_the_elongation_of_the_rules_and_is_written_long_again() {
+    // an elongation of 50 percent: 1.6 mm wide, 2.4 mm long
+    let rules = r#"<board>
+<designrules name="d"><param name="psElongationLong" value="50"/></designrules>"#;
+    let board = read(&FILE.replacen("<board>", rules, 1)).board;
+    let long = |b: &eh3d_phoenix_board::Board| {
+        let footprint = b.footprints.values().next().unwrap();
+        let pad = footprint.pads.values().find(|p| p.number == "4").unwrap();
+        match pad.shape {
+            PadShape::Oblong { width, height } => (width.get(), height.get()),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(long(&board), (mm(2.4), mm(1.6)));
+    // the elongation of 100 percent is what a file without rules means, so it comes back as long
+    let usual = read(FILE).board;
+    let written = write_board(&usual);
+    assert!(written.text.contains("shape=\"long\""), "{}", written.text);
+    assert_eq!(long(&read(&written.text).board), (mm(3.2), mm(1.6)));
+    // another proportion has no way into the file without rules, and it is said
+    let other = write_board(&board);
+    assert!(other.diagnostics.iter().any(|d| d
+        .message
+        .contains("a drilled oblong pad is written as a round one")));
 }
