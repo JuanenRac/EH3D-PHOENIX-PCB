@@ -542,6 +542,7 @@ fn pad_board(n: usize) -> Board {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         },
     );
     board.footprints.insert(

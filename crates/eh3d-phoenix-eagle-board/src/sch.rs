@@ -358,6 +358,7 @@ mod tests {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
         }

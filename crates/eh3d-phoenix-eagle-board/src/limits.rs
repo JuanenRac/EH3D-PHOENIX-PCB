@@ -16,6 +16,12 @@ pub struct EagleLimits {
     /// The most tests of an end of a net against a wire of a bus made while the entries of the
     /// buses of a schematic are found.
     pub max_bus_checks: u64,
+    /// Whether a hatched pour is read as a solid one. When it is not, it is left out: the files
+    /// would hold copper between the lines of the hatch, where the design has none.
+    pub hatched_pours_solid: bool,
+    /// A solder mask frame of the design rules smaller than this is given to the pad as its
+    /// margin, so that its opening is not made larger than the rules say.
+    pub stop_frame_applied_below_nm: u64,
 }
 
 /// The most that a limit may be set to.
@@ -27,6 +33,8 @@ impl Default for EagleLimits {
             max_outline_rings: 10_000,
             max_restrict_checks: 100_000_000,
             max_bus_checks: 100_000_000,
+            hatched_pours_solid: false,
+            stop_frame_applied_below_nm: 50_000,
         }
     }
 }
@@ -64,6 +72,14 @@ impl EagleLimits {
                 }
                 "max_restrict_checks" => limits.max_restrict_checks = number()?,
                 "max_bus_checks" => limits.max_bus_checks = number()?,
+                "hatched_pours_solid" => {
+                    limits.hatched_pours_solid = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => return Err(format!("line {line}: {key} must be 0 or 1")),
+                    };
+                }
+                "stop_frame_applied_below_nm" => limits.stop_frame_applied_below_nm = number()?,
                 _ => return Err(format!("line {line}: unknown key {key}")),
             }
         }
@@ -104,6 +120,7 @@ mod tests {
             ("max_restrict_checks = -1", 1),
             ("max_outline_rings", 1),
             ("\n\nwhat = 3", 3),
+            ("hatched_pours_solid = 2", 1),
         ] {
             let e = EagleLimits::parse(text).unwrap_err();
             assert!(e.starts_with(&format!("line {line}:")), "{text}: {e}");

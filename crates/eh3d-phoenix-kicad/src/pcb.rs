@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::{
-    Board, Component, Dimension, DimensionKind, Id, LayerKind, Net, OutlineArc, PadNet, Segment,
-    Side, SilkItem, Track, Via, Zone,
+    pours_in_conflict, Board, Component, Dimension, DimensionKind, Id, LayerKind, Net, OutlineArc,
+    PadNet, Segment, Side, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -29,10 +29,17 @@ use crate::conv::{
     at_args, check_root, decode, length_arg, stroke_width, to_model, udeg_text, xy_args, Ctx, P,
 };
 use crate::error::KicadError;
-use crate::footprint::{build_footprint, net_ref, parse_footprint, FootprintDef, NetRef};
+use crate::footprint::{
+    build_footprint, net_ref, on_fabrication_layer, parse_footprint, removes_unused_rings,
+    FootprintDef, Margins, NetRef,
+};
 use crate::layers::{meaning, LayerMap};
 use crate::settings::KicadSettings;
 use crate::sexpr::{parse, Node};
+
+/// The straight pieces per quarter turn of an arc of a zone, a keep-out or a drawn polygon, for
+/// each piece per quarter of the outline.
+const ZONE_ARC_FINENESS: usize = 4;
 
 /// A board read into the model.
 #[derive(Debug, Clone)]
@@ -138,6 +145,8 @@ struct Reader {
     footprint_extras: usize,
     /// The rule areas that keep the pour out (layers and ring), until the zones are all read.
     pour_keepouts: Vec<(Vec<Id>, Vec<Point>)>,
+    /// The mask and paste margins of the setup of the board.
+    setup: Margins,
 }
 
 /// Whether `p` is inside the ring or on its edge.
@@ -170,6 +179,30 @@ fn inside_or_on(ring: &[Point], p: Point) -> bool {
 
 fn model_points(points: &[P]) -> Option<Vec<Point>> {
     points.iter().map(|p| to_model(*p)).collect()
+}
+
+/// The corners of the `pts` of a polygon in the orientation of the model, with its arcs cut into
+/// straight pieces. `None` when a point cannot be used.
+fn ring_points(node: &Node, steps: usize) -> Option<Vec<Point>> {
+    let mut out: Vec<Point> = Vec::new();
+    for item in node.child("pts")?.args() {
+        match item.head() {
+            Some("xy") => out.push(to_model(xy_args(item)?)?),
+            Some("arc") => {
+                let start = item.child("start").and_then(xy_args)?;
+                let mid = item.child("mid").and_then(xy_args)?;
+                let end = item.child("end").and_then(xy_args)?;
+                out.push(to_model(start)?);
+                if let Some(arc) = ArcGeom::through(start, mid, end) {
+                    out.extend(arc.inner_points(steps.saturating_mul(ZONE_ARC_FINENESS)));
+                }
+                out.push(to_model(end)?);
+            }
+            _ => {}
+        }
+    }
+    out.dedup();
+    Some(out)
 }
 
 fn xy_list(node: &Node) -> Vec<P> {
@@ -210,7 +243,7 @@ fn signature(def: &FootprintDef) -> String {
     for pad in &def.pads {
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         text.push_str(&format!(
-            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{:?}/{:?}/{}/{:?};",
+            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{:?}/{:?}/{}/{:?}/{:?};",
             pad.number,
             pad.kind,
             pad.shape,
@@ -221,7 +254,8 @@ fn signature(def: &FootprintDef) -> String {
             pad.slot,
             pad.offset,
             pad.roundness,
-            pad.layers
+            pad.layers,
+            pad.margins.or(def.margins)
         ));
     }
     text
@@ -264,7 +298,19 @@ impl Reader {
     }
 
     fn layer_of(&mut self, node: &Node, ctx: &mut Ctx) -> Option<Id> {
-        match node.child("layer").and_then(|l| l.arg_text(0)) {
+        let mut name = node.child("layer").and_then(|l| l.arg_text(0));
+        // a track that also opens the solder mask names its layers as a list
+        if let Some(list) = node.child("layers").filter(|_| name.is_none()) {
+            let names: Vec<&str> = list.args().iter().filter_map(|l| l.text()).collect();
+            name = names.iter().copied().find(|n| n.ends_with(".Cu"));
+            if names.iter().any(|n| n.ends_with(".Mask")) {
+                ctx.warn(
+                    "track with an opening of the solder mask",
+                    "the mask files do not have it",
+                );
+            }
+        }
+        match name {
             Some(name) => Some(self.layers.intern(name, ctx)),
             None => {
                 ctx.invalid(node, "item", "it names no layer");
@@ -356,6 +402,18 @@ impl Reader {
             ctx.lose("vias without a net", 1);
             return;
         };
+        if removes_unused_rings(node) {
+            ctx.warn(
+                "pad or via without rings on unused layers",
+                "the files keep a ring on every layer, copper the design does not have",
+            );
+        }
+        if node.child("padstack").is_some() {
+            ctx.warn(
+                "pad or via with its own size on some layers (padstack)",
+                "one size is read for every layer",
+            );
+        }
         let id = ctx.id();
         self.board.vias.insert(
             id,
@@ -394,10 +452,10 @@ impl Reader {
             && word("tracks") == Some("allowed")
             && word("vias") == Some("allowed")
             && word("pads") == Some("allowed");
+        let steps = ctx.settings.outline_arc_steps_per_quarter;
         let ring: Option<Vec<Point>> = node
             .child("polygon")
-            .map(xy_list)
-            .and_then(|points| model_points(&points))
+            .and_then(|polygon| ring_points(polygon, steps))
             .filter(|r| r.len() >= 3);
         let layers = self.zone_layers(node, ctx);
         match ring {
@@ -461,12 +519,47 @@ impl Reader {
         };
         let Some(net) = net else {
             ctx.lose("zones without a net", 1);
+            ctx.warn(
+                "zone without a net",
+                "its copper or opening is not in the fabrication files",
+            );
             return;
         };
-        let outline: Option<Vec<Point>> = node
-            .child("polygon")
-            .map(xy_list)
-            .and_then(|points| model_points(&points));
+        let fill = node.child("fill");
+        let hatched = fill
+            .and_then(|f| f.child("mode"))
+            .and_then(|m| m.arg_text(0))
+            == Some("hatch");
+        if hatched {
+            if !ctx.settings.hatched_zones_solid {
+                ctx.lose("hatched zones", 1);
+                ctx.warn(
+                    "hatched zone",
+                    "left out, solid copper would fill the gaps of the hatch (hatched_zones_solid)",
+                );
+                return;
+            }
+            ctx.warn("hatched zone", "read as solid copper (hatched_zones_solid)");
+        }
+        if fill.is_some_and(|f| f.child("smoothing").is_some()) {
+            ctx.warn(
+                "zone with smoothed corners",
+                "the corners are read as drawn, with more copper",
+            );
+        }
+        if node.child("connect_pads").and_then(|c| c.arg_text(0)) == Some("no") {
+            ctx.warn(
+                "zone that joins no pads",
+                "the files can join the pads of its net, copper the design does not have",
+            );
+        }
+        let steps = ctx.settings.outline_arc_steps_per_quarter;
+        // the first polygon is the outline and the ones after it are its holes
+        let mut polygons = node
+            .children("polygon")
+            .map(|polygon| ring_points(polygon, steps));
+        let outline: Option<Vec<Point>> = polygons.next().flatten();
+        let holes: Vec<Vec<Point>> = polygons.flatten().filter(|h| h.len() >= 3).collect();
         let Some(outline) = outline.filter(|o| o.len() >= 3) else {
             ctx.invalid(
                 node,
@@ -502,7 +595,7 @@ impl Reader {
                     layer,
                     outline: outline.clone(),
                     clearance,
-                    cutouts: Vec::new(),
+                    cutouts: holes.clone(),
                 },
             );
         }
@@ -514,7 +607,7 @@ impl Reader {
         };
         let key = signature(&def);
         if !self.footprints.contains_key(&key) {
-            let mut built = build_footprint(&def, &mut self.layers, ctx);
+            let mut built = build_footprint(&def, self.setup, &mut self.layers, ctx);
             if def.bottom {
                 unflip(&mut built.footprint);
             }
@@ -587,7 +680,7 @@ impl Reader {
                     (points.len() == n).then_some(Shape::Ring(points))
                 })
             }
-            "gr_poly" => model_points(&xy_list(node))
+            "gr_poly" => ring_points(node, steps)
                 .filter(|p| p.len() >= 3)
                 .map(Shape::Ring),
             "gr_arc" => {
@@ -803,6 +896,12 @@ impl Reader {
         if meaning(layer_name).0 == LayerKind::Silkscreen {
             self.silk(node, head, layer_name, ctx);
             return;
+        }
+        if on_fabrication_layer(node) {
+            ctx.warn(
+                "drawing or text on copper, mask or paste",
+                "it is not in the fabrication files",
+            );
         }
         ctx.lose(
             "graphics and texts on other layers (fabrication, courtyard, documentation, copper)",
@@ -1118,6 +1217,14 @@ pub fn read_pcb(
         pads: 0,
         footprint_extras: 0,
         pour_keepouts: Vec::new(),
+        setup: root.child("setup").map_or_else(Margins::default, |setup| {
+            Margins::read(
+                setup,
+                "pad_to_mask_clearance",
+                "pad_to_paste_clearance",
+                &["pad_to_paste_clearance_ratio"],
+            )
+        }),
     };
     if let Some(table) = root.child("layers") {
         for item in table.args() {
@@ -1188,10 +1295,18 @@ pub fn read_pcb(
                 Some(layer) if meaning(layer).0 == LayerKind::Silkscreen => {
                     r.silk(child, head, layer, &mut ctx)
                 }
-                Some(_) => ctx.lose(
-                    "graphics and texts on other layers (fabrication, courtyard, documentation, copper)",
-                    1,
-                ),
+                Some(_) => {
+                    if on_fabrication_layer(child) {
+                        ctx.warn(
+                            "drawing or text on copper, mask or paste",
+                            "it is not in the fabrication files",
+                        );
+                    }
+                    ctx.lose(
+                        "graphics and texts on other layers (fabrication, courtyard, documentation, copper)",
+                        1,
+                    );
+                }
                 None => ctx.invalid(child, head, "it names no layer"),
             },
             "setup" => ctx.lose("setup (stack-up, rules and plot settings)", 1),
@@ -1203,6 +1318,12 @@ pub fn read_pcb(
     r.flush(&mut ctx);
     r.outline(&mut ctx);
     r.attach_pour_keepouts(&mut ctx);
+    for _ in 0..pours_in_conflict(&r.board, ctx.settings.max_keepout_checks) {
+        ctx.warn(
+            "pair of zones of different nets lying over each other",
+            "KiCad takes one out of the other by priority, the files do not and their copper would be joined",
+        );
+    }
     r.board.pad_nets.sort_by_key(|p| p.pad_ref());
     r.board.copper_stack = r.layers.copper_stack();
     r.board.layers = std::mem::take(&mut r.layers.layers);

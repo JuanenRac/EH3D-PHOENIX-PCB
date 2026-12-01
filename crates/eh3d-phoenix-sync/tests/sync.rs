@@ -57,6 +57,7 @@ fn footprint(name: &str, pads: &[(Id, &str)]) -> Footprint {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
     }

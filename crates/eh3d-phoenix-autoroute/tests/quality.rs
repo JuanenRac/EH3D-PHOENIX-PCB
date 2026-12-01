@@ -127,6 +127,7 @@ fn board_of(case: &Case) -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         board.footprints.insert(

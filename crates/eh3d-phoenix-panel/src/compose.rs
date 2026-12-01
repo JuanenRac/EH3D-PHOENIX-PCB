@@ -237,6 +237,7 @@ fn plain_pad(
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     };
     Ok((ids.make()?, pad))
 }
@@ -530,6 +531,7 @@ pub fn compose(
                                 roundness: pad.roundness,
                                 plated: pad.plated,
                                 slot: pad.slot,
+                                margins: pad.margins,
                             },
                         );
                     }
@@ -801,6 +803,7 @@ mod tests {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         };
         b.footprints.insert(
             smd,

@@ -127,6 +127,7 @@ fn empty_board() -> Board {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         },
     );
     board.footprints.insert(

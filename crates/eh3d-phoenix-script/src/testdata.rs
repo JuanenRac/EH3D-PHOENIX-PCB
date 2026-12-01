@@ -95,6 +95,7 @@ pub fn fixture() -> Fixture {
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     };
     let footprints = BTreeMap::from([(
         footprint,

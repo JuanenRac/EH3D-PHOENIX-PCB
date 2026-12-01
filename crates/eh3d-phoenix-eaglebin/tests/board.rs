@@ -59,7 +59,8 @@ fn a_binary_board_becomes_an_xml_board_that_is_read_as_one() {
         assert!(board.nets.values().any(|n| n.name == "SUPPLY_5V"));
         assert_eq!(board.pad_nets.len(), 2);
         assert_eq!(board.vias.len(), 1);
-        assert_eq!(board.zones.len(), 1);
+        // the one polygon is hatched: it is left out and not read as solid copper
+        assert!(board.zones.is_empty());
         assert!(!board.tracks.is_empty());
         assert!(board.outline.len() >= 4, "{:?}", board.outline);
     }

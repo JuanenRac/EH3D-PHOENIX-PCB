@@ -94,6 +94,7 @@ pub fn board() -> Board {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         },
     );
     pads.insert(
@@ -108,6 +109,7 @@ pub fn board() -> Board {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         },
     );
     board.footprints.insert(

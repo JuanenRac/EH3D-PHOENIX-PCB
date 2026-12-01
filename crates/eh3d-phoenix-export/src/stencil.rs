@@ -412,7 +412,14 @@ pub fn openings(
                     }
                 };
                 let reduction = settings.reduction_for(&footprint.name);
-                let (w, h) = (reduction.apply(pad_w), reduction.apply(pad_h));
+                // never larger than the paste margin of the pad says
+                let limit = |size: i64| {
+                    let reduced = reduction.apply(size);
+                    pad.margins.paste.map_or(reduced, |m| {
+                        reduced.min(size.saturating_add(m.get().saturating_mul(2)).max(0))
+                    })
+                };
+                let (w, h) = (limit(pad_w), limit(pad_h));
                 let subject = format!("{}.{}", c.refdes, pad.number);
                 let mut opening = Opening {
                     side,
@@ -904,6 +911,7 @@ mod tests {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         }
     }
 

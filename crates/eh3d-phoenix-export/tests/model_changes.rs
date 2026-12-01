@@ -184,6 +184,7 @@ fn pad(
         roundness,
         plated,
         slot: None,
+        margins: Default::default(),
     }
 }
 
@@ -449,6 +450,7 @@ fn with_pour_and_a_pad_of_its_net() -> Board {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             )]),
         },

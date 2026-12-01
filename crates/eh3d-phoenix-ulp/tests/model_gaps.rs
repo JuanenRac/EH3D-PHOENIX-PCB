@@ -74,6 +74,7 @@ fn board() -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
     }

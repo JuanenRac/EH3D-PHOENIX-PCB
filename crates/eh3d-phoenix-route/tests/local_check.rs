@@ -171,6 +171,7 @@ fn empty_board() -> Board {
                         roundness: 0,
                         plated: drill.is_none() || k == 0,
                         slot: None,
+                        margins: Default::default(),
                     },
                 )
             })

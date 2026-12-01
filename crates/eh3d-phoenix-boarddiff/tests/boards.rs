@@ -39,6 +39,7 @@ fn pad(number: &str, at: Point, top: Id) -> Pad {
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     }
 }
 

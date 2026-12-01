@@ -39,6 +39,7 @@ fn pad(number: &str, shape: PadShape, at: Point, drill: Option<i64>, layers: Vec
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     }
 }
 

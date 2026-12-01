@@ -16,11 +16,13 @@
 use std::collections::BTreeMap;
 
 use eh3d_diagnostic::Diagnostic;
-use eh3d_phoenix_board::{DrillSlot, Footprint, Id, Layer, Pad, PadShape};
+use eh3d_phoenix_board::{DrillSlot, Footprint, Id, Layer, LayerKind, Pad, PadMargins, PadShape};
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
-use crate::conv::{at_args, check_root, decode, nm_text, to_model, turn_up, xy_args, Ctx, P};
+use crate::conv::{
+    at_args, check_root, decode, length_arg, nm_text, to_model, turn_up, xy_args, Ctx, P,
+};
 use crate::error::KicadError;
 use crate::layers::LayerMap;
 use crate::settings::KicadSettings;
@@ -51,6 +53,59 @@ pub(crate) struct PadDef {
     pub roundness: u16,
     pub layers: Vec<String>,
     pub net: Option<NetRef>,
+    pub margins: Margins,
+}
+
+/// The solder mask and paste margins that a pad, a footprint or the setup of a board give, per
+/// side in nanometres. `None` where nothing (or zero, which KiCad takes as "inherit") is given.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Margins {
+    pub mask: Option<i64>,
+    pub paste: Option<i64>,
+    /// The paste margin as a share of the size of the pad, in millionths.
+    pub ratio: Option<i64>,
+}
+
+impl Margins {
+    /// The margins of `node` under the names of the file.
+    pub fn read(node: &Node, mask: &str, paste: &str, ratios: &[&str]) -> Margins {
+        let length = |name: &str| length_arg(node.child(name)).filter(|v| *v != 0);
+        Margins {
+            mask: length(mask),
+            paste: length(paste),
+            ratio: ratios
+                .iter()
+                .filter_map(|name| node.child(name)?.arg_text(0)?.parse::<f64>().ok())
+                .find(|r| r.is_finite() && r.abs() <= 10.0)
+                .map(|r| (r * 1e6).round() as i64)
+                .filter(|r| *r != 0),
+        }
+    }
+
+    /// These margins, with what they do not say taken from `outer`.
+    pub fn or(self, outer: Margins) -> Margins {
+        Margins {
+            mask: self.mask.or(outer.mask),
+            paste: self.paste.or(outer.paste),
+            ratio: self.ratio.or(outer.ratio),
+        }
+    }
+
+    /// The paste margin of a pad of this size: the length and the share of each side, and of the
+    /// two the one that gives less paste.
+    fn paste_of(self, size: P) -> Option<i64> {
+        if self.paste.is_none() && self.ratio.is_none() {
+            return None;
+        }
+        let share = |side: i64| {
+            self.ratio.map_or(0, |r| {
+                let part = i128::from(side) * i128::from(r) / 1_000_000;
+                i64::try_from(part).unwrap_or(0)
+            })
+        };
+        let base = self.paste.unwrap_or(0);
+        Some(base.saturating_add(share(size.0).min(share(size.1))))
+    }
 }
 
 /// A footprint as the file says it.
@@ -64,6 +119,7 @@ pub(crate) struct FootprintDef {
     pub value: String,
     pub pads: Vec<PadDef>,
     pub extras: usize,
+    pub margins: Margins,
 }
 
 pub(crate) fn net_ref(node: &Node) -> Option<NetRef> {
@@ -151,14 +207,34 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
     };
     let offset = offset_of(node);
     if drill.is_some() && offset != (0, 0) {
-        ctx.simplify(
+        ctx.warn(
             "pad offset of a drilled pad",
-            "the copper is read centred on the hole",
+            "the copper is read centred on the hole and not where the design has it",
         );
     }
+    let mut roundness = roundness_of(node, &shape_name);
     if is_chamfered(node) {
-        ctx.simplify("chamfered pad", "read without the cut corners");
+        let ratio = node
+            .child("chamfer_ratio")
+            .and_then(|r| r.arg_text(0))
+            .and_then(|t| t.parse::<f64>().ok())
+            .filter(|r| r.is_finite() && *r > 0.0)
+            .unwrap_or(0.2);
+        // a round corner lies inside a cut one when its radius is 1.707 times the cut
+        roundness = roundness.max((ratio * 1.708 * 2000.0).ceil().min(1000.0) as u16);
+        if ratio > 0.292 {
+            ctx.warn(
+                "chamfered pad",
+                "read with fully rounded corners, which have more copper than so large a cut",
+            );
+        } else {
+            ctx.simplify(
+                "chamfered pad",
+                "read with corners rounded inside the cut ones",
+            );
+        }
     }
+    check_pad_options(node, ctx);
     let Some(size_node) = node.child("size") else {
         ctx.invalid(node, "pad", "it has no size");
         return None;
@@ -186,6 +262,38 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
             }
         }
     }
+    let mut size = size;
+    let mut shape = shape;
+    match shape_name.as_str() {
+        // the rectangle inside the trapezoid: `rect_delta` is how much its sides differ
+        "trapezoid" => {
+            let (dx, dy) = node.child("rect_delta").and_then(xy_args).unwrap_or((0, 0));
+            let inner = (
+                size.0.saturating_sub(dy.saturating_abs()),
+                size.1.saturating_sub(dx.saturating_abs()),
+            );
+            if inner.0 > 0 && inner.1 > 0 {
+                size = inner;
+            }
+        }
+        "custom" => {
+            ctx.warn(
+                "custom pad",
+                "only its anchor is read: the files have less copper than the design",
+            );
+            let round = node
+                .child("options")
+                .and_then(|o| o.child("anchor"))
+                .and_then(|a| a.arg_text(0))
+                == Some("circle");
+            if round {
+                shape = "circle".to_owned();
+                let d = size.0.min(size.1);
+                size = (d, d);
+            }
+        }
+        _ => {}
+    }
     Some(PadDef {
         number,
         kind,
@@ -196,10 +304,62 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         drill,
         slot,
         offset,
-        roundness: roundness_of(node, &shape_name),
+        roundness,
         layers,
         net: node.child("net").and_then(net_ref),
+        margins: Margins::read(
+            node,
+            "solder_mask_margin",
+            "solder_paste_margin",
+            &["solder_paste_margin_ratio", "solder_paste_ratio"],
+        ),
     })
+}
+
+/// Says what a pad asks of the copper that the model does not hold.
+fn check_pad_options(node: &Node, ctx: &mut Ctx) {
+    if length_arg(node.child("clearance")).is_some_and(|c| c > 0) {
+        ctx.warn(
+            "pad or footprint with a clearance of its own",
+            "it is not applied: pours and the checks can come closer than the design allows",
+        );
+    }
+    match node.child("zone_connect").and_then(|z| z.arg_text(0)) {
+        Some("0") => ctx.warn(
+            "pad or footprint that joins no pour",
+            "the files can join it with a thermal relief, copper the design does not have",
+        ),
+        Some("2") => ctx.simplify(
+            "pad or footprint joined solid to pours",
+            "the files make the relief that the export profile asks for",
+        ),
+        _ => {}
+    }
+    if removes_unused_rings(node) {
+        ctx.warn(
+            "pad or via without rings on unused layers",
+            "the files keep a ring on every layer, copper the design does not have",
+        );
+    }
+    if node.child("padstack").is_some() {
+        ctx.warn(
+            "pad or via with its own size on some layers (padstack)",
+            "one size is read for every layer",
+        );
+    }
+}
+
+/// Whether a pad or via takes the rings off the layers it joins nothing on.
+pub(crate) fn removes_unused_rings(node: &Node) -> bool {
+    node.child("remove_unused_layers")
+        .is_some_and(|r| r.arg_text(0) != Some("no"))
+}
+
+/// Whether a drawing of a footprint or board is on a layer the fabrication files are made of.
+pub(crate) fn on_fabrication_layer(node: &Node) -> bool {
+    node.child("layer")
+        .and_then(|l| l.arg_text(0))
+        .is_some_and(|l| l.ends_with(".Cu") || l.ends_with(".Mask") || l.ends_with(".Paste"))
 }
 
 /// Reads a `footprint` (or the `module` of older files).
@@ -217,7 +377,28 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
         value: String::new(),
         pads: Vec::new(),
         extras: 0,
+        margins: Margins::read(
+            node,
+            "solder_mask_margin",
+            "solder_paste_margin",
+            &["solder_paste_ratio", "solder_paste_margin_ratio"],
+        ),
     };
+    check_pad_options(node, ctx);
+    if let Some(attr) = node.child("attr") {
+        let marked = attr.args().iter().any(|a| {
+            matches!(
+                a.text(),
+                Some("dnp" | "exclude_from_pos_files" | "exclude_from_bom")
+            )
+        });
+        if marked {
+            ctx.warn(
+                "part marked as not fitted or left out of the placement or the bill",
+                "the placement files and the bill of materials still list it",
+            );
+        }
+    }
     if let Some(at_node) = node.child("at") {
         match at_args(at_node) {
             Some((at, angle)) => {
@@ -252,8 +433,17 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
             },
             Some(
                 "fp_line" | "fp_rect" | "fp_circle" | "fp_arc" | "fp_poly" | "fp_curve"
-                | "fp_text_box" | "model" | "dimension" | "zone" | "group" | "image",
-            ) => def.extras += 1,
+                | "fp_text_box" | "zone",
+            ) => {
+                if on_fabrication_layer(child) || child.head() == Some("zone") {
+                    ctx.warn(
+                        "drawing or zone of a footprint on copper, mask or paste",
+                        "it is not in the fabrication files",
+                    );
+                }
+                def.extras += 1;
+            }
+            Some("model" | "dimension" | "group" | "image") => def.extras += 1,
             _ => {}
         }
     }
@@ -311,7 +501,13 @@ fn copper_at(pad: &PadDef, relative_udeg: i64) -> Option<Point> {
 }
 
 /// Builds the model footprint. The angle of each pad is taken relative to the footprint.
-pub(crate) fn build_footprint(def: &FootprintDef, layers: &mut LayerMap, ctx: &mut Ctx) -> Built {
+/// `setup` holds the margins of the board, which a pad and its footprint can replace.
+pub(crate) fn build_footprint(
+    def: &FootprintDef,
+    setup: Margins,
+    layers: &mut LayerMap,
+    ctx: &mut Ctx,
+) -> Built {
     let origin = Point {
         x_nm: Nm::ZERO,
         y_nm: Nm::ZERO,
@@ -330,6 +526,20 @@ pub(crate) fn build_footprint(def: &FootprintDef, layers: &mut LayerMap, ctx: &m
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         let id = ctx.id();
         let shape = shape_of(pad, ctx);
+        let own = pad.margins.or(def.margins).or(setup);
+        let paste = own.paste_of(pad.size);
+        // a margin that takes the whole pad leaves no paste opening at all
+        if paste.is_some_and(|m| {
+            m.saturating_mul(2)
+                .saturating_add(pad.size.0.min(pad.size.1))
+                <= 0
+        }) {
+            layer_ids.retain(|id| layers.layers.get(id).map(|l| l.kind) != Some(LayerKind::Paste));
+        }
+        let margins = PadMargins {
+            mask: own.mask.and_then(|m| Nm::new(m).ok()),
+            paste: paste.and_then(|m| Nm::new(m).ok()),
+        };
         pads.insert(
             id,
             Pad {
@@ -346,6 +556,7 @@ pub(crate) fn build_footprint(def: &FootprintDef, layers: &mut LayerMap, ctx: &m
                         .ok()
                         .map(|length| DrillSlot { length, upright })
                 }),
+                margins,
             },
         );
         pad_ids.push(id);
@@ -413,7 +624,7 @@ pub fn read_footprint(
         }));
     };
     let mut layers = LayerMap::default();
-    let built = build_footprint(&def, &mut layers, &mut ctx);
+    let built = build_footprint(&def, Margins::default(), &mut layers, &mut ctx);
     ctx.keep("footprints", 1);
     ctx.keep("pads", built.pad_ids.len());
     ctx.lose("footprint graphics, texts and 3D models", def.extras);

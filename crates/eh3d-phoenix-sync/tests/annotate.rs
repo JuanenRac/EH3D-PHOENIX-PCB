@@ -88,6 +88,7 @@ impl Fx {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
             ids.push(pid);

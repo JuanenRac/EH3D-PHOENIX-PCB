@@ -144,6 +144,7 @@ pub fn random_board(seed: u64, max_components: u32) -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
     }
@@ -170,6 +171,7 @@ pub fn random_board(seed: u64, max_components: u32) -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
     }

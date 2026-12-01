@@ -20,7 +20,7 @@ use eh3d_phoenix_schematic::{PinKind, Schematic};
 use crate::codes::{self, ITEM_SIMPLIFIED};
 use crate::decimal;
 use crate::layers::{assign, name_of};
-use crate::writer::{el, package, package_names, Written};
+use crate::writer::{el, package, package_names, sides_used, Written};
 
 const VERSION: &str = "9.6.2";
 
@@ -82,11 +82,17 @@ fn direction_of(kind: PinKind) -> &'static str {
 pub fn write_library(board: &Board, schematic: &Schematic) -> Written {
     let (numbers, mut diagnostics) = assign(board);
     let package_of = package_names(board, &mut diagnostics);
+    let sides = sides_used(board);
     let symbol_of = symbol_names(schematic, &mut diagnostics);
 
     let packages: Vec<Element> = package_of
         .iter()
-        .map(|(id, name)| package(board, id, name, &numbers, &mut diagnostics))
+        .map(|(id, name)| {
+            // a footprint that only parts on the bottom side use is turned to the top, where a
+            // library holds its packages
+            let mirrored = sides.get(id) == Some(&(false, true));
+            package(board, id, name, mirrored, &numbers, &mut diagnostics)
+        })
         .collect();
 
     let mut symbols = Vec::new();
@@ -299,6 +305,7 @@ mod tests {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
         }

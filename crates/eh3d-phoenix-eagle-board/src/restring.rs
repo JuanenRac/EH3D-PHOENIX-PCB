@@ -22,7 +22,7 @@ pub(crate) struct Restring {
 }
 
 /// A length of the design rules: `10mil`, `0.254mm`.
-fn rule_length(text: &str) -> Option<i64> {
+pub(crate) fn rule_length(text: &str) -> Option<i64> {
     let text = text.trim();
     if let Some(mils) = text.strip_suffix("mil") {
         let value: f64 = mils.trim().parse().ok()?;

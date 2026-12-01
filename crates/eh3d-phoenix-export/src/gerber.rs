@@ -868,9 +868,10 @@ fn collect(
         key,
         function: None,
     };
-    let delta = match kind {
-        LayerKind::SolderMask => spec.mask_expansion.saturating_mul(2),
-        LayerKind::Paste => spec.paste_shrink.saturating_mul(-2),
+    // the change of the width of an opening, from the margins of the pad or else the profile
+    let delta_of = |pad: &Pad| match kind {
+        LayerKind::SolderMask => pad.margins.mask_delta(spec.mask_expansion),
+        LayerKind::Paste => pad.margins.paste_delta(spec.paste_shrink),
         _ => 0,
     };
     let is_copper = kind == LayerKind::Copper;
@@ -1015,6 +1016,7 @@ fn collect(
             let Some(at) = pad_position(board, pad_ref) else {
                 continue;
             };
+            let delta = delta_of(pad);
             let total = component.pad_angle_udeg(pad.rotation);
             let swapped = (total / 90_000_000) % 2 == 1 && total % 90_000_000 == 0;
             let refdes = (!component.refdes.is_empty()).then(|| component.refdes.clone());
@@ -1449,6 +1451,7 @@ mod tests {
             roundness: 500,
             plated: true,
             slot: None,
+            margins: Default::default(),
         };
         let at = |degrees: i64| Component {
             refdes: "R1".into(),

@@ -37,6 +37,9 @@ pub struct KicadSettings {
     /// The most closed rings of the board outline (the outline and its openings) that are kept
     /// and tested for lying inside the largest one.
     pub max_outline_rings: usize,
+    /// Whether a zone with a hatched fill is read as a solid one. When it is not, it is left out:
+    /// the files would hold copper between the lines of the hatch, where the design has none.
+    pub hatched_zones_solid: bool,
 }
 
 impl Default for KicadSettings {
@@ -56,6 +59,7 @@ impl Default for KicadSettings {
             outline_arc_steps_per_quarter: 8,
             max_keepout_checks: 100_000_000,
             max_outline_rings: 10_000,
+            hatched_zones_solid: false,
         }
     }
 }
@@ -126,6 +130,18 @@ impl KicadSettings {
                 }
                 "max_keepout_checks" => s.max_keepout_checks = whole(value, line, key)?,
                 "max_outline_rings" => s.max_outline_rings = count(value, line, key)?,
+                "hatched_zones_solid" => {
+                    s.hatched_zones_solid = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => {
+                            return Err(KicadError::InvalidSettings {
+                                line,
+                                reason: format!("{key}: must be 0 or 1"),
+                            })
+                        }
+                    };
+                }
                 _ => {
                     return Err(KicadError::InvalidSettings {
                         line,
@@ -173,6 +189,7 @@ mod tests {
             ("outline_arc_steps_per_quarter = 5000", 1),
             ("max_keepout_checks = 0", 1),
             ("max_outline_rings = x", 1),
+            ("hatched_zones_solid = 2", 1),
         ] {
             match KicadSettings::parse(text) {
                 Err(KicadError::InvalidSettings { line: l, .. }) => assert_eq!(l, line, "{text}"),

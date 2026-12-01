@@ -45,6 +45,7 @@ fn pad(number: &str, x: i64, paste: Id) -> Pad {
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     }
 }
 
