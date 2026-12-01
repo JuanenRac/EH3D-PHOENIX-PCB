@@ -104,7 +104,7 @@ const SIDES_DIFFER: &str = "pad(s) whose shape differs between the top and the b
      design rules (psTop, psBottom): the smaller shape is read on both sides";
 const RING_DIFFERS: &str = "pad(s) whose ring differs between the top and the bottom side by the \
      design rules: the smaller one is read on both sides";
-const INNER_SHAPE: &str = "square or long pad(s) keep their outer shape on the inner layers";
+const INNER_SHAPE: &str = "square or long pad(s) keep their outer shape inside the board";
 const SOLID_PAD: &str = "pad(s) that join pours without a thermal relief (thermals=\"no\"): the \
      files make the relief that the export profile asks for";
 const SMD_ROUNDING: &str = "surface pad(s): the rounding of the design rules (srRoundness, \
@@ -844,7 +844,7 @@ pub fn read_board_with_limits(
     // the cutouts drawn as pours, by layer
     let mut cutouts: Vec<(Id, Vec<Point>)> = Vec::new();
     let pour_clearance = rules.pour_clearance();
-    let via_stop_limit = rules.length("mlViaStopLimit").unwrap_or(0);
+    let via_stop_limit = rules.length("mlViaStopLimit");
 
     // signals
     if let Some(signals) = board_element.child("signals") {
@@ -907,7 +907,7 @@ pub fn read_board_with_limits(
                                     inform(&mut tally, VIA_SHAPE);
                                 }
                                 if item.attr("alwaysstop") == Some("yes")
-                                    || (rules.given() && drill.get() > via_stop_limit)
+                                    || via_stop_limit.is_some_and(|limit| drill.get() > limit)
                                 {
                                     inform(&mut tally, VIA_STOP);
                                 }
