@@ -23,6 +23,7 @@
 #![warn(missing_docs)]
 
 mod codes;
+mod design;
 mod layers;
 mod library;
 mod limits;

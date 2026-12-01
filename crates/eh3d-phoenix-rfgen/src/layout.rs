@@ -520,6 +520,7 @@ pub fn to_operation(
                         roundness: 0,
                         plated: true,
                         slot: None,
+                        margins: Default::default(),
                     },
                 );
             }

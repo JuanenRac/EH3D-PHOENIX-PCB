@@ -114,6 +114,49 @@ pub struct Pad {
     /// before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<DrillSlot>,
+    /// What the design says of the solder mask and paste openings of this pad. Not written when
+    /// it says nothing; a board made before it existed reads as before.
+    #[serde(default, skip_serializing_if = "PadMargins::is_empty")]
+    pub margins: PadMargins,
+}
+
+/// The margins of the openings of one pad, per side, in nanometres. A positive value is an
+/// opening larger than the pad, a negative one smaller.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PadMargins {
+    /// The solder mask margin. It takes the place of the expansion of the export profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<Nm>,
+    /// The solder paste margin. The opening is never larger than the one of the export profile
+    /// when the profile makes paste openings smaller than the pads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<Nm>,
+}
+
+impl PadMargins {
+    /// Whether the design says nothing of the openings.
+    pub fn is_empty(&self) -> bool {
+        self.mask.is_none() && self.paste.is_none()
+    }
+
+    /// How much wider than the pad (both sides together) the solder mask opening is, when the
+    /// export profile opens it by `expansion` on each side.
+    pub fn mask_delta(&self, expansion: i64) -> i64 {
+        self.mask.map_or(expansion, Nm::get).saturating_mul(2)
+    }
+
+    /// How much wider than the pad (both sides together, negative for narrower) the paste opening
+    /// is, when the export profile makes it smaller by `shrink` on each side.
+    pub fn paste_delta(&self, shrink: i64) -> i64 {
+        let own = shrink.saturating_neg();
+        let margin = match self.paste {
+            Some(m) if shrink > 0 => m.get().min(own),
+            Some(m) => m.get(),
+            None => own,
+        };
+        margin.saturating_mul(2)
+    }
 }
 
 /// The length of the hole of a pad and the axis it lies on.

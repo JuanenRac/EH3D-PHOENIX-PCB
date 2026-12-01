@@ -137,6 +137,7 @@ fn component(b: &mut Board, at: (i64, i64), pads: Vec<PadSpec>) {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         if let Some(net) = net {

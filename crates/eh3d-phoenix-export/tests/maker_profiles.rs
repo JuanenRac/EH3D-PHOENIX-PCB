@@ -40,6 +40,7 @@ fn pad(number: &str, at: Point, drill: i64, plated: bool, layers: Vec<Id>) -> Pa
         roundness: 0,
         plated,
         slot: None,
+        margins: Default::default(),
     }
 }
 

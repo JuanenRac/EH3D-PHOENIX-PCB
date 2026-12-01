@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Diagnostic, Severity};
-use eh3d_phoenix_board::{Board, Id, PadShape, Segment, Side};
+use eh3d_phoenix_board::{Board, Id, LayerKind, Pad, PadShape, Segment, Side};
 use eh3d_phoenix_eagle::{write_document, Element};
 use eh3d_phoenix_model::{Point, Udeg};
 
@@ -90,10 +90,88 @@ pub(crate) fn package_names(
     names
 }
 
+/// For every footprint that a part uses: whether a part on the top side and whether a part on
+/// the bottom side uses it.
+pub(crate) fn sides_used(board: &Board) -> BTreeMap<Id, (bool, bool)> {
+    let mut used: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
+    for c in board.components.values() {
+        let entry = used.entry(c.footprint).or_default();
+        match c.side {
+            Side::Top => entry.0 = true,
+            Side::Bottom => entry.1 = true,
+        }
+    }
+    used
+}
+
+/// Whether the package of a footprint differs between a part on the top and a mirrored one: it
+/// has surface pads, which are written on the other layer for a mirrored part.
+fn has_surface_pads(board: &Board, id: &Id) -> bool {
+    board
+        .footprints
+        .get(id)
+        .is_some_and(|f| f.pads.values().any(|p| p.drill.is_none()))
+}
+
+/// The EAGLE numbers of the mask and paste layers of the board.
+fn opening_numbers(board: &Board, numbers: &BTreeMap<Id, u32>) -> BTreeSet<u32> {
+    numbers
+        .iter()
+        .filter(|(id, _)| {
+            board
+                .layers
+                .get(id)
+                .is_some_and(|l| matches!(l.kind, LayerKind::SolderMask | LayerKind::Paste))
+        })
+        .map(|(_, n)| *n)
+        .collect()
+}
+
+/// The number of the same kind of mask or paste layer on the other side.
+fn opposite(number: u32) -> u32 {
+    match number {
+        29 | 31 => number + 1,
+        30 | 32 => number - 1,
+        other => other,
+    }
+}
+
+/// The `stop` and `cream` attributes of a pad: `no` when the board has the layer of the side of
+/// the pad and the pad is not on it.
+fn closed_openings(
+    board: &Board,
+    pad: &Pad,
+    sides: &[(u32, &'static str)],
+    numbers: &BTreeMap<Id, u32>,
+) -> Vec<(&'static str, String)> {
+    let present = opening_numbers(board, numbers);
+    let listed: BTreeSet<u32> = pad
+        .layers
+        .iter()
+        .filter_map(|l| numbers.get(l).copied())
+        .collect();
+    let mut out = Vec::new();
+    for attribute in ["stop", "cream"] {
+        let wanted: Vec<u32> = sides
+            .iter()
+            .filter(|(n, a)| *a == attribute && present.contains(n))
+            .map(|(n, _)| *n)
+            .collect();
+        if !wanted.is_empty() && !wanted.iter().any(|n| listed.contains(n)) {
+            out.push((attribute, "no".to_owned()));
+        }
+    }
+    out
+}
+
+/// The package of a footprint. A `mirrored` package is the one for parts on the bottom side:
+/// EAGLE mirrors the layers of the package of such a part, so its surface pads are written on the
+/// layer of the other side.
 pub(crate) fn package(
     board: &Board,
     id: &Id,
     name: &str,
+    mirrored: bool,
     numbers: &BTreeMap<Id, u32>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Element {
@@ -112,6 +190,15 @@ pub(crate) fn package(
             .filter(|(_, l)| pad.layers.contains(l) && numbers.contains_key(*l))
             .map(|(i, _)| i)
             .collect();
+        if !pad.margins.is_empty() {
+            diagnostics.push(codes::diagnostic(
+                ITEM_SIMPLIFIED,
+                Severity::Warning,
+                &format!(
+                    "pad {pad_id}: its mask and paste margins are not written, EAGLE takes them from the design rules"
+                ),
+            ));
+        }
         if pad.long_slot().is_some() {
             diagnostics.push(codes::diagnostic(
                 ITEM_SIMPLIFIED,
@@ -174,6 +261,12 @@ pub(crate) fn package(
             attrs.push(("drill", decimal(drill.get())));
             attrs.push(("diameter", decimal(diameter)));
             attrs.push(("shape", shape.to_owned()));
+            attrs.extend(closed_openings(
+                board,
+                pad,
+                &[(29, "stop"), (30, "stop")],
+                numbers,
+            ));
             let rot = (turn.normalised().get() != 0).then(|| rot_text(turn, false));
             if let Some(r) = rot {
                 attrs.push(("rot", r));
@@ -195,7 +288,21 @@ pub(crate) fn package(
                     &format!("pad {pad_id}: a surface pad is written on one layer only"),
                 ));
             }
-            let layer = numbers[&copper[*first]];
+            // the outer layers are exchanged in the package of a mirrored part
+            let place = match *first {
+                0 if mirrored && copper.len() > 1 => copper.len() - 1,
+                i if mirrored && i + 1 == copper.len() => 0,
+                i => i,
+            };
+            let layer = numbers[&copper[place]];
+            // the openings are those of the side the pad is on in the model
+            let sides: &[(u32, &'static str)] = if *first == 0 {
+                &[(29, "stop"), (31, "cream")]
+            } else if *first + 1 == copper.len() {
+                &[(30, "stop"), (32, "cream")]
+            } else {
+                &[]
+            };
             let (dx, dy, roundness) = match pad.shape {
                 PadShape::Rect { width, height } => (
                     width.get(),
@@ -212,6 +319,7 @@ pub(crate) fn package(
             attrs.push(("dy", decimal(dy)));
             attrs.push(("layer", layer.to_string()));
             attrs.push(("roundness", roundness.to_string()));
+            attrs.extend(closed_openings(board, pad, sides, numbers));
             if let Some(r) = rot {
                 attrs.push(("rot", r));
             }
@@ -229,11 +337,71 @@ pub fn write_board(board: &Board) -> Written {
         used.insert(20);
     }
 
-    let names = package_names(board, &mut diagnostics);
-    let packages: Vec<Element> = names
-        .iter()
-        .map(|(id, name)| package(board, id, name, &numbers, &mut diagnostics))
-        .collect();
+    // one package for each footprint, and a second one for a footprint with surface pads that
+    // parts of both sides use; footprints of one name that give the same package share it
+    let sides = sides_used(board);
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut written: Vec<(String, String, Element)> = Vec::new();
+    let mut names: BTreeMap<(Id, bool), String> = BTreeMap::new();
+    for (id, fp) in &board.footprints {
+        let (top, bottom) = sides.get(id).copied().unwrap_or_default();
+        let two = top && bottom && has_surface_pads(board, id);
+        let forms: &[bool] = if two {
+            &[false, true]
+        } else if bottom && !top {
+            &[true]
+        } else {
+            &[false]
+        };
+        for &mirrored in forms {
+            let mut element = package(board, id, &fp.name, mirrored, &numbers, &mut diagnostics);
+            let same = written
+                .iter()
+                .find(|(_, base, e)| *base == fp.name && e.children == element.children)
+                .map(|(name, _, _)| name.clone());
+            let name = same.unwrap_or_else(|| {
+                let mut name = fp.name.clone();
+                let mut n = 1;
+                while !taken.insert(name.clone()) {
+                    n += 1;
+                    name = format!("{}_{n}", fp.name);
+                }
+                if name != fp.name {
+                    diagnostics.push(codes::diagnostic(
+                        ITEM_SIMPLIFIED,
+                        Severity::Info,
+                        &format!("footprint {id} is written as {name}: its name is used twice"),
+                    ));
+                }
+                element.attrs = vec![("name".to_owned(), name.clone())];
+                written.push((name.clone(), fp.name.clone(), element.clone()));
+                name
+            });
+            names.insert((*id, mirrored), name);
+        }
+        // a footprint with one package answers for the parts of both sides
+        if let [mirrored] = forms {
+            if let Some(name) = names.get(&(*id, *mirrored)).cloned() {
+                names.insert((*id, !*mirrored), name);
+            }
+        }
+    }
+    // the openings of the other side are declared for a mirrored package that names them
+    for (id, (_, bottom)) in &sides {
+        let Some(fp) = board.footprints.get(id).filter(|_| *bottom) else {
+            continue;
+        };
+        for pad in fp.pads.values().filter(|p| p.drill.is_none()) {
+            let opened: Vec<u32> = pad
+                .layers
+                .iter()
+                .filter_map(|l| numbers.get(l).copied())
+                .filter(|n| (29..=32).contains(n))
+                .collect();
+            used.extend(opened.into_iter().map(opposite));
+        }
+    }
+    let packages: Vec<Element> = written.into_iter().map(|(_, _, e)| e).collect();
     let library = el(
         "library",
         vec![("name", LIBRARY.to_owned())],
@@ -242,7 +410,7 @@ pub fn write_board(board: &Board) -> Written {
 
     let mut elements = Vec::new();
     for (id, c) in &board.components {
-        let Some(package) = names.get(&c.footprint) else {
+        let Some(package) = names.get(&(c.footprint, c.side == Side::Bottom)) else {
             diagnostics.push(codes::diagnostic(
                 ITEM_LEFT_OUT,
                 Severity::Warning,

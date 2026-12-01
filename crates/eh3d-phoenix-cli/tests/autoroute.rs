@@ -73,6 +73,7 @@ fn board(obstacle: bool) -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         pad_nets.push(PadNet {

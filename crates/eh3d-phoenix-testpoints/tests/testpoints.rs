@@ -37,6 +37,7 @@ fn circle(number: &str, at: Point, diameter: i64, layers: &[Id]) -> Pad {
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     }
 }
 

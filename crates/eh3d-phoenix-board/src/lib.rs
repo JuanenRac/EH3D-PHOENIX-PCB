@@ -32,11 +32,11 @@ pub mod silk;
 pub mod stack;
 pub mod validate;
 
-pub use connectivity::slot_ends;
+pub use connectivity::{pours_in_conflict, slot_ends};
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};
 pub use model::{
-    Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadRef,
-    PadShape, Segment, Side, StackFunction, Track, Via, Zone,
+    Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,
+    PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone,
 };
 pub use ops::{History, OpError, Operation, Step};
 pub use outline_arc::{arc_chords, ArcSettings, ArcSettingsGuard, OutlineArc};

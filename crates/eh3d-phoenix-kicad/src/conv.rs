@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use eh3d_diagnostic::Diagnostic;
+use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::Id;
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, ScaledDecimal, COORD_LIMIT_NM};
@@ -32,6 +32,7 @@ pub(crate) struct Ctx<'a> {
     pub dropped: BTreeMap<String, usize>,
     ignored: BTreeMap<String, usize>,
     simplified: BTreeMap<String, (usize, String)>,
+    warned: BTreeMap<String, (usize, String)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -46,6 +47,7 @@ impl<'a> Ctx<'a> {
             dropped: BTreeMap::new(),
             ignored: BTreeMap::new(),
             simplified: BTreeMap::new(),
+            warned: BTreeMap::new(),
         }
     }
 
@@ -110,6 +112,16 @@ impl<'a> Ctx<'a> {
         entry.0 += 1;
     }
 
+    /// Counts an item read in a way that changes the fabrication files from what the design
+    /// says; one warning per kind is made at the end.
+    pub fn warn(&mut self, what: &str, detail: &str) {
+        let entry = self
+            .warned
+            .entry(what.to_owned())
+            .or_insert((0, detail.to_owned()));
+        entry.0 += 1;
+    }
+
     /// The diagnostics, with the notes of the counted elements and simplified items, and the
     /// quality report.
     pub fn finish(mut self) -> (Vec<Diagnostic>, QualityReport) {
@@ -130,6 +142,17 @@ impl<'a> Ctx<'a> {
                 what: format!("{count} x {what}"),
                 detail: detail.clone(),
             });
+        }
+        let warned = std::mem::take(&mut self.warned);
+        for (what, (count, detail)) in &warned {
+            let mut diagnostic = KicadError::Simplified {
+                what: format!("{count} x {what}"),
+                detail: detail.clone(),
+            }
+            .diagnostic();
+            diagnostic.severity = Severity::Warning;
+            // not under max_diagnostics: a file that is wrong must be said
+            self.diagnostics.push(diagnostic);
         }
         if self.suppressed > 0 {
             let extra = self.suppressed;

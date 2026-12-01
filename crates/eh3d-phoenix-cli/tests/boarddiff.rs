@@ -73,6 +73,7 @@ fn board(name: &str, value: &str, second: bool) -> Board {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
     }

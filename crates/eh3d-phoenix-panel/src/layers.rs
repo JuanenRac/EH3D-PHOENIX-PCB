@@ -249,6 +249,7 @@ mod tests {
             roundness: 0,
             plated: true,
             slot: None,
+            margins: Default::default(),
         };
         b.footprints.insert(
             id(20),

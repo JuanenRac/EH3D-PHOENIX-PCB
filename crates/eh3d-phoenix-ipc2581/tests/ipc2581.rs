@@ -52,6 +52,7 @@ fn pad(
         roundness: 0,
         plated,
         slot: None,
+        margins: Default::default(),
     }
 }
 

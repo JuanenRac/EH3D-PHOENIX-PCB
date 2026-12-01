@@ -115,6 +115,7 @@ fn add_pads(b: &mut Board, pads: &[PadSpec]) {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         if let Some(net) = p.net {

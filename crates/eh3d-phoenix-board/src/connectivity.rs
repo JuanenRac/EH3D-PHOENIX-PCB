@@ -17,9 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Category, Diagnostic, Recoverability, Severity};
-use eh3d_phoenix_model::{Point, Udeg};
+use eh3d_phoenix_model::{segments_intersect, Point, Udeg};
 
-use crate::model::{Board, Id, PadRef, PadShape, Segment, Side};
+use crate::model::{Board, Id, PadRef, PadShape, Segment, Side, Zone};
 
 /// A net is split into several islands.
 pub const NET_SPLIT: &str = "PHOENIX-BOARD-010";
@@ -242,6 +242,77 @@ pub fn point_in_polygon(p: Point, polygon: &[Point]) -> bool {
         }
     }
     inside
+}
+
+/// How many pairs of pours of different nets on one layer lie over each other, outside the
+/// cutouts of the other one. Nothing in the fabrication files takes one out of the other, so
+/// their copper is joined there. The comparison stops after `budget` edge tests; the pairs left
+/// over are counted as lying over each other.
+pub fn pours_in_conflict(board: &Board, budget: u64) -> usize {
+    let zones: Vec<&Zone> = board
+        .zones
+        .values()
+        .filter(|z| z.outline.len() >= 3)
+        .collect();
+    let bounds = |ring: &[Point]| {
+        ring.iter().fold(
+            (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+            |(x0, y0, x1, y1), p| {
+                let (x, y) = (p.x_nm.get(), p.y_nm.get());
+                (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
+            },
+        )
+    };
+    let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|z| bounds(&z.outline)).collect();
+    let within_cutout = |of: &Zone, other: &Zone| {
+        of.cutouts
+            .iter()
+            .any(|c| other.outline.iter().all(|p| point_in_polygon(*p, c)))
+    };
+    let mut left = budget;
+    let mut found = 0;
+    for i in 0..zones.len() {
+        for j in i + 1..zones.len() {
+            let (a, b) = (zones[i], zones[j]);
+            let (p, q) = (boxes[i], boxes[j]);
+            if a.layer != b.layer
+                || a.net == b.net
+                || p.0 > q.2
+                || q.0 > p.2
+                || p.1 > q.3
+                || q.1 > p.3
+                || within_cutout(a, b)
+                || within_cutout(b, a)
+            {
+                continue;
+            }
+            let (n, m) = (a.outline.len(), b.outline.len());
+            let cost = (n as u64).saturating_mul(m as u64);
+            if cost > left {
+                left = 0;
+                found += 1;
+                continue;
+            }
+            left -= cost;
+            let crossing = (0..n).any(|k| {
+                (0..m).any(|l| {
+                    segments_intersect(
+                        a.outline[k],
+                        a.outline[(k + 1) % n],
+                        b.outline[l],
+                        b.outline[(l + 1) % m],
+                    )
+                })
+            });
+            if crossing
+                || point_in_polygon(a.outline[0], &b.outline)
+                || point_in_polygon(b.outline[0], &a.outline)
+            {
+                found += 1;
+            }
+        }
+    }
+    found
 }
 
 fn track_points(segments: &[Segment]) -> Vec<Point> {
@@ -672,6 +743,7 @@ mod tests {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
         }

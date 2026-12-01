@@ -1313,6 +1313,7 @@ mod tests {
                     roundness: 0,
                     plated: false,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
         }

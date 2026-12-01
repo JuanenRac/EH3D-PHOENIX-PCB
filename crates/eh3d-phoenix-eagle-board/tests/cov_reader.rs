@@ -221,7 +221,8 @@ fn wires_that_follow_each_other_on_a_silkscreen_layer_are_one_stroke() {
 #[test]
 fn the_pads_of_a_package_take_their_shape_from_the_file() {
     let board = read(FILE).board;
-    assert_eq!(board.footprints.len(), 1);
+    // the package as it is and, for the mirrored part, with its layers exchanged
+    assert_eq!(board.footprints.len(), 2);
     let footprint = board.footprints.values().next().unwrap();
     assert_eq!(footprint.name, "R0603");
     assert_eq!(footprint.pads.len(), 4);
@@ -283,8 +284,21 @@ fn the_elements_take_their_turn_and_side_from_the_rotation_text() {
     let r2 = part("R2");
     assert_eq!(r2.rotation.get(), 45_500_000);
     assert_eq!(r2.side, Side::Bottom);
-    // both use the one footprint of the file
-    assert_eq!(r1.footprint, r2.footprint);
+    // the package of the file has surface pads, which a mirrored part has on the other side
+    assert_ne!(r1.footprint, r2.footprint);
+    let top = board.copper_stack[0];
+    let bottom = board.copper_stack[1];
+    let layer_of = |footprint| {
+        board.footprints[&footprint]
+            .pads
+            .values()
+            .find(|p| p.number == "1")
+            .unwrap()
+            .layers
+            .clone()
+    };
+    assert_eq!(layer_of(r1.footprint), vec![top]);
+    assert_eq!(layer_of(r2.footprint), vec![bottom]);
 }
 
 #[test]

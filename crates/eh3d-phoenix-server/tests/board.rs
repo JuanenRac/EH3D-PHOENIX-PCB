@@ -56,6 +56,7 @@ fn pad(number: &str, at: Point, drill: Option<i64>) -> Pad {
         roundness: 0,
         plated: true,
         slot: None,
+        margins: Default::default(),
     }
 }
 

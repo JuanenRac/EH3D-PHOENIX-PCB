@@ -395,6 +395,10 @@ fn pad_node(
         "np_thru_hole"
     };
     let rounded = pad.roundness > 0 && matches!(pad.shape, PadShape::Rect { .. });
+    let margins = [
+        ("solder_mask_margin", pad.margins.mask),
+        ("solder_paste_margin", pad.margins.paste),
+    ];
     let (shape, w, h) = match pad.shape {
         PadShape::Circle { diameter } => ("circle", diameter.get(), diameter.get()),
         PadShape::Rect { width, height } => (
@@ -422,6 +426,11 @@ fn pad_node(
         items.push(list("drill", size));
     }
     items.push(list("layers", layers.iter().map(|n| string(n)).collect()));
+    for (name, margin) in margins {
+        if let Some(margin) = margin {
+            items.push(list(name, vec![num(margin.get())]));
+        }
+    }
     if rounded {
         // the radius ratio of KiCad is the roundness over two thousand
         let ratio = f64::from(pad.roundness.min(1000)) / 2000.0;
@@ -1372,6 +1381,7 @@ pub(crate) mod sample {
                     roundness: 0,
                     plated: true,
                     slot: None,
+                    margins: Default::default(),
                 },
             );
         }

@@ -329,6 +329,7 @@ mod tests {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         pads.insert(
@@ -346,6 +347,7 @@ mod tests {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         b.footprints.insert(
@@ -370,6 +372,7 @@ mod tests {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         pads.insert(
@@ -387,6 +390,7 @@ mod tests {
                 roundness: 0,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         b.footprints.insert(
@@ -396,10 +400,36 @@ mod tests {
                 pads,
             },
         );
+        // the model holds the layers a pad really is on, so the resistor of the bottom side has
+        // a footprint with the layers exchanged
+        let fp_rb = id(26);
+        let pads = b.footprints[&fp_r]
+            .pads
+            .values()
+            .zip([id(27), id(28)])
+            .map(|(pad, pid)| {
+                let mut pad = pad.clone();
+                for layer in &mut pad.layers {
+                    *layer = match *layer {
+                        l if l == top => bottom,
+                        l if l == bottom => top,
+                        l => l,
+                    };
+                }
+                (pid, pad)
+            })
+            .collect();
+        b.footprints.insert(
+            fp_rb,
+            Footprint {
+                name: "R0805B".into(),
+                pads,
+            },
+        );
         let (c1, c2, c3) = (id(30), id(31), id(32));
         for (cid, refdes, fp, x, rot, side) in [
             (c1, "R1", fp_r, 5_000_000, 0, Side::Top),
-            (c2, "R2", fp_r, 12_000_000, turn, Side::Bottom),
+            (c2, "R2", fp_rb, 12_000_000, turn, Side::Bottom),
             (c3, "J1", fp_j, 20_000_000, 90_000_000, Side::Top),
         ] {
             b.components.insert(
@@ -557,6 +587,7 @@ mod tests {
                 roundness: 500,
                 plated: true,
                 slot: None,
+                margins: Default::default(),
             },
         );
         footprint.pads.insert(
@@ -573,6 +604,7 @@ mod tests {
                 roundness: 0,
                 plated: false,
                 slot: None,
+                margins: Default::default(),
             },
         );
         assert!(b.is_consistent(), "{:?}", b.validate());
