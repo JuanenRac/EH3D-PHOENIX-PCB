@@ -150,6 +150,8 @@ mod tests {
             net: None,
             shape,
             drill: None,
+            hole: None,
+            ring2: None,
             layers: vec![id(layer)],
             angle_udeg,
             roundness: 0,
