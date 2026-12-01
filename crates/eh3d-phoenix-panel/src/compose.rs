@@ -236,6 +236,7 @@ fn plain_pad(
         layers,
         roundness: 0,
         plated: true,
+        slot: None,
     };
     Ok((ids.make()?, pad))
 }
@@ -528,6 +529,7 @@ pub fn compose(
                                 layers: on,
                                 roundness: pad.roundness,
                                 plated: pad.plated,
+                                slot: pad.slot,
                             },
                         );
                     }
@@ -798,6 +800,7 @@ mod tests {
             layers,
             roundness: 0,
             plated: true,
+            slot: None,
         };
         b.footprints.insert(
             smd,

@@ -24,8 +24,8 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig, SpatialError};
 
 use crate::advanced::IndexMode;
 use crate::codes;
-use crate::geometry::{outline_edges, pad_min_side, polygons_touch, Area, Dist2, Near, Prim};
-use crate::items::{pad_prim, placed_pads, track_prim, via_prim, PlacedPad};
+use crate::geometry::{outline_edges, polygons_touch, Area, Dist2, Near, Prim};
+use crate::items::{hole_prim, pad_prim, placed_pads, track_prim, via_prim, PlacedPad};
 use crate::report::{Finding, Report, Severity};
 use crate::rulefile::RuleValues;
 
@@ -120,7 +120,10 @@ struct Copper {
 
 struct Hole {
     at: Point,
+    ends: (Point, Point),
     diameter: i128,
+    /// From one side of the hole to the other along its longest axis.
+    extent: i128,
     label: String,
 }
 
@@ -440,7 +443,7 @@ impl Run<'_> {
                 );
             }
             if on(r.min_annular_ring) {
-                let ring2 = pad_min_side(pad.shape) - i128::from(drill.get());
+                let ring2 = pad.ring2.unwrap_or(0);
                 if ring2 < 2 * i128::from(r.min_annular_ring.get()) {
                     self.report.confirmed.push(
                         make(Rule::AnnularRing, Severity::Error, pad.label.clone())
@@ -595,7 +598,8 @@ impl Run<'_> {
                     continue;
                 };
                 let width = i128::from(drill.get());
-                let Some(wall) = Prim::at_point(hole.at, width, width) else {
+                let ends = hole.hole.unwrap_or((hole.at, hole.at));
+                let Some(wall) = hole_prim(hole.at, ends, width) else {
                     continue;
                 };
                 let (near, gap) = area.near(&wall, i128::from(limit.get()));
@@ -686,22 +690,28 @@ impl Run<'_> {
         for (id, via) in &self.board.vias {
             holes.push(Hole {
                 at: via.at,
+                ends: (via.at, via.at),
                 diameter: i128::from(via.drill.get()),
+                extent: i128::from(via.drill.get()),
                 label: format!("via {id}"),
             });
         }
         for pad in &self.pads {
             if let Some(drill) = pad.drill {
+                let ends = pad.hole.unwrap_or((pad.at, pad.at));
+                let long = Dist2::of_points(ends.0, ends.1).nm_f64().ceil() as i128;
                 holes.push(Hole {
                     at: pad.at,
+                    ends,
                     diameter: i128::from(drill.get()),
+                    extent: i128::from(drill.get()) + long,
                     label: pad.label.clone(),
                 });
             }
         }
         holes.sort_by_key(|h| (h.at.x_nm.get(), h.at.y_nm.get(), h.label.clone()));
         let l = i128::from(limit.get());
-        let widest = holes.iter().map(|h| h.diameter).max().unwrap_or(0);
+        let widest = holes.iter().map(|h| h.extent).max().unwrap_or(0);
         let reach = l + widest;
         for (i, a) in holes.iter().enumerate() {
             for b in &holes[i + 1..] {
@@ -709,8 +719,22 @@ impl Run<'_> {
                 if i128::from(b.at.x_nm.get()) - i128::from(a.at.x_nm.get()) >= reach {
                     break;
                 }
-                let d = Dist2::of_points(a.at, b.at);
-                if d.doubled_below(2 * l + a.diameter + b.diameter) == Some(true) {
+                let round = a.ends.0 == a.ends.1 && b.ends.0 == b.ends.1;
+                let gap = if round {
+                    let d = Dist2::of_points(a.at, b.at);
+                    (d.doubled_below(2 * l + a.diameter + b.diameter) == Some(true))
+                        .then(|| gap_nm(d, a.diameter, b.diameter))
+                } else {
+                    let first = hole_prim(a.at, a.ends, a.diameter);
+                    let second = hole_prim(b.at, b.ends, b.diameter);
+                    first.zip(second).and_then(|(p, q)| {
+                        match (p.within(&q, l, false), p.distance(&q)) {
+                            (Near::Yes, Some(d)) => Some(gap_nm(d, a.diameter, b.diameter)),
+                            _ => None,
+                        }
+                    })
+                };
+                if let Some(gap) = gap {
                     let (first, second) = if a.label <= b.label { (a, b) } else { (b, a) };
                     self.report.confirmed.push(
                         make(
@@ -719,7 +743,7 @@ impl Run<'_> {
                             format!("{} and {}", first.label, second.label),
                         )
                         .at(first.at.x_nm.get(), first.at.y_nm.get())
-                        .values(gap_nm(d, a.diameter, b.diameter), limit.get()),
+                        .values(gap, limit.get()),
                     );
                 }
             }
@@ -745,7 +769,8 @@ impl Run<'_> {
                 continue;
             };
             let width = i128::from(drill.get());
-            let Some(wall) = Prim::at_point(hole.at, width, width) else {
+            let ends = hole.hole.unwrap_or((hole.at, hole.at));
+            let Some(wall) = hole_prim(hole.at, ends, width) else {
                 continue;
             };
             let copper = self
@@ -794,18 +819,23 @@ impl Run<'_> {
             return;
         }
         let reach = i128::from(limit.get());
-        let mut holes: Vec<(String, Point, i128)> = self
+        let mut holes: Vec<(String, Point, (Point, Point), i128)> = self
             .board
             .vias
             .iter()
-            .map(|(id, via)| (format!("via {id}"), via.at, i128::from(via.drill.get())))
+            .map(|(id, via)| {
+                let drill = i128::from(via.drill.get());
+                (format!("via {id}"), via.at, (via.at, via.at), drill)
+            })
             .collect();
         holes.extend(self.pads.iter().filter_map(|p| {
-            p.drill
-                .map(|drill| (p.label.clone(), p.at, i128::from(drill.get())))
+            p.drill.map(|drill| {
+                let ends = p.hole.unwrap_or((p.at, p.at));
+                (p.label.clone(), p.at, ends, i128::from(drill.get()))
+            })
         }));
-        for (label, at, drill) in holes {
-            let Some(wall) = Prim::at_point(at, drill, drill) else {
+        for (label, at, ends, drill) in holes {
+            let Some(wall) = hole_prim(at, ends, drill) else {
                 continue;
             };
             let mut broken: Option<i64> = None;

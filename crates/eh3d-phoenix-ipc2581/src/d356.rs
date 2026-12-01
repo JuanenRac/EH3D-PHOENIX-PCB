@@ -209,6 +209,12 @@ pub fn d356(board: &Board, settings: &Ipc2581Settings) -> Result<D356, Ipc2581Er
                 ));
                 continue;
             };
+            if pad.long_slot().is_some() {
+                notes.insert(format!(
+                    "the slot of pad {} of {} is written with its width",
+                    pad.number, component.refdes
+                ));
+            }
             let (x_um, y_um) = (um(at.x_nm.get()), um(at.y_nm.get()));
             if x_um.abs() > MAX_PLACE_UM || y_um.abs() > MAX_PLACE_UM {
                 notes.insert(format!(
@@ -403,6 +409,7 @@ mod tests {
             layers: vec![id(1)],
             roundness: 0,
             plated: true,
+            slot: None,
         }
     }
 

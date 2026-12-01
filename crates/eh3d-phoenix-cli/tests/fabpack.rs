@@ -44,6 +44,7 @@ fn pad(number: &str, x: i64, paste: Id) -> Pad {
         layers: vec![id(1), paste],
         roundness: 0,
         plated: true,
+        slot: None,
     }
 }
 

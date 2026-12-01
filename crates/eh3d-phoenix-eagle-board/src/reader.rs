@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::{
-    Board, Component, Dimension, DimensionKind, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet,
-    PadShape, Segment, Side, SilkItem, Track, Via, Zone,
+    Board, Component, Dimension, DimensionKind, DrillSlot, Footprint, Id, Layer, LayerKind, Net,
+    Pad, PadNet, PadShape, Segment, Side, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -19,7 +19,7 @@ use eh3d_phoenix_model::{Nm, Point, Udeg};
 use crate::codes::{self, ITEM_SIMPLIFIED, NOT_READ, UNREADABLE};
 use crate::layers::meaning;
 use crate::limits::EagleLimits;
-use crate::restring::Restring;
+use crate::restring::{long_elongation, Restring};
 use crate::writer::LIBRARY;
 use crate::{parse_nm, parse_udeg};
 
@@ -283,6 +283,8 @@ pub fn read_board_with_limits(
         .collect();
     let copper_ids = board.copper_stack.clone();
 
+    let elongation = long_elongation(board_element);
+
     // packages
     let mut footprints: BTreeMap<(String, String), Id> = BTreeMap::new();
     if let Some(libraries) = board_element.child("libraries") {
@@ -309,11 +311,28 @@ pub fn read_board_with_limits(
                                 note("pad", &mut notes);
                                 continue;
                             };
+                            let mut slot = None;
                             let shape = match item.attr("shape").unwrap_or("round") {
                                 "square" => PadShape::Rect {
                                     width: d,
                                     height: d,
                                 },
+                                "long" => {
+                                    let long = d
+                                        .get()
+                                        .checked_mul(100 + elongation)
+                                        .and_then(|v| Nm::new(v / 100).ok());
+                                    let Some(width) = long else {
+                                        note("pad", &mut notes);
+                                        continue;
+                                    };
+                                    // the copper is long, the hole stays round
+                                    slot = Some(DrillSlot {
+                                        length: drill,
+                                        upright: false,
+                                    });
+                                    PadShape::Oblong { width, height: d }
+                                }
                                 other => {
                                     if other != "round" {
                                         diagnostics.push(codes::diagnostic(
@@ -338,6 +357,7 @@ pub fn read_board_with_limits(
                                     layers: copper_ids.clone(),
                                     roundness: 0,
                                     plated: true,
+                                    slot,
                                 },
                             );
                         }
@@ -396,6 +416,7 @@ pub fn read_board_with_limits(
                                     layers,
                                     roundness: corner_roundness,
                                     plated: true,
+                                    slot: None,
                                 },
                             );
                         }
@@ -416,6 +437,7 @@ pub fn read_board_with_limits(
                                     layers: Vec::new(),
                                     roundness: 0,
                                     plated: false,
+                                    slot: None,
                                 },
                             );
                         }

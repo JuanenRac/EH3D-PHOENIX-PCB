@@ -647,6 +647,7 @@ pub(crate) mod tests {
                     layers: vec![id(1), id(2)],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         }

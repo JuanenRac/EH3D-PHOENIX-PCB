@@ -74,6 +74,7 @@ fn board() -> Board {
             layers: vec![top, bottom],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     pads.insert(
@@ -90,6 +91,7 @@ fn board() -> Board {
             layers: vec![top],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     let fp = id(20);

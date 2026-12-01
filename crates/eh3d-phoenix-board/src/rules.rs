@@ -17,7 +17,7 @@ use eh3d_diagnostic::{Category, Diagnostic, Recoverability, Severity};
 use eh3d_phoenix_model::{segments_intersect, ModelError, Nm};
 
 use crate::connectivity::near_segment_exact;
-use crate::model::{Board, PadShape, Segment};
+use crate::model::{Board, Segment};
 
 /// A line of the rule file that is not understood.
 pub const RULE_LINE_INVALID: &str = "PHOENIX-RULE-001";
@@ -290,19 +290,14 @@ impl Board {
                     ));
                 }
                 if !is_off(rules.min_annular_ring) && pad.plated {
-                    let size = match pad.shape {
-                        PadShape::Circle { diameter } => diameter.get(),
-                        PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
-                            width.get().min(height.get())
-                        }
-                    };
-                    if size - drill.get() < 2 * rules.min_annular_ring.get() {
+                    let ring2 = pad.ring2_nm().unwrap_or(0);
+                    if ring2 < 2 * rules.min_annular_ring.get() {
                         report.confirmed.push(make(
                             RING_TOO_THIN,
                             Severity::Error,
                             format!(
                                 "pad {pid} of footprint {fid}: ring {} nm on each side",
-                                (size - drill.get()) / 2
+                                ring2 / 2
                             ),
                         ));
                     }

@@ -72,6 +72,7 @@ fn board(name: &str, value: &str, second: bool) -> Board {
                 layers: vec![id(1)],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }

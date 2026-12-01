@@ -371,6 +371,7 @@ fn add_pad_of_a(board: &mut Board, x: i64, y: i64) {
             layers: vec![id(LAYER)],
             roundness: 0,
             plated: true,
+            slot: None,
         },
     );
     board.footprints.insert(
@@ -627,6 +628,7 @@ fn a_hole_that_is_not_plated_is_kept_away_from_whatever_its_pad_says() {
             layers: Vec::new(),
             roundness: 0,
             plated: false,
+            slot: None,
         },
     );
     board.footprints.insert(

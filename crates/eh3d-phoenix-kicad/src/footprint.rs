@@ -3,10 +3,12 @@
 //! the board model.
 //!
 //! The model holds a footprint as a name and its pads. A pad keeps its number, its shape (a circle,
-//! a rectangle or an oblong; rounded rectangles, trapezoids and custom shapes are read as the
+//! a rectangle with its roundness or an oblong; trapezoids and custom shapes are read as the
 //! rectangle of their size), its place relative to the origin of the footprint, its turn
-//! relative to the footprint, its drill and the layers it appears on. The silkscreen, fabrication
-//! and courtyard drawing, the texts, the fields and the 3D model are not kept.
+//! relative to the footprint, its drill (round or a slot) and the layers it appears on. The
+//! silkscreen, fabrication and courtyard drawing, the texts, the fields and the 3D model are not
+//! kept. A surface pad whose copper is offset from its position is placed where its copper is; a
+//! drilled pad keeps its hole where it is and the offset of its copper is reported as lost.
 //!
 //! KiCad writes the angle of a pad as an angle on the board, so the angle of the footprint is
 //! taken off to get the angle relative to the footprint.
@@ -14,11 +16,11 @@
 use std::collections::BTreeMap;
 
 use eh3d_diagnostic::Diagnostic;
-use eh3d_phoenix_board::{Footprint, Id, Layer, Pad, PadShape};
+use eh3d_phoenix_board::{DrillSlot, Footprint, Id, Layer, Pad, PadShape};
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
-use crate::conv::{at_args, check_root, decode, nm_text, to_model, xy_args, Ctx, P};
+use crate::conv::{at_args, check_root, decode, nm_text, to_model, turn_up, xy_args, Ctx, P};
 use crate::error::KicadError;
 use crate::layers::LayerMap;
 use crate::settings::KicadSettings;
@@ -41,6 +43,10 @@ pub(crate) struct PadDef {
     pub angle_udeg: i64,
     pub size: P,
     pub drill: Option<i64>,
+    /// The length of an oval hole and whether it lies along the y axis of the pad.
+    pub slot: Option<(i64, bool)>,
+    /// The offset of the copper from the position of the pad, in the frame of the pad (y down).
+    pub offset: P,
     /// The roundness of a `roundrect` pad in the units of the model (see `Pad::roundness`).
     pub roundness: u16,
     pub layers: Vec<String>,
@@ -80,16 +86,35 @@ pub(crate) fn net_ref(node: &Node) -> Option<NetRef> {
     })
 }
 
-fn drill_of(pad: &Node) -> Option<i64> {
+/// The drill of a pad: the diameter (the width of a slot, which is its tool) and, for an oval
+/// hole that is longer than it is wide, its length and whether it lies along the y axis.
+fn drill_of(pad: &Node) -> Option<(i64, Option<(i64, bool)>)> {
     let d = pad.child("drill")?;
-    let size = if d.arg_text(0) == Some("oval") {
-        let w = nm_text(d.arg_text(1)?)?;
-        let h = d.arg_text(2).and_then(nm_text).unwrap_or(w);
-        w.max(h)
-    } else {
-        nm_text(d.arg_text(0)?)?
-    };
-    (size > 0).then_some(size)
+    if d.arg_text(0) == Some("oval") {
+        let x = nm_text(d.arg_text(1)?)?;
+        let y = d.arg_text(2).and_then(nm_text).unwrap_or(x);
+        if x <= 0 || y <= 0 {
+            return None;
+        }
+        let slot = (x != y).then_some((x.max(y), y > x));
+        return Some((x.min(y), slot));
+    }
+    let size = nm_text(d.arg_text(0)?)?;
+    (size > 0).then_some((size, None))
+}
+
+/// The offset of the copper of a pad from its position, as `(drill ... (offset x y))` says it.
+fn offset_of(pad: &Node) -> P {
+    pad.child("drill")
+        .and_then(|d| d.child("offset"))
+        .and_then(xy_args)
+        .unwrap_or((0, 0))
+}
+
+/// Whether corners of a rounded rectangle are cut (`chamfer` names at least one corner).
+fn is_chamfered(pad: &Node) -> bool {
+    pad.child("chamfer")
+        .is_some_and(|c| c.arg_text(0).is_some())
 }
 
 /// The roundness of a `roundrect` pad from its `roundrect_rratio` (0.25 when the file does not
@@ -120,12 +145,19 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         ctx.invalid(at_node, "pad position", "not two numbers");
         return None;
     };
-    let drill = drill_of(node);
-    if node
-        .child("drill")
-        .is_some_and(|d| d.arg_text(0) == Some("oval"))
-    {
-        ctx.simplify("oval drill", "read as a round hole of the larger size");
+    let (drill, slot) = match drill_of(node) {
+        Some((d, slot)) => (Some(d), slot),
+        None => (None, None),
+    };
+    let offset = offset_of(node);
+    if drill.is_some() && offset != (0, 0) {
+        ctx.simplify(
+            "pad offset of a drilled pad",
+            "the copper is read centred on the hole",
+        );
+    }
+    if is_chamfered(node) {
+        ctx.simplify("chamfered pad", "read without the cut corners");
     }
     let Some(size_node) = node.child("size") else {
         ctx.invalid(node, "pad", "it has no size");
@@ -135,7 +167,11 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         Some((w, h)) if w > 0 && h > 0 => (w, h),
         Some(_) if kind == "np_thru_hole" && drill.is_some() => {
             let d = drill.unwrap_or(0);
-            (d, d)
+            match slot {
+                Some((length, true)) => (d, length),
+                Some((length, false)) => (length, d),
+                None => (d, d),
+            }
         }
         _ => {
             ctx.invalid(size_node, "pad size", "not two numbers above zero");
@@ -158,6 +194,8 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         angle_udeg,
         size,
         drill,
+        slot,
+        offset,
         roundness: roundness_of(node, &shape_name),
         layers,
         net: node.child("net").and_then(net_ref),
@@ -247,6 +285,31 @@ fn shape_of(pad: &PadDef, ctx: &mut Ctx) -> PadShape {
     }
 }
 
+/// The position of the copper of a pad (model orientation, y up). The offset of a surface pad is
+/// turned with the pad; a drilled pad stays on its hole.
+fn copper_at(pad: &PadDef, relative_udeg: i64) -> Option<Point> {
+    let at = to_model(pad.at)?;
+    if pad.drill.is_some() || pad.offset == (0, 0) {
+        return Some(at);
+    }
+    let up = (pad.offset.0, pad.offset.1.checked_neg()?);
+    let (dx, dy) = if relative_udeg % 90_000_000 == 0 {
+        turn_up(up, relative_udeg / 90_000_000)
+    } else {
+        let (sin, cos) = (relative_udeg as f64 / 1_000_000.0).to_radians().sin_cos();
+        let (x, y) = (up.0 as f64, up.1 as f64);
+        (
+            (x * cos - y * sin).round() as i64,
+            (x * sin + y * cos).round() as i64,
+        )
+    };
+    Point::from_nm(
+        at.x_nm.get().checked_add(dx)?,
+        at.y_nm.get().checked_add(dy)?,
+    )
+    .ok()
+}
+
 /// Builds the model footprint. The angle of each pad is taken relative to the footprint.
 pub(crate) fn build_footprint(def: &FootprintDef, layers: &mut LayerMap, ctx: &mut Ctx) -> Built {
     let origin = Point {
@@ -272,12 +335,17 @@ pub(crate) fn build_footprint(def: &FootprintDef, layers: &mut LayerMap, ctx: &m
             Pad {
                 number: pad.number.clone(),
                 shape,
-                at: to_model(pad.at).unwrap_or(origin),
+                at: copper_at(pad, relative.rem_euclid(360_000_000)).unwrap_or(origin),
                 rotation: Udeg::new(relative).unwrap_or(Udeg::ZERO),
                 drill: pad.drill.and_then(|d| Nm::new(d).ok()),
                 layers: layer_ids,
                 roundness: pad.roundness,
                 plated: pad.kind != "np_thru_hole",
+                slot: pad.slot.and_then(|(length, upright)| {
+                    Nm::new(length)
+                        .ok()
+                        .map(|length| DrillSlot { length, upright })
+                }),
             },
         );
         pad_ids.push(id);
@@ -428,9 +496,48 @@ pub(crate) mod tests {
         assert_eq!(three.at.y_nm.get(), -2_500_000);
         let four = pad("4");
         assert!(matches!(four.shape, PadShape::Oblong { .. }));
-        // the oval hole is read as round, of the larger size
-        assert_eq!(four.drill.map(|d| d.get()), Some(1_600_000));
+        // the oval hole is a slot: the drill is its width, the slot its length along y
+        assert_eq!(four.drill.map(|d| d.get()), Some(800_000));
+        let slot = four.long_slot().unwrap();
+        assert_eq!((slot.length.get(), slot.upright), (1_600_000, true));
         assert_eq!(four.rotation.get(), 90_000_000);
+    }
+
+    #[test]
+    fn offsets_move_surface_copper_and_what_cannot_be_held_is_named() {
+        let text = r#"(footprint "OFF" (version 20221018) (layer "F.Cu")
+  (pad "1" smd rect (at 1 0) (size 2 1) (drill (offset 0.5 0.25)) (layers "F.Cu"))
+  (pad "2" smd rect (at 1 3 90) (size 2 1) (drill (offset 0.5 0)) (layers "F.Cu"))
+  (pad "3" thru_hole rect (at 0 6) (size 2 2) (drill oval 1.2 0.6 (offset 0.3 0)) (layers "*.Cu"))
+  (pad "4" smd roundrect (at 0 9) (size 2 1) (roundrect_rratio 0.2) (chamfer_ratio 0.3) (chamfer top_left) (layers "F.Cu")))"#;
+        let fp = read(text);
+        let pad = |number: &str| {
+            fp.footprint
+                .pads
+                .values()
+                .find(|p| p.number == number)
+                .unwrap()
+        };
+        let at = |number: &str| (pad(number).at.x_nm.get(), pad(number).at.y_nm.get());
+        // the file has y down, the model y up
+        assert_eq!(at("1"), (1_500_000, -250_000));
+        // turned by 90 degrees the offset along x points up
+        assert_eq!(at("2"), (1_000_000, -2_500_000));
+        // the hole of a drilled pad stays where it is
+        assert_eq!(at("3"), (0, -6_000_000));
+        let slot = pad("3").long_slot().unwrap();
+        assert_eq!(pad("3").drill.map(|d| d.get()), Some(600_000));
+        assert_eq!((slot.length.get(), slot.upright), (1_200_000, false));
+        let changed: Vec<&str> = fp
+            .quality
+            .transformed
+            .iter()
+            .chain(&fp.quality.dropped)
+            .map(|i| i.category.as_str())
+            .collect();
+        let notes = format!("{:?} {:?}", changed, fp.diagnostics);
+        assert!(notes.contains("pad offset of a drilled pad"), "{notes}");
+        assert!(notes.contains("chamfered pad"), "{notes}");
     }
 
     #[test]

@@ -903,6 +903,7 @@ mod tests {
             layers: vec![id(2)],
             roundness: 0,
             plated: true,
+            slot: None,
         }
     }
 

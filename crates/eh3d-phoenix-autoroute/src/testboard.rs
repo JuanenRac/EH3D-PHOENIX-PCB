@@ -101,6 +101,7 @@ impl Fix {
                     layers,
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
             board.footprints.insert(

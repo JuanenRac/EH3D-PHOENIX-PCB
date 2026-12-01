@@ -112,6 +112,13 @@ pub(crate) fn package(
             .filter(|(_, l)| pad.layers.contains(l) && numbers.contains_key(*l))
             .map(|(i, _)| i)
             .collect();
+        if pad.long_slot().is_some() {
+            diagnostics.push(codes::diagnostic(
+                ITEM_SIMPLIFIED,
+                Severity::Warning,
+                &format!("pad {pad_id}: a slot is written as a round hole of its width"),
+            ));
+        }
         if let (true, Some(drill)) = (pad.is_npth(), pad.drill) {
             // a hole that is not plated is a hole of the package, with no copper and no name
             let mut attrs = at.clone();
@@ -120,6 +127,7 @@ pub(crate) fn package(
             continue;
         }
         if let Some(drill) = pad.drill {
+            let mut turn = pad.rotation;
             let (shape, diameter) = match pad.shape {
                 PadShape::Circle { diameter } => ("round", diameter.get()),
                 PadShape::Rect { width, height } if width == height => ("square", width.get()),
@@ -130,6 +138,20 @@ pub(crate) fn package(
                         &format!("pad {pad_id}: a drilled rectangle is written as a square"),
                     ));
                     ("square", width.get().min(height.get()))
+                }
+                // twice as long as wide is the `long` pad of the format as it is read back
+                PadShape::Oblong { width, height } if width.get() == 2 * height.get() => {
+                    ("long", height.get())
+                }
+                PadShape::Oblong { width, height } if height.get() == 2 * width.get() => {
+                    let quarter = (turn.get() + 90_000_000).rem_euclid(360_000_000);
+                    turn = Udeg::new(quarter).unwrap_or(turn);
+                    diagnostics.push(codes::diagnostic(
+                        ITEM_SIMPLIFIED,
+                        Severity::Info,
+                        &format!("pad {pad_id}: an upright long pad is written turned"),
+                    ));
+                    ("long", width.get())
                 }
                 PadShape::Oblong { width, height } => {
                     diagnostics.push(codes::diagnostic(
@@ -152,6 +174,7 @@ pub(crate) fn package(
             attrs.push(("drill", decimal(drill.get())));
             attrs.push(("diameter", decimal(diameter)));
             attrs.push(("shape", shape.to_owned()));
+            let rot = (turn.normalised().get() != 0).then(|| rot_text(turn, false));
             if let Some(r) = rot {
                 attrs.push(("rot", r));
             }

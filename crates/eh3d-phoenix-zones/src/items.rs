@@ -298,7 +298,10 @@ pub(crate) fn collect(board: &Board, piece_degrees: u32) -> LayerItems {
             // is kept away from on all of them and joins no net
             let hole = pad.drill.filter(|_| pad.is_npth());
             if let Some(drill) = hole {
-                let r = half_up(hole_width(pad.shape, drill.get()));
+                let width = pad
+                    .slot
+                    .map_or_else(|| hole_width(pad.shape, drill.get()), |s| s.length.get());
+                let r = half_up(width);
                 let room = Shape {
                     centres: vec![at],
                     segs: vec![(at, at)],

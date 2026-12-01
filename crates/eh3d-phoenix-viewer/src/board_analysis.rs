@@ -400,6 +400,7 @@ mod tests {
             layers: vec![id(1)],
             roundness: 0,
             plated: true,
+            slot: None,
         };
         let mut board = Board::default();
         board.nets.insert(id(2), Net { name: "GND".into() });

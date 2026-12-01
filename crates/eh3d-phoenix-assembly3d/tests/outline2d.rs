@@ -35,6 +35,7 @@ fn pad(number: &str, drill: Option<i64>, plated: bool) -> Pad {
         layers: Vec::new(),
         roundness: 0,
         plated,
+        slot: None,
     }
 }
 

@@ -288,6 +288,11 @@ impl Board {
                         error(BAD_SIZE, format!("drill of pad {pad_id}"));
                     }
                 }
+                if let Some(slot) = pad.slot {
+                    if pad.drill.is_none_or(|d| slot.length < d) {
+                        error(BAD_SIZE, format!("slot of pad {pad_id}"));
+                    }
+                }
                 let sizes = match pad.shape {
                     crate::model::PadShape::Circle { diameter } => vec![diameter],
                     crate::model::PadShape::Rect { width, height }

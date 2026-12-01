@@ -210,7 +210,7 @@ fn signature(def: &FootprintDef) -> String {
     for pad in &def.pads {
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         text.push_str(&format!(
-            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{}/{:?};",
+            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{:?}/{:?}/{}/{:?};",
             pad.number,
             pad.kind,
             pad.shape,
@@ -218,6 +218,8 @@ fn signature(def: &FootprintDef) -> String {
             relative,
             pad.size,
             pad.drill,
+            pad.slot,
+            pad.offset,
             pad.roundness,
             pad.layers
         ));

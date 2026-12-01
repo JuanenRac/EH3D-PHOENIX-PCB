@@ -221,7 +221,7 @@ fn pads_of(board: &Board) -> Vec<PadItem> {
                 shape,
                 inner: w.min(h) / 2,
                 layers: on,
-                drill: pad.drill.map(|d| d.get()),
+                drill: pad.hole_length_nm(),
             });
         }
     }

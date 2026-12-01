@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **EAGLE `long` pads were read as round:** the copper of the pad was a disc of its diameter, half as long as the real pad, in the Gerber files and in every check made from a `.brd` file. It is now an oblong pad as long as `psElongationLong` of the design rules says (twice the diameter when the file does not say) with a round hole, also with `drill.oblong_as_slot`. `offset` and octagon pads are still read as round and reported.
+- **KiCad oval drills became a round hole of the larger size:** a hole of 0.8 by 1.6 mm was drilled 1.6 mm wide, which took the ring of the pad with it. The model now holds slots: the drill is the width, the slot its length and axis, and the Excellon files route them (`G85`) whatever the profile says of oblong pads. The keep-away of holes that are not plated, the ring and hole distance checks, the KiCad board that is written, the DXF drawing and the window follow the slot; the EAGLE writer, IPC-2581 and the netlist for the tester have no slot and say so.
+- **KiCad surface pads with an offset were placed without it:** the copper of a pad with `(drill (offset x y))` and no hole was written at the position of the pad. It is now where KiCad has it. The offset of a drilled pad and chamfered corners are still not in the model and are now reported instead of dropped in silence.
+- **EAGLE `long` pads are written as `long`:** a drilled oblong pad twice as long as wide was written as a round pad.
+
 ## [0.2.0] - Third-party notices in every package
 
 - **Third-party notices in every package (`docs/THIRD_PARTY_NOTICES`):** the packages of the releases now carry the copyright notices and licence texts of the Rust crates and of the data the program is built with, and the CI fails when a new dependency or licence is not in the file.

@@ -56,6 +56,7 @@ fn footprint(name: &str, pads: &[(Id, &str)]) -> Footprint {
                 layers: vec![],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }

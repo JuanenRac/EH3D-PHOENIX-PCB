@@ -183,6 +183,7 @@ fn pad(
         layers: vec![id(1), id(5)],
         roundness,
         plated,
+        slot: None,
     }
 }
 
@@ -447,6 +448,7 @@ fn with_pour_and_a_pad_of_its_net() -> Board {
                     layers: vec![id(1)],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             )]),
         },
@@ -1233,4 +1235,70 @@ fn the_placement_origin_is_the_corner_of_the_box_with_its_arcs() {
     let rows = eh3d_phoenix_export::assembly::parse_csv(file(&set, "layers/placement.csv"), ',');
     // U1 at (10, 5) mm is 15 mm right of the left end of the board
     assert_eq!(&rows[1][3..5], ["15.0000", "5.0000"]);
+}
+
+/// U1 of `with_pads` turned by 90 degrees with two oblong pads drilled at 0.8 mm: the first has a
+/// slot of 1.6 mm along its x axis, the second says that its hole is round.
+fn with_a_slot() -> Board {
+    let mut b = with_pads();
+    let oblong = PadShape::Oblong {
+        width: nm(2_400_000),
+        height: nm(1_600_000),
+    };
+    let mut slotted = pad("1", oblong, 0, Some(800_000), true, 0);
+    slotted.slot = Some(eh3d_phoenix_board::DrillSlot {
+        length: nm(1_600_000),
+        upright: false,
+    });
+    let mut round = pad("2", oblong, 4, Some(800_000), true, 0);
+    round.slot = Some(eh3d_phoenix_board::DrillSlot {
+        length: nm(800_000),
+        upright: false,
+    });
+    let footprint = b.footprints.get_mut(&id(20)).unwrap();
+    footprint.pads = BTreeMap::from([(id(11), slotted), (id(12), round)]);
+    b.components.get_mut(&id(21)).unwrap().rotation = Udeg::new(90_000_000).unwrap();
+    b
+}
+
+#[test]
+fn a_slot_of_the_model_is_routed_whatever_the_profile_says_of_oblong_pads() {
+    let b = with_a_slot();
+    for oblong_as_slot in [false, true] {
+        let mut profile = Profile::default();
+        profile.drill.oblong_as_slot = oblong_as_slot;
+        let set = build(&b, &profile).unwrap();
+        let text = file(&set, "layers/drill_pth.drl");
+        // one slot and one round hole, with the tool of the width of the slot
+        assert_eq!(text.matches("G85").count(), 1, "{text}");
+        let read = eh3d_parser_excellon::parse(text);
+        assert_eq!(read.slots.len(), 1);
+        assert_eq!(read.drills.len(), 1);
+        assert!((read.tools.values().next().unwrap().diameter - 0.8).abs() < 1e-9);
+        // the part is turned, so the slot goes up and down: 0.4 mm each way from (10, 5)
+        let slot = &read.slots[0];
+        assert!((slot.from.x - 10.0).abs() < 1e-6 && (slot.to.x - 10.0).abs() < 1e-6);
+        let (low, high) = (slot.from.y.min(slot.to.y), slot.from.y.max(slot.to.y));
+        assert!((low - 4.6).abs() < 1e-6 && (high - 5.4).abs() < 1e-6);
+        assert!(verify(&b, &profile, &set).is_empty());
+    }
+}
+
+#[test]
+fn the_ring_of_a_slot_is_measured_along_and_across_it() {
+    let b = with_a_slot();
+    let pads = &b.footprints[&id(20)].pads;
+    // along: 2.4 - 1.6 = 0.8 mm in all; across: 1.6 - 0.8 = 0.8 mm
+    assert_eq!(pads[&id(11)].ring2_nm(), Some(800_000));
+    assert_eq!(pads[&id(11)].hole_length_nm(), Some(1_600_000));
+    // the round hole in the same copper: the shorter side less the drill
+    assert_eq!(pads[&id(12)].ring2_nm(), Some(800_000));
+    assert_eq!(pads[&id(12)].long_slot(), None);
+    // a slot along the short side of the copper leaves no ring at its ends
+    let mut across = pads[&id(11)].clone();
+    across.slot = Some(eh3d_phoenix_board::DrillSlot {
+        length: nm(1_600_000),
+        upright: true,
+    });
+    assert_eq!(across.ring2_nm(), Some(0));
 }

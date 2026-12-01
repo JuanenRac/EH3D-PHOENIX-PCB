@@ -412,7 +412,14 @@ fn pad_node(
         pair("size", w, h),
     ];
     if let Some(drill) = pad.drill {
-        items.push(list("drill", vec![num(drill.get())]));
+        let size = match pad.long_slot() {
+            Some(slot) if slot.upright => {
+                vec![atom("oval"), num(drill.get()), num(slot.length.get())]
+            }
+            Some(slot) => vec![atom("oval"), num(slot.length.get()), num(drill.get())],
+            None => vec![num(drill.get())],
+        };
+        items.push(list("drill", size));
     }
     items.push(list("layers", layers.iter().map(|n| string(n)).collect()));
     if rounded {
@@ -1364,6 +1371,7 @@ pub(crate) mod sample {
                     layers: vec![top, mask],
                     roundness: 0,
                     plated: true,
+                    slot: None,
                 },
             );
         }
@@ -1975,6 +1983,40 @@ mod tests {
             .collect();
         assert!(pads.iter().any(|p| p.roundness == 500 && p.plated));
         assert!(pads.iter().any(|p| p.is_npth()));
+    }
+
+    #[test]
+    fn a_slot_is_written_as_an_oval_drill_and_read_back() {
+        let mut board = sample_board();
+        for footprint in board.footprints.values_mut() {
+            for pad in footprint.pads.values_mut() {
+                pad.drill = Some(nm(600_000));
+                pad.slot = Some(eh3d_phoenix_board::DrillSlot {
+                    length: nm(1_400_000),
+                    upright: pad.number == "1",
+                });
+            }
+        }
+        let text = write_pcb(&board, &WriteSettings::default())
+            .files
+            .remove(0)
+            .text;
+        let mut ids = crate::sequential_ids().unwrap();
+        let read =
+            crate::pcb::read_pcb(text.as_bytes(), &KicadSettings::default(), &mut ids).unwrap();
+        let pads: Vec<_> = read
+            .board
+            .footprints
+            .values()
+            .flat_map(|f| f.pads.values())
+            .collect();
+        assert!(!pads.is_empty());
+        for pad in pads {
+            assert_eq!(pad.drill.map(|d| d.get()), Some(600_000), "{text}");
+            let slot = pad.long_slot().unwrap();
+            assert_eq!(slot.length.get(), 1_400_000);
+            assert_eq!(slot.upright, pad.number == "1");
+        }
     }
 
     #[test]

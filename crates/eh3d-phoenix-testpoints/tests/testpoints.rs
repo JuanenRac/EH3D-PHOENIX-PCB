@@ -36,6 +36,7 @@ fn circle(number: &str, at: Point, diameter: i64, layers: &[Id]) -> Pad {
         layers: layers.to_vec(),
         roundness: 0,
         plated: true,
+        slot: None,
     }
 }
 

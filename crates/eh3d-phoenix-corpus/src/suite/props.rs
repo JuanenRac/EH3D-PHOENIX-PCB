@@ -143,6 +143,7 @@ pub fn random_board(seed: u64, max_components: u32) -> Board {
                 layers: vec![top],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }
@@ -168,6 +169,7 @@ pub fn random_board(seed: u64, max_components: u32) -> Board {
                 layers: vec![top, bottom],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }

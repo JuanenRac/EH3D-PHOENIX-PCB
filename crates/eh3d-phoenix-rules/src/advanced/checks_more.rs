@@ -49,7 +49,8 @@ pub(super) fn silk_holes(ctx: &Ctx<'_>, out: &mut Report) {
     for pad in &ctx.pads {
         if let Some(drill) = pad.drill {
             let d = i128::from(drill.get());
-            if let Some(prim) = Prim::at_point(pad.at, d, d) {
+            let ends = pad.hole.unwrap_or((pad.at, pad.at));
+            if let Some(prim) = crate::items::hole_prim(pad.at, ends, d) {
                 holes.push(piece(pad.label.clone(), prim));
             }
         }

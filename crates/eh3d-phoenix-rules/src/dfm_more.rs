@@ -645,10 +645,9 @@ fn pad_rings(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
         return;
     }
     for pad in placed_pads(board).iter().filter(|p| p.plated) {
-        let Some(drill) = pad.drill else {
+        let Some(ring2) = pad.ring2 else {
             continue;
         };
-        let ring2 = pad_min_side(pad.shape) - i128::from(drill.get());
         if ring2 < 2 * i128::from(least) {
             let ring = i64::try_from(ring2.div_euclid(2).max(0)).unwrap_or(0);
             out.push(
@@ -681,28 +680,39 @@ fn hole_edges(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
     if rings.is_empty() {
         return;
     }
-    let mut holes: Vec<(String, Point, i64)> = board
+    let mut holes: Vec<(String, Point, (Point, Point), i64)> = board
         .vias
         .iter()
-        .map(|(vid, via)| (format!("via {vid}"), via.at, via.drill.get()))
+        .map(|(vid, via)| {
+            let ends = (via.at, via.at);
+            (format!("via {vid}"), via.at, ends, via.drill.get())
+        })
         .collect();
     for pad in placed_pads(board) {
         if let Some(drill) = pad.drill {
-            holes.push((pad.label.clone(), pad.at, drill.get()));
+            let ends = pad.hole.unwrap_or((pad.at, pad.at));
+            holes.push((pad.label.clone(), pad.at, ends, drill.get()));
         }
     }
     let doubled_least = 2 * i128::from(least);
-    for (label, at, drill) in holes {
+    for (label, at, (from, to), drill) in holes {
         let mut broken = false;
         let mut nearest = f64::MAX;
         for ring in &rings {
             for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-                let Some(d) = point_segment(at, *a, *b) else {
-                    continue;
-                };
-                nearest = nearest.min(d.nm_f64());
-                if d.doubled_below(doubled_least + i128::from(drill)) == Some(true) {
-                    broken = true;
+                // a slot is a segment: the nearest of its ends to the edge and of the
+                // corners of the edge to it
+                let mut found = vec![point_segment(from, *a, *b)];
+                if from != to {
+                    found.push(point_segment(to, *a, *b));
+                    found.push(point_segment(*a, from, to));
+                    found.push(point_segment(*b, from, to));
+                }
+                for d in found.into_iter().flatten() {
+                    nearest = nearest.min(d.nm_f64());
+                    if d.doubled_below(doubled_least + i128::from(drill)) == Some(true) {
+                        broken = true;
+                    }
                 }
             }
         }
@@ -1302,6 +1312,7 @@ mod tests {
                     layers: vec![id(1)],
                     roundness: 0,
                     plated: false,
+                    slot: None,
                 },
             );
         }

@@ -92,6 +92,7 @@ fn board() -> (Board, Ids) {
                 layers: vec![ids.top],
                 roundness: 0,
                 plated: true,
+                slot: None,
             },
         );
     }
