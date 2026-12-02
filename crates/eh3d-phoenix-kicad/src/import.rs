@@ -12,6 +12,7 @@ use eh3d_phoenix_hub::{Confidence, ImportOutcome, Importer, QualityReport};
 
 use crate::error::KicadError;
 use crate::legacy::{detect_legacy, refusal, LegacyKind};
+use crate::legacy_lib::{read_legacy_symbol_docs, read_legacy_symbols};
 use crate::legacy_mod::read_legacy_footprints;
 use crate::pcb::read_pcb;
 use crate::project::read_project;
@@ -39,6 +40,9 @@ pub enum KicadKind {
     /// A `.mod` library of footprints of KiCad 5 and before (read only when `legacy_formats` is
     /// on).
     FootprintLibrary,
+    /// A `.dcm` file of the descriptions of a symbol library of KiCad 5 and before (read only
+    /// when `legacy_formats` is on).
+    SymbolDocs,
 }
 
 impl KicadKind {
@@ -51,6 +55,7 @@ impl KicadKind {
             KicadKind::Footprint => "footprint",
             KicadKind::Project => "project",
             KicadKind::FootprintLibrary => "footprint library",
+            KicadKind::SymbolDocs => "symbol descriptions",
         }
     }
 }
@@ -169,6 +174,32 @@ fn usable(
 }
 
 impl KicadImporter {
+    /// Reads a file of an older format that has a reader (the setting `legacy_formats` is on).
+    fn import_older(&self, older: LegacyKind, bytes: &[u8]) -> ImportOutcome {
+        match older {
+            LegacyKind::FootprintLibrary => self.import_footprint_library(bytes),
+            LegacyKind::SymbolLibrary => {
+                let kind = KicadKind::SymbolLibrary;
+                let mut ids = match sequential_ids() {
+                    Ok(ids) => ids,
+                    Err(e) => return unusable(kind.name(), e.diagnostic()),
+                };
+                match read_legacy_symbols(bytes, &self.settings, &mut ids) {
+                    Ok(r) => usable(kind, r.version, r.quality, r.diagnostics),
+                    Err(d) => unusable(kind.name(), d),
+                }
+            }
+            LegacyKind::SymbolDocs => {
+                let kind = KicadKind::SymbolDocs;
+                match read_legacy_symbol_docs(bytes, &self.settings) {
+                    Ok(r) => usable(kind, r.version, r.quality, r.diagnostics),
+                    Err(d) => unusable(kind.name(), d),
+                }
+            }
+            other => unusable("", refusal(other, &self.settings).diagnostic()),
+        }
+    }
+
     fn import_footprint_library(&self, bytes: &[u8]) -> ImportOutcome {
         let kind = KicadKind::FootprintLibrary;
         let mut ids = match sequential_ids() {
@@ -191,8 +222,8 @@ impl KicadImporter {
         let head = &bytes[..bytes.len().min(4096)];
         let Some(kind) = detect_kind(head) else {
             if let Some(older) = detect_legacy(head) {
-                if older == LegacyKind::FootprintLibrary && self.settings.legacy_formats {
-                    return self.import_footprint_library(bytes);
+                if older.readable() && self.settings.legacy_formats {
+                    return self.import_older(older, bytes);
                 }
                 return unusable("", refusal(older, &self.settings).diagnostic());
             }
@@ -228,6 +259,7 @@ impl KicadImporter {
                 Err(d) => unusable(kind.name(), d),
             },
             KicadKind::FootprintLibrary => self.import_footprint_library(bytes),
+            KicadKind::SymbolDocs => self.import_older(LegacyKind::SymbolDocs, bytes),
             KicadKind::Project => match read_project(bytes, s) {
                 Ok(r) => usable(
                     kind,
@@ -254,6 +286,8 @@ impl Importer for KicadImporter {
             "kicad_mod",
             "kicad_pro",
             "mod",
+            "lib",
+            "dcm",
         ]
     }
 
@@ -271,7 +305,7 @@ impl Importer for KicadImporter {
                 }
             }
             Some(_) => Confidence::Yes,
-            None if detect_legacy(head) == Some(LegacyKind::FootprintLibrary) => Confidence::Yes,
+            None if detect_legacy(head).is_some_and(LegacyKind::readable) => Confidence::Yes,
             None if named => Confidence::Maybe,
             None => Confidence::No,
         }

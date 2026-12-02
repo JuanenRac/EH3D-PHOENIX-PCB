@@ -20,6 +20,9 @@
 //!   the report and the codes `PHOENIX-KICADX-001` to `PHOENIX-KICADX-007`;
 //! * [`legacy`]: the older text formats of KiCad (version 5 and before), found from their first
 //!   bytes and refused with `PHOENIX-KICAD-018` by every reader, never read as something else;
+//! * [`legacy_lib`]: the symbol libraries of KiCad 5 and before (`.lib`), read into the same symbols
+//!   as a `.kicad_sym` file, and their descriptions (`.dcm`), when the setting `legacy_formats` is
+//!   on;
 //! * [`legacy_mod`]: the footprint libraries of KiCad 5 and before (`.mod`), read into the same
 //!   footprints as a `.kicad_mod` file when the setting `legacy_formats` is on;
 //! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
@@ -44,6 +47,7 @@ pub mod footprint;
 pub mod import;
 mod layers;
 pub mod legacy;
+pub mod legacy_lib;
 pub mod legacy_mod;
 pub mod pcb;
 pub mod project;
@@ -65,6 +69,7 @@ pub use error::{title, KicadError, Language};
 pub use footprint::{read_footprint, ReadFootprint};
 pub use import::{detect_kind, fidelity_of, Fidelity, KicadImporter, KicadKind};
 pub use legacy::{detect_legacy, LegacyKind};
+pub use legacy_lib::{read_legacy_symbol_docs, read_legacy_symbols, ReadSymbolDocs, SymbolDoc};
 pub use legacy_mod::{read_legacy_footprints, ReadFootprintLibrary};
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};

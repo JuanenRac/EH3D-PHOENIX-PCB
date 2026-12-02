@@ -54,7 +54,10 @@ impl LegacyKind {
     /// Whether this crate has a reader for the kind. A readable kind is read only when the
     /// setting `legacy_formats` is on; the others are always refused.
     pub fn readable(self) -> bool {
-        matches!(self, LegacyKind::FootprintLibrary)
+        matches!(
+            self,
+            LegacyKind::FootprintLibrary | LegacyKind::SymbolLibrary | LegacyKind::SymbolDocs
+        )
     }
 
     /// What the file is, as the finding says it.
@@ -106,7 +109,7 @@ pub(crate) fn refusal(kind: LegacyKind, settings: &KicadSettings) -> KicadError 
         kind.hint().to_owned()
     } else if settings.legacy_formats {
         format!(
-            "{}; it is read as what it is (a library of several footprints), not as a single file of a current kind",
+            "{}; it is read as what it is, by the reader of its own kind, not as a file of a current kind",
             kind.hint()
         )
     } else {

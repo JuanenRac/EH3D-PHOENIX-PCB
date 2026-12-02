@@ -30,17 +30,20 @@ use crate::settings::KicadSettings;
 
 /// The unit of the lengths of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Unit {
+pub(crate) enum Unit {
     /// A tenth of a thousandth of an inch, 2540 nanometres: the unit when no line says another.
     Decimil,
     /// A millimetre.
     Millimetre,
+    /// A thousandth of an inch, 25 400 nanometres: the unit of the symbols of KiCad 5.
+    Mil,
 }
 
 impl Unit {
     fn nanometres(self) -> i128 {
         match self {
             Unit::Decimil => 2540,
+            Unit::Mil => 25_400,
             Unit::Millimetre => 1_000_000,
         }
     }
@@ -63,7 +66,7 @@ pub struct ReadFootprintLibrary {
 
 /// The number in `text` times `per_unit`, rounded to a whole number, or `None` when `text` is not
 /// a plain decimal number.
-fn scaled(text: &str, per_unit: i128) -> Option<i128> {
+pub(crate) fn scaled(text: &str, per_unit: i128) -> Option<i128> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
@@ -96,7 +99,7 @@ fn scaled(text: &str, per_unit: i128) -> Option<i128> {
 }
 
 /// A length in nanometres, inside the range of the model.
-fn length(text: &str, unit: Unit) -> Option<i64> {
+pub(crate) fn length(text: &str, unit: Unit) -> Option<i64> {
     let value = scaled(text, unit.nanometres())?;
     if value.abs() >= i128::from(COORD_LIMIT_NM) {
         return None;
@@ -105,13 +108,13 @@ fn length(text: &str, unit: Unit) -> Option<i64> {
 }
 
 /// An angle written in tenths of a degree, in micro-degrees inside one turn.
-fn angle(text: &str) -> Option<i64> {
+pub(crate) fn angle(text: &str) -> Option<i64> {
     let value = scaled(text, 100_000)?;
     i64::try_from(value % 360_000_000).ok()
 }
 
 /// The words of a line; a word in double quotes is one word with the quotes taken off.
-fn words(line: &str) -> Vec<String> {
+pub(crate) fn words(line: &str) -> Vec<String> {
     let chars: Vec<char> = line.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -142,7 +145,7 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
-fn bad(ctx: &mut Ctx, line: usize, what: &str, reason: &str) {
+pub(crate) fn bad(ctx: &mut Ctx, line: usize, what: &str, reason: &str) {
     ctx.push(KicadError::InvalidValue {
         line,
         column: 1,
@@ -825,13 +828,14 @@ pub fn read_legacy_footprints(
         unit: match unit {
             Unit::Decimil => "decimil".to_owned(),
             Unit::Millimetre => "mm".to_owned(),
+            Unit::Mil => "mil".to_owned(),
         },
         quality,
         diagnostics,
     })
 }
 
-fn bad_line(diagnostics: &mut Vec<Diagnostic>, line: usize, what: &str, reason: &str) {
+pub(crate) fn bad_line(diagnostics: &mut Vec<Diagnostic>, line: usize, what: &str, reason: &str) {
     diagnostics.push(
         KicadError::InvalidValue {
             line,
