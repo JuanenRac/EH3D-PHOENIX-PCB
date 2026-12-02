@@ -557,7 +557,7 @@ fn what_is_left_out_is_said() {
     let f = out.findings.iter().find(|f| f.code == LEFT_OUT).unwrap();
     for part in [
         "1 holes that are not plated",
-        "the copper fill of the zones",
+        "the thermal reliefs, the pull-back from the board edge and the islands of the zones",
         "the documentation layers",
         "the stack-up",
     ] {

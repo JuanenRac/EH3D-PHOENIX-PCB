@@ -2,7 +2,7 @@
 //! The order of the pours of a layer and which of them win, also over a pour that does not lie over
 //! another but is closer than the larger of the two clearances.
 
-use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
+use eh3d_phoenix_board::zone_order::{keep_away_reaches, pour_order, pours_too_close};
 use eh3d_phoenix_board::{Board, Id, Zone};
 use eh3d_phoenix_model::{Nm, ObjectId, Point};
 
@@ -76,6 +76,69 @@ fn pours_of_one_priority_that_are_near_are_listed_and_not_refused() {
     let mut ranked = Board::default();
     ranked.set_zone_priority(id(11), 1);
     assert!(pours_too_close(&ranked, &both).is_empty());
+}
+
+fn mm_point(x: i64, y: i64) -> Point {
+    Point::from_nm(x * 100_000, y * 100_000).unwrap()
+}
+
+/// A square from (0, 0) to (40, 40) in tenths of a millimetre.
+fn square_ring() -> Vec<Point> {
+    vec![
+        mm_point(0, 0),
+        mm_point(40, 0),
+        mm_point(40, 40),
+        mm_point(0, 40),
+    ]
+}
+
+#[test]
+fn a_keep_away_reaches_a_pour_when_an_end_is_inside_or_the_piece_crosses_it() {
+    let ring = square_ring();
+    let inside = mm_point(20, 20);
+    assert!(keep_away_reaches(&ring, inside, inside, 0));
+    // one end inside, the other outside
+    assert!(keep_away_reaches(&ring, inside, mm_point(80, 20), 0));
+    // both ends outside, the piece across the pour
+    assert!(keep_away_reaches(
+        &ring,
+        mm_point(-10, 20),
+        mm_point(50, 20),
+        0
+    ));
+}
+
+#[test]
+fn a_keep_away_reaches_a_pour_only_within_its_radius_of_the_border() {
+    let ring = square_ring();
+    let beside = mm_point(45, 20);
+    // 0.5 mm from the border at x = 4 mm
+    assert!(!keep_away_reaches(&ring, beside, beside, 400_000));
+    assert!(keep_away_reaches(&ring, beside, beside, 500_000));
+    assert!(keep_away_reaches(&ring, beside, beside, 600_000));
+    // a negative radius is none
+    assert!(!keep_away_reaches(&ring, beside, beside, -1));
+    // a piece beside the border, parallel to it, is judged along its whole length
+    assert!(keep_away_reaches(
+        &ring,
+        mm_point(45, 5),
+        mm_point(45, 35),
+        500_000
+    ));
+    assert!(!keep_away_reaches(
+        &ring,
+        mm_point(46, 5),
+        mm_point(46, 35),
+        500_000
+    ));
+}
+
+#[test]
+fn a_keep_away_never_reaches_a_pour_that_has_no_area() {
+    let line = vec![mm_point(0, 0), mm_point(40, 0)];
+    let at = mm_point(20, 0);
+    assert!(!keep_away_reaches(&line, at, at, 1_000_000));
+    assert!(!keep_away_reaches(&[], at, at, 1_000_000));
 }
 
 #[test]

@@ -112,6 +112,30 @@ fn relation(
     (reach > 0 && ring_gap(&a.outline, &b.outline) < reach as f64).then_some(Relation::Near)
 }
 
+/// Whether a keep-away of `radius` about the straight piece from `a` to `b` (a point when both are
+/// the same) takes copper from a pour with this outline: an end inside it, the piece across its
+/// border, or nearer to the border than the radius. It never says no when it does (one nanometre
+/// more for the rounding of the distance), so a file that holds only the keep-aways that take
+/// copper never misses one.
+pub fn keep_away_reaches(outline: &[Point], a: Point, b: Point, radius: i64) -> bool {
+    if outline.len() < 3 {
+        return false;
+    }
+    if point_in_polygon(a, outline) || point_in_polygon(b, outline) {
+        return true;
+    }
+    let reach = radius.max(0) as f64 + 1.0;
+    let n = outline.len();
+    outline.iter().enumerate().any(|(i, &p)| {
+        let q = outline[(i + 1) % n];
+        segments_intersect(a, b, p, q)
+            || point_to_segment(xy(a), xy(p), xy(q)) <= reach
+            || point_to_segment(xy(b), xy(p), xy(q)) <= reach
+            || point_to_segment(xy(p), xy(a), xy(b)) <= reach
+            || point_to_segment(xy(q), xy(a), xy(b)) <= reach
+    })
+}
+
 /// The pairs of pours of different nets and the same priority on one layer that do not lie over
 /// each other but are closer than the larger of their two clearances. Nothing says which of the
 /// two gives way, so the files keep both as they are and the gap is smaller than asked.
