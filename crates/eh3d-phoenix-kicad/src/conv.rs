@@ -15,6 +15,7 @@ use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, ScaledDecimal, COORD_LIMIT_NM};
 
 use crate::error::KicadError;
+use crate::legacy::detect_legacy;
 use crate::settings::KicadSettings;
 use crate::sexpr::Node;
 
@@ -293,7 +294,12 @@ pub(crate) fn check_root(
             } else {
                 version.chars().take(20).collect()
             },
-            detail: "the file does not declare a usable version".to_owned(),
+            detail: if found == "module" && version.is_empty() {
+                "a footprint written as `module` by KiCad 5 or older declares no version; it is read like a current one"
+                    .to_owned()
+            } else {
+                "the file does not declare a usable version".to_owned()
+            },
         }),
     }
     Ok((version.to_owned(), generator.to_owned()))
@@ -311,6 +317,14 @@ pub(crate) fn decode(
             limit: settings.max_file_bytes,
             line: 0,
             column: 0,
+        });
+    }
+    // the older text formats are told apart before anything is parsed: read as s-expressions they
+    // would only give a syntax error that does not say what the file is
+    if let Some(kind) = detect_legacy(bytes) {
+        return Err(KicadError::LegacyFormat {
+            kind: kind.name().to_owned(),
+            hint: kind.hint().to_owned(),
         });
     }
     match std::str::from_utf8(bytes) {

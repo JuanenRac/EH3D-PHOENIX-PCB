@@ -56,7 +56,11 @@ The sheets of a hierarchy are read through a function the caller gives, which re
 | Symbols that extend another | no | `(extends "Name")` | the same |
 | Pin visibility | the word `hide` | the word `hide` | `(hide yes)` |
 
-A version outside the range the tests cover (`min_tested_version` and `max_tested_version` in the settings) is read anyway, with a finding `PHOENIX-KICAD-009`.
+A version outside the range the tests cover (`min_tested_version` and `max_tested_version` in the settings) is read anyway, with a finding `PHOENIX-KICAD-009`. That covers the boards and footprints that KiCad 4 and 5 wrote as s-expressions (`(kicad_pcb (version 3)`, `(version 4)` and `(version 20171130)`, the word `module`, a numbered layer table without quotes, the `gr_arc` of a centre, a start and an angle): they are read with the same code, and the finding names the version. A footprint written as `module` declares no version, and its finding says so. What those files hold that has no equivalent here (`host`, the net classes of the board, the plot settings) is counted as not read.
+
+## Older formats that are not read
+
+KiCad 5 and before also wrote boards (`PCBNEW-BOARD`, `.brd`), schematics (`EESchema Schematic File Version`, `.sch`), symbol libraries (`EESchema-LIBRARY Version`, `.lib`, with `.dcm` descriptions), footprint libraries (`PCBNEW-LibModule-V1`, `.mod`), projects (`update=` and `version=`, `.pro`), netlists (`# EESchema Netlist Version`, or the s-expression `(export`) and the footprint assignments of CvPcb (`Cmp-Mod V01`, `.cmp`) in line-based text of their own. They are not s-expressions and no reader here reads them. `eh3d_phoenix_kicad::detect_legacy` finds them from the first bytes (a byte order mark and blank lines are skipped, nothing after the first 4096 bytes is looked at, and a marker that is not at the start of the file is not a marker); every reader, the importer and the command `phoenix kicad-import` then refuse the file with one finding, `PHOENIX-KICAD-018`, that names the kind and says how to get a file that can be read (open it in KiCad 6 or later, save it, and read the file it writes). The command also refuses by extension (`.sch`, `.lib`, `.mod`, `.pro`, `.net`, `.cmp`, `.dcm`) before reading anything. A `.brd` file can be an EAGLE board as well, so it is told by its content only. Nothing is read as something else, and nothing is accepted in silence.
 
 ## Safety of the readers
 
@@ -64,7 +68,7 @@ Every file is hostile until proven otherwise. The s-expression reader keeps no r
 
 ## Findings
 
-The codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-017` are in `docs/ERROR_CODES.md`, with their titles in the eight languages in `eh3d-phoenix-kicad` (`title`). Every finding that comes from a place in a file says the line (and, for a syntax error, the column).
+The codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` are in `docs/ERROR_CODES.md`, with their titles in the eight languages in `eh3d-phoenix-kicad` (`title`). Every finding that comes from a place in a file says the line (and, for a syntax error, the column).
 
 A label that names a bus (`D[0..7]`) or a group of signals (`USB{DP DM}`) is not read as the name of a net; it becomes a bus of the sheet with its members, and a bus entry that ends on the label of a member becomes an entry of that bus (`docs/KICAD_IMPORT.md`, `docs/BUSES.md`). The members of a bus join through the labels of their own wires.
 

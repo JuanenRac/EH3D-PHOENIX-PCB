@@ -18,7 +18,9 @@
 //!   schematics, footprints and symbol libraries, with [`write_sexpr`] for the text,
 //!   [`write_settings`] for the values read from `config/kicad_export.cfg` and [`write_codes`] for
 //!   the report and the codes `PHOENIX-KICADX-001` to `PHOENIX-KICADX-007`;
-//! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-017` and their
+//! * [`legacy`]: the older text formats of KiCad (version 5 and before), found from their first
+//!   bytes and refused with `PHOENIX-KICAD-018` by every reader, never read as something else;
+//! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
 //!   titles in the eight languages of the suite.
 //!
 //! **State: prototype.** The readers are written from the public description of the file formats
@@ -39,6 +41,7 @@ pub mod error;
 pub mod footprint;
 pub mod import;
 mod layers;
+pub mod legacy;
 pub mod pcb;
 pub mod project;
 pub mod schematic;
@@ -58,6 +61,7 @@ pub use eh3d_phoenix_hub::QualityItem;
 pub use error::{title, KicadError, Language};
 pub use footprint::{read_footprint, ReadFootprint};
 pub use import::{detect_kind, fidelity_of, Fidelity, KicadImporter, KicadKind};
+pub use legacy::{detect_legacy, LegacyKind};
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
 pub use schematic::{read_schematic, read_schematic_with_sheets, ReadSchematic};

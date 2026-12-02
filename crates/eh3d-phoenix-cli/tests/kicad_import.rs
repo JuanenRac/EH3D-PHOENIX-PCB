@@ -379,3 +379,32 @@ fn usage_errors_exit_2() {
         assert!(err.contains("error:"), "{list:?}: {err}");
     }
 }
+
+#[test]
+fn a_file_of_an_older_kicad_format_is_refused_by_its_extension_or_by_its_content() {
+    let dir = tempfile::tempdir().unwrap();
+    // by the extension: nothing is read, the command stops with the usage exit code
+    for name in [
+        "old.sch", "old.lib", "old.mod", "old.pro", "old.net", "old.cmp",
+    ] {
+        let path = write(&dir, name, "anything");
+        let (code, out, err) = call(&["kicad-import", &path]);
+        assert_eq!(code, 2, "{name}");
+        assert!(out.is_empty(), "{name}");
+        assert!(err.contains("PHOENIX-KICAD-018"), "{name}: {err}");
+    }
+    // by the content: a board of the old text format under the name of a current one
+    let board = write(
+        &dir,
+        "old.kicad_pcb",
+        "PCBNEW-BOARD Version 1 date 01/01/2000\n$GENERAL\n$EndGENERAL\n",
+    );
+    let (code, text, err) = call(&["kicad-import", &board]);
+    assert_eq!((code, err.is_empty()), (1, true), "{err}");
+    assert!(text.contains("PHOENIX-KICAD-018"), "{text}");
+    assert!(text.contains("usable: no") && text.contains("fidelity: unusable"));
+    // a board that is not in the old format is not touched by this
+    let (code, text, _) = call(&["kicad-import", &write(&dir, "new.kicad_pcb", PCB)]);
+    assert_eq!(code, 0);
+    assert!(!text.contains("PHOENIX-KICAD-018"), "{text}");
+}

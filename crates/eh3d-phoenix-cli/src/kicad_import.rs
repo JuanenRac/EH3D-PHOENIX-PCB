@@ -83,6 +83,11 @@ fn from_project(pro: &Path) -> Inputs {
     inputs
 }
 
+/// The extensions of the files of KiCad 5 and before (a schematic, a symbol library, a
+/// footprint library, a project, a netlist, the footprint assignments and the symbol
+/// descriptions), which are not read.
+const OLDER_EXTENSIONS: [&str; 7] = ["sch", "lib", "mod", "pro", "net", "cmp", "dcm"];
+
 fn resolve(file: &str) -> Result<Inputs, String> {
     let path = Path::new(file);
     if path.is_dir() {
@@ -116,6 +121,10 @@ fn resolve(file: &str) -> Result<Inputs, String> {
         Ok(single(true))
     } else if has_extension(file, "kicad_pcb") {
         Ok(single(false))
+    } else if OLDER_EXTENSIONS.iter().any(|e| has_extension(file, e)) {
+        Err(format!(
+            "PHOENIX-KICAD-018: {file} has the extension of an older KiCad format (KiCad 5 or before), which is not read; open it in KiCad 6 or later and save it, then import the .kicad_pro, .kicad_sch or .kicad_pcb file it writes"
+        ))
     } else {
         Err(format!(
             "{file}: only a .kicad_pro, .kicad_sch or .kicad_pcb file, or a folder, can be imported"
