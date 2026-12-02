@@ -17,6 +17,9 @@
 //!   and with an ordered refusal of whatever it does not read;
 //! * [`odb_archive`]: the bounded reader of the archive of an ODB++ job (`.tgz` or tar) for the basic
 //!   subset: the entries, the steps and the matrix, with the dangerous paths and the bombs refused;
+//! * [`odb_features`]: the reader of the features of a layer of an ODB++ job and of the profile of a
+//!   step (lines, pads, arcs, texts and surfaces, with the table of symbols), in nanometres;
+//! * [`odb_tools`]: the reader of the table of tools of a drill layer of an ODB++ job;
 //! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
 //! * [`compare`]: the round trip, the files that the export writes for a board read back and
 //!   compared with that board;
@@ -46,8 +49,11 @@ pub mod macros;
 pub mod model;
 pub mod odb;
 pub mod odb_archive;
+pub mod odb_features;
 #[cfg(test)]
 mod odb_tests;
+mod odb_text;
+pub mod odb_tools;
 pub mod parse;
 pub mod report;
 pub mod settings;
@@ -66,5 +72,10 @@ pub use model::{
 };
 pub use odb::{parse_matrix, OdbAddType, OdbContext, OdbLayer, OdbLayerKind, OdbLimits, OdbMatrix};
 pub use odb_archive::{read_odb_archive, ArchiveEntry, ArchiveLimits, OdbJob};
+pub use odb_features::{
+    parse_features, symbol_shape, OdbContour, OdbFeature, OdbFeatureCounts, OdbFeatureLimits,
+    OdbFeatures, OdbHole, OdbPoint, OdbSegment, OdbSlot, OdbSymbol, OdbSymbolShape, OdbUnits,
+};
+pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
 pub use parse::parse_gerber;
 pub use settings::{ImportSettings, ZeroOmission};
