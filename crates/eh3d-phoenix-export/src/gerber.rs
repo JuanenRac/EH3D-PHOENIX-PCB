@@ -489,8 +489,10 @@ fn zone_clearing(
     for cutout in zone.cutouts.iter().filter(|c| c.len() >= 3) {
         clear.push((Draw::Region(cutout.clone(), None), none()));
     }
-    let c = zone.clearance.get();
-    if c > 0 && zone.outline.len() >= 3 {
+    // a clearance of zero (or a negative one) still keeps the pour off the copper of other nets: it
+    // is cut out of the pour at its own size, so that the files never join them
+    let c = zone.clearance.get().max(0);
+    if zone.outline.len() >= 3 {
         let grow = c.saturating_mul(2);
         let xs = zone.outline.iter().map(|p| p.x_nm.get());
         let ys = zone.outline.iter().map(|p| p.y_nm.get());

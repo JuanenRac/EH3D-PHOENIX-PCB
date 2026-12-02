@@ -365,3 +365,34 @@ fn pours_closer_than_the_clearance_with_one_priority_are_said_not_stopped() {
     let set = build(&b, &Profile::default()).unwrap();
     assert!(!codes_of(&set).iter().any(|c| c == "PHOENIX-EXPORT-026"));
 }
+
+#[test]
+fn a_pour_with_no_clearance_still_keeps_off_the_copper_of_other_nets() {
+    use eh3d_phoenix_board::{Segment, Track};
+    // one pour of N1 (from 1 to 12 mm) with no clearance, and a track of N2 across it
+    let mut b = board();
+    b.zones.remove(&id(34));
+    b.zones.get_mut(&id(30)).unwrap().clearance = Nm::new(0).unwrap();
+    b.tracks.insert(
+        id(40),
+        Track {
+            net: id(8),
+            layer: id(1),
+            width: Nm::new(250_000).unwrap(),
+            path: vec![Segment::Line {
+                start: mm(3, 5),
+                end: mm(6, 5),
+            }],
+        },
+    );
+    let set = build(&b, &Profile::default()).unwrap();
+    let text = layer_text(&set, id(1));
+    assert!(eh3d_parser_gerber::parse(text).is_clean());
+    // the track is cut out of the pour at its own width of 0.25 mm
+    assert!(clear_strokes(text) >= 1);
+    assert!(has_pen(text, 0.25));
+    // a track of the net of the pour is not cut out of it
+    b.tracks.get_mut(&id(40)).unwrap().net = id(7);
+    let set = build(&b, &Profile::default()).unwrap();
+    assert_eq!(clear_strokes(layer_text(&set, id(1))), 0);
+}
