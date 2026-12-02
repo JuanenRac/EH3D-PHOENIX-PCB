@@ -7,7 +7,7 @@
 //! refused, and so are a gzip, zip, tar, bzip2, xz or `compress` (`.Z`) file, which are not
 //! unpacked here, and a file with a control character other than the tab and the line breaks.
 
-use crate::codes::{GbrError, ODB_UNSUPPORTED};
+use crate::codes::{GbrError, INPUT_TOO_LARGE, LIMIT_EXCEEDED, ODB_UNSUPPORTED};
 
 fn refuse(what: &str) -> GbrError {
     GbrError::new(ODB_UNSUPPORTED, what)
@@ -48,6 +48,61 @@ pub(crate) fn decode_text(bytes: &[u8]) -> Result<&str, GbrError> {
         return Err(refuse("the file holds a control character"));
     }
     Ok(text)
+}
+
+/// The limits of the readers of the text files of a job (the components, the netlist, the EDA
+/// data, the zones and the files of keys).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OdbTextLimits {
+    /// The most bytes of the file.
+    pub max_bytes: usize,
+    /// The most lines of the file.
+    pub max_lines: usize,
+    /// The most characters of a line.
+    pub max_line_chars: usize,
+    /// The most items (components, nets, points, packages, pins, zones or keys).
+    pub max_items: usize,
+}
+
+impl Default for OdbTextLimits {
+    fn default() -> OdbTextLimits {
+        OdbTextLimits {
+            max_bytes: 128 << 20,
+            max_lines: 4_000_000,
+            max_line_chars: 4096,
+            max_items: 2_000_000,
+        }
+    }
+}
+
+/// The text of a file after the check of its size and of its coding.
+pub(crate) fn guard<'a>(bytes: &'a [u8], limits: &OdbTextLimits) -> Result<&'a str, GbrError> {
+    if bytes.len() > limits.max_bytes {
+        return Err(GbrError::new(
+            INPUT_TOO_LARGE,
+            format!("the file has more than {} bytes", limits.max_bytes),
+        ));
+    }
+    decode_text(bytes)
+}
+
+/// The check of the number of a line and of its length.
+pub(crate) fn check_line(limits: &OdbTextLimits, no: usize, raw: &str) -> Result<(), GbrError> {
+    if no > limits.max_lines {
+        return Err(GbrError::at(
+            LIMIT_EXCEEDED,
+            no,
+            format!("more than {} lines", limits.max_lines),
+        ));
+    }
+    if raw.chars().count() > limits.max_line_chars {
+        return Err(GbrError::at(
+            LIMIT_EXCEEDED,
+            no,
+            format!("a line of more than {} characters", limits.max_line_chars),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
