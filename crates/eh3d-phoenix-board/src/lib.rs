@@ -31,6 +31,7 @@ mod rules_more;
 pub mod silk;
 pub mod stack;
 pub mod validate;
+pub mod zone_order;
 
 pub use connectivity::{pours_in_conflict, slot_ends, zones_overlap};
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};

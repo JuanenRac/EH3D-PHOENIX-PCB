@@ -6,6 +6,10 @@ The crate `eh3d-phoenix-dxf` and the commands `phoenix dxf-import` and `phoenix 
 
 Nothing is dropped without a word. What the reader does not understand is counted and listed with its layers; what it approximates says so; what the outline cannot keep is listed.
 
+## No copper in the drawing
+
+The drawing of a board has the outline, the drilled holes, the outlines of the pads, and on request the silkscreen and the dimensions. It holds no zone, no track and no copper of any kind, so two pours of different nets that lie over each other can not be joined in it: the pours of a board are written by the Gerber and IPC-2581 files, which apply the priority of each pour (`docs/EXPORT.md`, `docs/IPC2581.md`). A test keeps the drawing of a board with such pours equal to the drawing without them.
+
 ## The dialect
 
 The writer produces DXF release 12 in ASCII, the dialect that the most programs read and that needs no dependency: header with `$ACADVER`, `$INSUNITS` (millimetres) and `$MEASUREMENT`, a table of layers, and the entities. The text is a pure function of the drawing: no date, no host, no version of the program, the layers in the order of their names, the entities in the order they were made, lengths in millimetres with up to six decimals, the bulge of an arc with up to twelve.
