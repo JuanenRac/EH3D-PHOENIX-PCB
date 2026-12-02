@@ -40,6 +40,10 @@ pub struct KicadSettings {
     /// Whether a zone with a hatched fill is read as a solid one. When it is not, it is left out:
     /// the files would hold copper between the lines of the hatch, where the design has none.
     pub hatched_zones_solid: bool,
+    /// Whether the files of the older text formats of KiCad (version 5 and before) that have a
+    /// reader are read. When they are not, every one of them is refused with
+    /// `PHOENIX-KICAD-018`, as before.
+    pub legacy_formats: bool,
 }
 
 impl Default for KicadSettings {
@@ -60,6 +64,7 @@ impl Default for KicadSettings {
             max_keepout_checks: 100_000_000,
             max_outline_rings: 10_000,
             hatched_zones_solid: false,
+            legacy_formats: false,
         }
     }
 }
@@ -142,6 +147,18 @@ impl KicadSettings {
                         }
                     };
                 }
+                "legacy_formats" => {
+                    s.legacy_formats = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => {
+                            return Err(KicadError::InvalidSettings {
+                                line,
+                                reason: format!("{key}: must be 0 or 1"),
+                            })
+                        }
+                    };
+                }
                 _ => {
                     return Err(KicadError::InvalidSettings {
                         line,
@@ -190,6 +207,8 @@ mod tests {
             ("max_keepout_checks = 0", 1),
             ("max_outline_rings = x", 1),
             ("hatched_zones_solid = 2", 1),
+            ("legacy_formats = yes", 1),
+            ("\nlegacy_formats = 2", 2),
         ] {
             match KicadSettings::parse(text) {
                 Err(KicadError::InvalidSettings { line: l, .. }) => assert_eq!(l, line, "{text}"),

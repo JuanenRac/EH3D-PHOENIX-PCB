@@ -37,7 +37,7 @@ For each file that was read the report has three lists, as in `docs/KICAD.md`: w
 |---|---|
 | `PHOENIX-KICAD-015` | the schematic or the board of the project is not next to it (the rest is read) |
 | `PHOENIX-KICAD-017` | both were read and the references of the parts differ; the finding names the references on one side only (up to ten, then a count). A reference that is not annotated (`R?`) is not compared |
-| `PHOENIX-KICAD-018` | the file is in one of the older text formats of KiCad 5 and before (a `.sch`, `.lib`, `.mod`, `.pro`, `.net`, `.cmp` or `.dcm` file, or a file with the old header under a current name); a name with one of those extensions is refused before anything is read (exit code 2), and a file with the old header is listed as not readable (`docs/KICAD.md`) |
+| `PHOENIX-KICAD-018` | the file is in one of the older text formats of KiCad 5 and before (a `.sch`, `.lib`, `.mod`, `.pro`, `.net`, `.cmp` or `.dcm` file, or a file with the old header under a current name); a name with one of those extensions is refused before anything is read (exit code 2), and a file with the old header is listed as not readable (`docs/KICAD.md`); a `.mod` footprint library is read by the importer of the format hub, not by this command, when `legacy_formats = 1` |
 | the finding of the part | a file that cannot be read is listed as `not readable` with its own finding (for example a damaged project file), and the others are still read |
 
 The **fidelity level** of the set is `complete` when every file was read and nothing was changed, left out, missing or different; `partial` when something was (a board always has its setup left out, so a board is `partial` today); and `unusable` when no file could be read.

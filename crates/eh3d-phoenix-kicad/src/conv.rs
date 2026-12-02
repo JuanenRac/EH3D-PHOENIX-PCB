@@ -15,7 +15,7 @@ use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, ScaledDecimal, COORD_LIMIT_NM};
 
 use crate::error::KicadError;
-use crate::legacy::detect_legacy;
+use crate::legacy::{detect_legacy, refusal};
 use crate::settings::KicadSettings;
 use crate::sexpr::Node;
 
@@ -310,6 +310,22 @@ pub(crate) fn decode(
     bytes: &[u8],
     settings: &KicadSettings,
 ) -> Result<(String, Option<KicadError>), KicadError> {
+    // the older text formats are told apart before anything is parsed: read as s-expressions they
+    // would only give a syntax error that does not say what the file is
+    if bytes.len() as u64 <= settings.max_file_bytes {
+        if let Some(kind) = detect_legacy(bytes) {
+            return Err(refusal(kind, settings));
+        }
+    }
+    decode_text(bytes, settings)
+}
+
+/// The text of a file of any format, with the limit of the size and the note about bytes that
+/// were not UTF-8.
+pub(crate) fn decode_text(
+    bytes: &[u8],
+    settings: &KicadSettings,
+) -> Result<(String, Option<KicadError>), KicadError> {
     if bytes.len() as u64 > settings.max_file_bytes {
         return Err(KicadError::Limit {
             what: "the size of the file in bytes".to_owned(),
@@ -317,14 +333,6 @@ pub(crate) fn decode(
             limit: settings.max_file_bytes,
             line: 0,
             column: 0,
-        });
-    }
-    // the older text formats are told apart before anything is parsed: read as s-expressions they
-    // would only give a syntax error that does not say what the file is
-    if let Some(kind) = detect_legacy(bytes) {
-        return Err(KicadError::LegacyFormat {
-            kind: kind.name().to_owned(),
-            hint: kind.hint().to_owned(),
         });
     }
     match std::str::from_utf8(bytes) {

@@ -10,6 +10,9 @@
 //! file and says how to get one the readers can read. Nothing here reads past the first lines of a
 //! file, and nothing is guessed: a file that matches none of the markers is left to the readers.
 
+use crate::error::KicadError;
+use crate::settings::KicadSettings;
+
 /// A kind of file of the older formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LegacyKind {
@@ -48,6 +51,12 @@ pub const ALL: [LegacyKind; 8] = [
 pub const HEAD_BYTES: usize = 4096;
 
 impl LegacyKind {
+    /// Whether this crate has a reader for the kind. A readable kind is read only when the
+    /// setting `legacy_formats` is on; the others are always refused.
+    pub fn readable(self) -> bool {
+        matches!(self, LegacyKind::FootprintLibrary)
+    }
+
     /// What the file is, as the finding says it.
     pub fn name(self) -> &'static str {
         match self {
@@ -86,6 +95,29 @@ impl LegacyKind {
                 "it holds no drawing and is not read; read the schematic or the board it belongs to"
             }
         }
+    }
+}
+
+/// The refusal of a file of an older format by a reader that does not read it as such: for a
+/// kind that has a reader it says how to turn the reader on, or that the file is read as what it
+/// is and not as a single file of a current kind.
+pub(crate) fn refusal(kind: LegacyKind, settings: &KicadSettings) -> KicadError {
+    let hint = if !kind.readable() {
+        kind.hint().to_owned()
+    } else if settings.legacy_formats {
+        format!(
+            "{}; it is read as what it is (a library of several footprints), not as a single file of a current kind",
+            kind.hint()
+        )
+    } else {
+        format!(
+            "{}; or set `legacy_formats = 1` in the settings to read it as it is",
+            kind.hint()
+        )
+    };
+    KicadError::LegacyFormat {
+        kind: kind.name().to_owned(),
+        hint,
     }
 }
 

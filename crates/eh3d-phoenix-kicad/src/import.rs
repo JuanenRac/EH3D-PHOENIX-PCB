@@ -11,7 +11,8 @@ use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_hub::{Confidence, ImportOutcome, Importer, QualityReport};
 
 use crate::error::KicadError;
-use crate::legacy::detect_legacy;
+use crate::legacy::{detect_legacy, refusal, LegacyKind};
+use crate::legacy_mod::read_legacy_footprints;
 use crate::pcb::read_pcb;
 use crate::project::read_project;
 use crate::schematic::read_schematic_with_sheets;
@@ -35,6 +36,9 @@ pub enum KicadKind {
     Footprint,
     /// A `.kicad_pro` project (JSON).
     Project,
+    /// A `.mod` library of footprints of KiCad 5 and before (read only when `legacy_formats` is
+    /// on).
+    FootprintLibrary,
 }
 
 impl KicadKind {
@@ -46,6 +50,7 @@ impl KicadKind {
             KicadKind::SymbolLibrary => "symbol library",
             KicadKind::Footprint => "footprint",
             KicadKind::Project => "project",
+            KicadKind::FootprintLibrary => "footprint library",
         }
     }
 }
@@ -164,6 +169,18 @@ fn usable(
 }
 
 impl KicadImporter {
+    fn import_footprint_library(&self, bytes: &[u8]) -> ImportOutcome {
+        let kind = KicadKind::FootprintLibrary;
+        let mut ids = match sequential_ids() {
+            Ok(ids) => ids,
+            Err(e) => return unusable(kind.name(), e.diagnostic()),
+        };
+        match read_legacy_footprints(bytes, &self.settings, &mut ids) {
+            Ok(r) => usable(kind, r.version, r.quality, r.diagnostics),
+            Err(d) => unusable(kind.name(), d),
+        }
+    }
+
     /// Reads a file. A schematic asks `loader` for the files of its sheets (never an absolute
     /// name or one with `..`); the other kinds do not use it.
     pub fn import_with_sheets(
@@ -174,14 +191,10 @@ impl KicadImporter {
         let head = &bytes[..bytes.len().min(4096)];
         let Some(kind) = detect_kind(head) else {
             if let Some(older) = detect_legacy(head) {
-                return unusable(
-                    "",
-                    KicadError::LegacyFormat {
-                        kind: older.name().to_owned(),
-                        hint: older.hint().to_owned(),
-                    }
-                    .diagnostic(),
-                );
+                if older == LegacyKind::FootprintLibrary && self.settings.legacy_formats {
+                    return self.import_footprint_library(bytes);
+                }
+                return unusable("", refusal(older, &self.settings).diagnostic());
             }
             return unusable(
                 "",
@@ -214,6 +227,7 @@ impl KicadImporter {
                 Ok(r) => usable(kind, r.version, r.quality, r.diagnostics),
                 Err(d) => unusable(kind.name(), d),
             },
+            KicadKind::FootprintLibrary => self.import_footprint_library(bytes),
             KicadKind::Project => match read_project(bytes, s) {
                 Ok(r) => usable(
                     kind,
@@ -239,6 +253,7 @@ impl Importer for KicadImporter {
             "kicad_sym",
             "kicad_mod",
             "kicad_pro",
+            "mod",
         ]
     }
 
@@ -256,6 +271,7 @@ impl Importer for KicadImporter {
                 }
             }
             Some(_) => Confidence::Yes,
+            None if detect_legacy(head) == Some(LegacyKind::FootprintLibrary) => Confidence::Yes,
             None if named => Confidence::Maybe,
             None => Confidence::No,
         }
