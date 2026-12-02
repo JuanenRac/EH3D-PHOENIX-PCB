@@ -11,6 +11,7 @@ use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_hub::{Confidence, ImportOutcome, Importer, QualityReport};
 
 use crate::error::KicadError;
+use crate::legacy::detect_legacy;
 use crate::pcb::read_pcb;
 use crate::project::read_project;
 use crate::schematic::read_schematic_with_sheets;
@@ -172,6 +173,16 @@ impl KicadImporter {
     ) -> ImportOutcome {
         let head = &bytes[..bytes.len().min(4096)];
         let Some(kind) = detect_kind(head) else {
+            if let Some(older) = detect_legacy(head) {
+                return unusable(
+                    "",
+                    KicadError::LegacyFormat {
+                        kind: older.name().to_owned(),
+                        hint: older.hint().to_owned(),
+                    }
+                    .diagnostic(),
+                );
+            }
             return unusable(
                 "",
                 KicadError::NotKicad {

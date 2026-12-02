@@ -57,11 +57,15 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "PHOENIX-KICAD-017",
         "The schematic and the board list different parts",
     ),
+    (
+        "PHOENIX-KICAD-018",
+        "The file is in an older KiCad format that is not read",
+    ),
 ];
 
 /// The titles of the codes in the eight languages: English, Spanish, German, French, Italian,
 /// Japanese, Chinese and European Portuguese.
-const TITLES: [(&str, [&str; 8]); 17] = [
+const TITLES: [(&str, [&str; 8]); 18] = [
     (
         "PHOENIX-KICAD-001",
         [
@@ -283,6 +287,19 @@ const TITLES: [(&str, [&str; 8]); 17] = [
             "O esquema e a placa listam peças diferentes",
         ],
     ),
+    (
+        "PHOENIX-KICAD-018",
+        [
+            "The file is in an older KiCad format that is not read",
+            "El archivo está en un formato antiguo de KiCad que no se lee",
+            "Die Datei hat ein älteres KiCad-Format, das nicht gelesen wird",
+            "Le fichier est dans un ancien format de KiCad qui n'est pas lu",
+            "Il file è in un vecchio formato di KiCad che non viene letto",
+            "このファイルは読み込めない旧形式の KiCad ファイルです",
+            "该文件是不受支持的旧版 KiCad 格式",
+            "O ficheiro está num formato antigo do KiCad que não é lido",
+        ],
+    ),
 ];
 
 fn column_of(language: Language) -> usize {
@@ -449,6 +466,15 @@ pub enum KicadError {
         /// Which parts are on one side only.
         detail: String,
     },
+    /// The file is in one of the older text formats of KiCad (version 5 and before), which the
+    /// readers do not read.
+    #[error("{kind}: this older format is not read; {hint}")]
+    LegacyFormat {
+        /// What the file is, in English.
+        kind: String,
+        /// What to do to get a file that can be read.
+        hint: String,
+    },
 }
 
 impl KicadError {
@@ -472,6 +498,7 @@ impl KicadError {
             KicadError::ProjectFile { .. } => "PHOENIX-KICAD-015",
             KicadError::OutputRefused { .. } => "PHOENIX-KICAD-016",
             KicadError::PartsDiffer { .. } => "PHOENIX-KICAD-017",
+            KicadError::LegacyFormat { .. } => "PHOENIX-KICAD-018",
         }
     }
 
@@ -484,6 +511,7 @@ impl KicadError {
             | KicadError::Truncated { .. }
             | KicadError::InvalidSettings { .. }
             | KicadError::OutputRefused { .. }
+            | KicadError::LegacyFormat { .. }
             | KicadError::Project { .. } => Severity::Error,
             KicadError::InvalidValue { .. }
             | KicadError::MissingReference { .. }
@@ -601,6 +629,10 @@ mod tests {
             },
             KicadError::OutputRefused { reason: "r".into() },
             KicadError::PartsDiffer { detail: "d".into() },
+            KicadError::LegacyFormat {
+                kind: "k".into(),
+                hint: "h".into(),
+            },
         ]
     }
 
