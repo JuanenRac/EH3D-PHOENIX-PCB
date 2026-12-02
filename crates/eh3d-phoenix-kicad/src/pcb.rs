@@ -34,6 +34,7 @@ use crate::footprint::{
     FootprintDef, Margins, NetRef,
 };
 use crate::layers::{meaning, LayerMap};
+use crate::project::NetClassLimits;
 use crate::settings::KicadSettings;
 use crate::sexpr::{parse, Node};
 
@@ -50,6 +51,10 @@ pub struct ReadPcb {
     pub version: String,
     /// The program that wrote the file.
     pub generator: String,
+    /// The net classes the board file holds (KiCad 4 and 5 keep them in the board). Read only when
+    /// the setting `legacy_formats` is on; otherwise they are counted as not read and this is
+    /// empty.
+    pub net_classes: Vec<NetClassLimits>,
     /// What was kept, changed and dropped.
     pub quality: QualityReport,
     /// What was found, in order.
@@ -1258,6 +1263,8 @@ pub fn read_pcb(
 
     let max = settings.max_items;
     let mut seen = 0usize;
+    let mut net_classes: Vec<NetClassLimits> = Vec::new();
+    let mut class_members = 0usize;
     for child in root.args() {
         let Some(head) = child.head() else {
             continue;
@@ -1316,9 +1323,23 @@ pub fn read_pcb(
                 }
                 None => ctx.invalid(child, head, "it names no layer"),
             },
+            "net_class" if settings.legacy_formats => match child.arg_text(0) {
+                Some(name) if net_classes.len() < max => {
+                    class_members += child.children("add_net").count();
+                    net_classes.push(NetClassLimits {
+                        name: name.to_owned(),
+                        clearance_nm: length_arg(child.child("clearance")),
+                        track_width_nm: length_arg(child.child("trace_width")),
+                        via_diameter_nm: length_arg(child.child("via_dia")),
+                        via_drill_nm: length_arg(child.child("via_drill")),
+                    });
+                }
+                Some(_) => ctx.ignore("net class (over max_items)"),
+                None => ctx.invalid(child, "net class", "it has no name"),
+            },
             "setup" => ctx.lose("setup (stack-up, rules and plot settings)", 1),
             "version" | "generator" | "generator_version" | "general" | "paper" | "page"
-            | "title_block" | "layers" | "net" | "embedded_fonts" | "embedded_files" => {}
+            | "title_block" | "layers" | "net" | "embedded_fonts" | "embedded_files" | "host" => {}
             other => ctx.ignore(other),
         }
     }
@@ -1338,6 +1359,8 @@ pub fn read_pcb(
         "footprint graphics, texts and 3D models",
         r.footprint_extras,
     );
+    ctx.keep("net classes", net_classes.len());
+    ctx.lose("net class members (add_net)", class_members);
     ctx.keep("layers", r.board.layers.len());
     ctx.keep("nets", r.board.nets.len());
     ctx.keep("footprints", r.board.footprints.len());
@@ -1353,6 +1376,7 @@ pub fn read_pcb(
         board: r.board,
         version,
         generator,
+        net_classes,
         quality,
         diagnostics,
     })
