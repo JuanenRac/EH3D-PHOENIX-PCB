@@ -3,21 +3,32 @@
 //!
 //! The file has a header (`UNITS=INCH` or `UNITS=MM`, the line `H optimize ...`), the table of the
 //! nets `$<n> <name>` and then the netlist points, one on each line:
-//! `<net> <radius> <x> <y> <T|B> ...` (the fields after the side, which say the width and the
+//! `<net> <radius> <x> <y> <T|B|D> ...` (the fields after the side, which say the width and the
 //! height of a rectangular point, the kind of the point and whether it is exposed, are not read).
 //! The radius and the coordinates are read as integer nanometres.
 //!
 //! The reader refuses with `PHOENIX-GBR-020` and the line a record that is neither a header line,
 //! a net nor a point, a point with too few fields or with a number that is not one or with a side
-//! that is not `T` or `B`, a net that is given twice or has no name, and units that are not
+//! that is not `T`, `B` or `D`, a net that is given twice or has no name, and units that are not
 //! declared and not given by the caller; a file over the limits is `PHOENIX-GBR-002` or
 //! `PHOENIX-GBR-003`.
 
 use std::collections::BTreeSet;
 
 use crate::codes::{GbrError, LIMIT_EXCEEDED};
-use crate::odb_features::{coord, flag, need, point, refuse, whole, OdbPoint, OdbUnits};
+use crate::odb_features::{coord, need, point, refuse, whole, OdbPoint, OdbUnits};
 use crate::odb_text::{check_line, guard, OdbTextLimits};
+
+/// The side of the board where a point of the netlist is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OdbNetSide {
+    /// The top side (`T`).
+    Top,
+    /// The bottom side (`B`).
+    Bottom,
+    /// Both sides (`D`, a point that goes through the board).
+    Both,
+}
 
 /// A point of the netlist: a place of the board where a net is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,8 +39,8 @@ pub struct OdbNetPoint {
     pub radius: i64,
     /// The place.
     pub at: OdbPoint,
-    /// True on the top side, false on the bottom side.
-    pub top: bool,
+    /// The side.
+    pub side: OdbNetSide,
 }
 
 /// The netlist of a step.
@@ -122,7 +133,12 @@ pub fn parse_netlist(
             net: whole(tokens[0], no)?,
             radius: coord(units, tokens[1], no)?,
             at: point(units, tokens[2], tokens[3], no)?,
-            top: flag(tokens[4], 'T', 'B', no)?,
+            side: match tokens[4].to_ascii_uppercase().as_str() {
+                "T" => OdbNetSide::Top,
+                "B" => OdbNetSide::Bottom,
+                "D" => OdbNetSide::Both,
+                other => return Err(refuse(no, format!("the side {other} is not T, B or D"))),
+            },
         });
     }
     Ok(OdbNetlist {
@@ -157,7 +173,7 @@ mod tests {
         assert_eq!(n.net_name(1), Some("Net with spaces"));
         assert_eq!(n.net_name(0), Some("$NONE$"));
         assert_eq!(n.net_name(7), None);
-        assert_eq!(n.points.len(), 3);
+        assert_eq!(n.points.len(), 4);
         assert_eq!(
             n.points[0],
             OdbNetPoint {
@@ -167,10 +183,11 @@ mod tests {
                     x: 120_000_000,
                     y: -102_000_000
                 },
-                top: false
+                side: OdbNetSide::Bottom
             }
         );
-        assert!(n.points[1].top);
+        assert_eq!(n.points[1].side, OdbNetSide::Top);
+        assert_eq!(n.points[3].side, OdbNetSide::Both);
         assert_eq!(n.points[1].radius, 0);
         assert_eq!(n.points[2].net, 1);
     }
@@ -199,7 +216,7 @@ mod tests {
             ("UNITS=MM\n$0 A\n$0 B\n", 3, "twice"),
             ("UNITS=MM\n0 1 2 3\n", 2, "fields"),
             ("UNITS=MM\n0 r 2 3 T\n", 2, "coordinate"),
-            ("UNITS=MM\n0 1 2 3 X\n", 2, "T or B"),
+            ("UNITS=MM\n0 1 2 3 X\n", 2, "T, B or D"),
         ] {
             let e = refused(text);
             assert_eq!(e.line, line, "{text}: {e}");
@@ -233,7 +250,7 @@ mod tests {
         let bytes = SAMPLE.as_bytes();
         for cut in 0..bytes.len() {
             match parse_netlist(&bytes[..cut], None, &OdbTextLimits::default()) {
-                Ok(n) => assert!(n.points.len() <= 3),
+                Ok(n) => assert!(n.points.len() <= 4),
                 Err(e) => assert!(
                     [ODB_UNSUPPORTED, INPUT_TOO_LARGE, LIMIT_EXCEEDED].contains(&e.code),
                     "{e}"
