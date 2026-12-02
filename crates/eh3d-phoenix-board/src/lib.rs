@@ -32,7 +32,7 @@ pub mod silk;
 pub mod stack;
 pub mod validate;
 
-pub use connectivity::{pours_in_conflict, slot_ends};
+pub use connectivity::{pours_in_conflict, slot_ends, zones_overlap};
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};
 pub use model::{
     Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,

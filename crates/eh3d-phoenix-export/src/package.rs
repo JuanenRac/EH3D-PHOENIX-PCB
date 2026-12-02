@@ -59,6 +59,15 @@ pub enum ExportError {
     /// The output could not be written to its folder.
     #[error("output: {0}")]
     Output(String),
+    /// Pours of different nets lie over each other with no priority to say which keeps its
+    /// copper: the files would join them.
+    #[error("layer file {layer}: {message}")]
+    ZonesOverlap {
+        /// The name of the layer.
+        layer: String,
+        /// Which pours, and what to do.
+        message: String,
+    },
 }
 
 impl ExportError {
@@ -71,6 +80,7 @@ impl ExportError {
             ExportError::Profile(_) => codes::PROFILE_INVALID,
             ExportError::ProfileNotFound(_) => codes::PROFILE_NOT_FOUND,
             ExportError::Output(_) => codes::OUTPUT_FAILED,
+            ExportError::ZonesOverlap { .. } => codes::ZONES_OVERLAP,
         }
     }
 

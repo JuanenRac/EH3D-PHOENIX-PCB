@@ -614,7 +614,7 @@ pub fn compose(
                 },
             );
         }
-        for zone in source.zones.values() {
+        for (source_zone, zone) in &source.zones {
             let net = net_for(&mut net_ids, &mut ids, zone.net)?;
             let mut outline = Vec::with_capacity(zone.outline.len());
             for p in &zone.outline {
@@ -632,6 +632,7 @@ pub fn compose(
                     cutouts,
                 },
             );
+            out.set_zone_priority(id, source.zone_priority(*source_zone));
         }
         out.outline_cutouts
             .extend(xf.rings(&source.outline_cutouts)?);

@@ -18,7 +18,9 @@ use crate::assembly::{bom_csv, placement_csv};
 use crate::codes;
 use crate::drillmix::merge_plated_and_not_plated;
 use crate::excellon::{write_drill_files, DrillOptions};
-use crate::gerber::{format_with_decimals, write_layer, LayerError, LayerFileSpec, ZoneThermal};
+use crate::gerber::{
+    format_with_decimals, overlap_message, write_layer, LayerError, LayerFileSpec, ZoneThermal,
+};
 use crate::package::ExportError;
 use crate::profile::{expand_name, plain_file_name, DrillStyle, Profile};
 
@@ -316,6 +318,10 @@ pub fn build(board: &Board, profile: &Profile) -> Result<FabSet, ExportError> {
         let (output, mut found) = write_layer(board, &spec, profile.gerber.outline_width_nm)
             .map_err(|e| match e {
                 LayerError::Field(f) => ExportError::Attribute(format!("{}: {f}", layer.name)),
+                LayerError::PoursOverlap(why) => ExportError::ZonesOverlap {
+                    layer: layer.name.clone(),
+                    message: overlap_message(&why),
+                },
                 other => ExportError::Layer {
                     layer: layer.name.clone(),
                     message: other.to_string(),

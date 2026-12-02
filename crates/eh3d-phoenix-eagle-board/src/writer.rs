@@ -547,15 +547,27 @@ pub fn write_board(board: &Board) -> Written {
                     )
                 })
                 .collect();
-            children.push(el(
-                "polygon",
-                vec![
-                    ("width", "0".to_owned()),
-                    ("layer", layer.to_string()),
-                    ("isolate", decimal(z.clearance.get())),
-                ],
-                vertices,
-            ));
+            let mut attrs = vec![
+                ("width", "0".to_owned()),
+                ("layer", layer.to_string()),
+                ("isolate", decimal(z.clearance.get())),
+            ];
+            // the pour that wins is rank 1; EAGLE has the ranks 1 to 6
+            let wanted = 1i64 - i64::from(board.zone_priority(*zid));
+            let rank = wanted.clamp(1, 6);
+            if rank != wanted {
+                diagnostics.push(codes::diagnostic(
+                    ITEM_SIMPLIFIED,
+                    Severity::Warning,
+                    &format!(
+                        "zone {zid}: its priority is outside the six ranks of EAGLE and is written as rank {rank}"
+                    ),
+                ));
+            }
+            if rank != 1 {
+                attrs.push(("rank", rank.to_string()));
+            }
+            children.push(el("polygon", attrs, vertices));
         }
         signals.push(el(
             "signal",
