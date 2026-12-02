@@ -851,9 +851,9 @@ fn drawing_order<'a>(board: &Board, zones: Vec<(Id, &'a Zone)>) -> Result<Vec<Pl
         }
     }
     for i in 0..n {
-        for j in 0..n {
+        for (j, later) in after.iter_mut().enumerate() {
             if i != j && contains(j, i) && !fights.contains(&(i.min(j), i.max(j))) {
-                after[j].push(i);
+                later.push(i);
             }
         }
     }
