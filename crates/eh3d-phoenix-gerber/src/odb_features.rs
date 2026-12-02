@@ -755,6 +755,18 @@ pub fn parse_features(
                     }
                 }
             }
+            // The number of records of the file, written by some tools: it is not checked.
+            "F" => {
+                need(&tokens, 2, no)?;
+                whole(tokens[1], no)?;
+            }
+            // The units written as a record, the old way (`U INCH`).
+            "U" => {
+                need(&tokens, 2, no)?;
+                declared = Some(OdbUnits::from_word(tokens[1]).ok_or_else(|| {
+                    refuse(no, format!("the units {} are not INCH or MM", tokens[1]))
+                })?);
+            }
             "B" => return Err(refuse(no, "a barcode record is not read")),
             _ => return Err(refuse(no, format!("the record {first} is not read"))),
         }
@@ -975,6 +987,21 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn the_count_of_records_and_the_old_way_of_writing_the_units_are_read() {
+        let f = parse(
+            "U INCH\nF 2\n$0 r10\nP 1 1 0 P 0 8 0;4=0,6=1\nS P 0;3\nOB 0 0 I\nOS 1 0\nOE\nSE\n",
+        )
+        .unwrap();
+        assert_eq!(f.units, Some(OdbUnits::Inch));
+        assert_eq!(f.counts().pads, 1);
+        assert_eq!(f.counts().surfaces, 1);
+        assert!(refused("U FURLONG\n").detail.contains("FURLONG"));
+        assert!(refused("U\n").detail.contains("fields"));
+        assert!(refused("F\n").detail.contains("fields"));
+        assert!(refused("F many\n").detail.contains("whole"));
     }
 
     #[test]
