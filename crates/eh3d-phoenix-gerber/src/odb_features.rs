@@ -380,7 +380,7 @@ impl OdbFeatures {
     }
 }
 
-fn refuse(line: usize, what: impl Into<String>) -> GbrError {
+pub(crate) fn refuse(line: usize, what: impl Into<String>) -> GbrError {
     GbrError::at(ODB_UNSUPPORTED, line, what)
 }
 
@@ -439,7 +439,7 @@ pub fn symbol_shape(name: &str, unit_nm: i64) -> OdbSymbolShape {
     other()
 }
 
-fn need(tokens: &[&str], min: usize, line: usize) -> Result<(), GbrError> {
+pub(crate) fn need(tokens: &[&str], min: usize, line: usize) -> Result<(), GbrError> {
     if tokens.len() < min {
         return Err(refuse(
             line,
@@ -454,12 +454,12 @@ fn need(tokens: &[&str], min: usize, line: usize) -> Result<(), GbrError> {
     Ok(())
 }
 
-fn coord(units: OdbUnits, token: &str, line: usize) -> Result<i64, GbrError> {
+pub(crate) fn coord(units: OdbUnits, token: &str, line: usize) -> Result<i64, GbrError> {
     decimal_to_nm(token, units.coordinate_nm())
         .ok_or_else(|| refuse(line, format!("{token} is not a coordinate")))
 }
 
-fn point(units: OdbUnits, x: &str, y: &str, line: usize) -> Result<OdbPoint, GbrError> {
+pub(crate) fn point(units: OdbUnits, x: &str, y: &str, line: usize) -> Result<OdbPoint, GbrError> {
     Ok(OdbPoint {
         x: coord(units, x, line)?,
         y: coord(units, y, line)?,
@@ -474,7 +474,7 @@ fn polarity(token: &str, line: usize) -> Result<bool, GbrError> {
     }
 }
 
-fn flag(token: &str, yes: char, no: char, line: usize) -> Result<bool, GbrError> {
+pub(crate) fn flag(token: &str, yes: char, no: char, line: usize) -> Result<bool, GbrError> {
     let mut chars = token.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) if c.eq_ignore_ascii_case(&yes) => Ok(true),
@@ -483,7 +483,7 @@ fn flag(token: &str, yes: char, no: char, line: usize) -> Result<bool, GbrError>
     }
 }
 
-fn whole(token: &str, line: usize) -> Result<u32, GbrError> {
+pub(crate) fn whole(token: &str, line: usize) -> Result<u32, GbrError> {
     token
         .parse::<u32>()
         .map_err(|_| refuse(line, format!("{token} is not a whole number")))

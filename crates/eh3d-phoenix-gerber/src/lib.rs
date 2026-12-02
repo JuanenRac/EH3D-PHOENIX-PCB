@@ -20,6 +20,10 @@
 //! * [`odb_features`]: the reader of the features of a layer of an ODB++ job and of the profile of a
 //!   step (lines, pads, arcs, texts and surfaces, with the table of symbols), in nanometres;
 //! * [`odb_tools`]: the reader of the table of tools of a drill layer of an ODB++ job;
+//! * [`odb_components`], [`odb_netlist`] and [`odb_eda`]: the readers of the components of a side,
+//!   of the netlist of a step and of the EDA data of a step (nets, packages and pins) of an ODB++ job;
+//! * [`odb_keys`]: the reader of the `KEY=VALUE` files of a job (the information, the header of a
+//!   step and the attributes of a layer);
 //! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
 //! * [`compare`]: the round trip, the files that the export writes for a board read back and
 //!   compared with that board;
@@ -49,7 +53,11 @@ pub mod macros;
 pub mod model;
 pub mod odb;
 pub mod odb_archive;
+pub mod odb_components;
+pub mod odb_eda;
 pub mod odb_features;
+pub mod odb_keys;
+pub mod odb_netlist;
 #[cfg(test)]
 mod odb_tests;
 mod odb_text;
@@ -72,10 +80,15 @@ pub use model::{
 };
 pub use odb::{parse_matrix, OdbContext, OdbLayer, OdbLayerKind, OdbLimits, OdbMatrix};
 pub use odb_archive::{read_odb_archive, ArchiveEntry, ArchiveLimits, OdbJob};
+pub use odb_components::{parse_components, OdbComponent, OdbComponents, OdbToeprint};
+pub use odb_eda::{parse_eda, OdbEda, OdbEdaNet, OdbEdaPackage, OdbEdaPin, OdbPinKind};
 pub use odb_features::{
     parse_features, symbol_shape, OdbContour, OdbFeature, OdbFeatureCounts, OdbFeatureLimits,
     OdbFeatures, OdbHole, OdbPoint, OdbSegment, OdbSlot, OdbSymbol, OdbSymbolShape, OdbUnits,
 };
+pub use odb_keys::{parse_keys, OdbKeys};
+pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetlist};
+pub use odb_text::OdbTextLimits;
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
 pub use parse::parse_gerber;
 pub use settings::{ImportSettings, ZeroOmission};
