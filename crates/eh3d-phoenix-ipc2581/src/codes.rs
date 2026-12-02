@@ -46,6 +46,9 @@ pub const ZONE_CUT_BACK: &str = "PHOENIX-IPC2581-018";
 /// Pours of different nets and the same priority are closer than their clearance and none can give
 /// way: both are written as they are.
 pub const ZONES_TOO_CLOSE: &str = "PHOENIX-IPC2581-019";
+/// The keep-away around the copper of other nets was written for the pours, as sets of negative
+/// polarity.
+pub const ZONE_ISOLATION: &str = "PHOENIX-IPC2581-020";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -295,6 +298,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "異なるネットのベタがクリアランスより近接しています",
             "不同网络的铺铜间距小于其间隙",
             "Preenchimentos de redes diferentes mais próximos do que a sua folga",
+        ],
+    ),
+    (
+        ZONE_ISOLATION,
+        [
+            "Keep-away around the copper of other nets written for the pours",
+            "Separación alrededor del cobre de otras redes escrita para los rellenos",
+            "Abstand um das Kupfer anderer Netze für die Füllungen geschrieben",
+            "Dégagement autour du cuivre des autres réseaux écrit pour les remplissages",
+            "Distanza attorno al rame delle altre reti scritta per i riempimenti",
+            "ベタ用に他ネットの銅箔まわりのクリアランスを書き出しました",
+            "已为铺铜写入其他网络铜箔周围的间隙",
+            "Folga em redor do cobre de outras redes escrita para os preenchimentos",
         ],
     ),
 ];

@@ -13,9 +13,12 @@
 //! packages (the arcs of the outline are curve steps), the placed parts, the nets with their pins, and for each copper layer the pads, the
 //! vias, the tracks (with arcs) and the outlines of the zones, grouped by net, the lines of the
 //! dimensions and their texts on a layer of the function DOCUMENT, and a basic bill of materials.
-//! **What is left out** is reported (`PHOENIX-IPC2581-006`): the silkscreen items, the copper
-//! fill of the zones, the texts of the dimensions when the settings say so,
-//! the other documentation layers and the stack-up.
+//! After each zone come the keep-aways of the clearance around the copper of other nets, as a set
+//! of negative polarity (see the module `isolation`), so that a program that reads a zone as filled
+//! copper does not cover the pads, tracks and vias of other nets.
+//! **What is left out** is reported (`PHOENIX-IPC2581-006`): the silkscreen items, the thermal
+//! reliefs, the pull-back from the board edge and the islands of the zones, the texts of the
+//! dimensions when the settings say so, the other documentation layers and the stack-up.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
@@ -32,9 +35,11 @@ use serde::Serialize;
 
 use crate::codes::{
     Finding, Ipc2581Error, Severity, LEFT_OUT, LIMIT_EXCEEDED, NO_OUTLINE, PAD_NO_LAYER,
-    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK,
+    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK, ZONE_ISOLATION,
 };
 use crate::settings::Ipc2581Settings;
+
+mod isolation;
 
 /// The name of the format of the JSON summary.
 pub const SUMMARY_FORMAT: &str = "phoenix-ipc2581/1";
@@ -894,14 +899,29 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             }
             by_layer.entry(i).or_default().push((*zone_id, zone));
         }
-        let (mut cut_back, mut too_close) = (0_usize, 0_usize);
+        let (mut cut_back, mut too_close, mut kept_away) = (0_usize, 0_usize, 0_usize);
         for (i, zones) in by_layer {
             let placed = pour_order(board, zones.clone()).map_err(|why| {
                 Ipc2581Error::new(ZONES_OVERLAP, format!("layer {}: {why}", layers[i].name))
             })?;
             counts.zones += placed.len();
             too_close += pours_too_close(board, &zones).len();
-            if placed.iter().all(|(_, _, higher)| higher.is_empty()) {
+            // what each pour keeps away from, as a set of negative polarity that comes after it
+            let keeps: Vec<Option<(Element, usize)>> = placed
+                .iter()
+                .map(|(_, zone, _)| {
+                    isolation::isolation_set(
+                        board,
+                        zone,
+                        layers[i].id,
+                        settings.include_tracks,
+                        &via_layers,
+                    )
+                })
+                .collect();
+            if placed.iter().all(|(_, _, higher)| higher.is_empty())
+                && keeps.iter().all(Option::is_none)
+            {
                 for (_, zone) in &zones {
                     let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
                     sets[i]
@@ -911,7 +931,7 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 }
                 continue;
             }
-            for (_, zone, higher) in &placed {
+            for ((_, zone, higher), keep) in placed.iter().zip(keeps) {
                 cut_back += higher.len();
                 let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
                 ordered[i].push(
@@ -922,7 +942,19 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 if !higher.is_empty() {
                     ordered[i].push(cut_back_set(zone, higher));
                 }
+                if let Some((set, objects)) = keep {
+                    kept_away += objects;
+                    ordered[i].push(set);
+                }
             }
+        }
+        if kept_away > 0 {
+            findings.push(Finding::new(
+                ZONE_ISOLATION,
+                Severity::Info,
+                None,
+                format!("{kept_away} keep-away(s)"),
+            ));
         }
         if too_close > 0 {
             findings.push(Finding::new(
@@ -1075,7 +1107,10 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         left.push("the tracks".to_owned());
     }
     if board.zones.values().any(|z| z.outline.len() >= 3) && settings.include_zones {
-        left.push("the copper fill of the zones".to_owned());
+        left.push(
+            "the thermal reliefs, the pull-back from the board edge and the islands of the zones"
+                .to_owned(),
+        );
     }
     if board
         .layers
