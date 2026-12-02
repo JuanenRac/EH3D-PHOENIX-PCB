@@ -83,7 +83,7 @@ pub use import::{import_file, import_files, Content, ImportedFile, ImportedSet};
 pub use model::{
     Aperture, ApertureShape, DrillFile, GerberLayer, Hit, Item, MacroShape, Slot, Units, P,
 };
-pub use odb::{parse_matrix, OdbContext, OdbLayer, OdbLayerKind, OdbLimits, OdbMatrix};
+pub use odb::{parse_matrix, OdbAddType, OdbContext, OdbLayer, OdbLayerKind, OdbLimits, OdbMatrix};
 pub use odb_archive::{
     read_odb_archive, read_odb_package, ArchiveEntry, ArchiveLimits, OdbJob, OdbPackage,
 };
