@@ -85,6 +85,35 @@ pub enum OdbLayerKind {
     Component,
     /// A core or a prepreg.
     Dielectric,
+    /// A mask of another kind than the solder mask (the cover of a flex part, a stiffener).
+    Mask,
+}
+
+/// What a layer adds to the stack of a rigid-flex job (the key `ADD_TYPE` of the matrix).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OdbAddType {
+    /// The cover film of a flex part.
+    Coverlay,
+    /// The pure adhesive of a flex part.
+    PgFlex,
+    /// A stiffener.
+    Stiffener,
+    /// A word that this reader does not know, kept as it was written (in upper case).
+    Other(String),
+}
+
+impl OdbAddType {
+    /// The kind of a word of the file (in any case); `None` for an empty word.
+    pub fn from_word(word: &str) -> Option<OdbAddType> {
+        let word = word.trim().to_ascii_uppercase();
+        match word.as_str() {
+            "" => None,
+            "COVERLAY" => Some(OdbAddType::Coverlay),
+            "PG_FLEX" => Some(OdbAddType::PgFlex),
+            "STIFFENER" => Some(OdbAddType::Stiffener),
+            _ => Some(OdbAddType::Other(word)),
+        }
+    }
 }
 
 impl OdbLayerKind {
@@ -102,6 +131,7 @@ impl OdbLayerKind {
             "DOCUMENT" => OdbLayerKind::Document,
             "COMPONENT" => OdbLayerKind::Component,
             "DIELECTRIC" => OdbLayerKind::Dielectric,
+            "MASK" => OdbLayerKind::Mask,
             _ => return None,
         })
     }
@@ -128,6 +158,8 @@ pub struct OdbLayer {
     pub kind: OdbLayerKind,
     /// True for a positive layer (the default), false for a negative one.
     pub positive: bool,
+    /// What the layer adds to the stack of a rigid-flex job, when the matrix says so.
+    pub add_type: Option<OdbAddType>,
 }
 
 /// The matrix of a job.
@@ -146,6 +178,17 @@ impl OdbMatrix {
             .iter()
             .filter(|l| l.context == OdbContext::Board && l.kind.is_copper())
             .collect()
+    }
+
+    /// True when a layer says that the job is rigid-flex: a cover film, a flex adhesive or a
+    /// stiffener in the stack.
+    pub fn is_rigid_flex(&self) -> bool {
+        self.layers.iter().any(|l| {
+            matches!(
+                l.add_type,
+                Some(OdbAddType::Coverlay | OdbAddType::PgFlex | OdbAddType::Stiffener)
+            )
+        })
     }
 
     /// The role that each layer of the board has in the files of the suite, told from its kind
@@ -211,6 +254,7 @@ struct Pending {
     context: Option<OdbContext>,
     kind: Option<OdbLayerKind>,
     positive: Option<bool>,
+    add_type: Option<OdbAddType>,
 }
 
 fn magic_refusal(bytes: &[u8]) -> Option<&'static str> {
@@ -238,6 +282,11 @@ pub fn parse_matrix(bytes: &[u8], limits: &OdbLimits) -> Result<OdbMatrix, GbrEr
     if let Some(what) = magic_refusal(bytes) {
         return Err(refuse(0, what));
     }
+    if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
+        return Err(refuse(0, "UTF-16 text is not read; give the file as UTF-8"));
+    }
+    // A byte order mark of UTF-8 is taken off; text in another coding (Latin-1) is not UTF-8.
+    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf][..]).unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).map_err(|_| refuse(0, "the file is not UTF-8 text"))?;
     if text
         .chars()
@@ -343,6 +392,9 @@ fn read_field(pending: &mut Pending, key: &str, value: &str, line: usize) -> Res
                     .ok_or_else(|| refuse(line, format!("the layer type {value} is not read")))?,
             );
         }
+        "ADD_TYPE" => {
+            pending.add_type = OdbAddType::from_word(value);
+        }
         "POLARITY" => {
             pending.positive = Some(match value.to_ascii_uppercase().as_str() {
                 "POSITIVE" => true,
@@ -416,6 +468,7 @@ fn close_block(
         context: pending.context.unwrap_or(OdbContext::Board),
         kind,
         positive: pending.positive.unwrap_or(true),
+        add_type: pending.add_type,
     });
     Ok(())
 }
@@ -585,6 +638,60 @@ mod tests {
         assert_eq!(small(|l| l.max_line_chars = 4), LIMIT_EXCEEDED);
         assert_eq!(small(|l| l.max_layers = 3), LIMIT_EXCEEDED);
         assert_eq!(small(|l| l.max_steps = 0), LIMIT_EXCEEDED);
+    }
+
+    #[test]
+    fn a_mask_layer_and_the_add_type_of_a_rigid_flex_stack_are_read() {
+        let text = "LAYER {\n ROW=1\n TYPE=SIGNAL\n NAME=top\n}\nLAYER {\n ROW=2\n TYPE=DIELECTRIC\n NAME=cover\n ADD_TYPE=coverlay\n}\nLAYER {\n ROW=3\n TYPE=MASK\n NAME=stiff\n ADD_TYPE=STIFFENER\n}\nLAYER {\n ROW=4\n TYPE=DIELECTRIC\n NAME=glue\n ADD_TYPE=PG_FLEX\n}\nLAYER {\n ROW=5\n TYPE=DIELECTRIC\n NAME=odd\n ADD_TYPE=Made_Up\n}\nLAYER {\n ROW=6\n TYPE=DIELECTRIC\n NAME=none\n ADD_TYPE=\n}\n";
+        let m = parse_matrix(text.as_bytes(), &OdbLimits::default()).unwrap();
+        assert_eq!(m.layers[0].add_type, None);
+        assert_eq!(m.layers[1].add_type, Some(OdbAddType::Coverlay));
+        assert_eq!(m.layers[2].kind, OdbLayerKind::Mask);
+        assert_eq!(m.layers[2].add_type, Some(OdbAddType::Stiffener));
+        assert_eq!(m.layers[3].add_type, Some(OdbAddType::PgFlex));
+        assert_eq!(
+            m.layers[4].add_type,
+            Some(OdbAddType::Other("MADE_UP".to_owned()))
+        );
+        assert_eq!(m.layers[5].add_type, None);
+        assert!(m.is_rigid_flex());
+        assert_eq!(m.copper_layers().len(), 1);
+        assert_eq!(m.roles()[2].1, None);
+    }
+
+    #[test]
+    fn a_job_with_no_flex_layer_is_not_rigid_flex() {
+        let m = parse_matrix(four_layers().as_bytes(), &OdbLimits::default()).unwrap();
+        assert!(!m.is_rigid_flex());
+        let other = "LAYER {\n ROW=1\n TYPE=DIELECTRIC\n NAME=a\n ADD_TYPE=OTHER\n}\n";
+        let m = parse_matrix(other.as_bytes(), &OdbLimits::default()).unwrap();
+        assert!(!m.is_rigid_flex());
+    }
+
+    #[test]
+    fn a_utf8_byte_order_mark_is_taken_off_and_utf16_and_latin1_are_refused() {
+        let limits = OdbLimits::default();
+        let plain = four_layers();
+        let mut with_mark = vec![0xef, 0xbb, 0xbf];
+        with_mark.extend(plain.as_bytes());
+        assert_eq!(
+            parse_matrix(&with_mark, &limits),
+            parse_matrix(plain.as_bytes(), &limits)
+        );
+        assert!(parse_matrix(&with_mark, &limits).is_ok());
+        let mut utf16: Vec<u8> = vec![0xff, 0xfe];
+        for unit in plain.encode_utf16() {
+            utf16.extend(unit.to_le_bytes());
+        }
+        let e = parse_matrix(&utf16, &limits).unwrap_err();
+        assert_eq!(e.code, ODB_UNSUPPORTED);
+        assert!(e.detail.contains("UTF-16"), "{e}");
+        let mut latin1 = plain.into_bytes();
+        let at = latin1.windows(4).position(|w| w == b"top\n").unwrap();
+        latin1.splice(at..at + 3, [b't', 0xf3, b'p']);
+        let e = parse_matrix(&latin1, &limits).unwrap_err();
+        assert_eq!(e.code, ODB_UNSUPPORTED);
+        assert!(e.detail.contains("UTF-8"), "{e}");
     }
 
     #[test]

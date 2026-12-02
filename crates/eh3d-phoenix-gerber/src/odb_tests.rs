@@ -19,7 +19,7 @@ impl Lcg {
     }
 }
 
-const KINDS: [(&str, OdbLayerKind); 11] = [
+const KINDS: [(&str, OdbLayerKind); 12] = [
     ("SIGNAL", OdbLayerKind::Signal),
     ("POWER_GROUND", OdbLayerKind::PowerGround),
     ("MIXED", OdbLayerKind::Mixed),
@@ -31,6 +31,7 @@ const KINDS: [(&str, OdbLayerKind); 11] = [
     ("DOCUMENT", OdbLayerKind::Document),
     ("COMPONENT", OdbLayerKind::Component),
     ("DIELECTRIC", OdbLayerKind::Dielectric),
+    ("MASK", OdbLayerKind::Mask),
 ];
 
 /// The layers that were written: the row, the name, the index of the kind, whether it is of the
