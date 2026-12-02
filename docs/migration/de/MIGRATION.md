@@ -32,6 +32,7 @@ Diese Seite stellt die Begriffe und Befehle von EAGLE und KiCad denen dieses Pro
 | EAGLE ULP | nein | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` und `.kicad_sch` auch in den Befehlen, die eine Platine oder einen Schaltplan nehmen | KiCad 8: `kicad-export` |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

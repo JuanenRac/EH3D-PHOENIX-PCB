@@ -32,6 +32,7 @@
 | EAGLE ULP | いいえ | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` と `.kicad_sch` は、基板や回路図を受け取る他のコマンドでも使えます | KiCad 8: `kicad-export` |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 
