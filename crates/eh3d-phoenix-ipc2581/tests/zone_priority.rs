@@ -8,7 +8,7 @@
 
 use eh3d_phoenix_board::{Board, Id, Layer, LayerKind, Net, Zone};
 use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
-use eh3d_phoenix_ipc2581::codes::{ZONES_OVERLAP, ZONE_CUT_BACK};
+use eh3d_phoenix_ipc2581::codes::{ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK};
 use eh3d_phoenix_ipc2581::{export, Ipc2581, Ipc2581Settings};
 use eh3d_phoenix_model::{Nm, ObjectId, Point};
 
@@ -246,4 +246,67 @@ fn the_file_is_the_same_each_time() {
     let mut b = board();
     b.set_zone_priority(id(34), 1);
     assert_eq!(written(&b).0.xml, written(&b).0.xml);
+}
+
+/// A pour from x0 to x1, in tenths of a millimetre, over the same band as the others.
+fn strip(x0: i64, x1: i64) -> Vec<Point> {
+    let at = |x: i64, y: i64| Point::from_nm(x * 100_000, y * 1_000_000).unwrap();
+    vec![at(x0, 1), at(x1, 1), at(x1, 9), at(x0, 9)]
+}
+
+#[test]
+fn a_pour_closer_than_the_clearance_is_cut_back_from_the_pour_that_wins() {
+    // the pour that wins starts at 12.1 mm, 0.1 mm from the end of the other: less than 0.2 mm
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(121, 190);
+    b.set_zone_priority(id(34), 1);
+    let (out, root) = written(&b);
+    let sets = top_sets(&root);
+    assert_eq!(sets.len(), 3);
+    assert_eq!(sets[1].attr("polarity"), Some("NEGATIVE"));
+    assert!((polygon_left(sets[1]) - 12.1).abs() < 1e-9);
+    assert_eq!(line_widths(sets[1]), vec!["0.4"]);
+    assert!(has_cut_back(&out));
+    assert!(!out.findings.iter().any(|f| f.code == ZONES_TOO_CLOSE));
+    // the larger of the two clearances decides how near is too near
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(124, 190);
+    b.set_zone_priority(id(34), 1);
+    assert!(!has_cut_back(&written(&b).0));
+    b.zones.get_mut(&id(30)).unwrap().clearance = Nm::new(500_000).unwrap();
+    let (out, root) = written(&b);
+    assert!(has_cut_back(&out));
+    assert_eq!(line_widths(top_sets(&root)[1]), vec!["1"]);
+}
+
+#[test]
+fn a_pour_at_the_clearance_or_farther_is_left_as_it_is() {
+    for start in [122, 123, 150] {
+        let mut b = board();
+        b.zones.get_mut(&id(34)).unwrap().outline = strip(start, 190);
+        b.set_zone_priority(id(34), 1);
+        let (out, root) = written(&b);
+        assert_eq!(top_sets(&root).len(), 2, "{start}");
+        assert!(!has_cut_back(&out), "{start}");
+        assert!(
+            !out.findings.iter().any(|f| f.code == ZONES_TOO_CLOSE),
+            "{start}"
+        );
+    }
+}
+
+#[test]
+fn pours_closer_than_the_clearance_with_one_priority_are_said_not_stopped() {
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(121, 190);
+    let (out, root) = written(&b);
+    // neither can give way: both are written as they are, and the export says so
+    let sets = top_sets(&root);
+    assert_eq!(sets.len(), 2);
+    assert!(sets.iter().all(|s| s.attr("polarity").is_none()));
+    assert!(out.findings.iter().any(|f| f.code == ZONES_TOO_CLOSE));
+    // of one net they are one pour as far as the files go, and there is nothing to say
+    b.zones.get_mut(&id(34)).unwrap().net = id(7);
+    let (out, _) = written(&b);
+    assert!(!out.findings.iter().any(|f| f.code == ZONES_TOO_CLOSE));
 }

@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The order of the pours of a layer and which of them win, also over a pour that does not lie over
+//! another but is closer than the larger of the two clearances.
+
+use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
+use eh3d_phoenix_board::{Board, Id, Zone};
+use eh3d_phoenix_model::{Nm, ObjectId, Point};
+
+fn id(n: u16) -> Id {
+    ObjectId::from_parts(1_700_000_000_000, n, u64::from(n)).unwrap()
+}
+
+/// A square of 4 mm with its left edge at `x` tenths of a millimetre.
+fn zone(net: u16, x: i64, clearance_nm: i64) -> Zone {
+    let at = |dx: i64, y: i64| Point::from_nm((x + dx) * 100_000, y * 1_000_000).unwrap();
+    Zone {
+        net: id(net),
+        layer: id(1),
+        outline: vec![at(0, 0), at(40, 0), at(40, 4), at(0, 4)],
+        clearance: Nm::new(clearance_nm).unwrap(),
+        cutouts: Vec::new(),
+    }
+}
+
+fn pair(gap_tenths: i64, clearance_nm: i64) -> (Zone, Zone) {
+    (
+        zone(2, 0, clearance_nm),
+        zone(3, 40 + gap_tenths, clearance_nm),
+    )
+}
+
+#[test]
+fn a_pour_within_the_clearance_of_another_net_is_cut_back_from_the_one_that_wins() {
+    let (a, b) = pair(1, 200_000);
+    let mut board = Board::default();
+    board.set_zone_priority(id(11), 1);
+    let placed = pour_order(&board, vec![(id(10), &a), (id(11), &b)]).unwrap();
+    assert_eq!(placed.len(), 2);
+    assert_eq!(placed[0].0, id(10));
+    assert_eq!(placed[0].2.len(), 1);
+    assert!(placed[1].2.is_empty());
+    // the other way round: the pour with the smaller id wins
+    board.set_zone_priority(id(11), -1);
+    let placed = pour_order(&board, vec![(id(10), &a), (id(11), &b)]).unwrap();
+    assert_eq!(placed[0].0, id(11));
+    assert_eq!(placed[1].0, id(10));
+}
+
+#[test]
+fn a_pour_at_the_clearance_or_beyond_is_not_cut_back() {
+    let mut board = Board::default();
+    board.set_zone_priority(id(11), 1);
+    for gap in [2, 3, 50] {
+        let (a, b) = pair(gap, 200_000);
+        let placed = pour_order(&board, vec![(id(10), &a), (id(11), &b)]).unwrap();
+        assert!(placed.iter().all(|p| p.2.is_empty()), "{gap}");
+    }
+    // a clearance of zero never makes two pours near
+    let (a, b) = pair(1, 0);
+    let placed = pour_order(&board, vec![(id(10), &a), (id(11), &b)]).unwrap();
+    assert!(placed.iter().all(|p| p.2.is_empty()));
+}
+
+#[test]
+fn pours_of_one_priority_that_are_near_are_listed_and_not_refused() {
+    let board = Board::default();
+    let (a, b) = pair(1, 200_000);
+    let both = vec![(id(10), &a), (id(11), &b)];
+    assert!(pour_order(&board, both.clone()).is_ok());
+    assert_eq!(pours_too_close(&board, &both), vec![(id(10), id(11))]);
+    // of one net, far apart, or of different priorities they are not listed
+    let (c, d) = pair(5, 200_000);
+    assert!(pours_too_close(&board, &[(id(10), &c), (id(11), &d)]).is_empty());
+    let same_net = zone(2, 41, 200_000);
+    assert!(pours_too_close(&board, &[(id(10), &a), (id(11), &same_net)]).is_empty());
+    let mut ranked = Board::default();
+    ranked.set_zone_priority(id(11), 1);
+    assert!(pours_too_close(&ranked, &both).is_empty());
+}
+
+#[test]
+fn pours_over_each_other_with_one_priority_are_still_refused() {
+    let board = Board::default();
+    let a = zone(2, 0, 200_000);
+    let b = zone(3, 20, 200_000);
+    let error = pour_order(&board, vec![(id(10), &a), (id(11), &b)]).unwrap_err();
+    assert!(error.contains("priority 0"), "{error}");
+}

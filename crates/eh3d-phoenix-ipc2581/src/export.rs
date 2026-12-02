@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::zone_order::pour_order;
+use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
     Board, Footprint, Id, LayerKind, Pad, PadRef, PadShape, Segment, Side, SilkItem, Track, Via,
     Zone,
@@ -32,7 +32,7 @@ use serde::Serialize;
 
 use crate::codes::{
     Finding, Ipc2581Error, Severity, LEFT_OUT, LIMIT_EXCEEDED, NO_OUTLINE, PAD_NO_LAYER,
-    ZONES_OVERLAP, ZONE_CUT_BACK,
+    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK,
 };
 use crate::settings::Ipc2581Settings;
 
@@ -894,12 +894,13 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             }
             by_layer.entry(i).or_default().push((*zone_id, zone));
         }
-        let mut cut_back = 0_usize;
+        let (mut cut_back, mut too_close) = (0_usize, 0_usize);
         for (i, zones) in by_layer {
             let placed = pour_order(board, zones.clone()).map_err(|why| {
                 Ipc2581Error::new(ZONES_OVERLAP, format!("layer {}: {why}", layers[i].name))
             })?;
             counts.zones += placed.len();
+            too_close += pours_too_close(board, &zones).len();
             if placed.iter().all(|(_, _, higher)| higher.is_empty()) {
                 for (_, zone) in &zones {
                     let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
@@ -922,6 +923,14 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     ordered[i].push(cut_back_set(zone, higher));
                 }
             }
+        }
+        if too_close > 0 {
+            findings.push(Finding::new(
+                ZONES_TOO_CLOSE,
+                Severity::Warning,
+                None,
+                format!("{too_close} pair(s) of pours"),
+            ));
         }
         if cut_back > 0 {
             findings.push(Finding::new(

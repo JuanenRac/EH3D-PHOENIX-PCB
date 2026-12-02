@@ -68,7 +68,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 25] = [
+pub const TITLES: [(&str, [&str; 8]); 26] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -392,6 +392,19 @@ pub const TITLES: [(&str, [&str; 8]); 25] = [
             "優先度の高いゾーンに切り欠きがある部分でも切り戻されました",
             "在更高优先级区域有挖空处同样被裁去",
             "Zona recortada onde a zona de maior prioridade tem um recorte",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-026",
+        [
+            "Pours of different nets closer than their clearance",
+            "Zonas de redes distintas a menos de su separación",
+            "Zonen verschiedener Netze näher als ihr Abstand",
+            "Zones de réseaux différents plus proches que leur dégagement",
+            "Zone di reti diverse più vicine della loro distanza",
+            "異なるネットのゾーンがクリアランスより近接しています",
+            "不同网络的敷铜区域间距小于其间隙",
+            "Zonas de redes diferentes mais próximas do que a sua folga",
         ],
     ),
 ];

@@ -43,6 +43,9 @@ pub const READ_ZIP_NO_IPC2581: &str = "PHOENIX-IPC2581-016";
 pub const ZONES_OVERLAP: &str = "PHOENIX-IPC2581-017";
 /// A pour was cut back from a pour of a higher priority that lies over it.
 pub const ZONE_CUT_BACK: &str = "PHOENIX-IPC2581-018";
+/// Pours of different nets and the same priority are closer than their clearance and none can give
+/// way: both are written as they are.
+pub const ZONES_TOO_CLOSE: &str = "PHOENIX-IPC2581-019";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -279,6 +282,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "優先度の高いベタによりベタが削られました",
             "铺铜被更高优先级的铺铜裁剪",
             "Preenchimento recortado por um preenchimento de maior prioridade",
+        ],
+    ),
+    (
+        ZONES_TOO_CLOSE,
+        [
+            "Pours of different nets closer than their clearance",
+            "Rellenos de redes distintas a menos de su separación",
+            "Füllungen verschiedener Netze näher als ihr Abstand",
+            "Remplissages de réseaux différents plus proches que leur dégagement",
+            "Riempimenti di reti diverse più vicini della loro distanza",
+            "異なるネットのベタがクリアランスより近接しています",
+            "不同网络的铺铜间距小于其间隙",
+            "Preenchimentos de redes diferentes mais próximos do que a sua folga",
         ],
     ),
 ];

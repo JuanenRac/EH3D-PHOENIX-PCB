@@ -62,6 +62,9 @@ pub const ZONES_OVERLAP: &str = "PHOENIX-EXPORT-023";
 pub const ZONE_CUT_BACK: &str = "PHOENIX-EXPORT-024";
 /// A pour was cut back where the pour of a higher priority has a cutout, which is not given back.
 pub const ZONE_CUT_AT_HOLE: &str = "PHOENIX-EXPORT-025";
+/// Pours of different nets and the same priority are closer than their clearance and none can give
+/// way: both are written as they are.
+pub const ZONES_TOO_CLOSE: &str = "PHOENIX-EXPORT-026";
 
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -95,6 +98,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (
         ZONE_CUT_AT_HOLE,
         "Pour cut back where a pour of higher priority has a cutout",
+    ),
+    (
+        ZONES_TOO_CLOSE,
+        "Pours of different nets closer than their clearance",
     ),
 ];
 

@@ -291,3 +291,77 @@ fn the_export_is_the_same_each_time() {
     let second = build(&b, &Profile::default()).unwrap();
     assert_eq!(layer_text(&first, id(1)), layer_text(&second, id(1)));
 }
+
+/// A pour from x0 to x1, in tenths of a millimetre, over the same band as the others.
+fn strip(x0: i64, x1: i64) -> Vec<Point> {
+    let at = |x: i64, y: i64| Point::from_nm(x * 100_000, y * 1_000_000).unwrap();
+    vec![at(x0, 1), at(x1, 1), at(x1, 9), at(x0, 9)]
+}
+
+#[test]
+fn a_pour_closer_than_the_clearance_is_cut_back_from_the_pour_that_wins() {
+    // the pour that wins starts at 12.1 mm, 0.1 mm from the end of the other: less than 0.2 mm
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(121, 190);
+    b.set_zone_priority(id(34), 1);
+    let set = build(&b, &Profile::default()).unwrap();
+    let text = layer_text(&set, id(1));
+    assert!(eh3d_parser_gerber::parse(text).is_clean());
+    let lefts = dark_region_lefts(text);
+    assert!(lefts.len() == 2 && (lefts[0] - 1.0).abs() < 1e-9 && (lefts[1] - 12.1).abs() < 1e-6);
+    // the outline of the pour that wins and a line of 0.4 mm along its edge are cleared
+    assert!(clear_region_points(text)
+        .iter()
+        .any(|(x, _)| (x - 12.1).abs() < 1e-6));
+    assert!(has_pen(text, 0.4));
+    let codes = codes_of(&set);
+    assert!(codes.iter().any(|c| c == "PHOENIX-EXPORT-024"));
+    assert!(!codes.iter().any(|c| c == "PHOENIX-EXPORT-023"));
+    assert!(!codes.iter().any(|c| c == "PHOENIX-EXPORT-026"));
+    assert!(verify(&b, &Profile::default(), &set).is_empty());
+    // the larger of the two clearances decides how near is too near
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(124, 190);
+    b.set_zone_priority(id(34), 1);
+    let set = build(&b, &Profile::default()).unwrap();
+    assert!(!codes_of(&set).iter().any(|c| c == "PHOENIX-EXPORT-024"));
+    b.zones.get_mut(&id(30)).unwrap().clearance = Nm::new(500_000).unwrap();
+    let set = build(&b, &Profile::default()).unwrap();
+    assert!(codes_of(&set).iter().any(|c| c == "PHOENIX-EXPORT-024"));
+    assert!(has_pen(layer_text(&set, id(1)), 1.0));
+}
+
+#[test]
+fn a_pour_at_the_clearance_or_farther_is_left_as_it_is() {
+    for start in [122, 123, 150] {
+        let mut b = board();
+        b.zones.get_mut(&id(34)).unwrap().outline = strip(start, 190);
+        b.set_zone_priority(id(34), 1);
+        let set = build(&b, &Profile::default()).unwrap();
+        let text = layer_text(&set, id(1));
+        assert!(clear_region_points(text).is_empty(), "{start}");
+        assert_eq!(clear_strokes(text), 0, "{start}");
+        let codes = codes_of(&set);
+        assert!(!codes.iter().any(|c| c == "PHOENIX-EXPORT-024"), "{start}");
+        assert!(!codes.iter().any(|c| c == "PHOENIX-EXPORT-026"), "{start}");
+    }
+}
+
+#[test]
+fn pours_closer_than_the_clearance_with_one_priority_are_said_not_stopped() {
+    let mut b = board();
+    b.zones.get_mut(&id(34)).unwrap().outline = strip(121, 190);
+    let set = build(&b, &Profile::default()).unwrap();
+    let text = layer_text(&set, id(1));
+    // neither can give way: both are written as they are, and the export says so
+    let lefts = dark_region_lefts(text);
+    assert!(lefts.len() == 2 && (lefts[0] - 1.0).abs() < 1e-9 && (lefts[1] - 12.1).abs() < 1e-6);
+    assert!(clear_region_points(text).is_empty());
+    let codes = codes_of(&set);
+    assert!(codes.iter().any(|c| c == "PHOENIX-EXPORT-026"));
+    assert!(!codes.iter().any(|c| c == "PHOENIX-EXPORT-023"));
+    // of one net they are one pour as far as the files go, and there is nothing to say
+    b.zones.get_mut(&id(34)).unwrap().net = id(7);
+    let set = build(&b, &Profile::default()).unwrap();
+    assert!(!codes_of(&set).iter().any(|c| c == "PHOENIX-EXPORT-026"));
+}

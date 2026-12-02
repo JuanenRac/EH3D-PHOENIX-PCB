@@ -13,7 +13,7 @@ use eh3d_parser_gerber::{
     Point as GPoint, Polarity, QuadrantMode, Units, ZeroOmission,
 };
 use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
-use eh3d_phoenix_board::zone_order::pour_order;
+use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
     arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadRef, PadShape, Segment, Via,
     Zone,
@@ -889,6 +889,7 @@ fn collect(
             })
             .map(|(id, z)| (*id, z))
             .collect();
+        let too_close = pours_too_close(board, &written).len();
         let ordered = match pour_order(board, written) {
             Ok(ordered) => ordered,
             Err(why) => {
@@ -926,6 +927,13 @@ fn collect(
                 codes::ZONE_CUT_BACK,
                 Severity::Info,
                 &format!("{cut_back} pour(s) on one layer"),
+            ));
+        }
+        if too_close > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::ZONES_TOO_CLOSE,
+                Severity::Warning,
+                &format!("{too_close} pair(s) of pours on one layer"),
             ));
         }
         if cut_at_hole > 0 {
