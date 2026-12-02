@@ -17,6 +17,12 @@ pub struct Ipc2581Settings {
     pub include_tracks: bool,
     /// Write the zones, as their outlines.
     pub include_zones: bool,
+    /// Keep the zones this far from the board edge and from the edges of its openings, in
+    /// nanometres: after the zones of each layer a set of negative polarity takes a strip along
+    /// the outline as wide as twice this distance out of them (as the Gerber files do with the
+    /// setting of the same name of the manufacturing profile). Zero writes the zones up to the
+    /// edge.
+    pub zone_edge_clearance_nm: i64,
     /// Write the lines of the dimensions on a layer of the function DOCUMENT.
     pub include_dimensions: bool,
     /// Write the texts of the dimensions (their measures) on that layer too; with
@@ -77,6 +83,7 @@ impl Default for Ipc2581Settings {
             include_bom: true,
             include_tracks: true,
             include_zones: true,
+            zone_edge_clearance_nm: 0,
             include_dimensions: true,
             include_dimension_texts: true,
             dimension_text_height_nm: 0,
@@ -145,6 +152,9 @@ impl Ipc2581Settings {
                 "include_bom" => s.include_bom = parse_bool(value).ok_or_else(bad)?,
                 "include_tracks" => s.include_tracks = parse_bool(value).ok_or_else(bad)?,
                 "include_zones" => s.include_zones = parse_bool(value).ok_or_else(bad)?,
+                "zone_edge_clearance_nm" => {
+                    s.zone_edge_clearance_nm = value.parse().map_err(|_| bad())?;
+                }
                 "include_dimensions" => s.include_dimensions = parse_bool(value).ok_or_else(bad)?,
                 "include_dimension_texts" => {
                     s.include_dimension_texts = parse_bool(value).ok_or_else(bad)?;
@@ -205,6 +215,12 @@ impl Ipc2581Settings {
             return Err(Ipc2581Error::new(
                 SETTINGS_INVALID,
                 "dimension_text_height_nm must be between 0 and 1000000000",
+            ));
+        }
+        if !(0..=10_000_000).contains(&self.zone_edge_clearance_nm) {
+            return Err(Ipc2581Error::new(
+                SETTINGS_INVALID,
+                "zone_edge_clearance_nm must be between 0 and 10000000",
             ));
         }
         if !(1..=100_000_000).contains(&self.max_items) {
@@ -291,6 +307,22 @@ mod tests {
             .unwrap();
         assert!(!s.d356_include_smd);
         assert_eq!(s.d356_unconnected_name, "NONET");
+    }
+
+    #[test]
+    fn the_distance_of_the_zones_from_the_board_edge_is_a_setting_with_a_range() {
+        assert_eq!(Ipc2581Settings::default().zone_edge_clearance_nm, 0);
+        let s = Ipc2581Settings::parse("zone_edge_clearance_nm = 300000\n").unwrap();
+        assert_eq!(s.zone_edge_clearance_nm, 300_000);
+        for line in [
+            "zone_edge_clearance_nm = -1",
+            "zone_edge_clearance_nm = 10000001",
+            "zone_edge_clearance_nm = wide",
+        ] {
+            let e = Ipc2581Settings::parse(line).unwrap_err();
+            assert_eq!(e.code, SETTINGS_INVALID, "{line}");
+            assert!(e.detail.contains("zone_edge_clearance_nm"), "{line}");
+        }
     }
 
     #[test]

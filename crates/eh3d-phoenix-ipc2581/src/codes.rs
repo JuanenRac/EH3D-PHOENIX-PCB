@@ -49,6 +49,8 @@ pub const ZONES_TOO_CLOSE: &str = "PHOENIX-IPC2581-019";
 /// The keep-away around the copper of other nets was written for the pours, as sets of negative
 /// polarity.
 pub const ZONE_ISOLATION: &str = "PHOENIX-IPC2581-020";
+/// The pours were kept off the board edge by a set of negative polarity along the outline.
+pub const ZONE_EDGE_PULL_BACK: &str = "PHOENIX-IPC2581-021";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -311,6 +313,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ベタ用に他ネットの銅箔まわりのクリアランスを書き出しました",
             "已为铺铜写入其他网络铜箔周围的间隙",
             "Folga em redor do cobre de outras redes escrita para os preenchimentos",
+        ],
+    ),
+    (
+        ZONE_EDGE_PULL_BACK,
+        [
+            "Pours kept off the board edge",
+            "Rellenos separados del borde de la placa",
+            "Füllungen vom Platinenrand ferngehalten",
+            "Remplissages tenus à distance du bord de la carte",
+            "Riempimenti tenuti lontani dal bordo della scheda",
+            "ベタを基板外形から離して書き出しました",
+            "铺铜已与板边保持距离",
+            "Preenchimentos afastados do limite da placa",
         ],
     ),
 ];

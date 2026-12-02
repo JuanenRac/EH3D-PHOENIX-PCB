@@ -17,7 +17,8 @@
 //! of negative polarity (see the module `isolation`), so that a program that reads a zone as filled
 //! copper does not cover the pads, tracks and vias of other nets.
 //! **What is left out** is reported (`PHOENIX-IPC2581-006`): the silkscreen items, the thermal
-//! reliefs, the pull-back from the board edge and the islands of the zones, the texts of the
+//! reliefs, the pull-back from the board edge (unless `zone_edge_clearance_nm` is set) and the
+//! islands of the zones, the texts of the
 //! dimensions when the settings say so, the other documentation layers and the stack-up.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,7 +36,7 @@ use serde::Serialize;
 
 use crate::codes::{
     Finding, Ipc2581Error, Severity, LEFT_OUT, LIMIT_EXCEEDED, NO_OUTLINE, PAD_NO_LAYER,
-    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK, ZONE_ISOLATION,
+    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK, ZONE_EDGE_PULL_BACK, ZONE_ISOLATION,
 };
 use crate::settings::Ipc2581Settings;
 
@@ -403,7 +404,13 @@ fn package_names(board: &Board) -> BTreeMap<Id, String> {
 
 /// The board outline as a polygon whose edges that are arcs are curve steps.
 fn outline_steps(board: &Board) -> Element {
-    let mut polygon = el("Polygon");
+    outline_path(el("Polygon"), board)
+}
+
+/// The steps of the outline of the board (the arcs as curve steps) added to `polygon`, which is a
+/// `Polygon` for the profile and a `Polyline` for a line drawn along it.
+fn outline_path(polygon: Element, board: &Board) -> Element {
+    let mut polygon = polygon;
     let n = board.outline.len();
     let arcs = board.usable_outline_arcs();
     if let Some(first) = board.outline.first() {
@@ -900,6 +907,10 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             by_layer.entry(i).or_default().push((*zone_id, zone));
         }
         let (mut cut_back, mut too_close, mut kept_away) = (0_usize, 0_usize, 0_usize);
+        // the pours are kept off the board edge when a distance is set and there is an outline
+        let edge = settings.zone_edge_clearance_nm;
+        let pull_back = edge > 0 && board.outline.len() >= 3;
+        let mut pulled_back = 0_usize;
         for (i, zones) in by_layer {
             let placed = pour_order(board, zones.clone()).map_err(|why| {
                 Ipc2581Error::new(ZONES_OVERLAP, format!("layer {}: {why}", layers[i].name))
@@ -919,7 +930,8 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     )
                 })
                 .collect();
-            if placed.iter().all(|(_, _, higher)| higher.is_empty())
+            if !pull_back
+                && placed.iter().all(|(_, _, higher)| higher.is_empty())
                 && keeps.iter().all(Option::is_none)
             {
                 for (_, zone) in &zones {
@@ -947,6 +959,18 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     ordered[i].push(set);
                 }
             }
+            if pull_back && !placed.is_empty() {
+                ordered[i].push(edge_pull_back_set(board, edge));
+                pulled_back += 1;
+            }
+        }
+        if pulled_back > 0 {
+            findings.push(Finding::new(
+                ZONE_EDGE_PULL_BACK,
+                Severity::Info,
+                None,
+                format!("{pulled_back} layer(s)"),
+            ));
         }
         if kept_away > 0 {
             findings.push(Finding::new(
@@ -1107,10 +1131,12 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         left.push("the tracks".to_owned());
     }
     if board.zones.values().any(|z| z.outline.len() >= 3) && settings.include_zones {
-        left.push(
+        left.push(if settings.zone_edge_clearance_nm > 0 && board.outline.len() >= 3 {
+            "the thermal reliefs and the islands of the zones".to_owned()
+        } else {
             "the thermal reliefs, the pull-back from the board edge and the islands of the zones"
-                .to_owned(),
-        );
+                .to_owned()
+        });
     }
     if board
         .layers
@@ -1215,6 +1241,23 @@ fn cut_back_set(zone: &Zone, higher: &[&Zone]) -> Element {
             );
             set = set.push(el("Features").push(line));
         }
+    }
+    set
+}
+
+/// The set of negative polarity that keeps the pours of a layer off the edge of the board: a line
+/// along the outline (with its arcs) and along each opening, as wide as twice `clearance`, so that
+/// nothing of a pour is left within `clearance` of the edge, as the Gerber files do.
+fn edge_pull_back_set(board: &Board, clearance: i64) -> Element {
+    let line = || {
+        el("LineDesc")
+            .with("lineEnd", "ROUND")
+            .with("lineWidth", mm(clearance.saturating_mul(2)))
+    };
+    let mut set = el("Set").with("polarity", "NEGATIVE");
+    set = set.push(el("Features").push(outline_path(el("Polyline"), board).push(line())));
+    for cutout in board.outline_cutouts.iter().filter(|c| c.len() >= 3) {
+        set = set.push(el("Features").push(polygon_steps(el("Polyline"), cutout).push(line())));
     }
     set
 }
