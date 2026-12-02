@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A bounded reader of the archive of an ODB++ job (`.tgz`, `.tar.gz` or a plain `.tar`), for the
+//! A bounded reader of the archive of an ODB++ job (`.tgz`, `.tar.gz`, a plain `.tar` or a `.zip`), for the
 //! basic subset only: it lists the entries, finds the steps and reads the matrix of the job with
 //! [`crate::odb::parse_matrix`]. Nothing is written to disk: the archive is read in memory.
 //!
@@ -16,9 +16,12 @@
 //! (the format is not valid or not supported); a limit that is reached uses the codes of the limits
 //! and of the size of the input that the other readers of this crate use.
 //!
-//! Not read: the features of the layers, the components, the nets and every other file of the job.
+//! [`read_odb_package`] keeps the archive in memory so that the files of the job can be read one by one
+//! (see `odb_job`); the entries of a ZIP archive follow the same rules for the paths and the limits.
 
-use eh3d_phoenix_ipc2581::zipread::{crc32, inflate};
+use eh3d_phoenix_ipc2581::zipread::{
+    crc32, inflate, list as zip_list, safe_entry_name, unpack as zip_unpack, ZipLimits,
+};
 
 use crate::codes::{GbrError, INPUT_TOO_LARGE, LIMIT_EXCEEDED, ODB_UNSUPPORTED};
 use crate::odb::{parse_matrix, OdbLimits, OdbMatrix};
@@ -297,9 +300,69 @@ fn read_tar(
     }
 }
 
-/// Read the archive of an ODB++ job. `bytes` is a `.tgz`/`.tar.gz` (told by its first two bytes) or a
-/// plain tar; a ZIP archive and anything else is refused.
-pub fn read_odb_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbJob, GbrError> {
+/// The data of an archive once unpacked, with its entries and the byte range of each one.
+type Opened = (Vec<u8>, Vec<(ArchiveEntry, std::ops::Range<usize>)>);
+
+/// The entries of a ZIP archive, unpacked in memory one after the other into one buffer, with the
+/// same rules for the paths as a tar archive has and the limits of the archive.
+fn read_zip(bytes: &[u8], limits: &ArchiveLimits) -> Result<Opened, GbrError> {
+    let zip_limits = ZipLimits {
+        max_entries: limits.max_entries,
+        max_total_bytes: limits.max_total_bytes as u64,
+        max_entry_bytes: limits.max_entry_bytes as u64,
+        max_ratio: limits.max_ratio as u64,
+    };
+    let listed =
+        zip_list(bytes, &zip_limits).map_err(|e| refuse(format!("the ZIP archive: {e}")))?;
+    let mut data: Vec<u8> = Vec::new();
+    let mut entries: Vec<(ArchiveEntry, std::ops::Range<usize>)> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for item in &listed {
+        let folder = item.is_folder();
+        let path = item.name.trim_end_matches('/').to_owned();
+        if !safe_entry_name(&item.name) {
+            return Err(refuse(format!("the ZIP entry name {path} is not safe")));
+        }
+        check_path(&path, limits).map_err(refuse)?;
+        if !seen.insert(path.to_lowercase()) {
+            return Err(refuse(format!("the path {path} is in the archive twice")));
+        }
+        if folder {
+            entries.push((
+                ArchiveEntry {
+                    path,
+                    size: 0,
+                    folder: true,
+                },
+                data.len()..data.len(),
+            ));
+            continue;
+        }
+        let unpacked = zip_unpack(bytes, item, &zip_limits)
+            .map_err(|e| refuse(format!("the ZIP entry {path}: {e}")))?;
+        if data.len().saturating_add(unpacked.len()) > limits.max_total_bytes {
+            return Err(limit(format!(
+                "the entries hold more than {} bytes",
+                limits.max_total_bytes
+            )));
+        }
+        let start = data.len();
+        data.extend_from_slice(&unpacked);
+        entries.push((
+            ArchiveEntry {
+                path,
+                size: unpacked.len() as u64,
+                folder: false,
+            },
+            start..data.len(),
+        ));
+    }
+    Ok((data, entries))
+}
+
+/// Unpacks the archive in memory: a `.tgz`/`.tar.gz` (told by its first two bytes), a ZIP archive
+/// (told by `PK`) or a plain tar.
+fn open_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<Opened, GbrError> {
     if bytes.len() > limits.max_input_bytes {
         return Err(GbrError::new(
             INPUT_TOO_LARGE,
@@ -310,16 +373,24 @@ pub fn read_odb_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbJob, 
             ),
         ));
     }
-    let unpacked;
-    let tar: &[u8] = if bytes.starts_with(&[0x1f, 0x8b]) {
-        unpacked = gunzip(bytes, limits)?;
-        &unpacked
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        let unpacked = gunzip(bytes, limits)?;
+        let entries = read_tar(&unpacked, limits)?;
+        Ok((unpacked, entries))
     } else if bytes.starts_with(b"PK") {
-        return Err(refuse("a ZIP archive is not an ODB++ archive"));
+        read_zip(bytes, limits)
     } else {
-        bytes
-    };
-    let entries = read_tar(tar, limits)?;
+        let entries = read_tar(bytes, limits)?;
+        Ok((bytes.to_vec(), entries))
+    }
+}
+
+/// The job that the entries of an unpacked archive make: the folder of the job, the steps and the
+/// matrix.
+fn job_of(
+    tar: &[u8],
+    entries: &[(ArchiveEntry, std::ops::Range<usize>)],
+) -> Result<OdbJob, GbrError> {
     let matrix_at = entries
         .iter()
         .position(|(e, _)| {
@@ -350,10 +421,54 @@ pub fn read_odb_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbJob, 
     steps.dedup();
     Ok(OdbJob {
         root,
-        entries: entries.into_iter().map(|(e, _)| e).collect(),
+        entries: entries.iter().map(|(e, _)| e.clone()).collect(),
         steps,
         matrix,
     })
+}
+
+/// Read the archive of an ODB++ job. `bytes` is a `.tgz`/`.tar.gz` (told by its first two bytes), a
+/// plain tar or a ZIP archive; anything else is refused.
+pub fn read_odb_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbJob, GbrError> {
+    let (data, entries) = open_archive(bytes, limits)?;
+    job_of(&data, &entries)
+}
+
+/// An archive of a job kept in memory with the bytes of its files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OdbPackage {
+    data: Vec<u8>,
+    files: std::collections::BTreeMap<String, std::ops::Range<usize>>,
+    /// What is read of the archive: the folder, the entries, the steps and the matrix.
+    pub job: OdbJob,
+}
+
+impl OdbPackage {
+    /// The bytes of a file, by its path below the folder of the job (`matrix/matrix`,
+    /// `steps/pcb/profile`), in any case; `None` when the archive has no such file.
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        let key = if self.job.root.is_empty() {
+            path.to_ascii_lowercase()
+        } else {
+            format!("{}/{path}", self.job.root).to_ascii_lowercase()
+        };
+        let range = self.files.get(&key)?;
+        self.data.get(range.clone())
+    }
+}
+
+/// Read the archive of an ODB++ job and keep it in memory with its files (a `.tgz`, `.tar.gz`, a
+/// plain tar or a ZIP archive, with the same limits and the same refusals as
+/// [`read_odb_archive`]).
+pub fn read_odb_package(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbPackage, GbrError> {
+    let (data, entries) = open_archive(bytes, limits)?;
+    let job = job_of(&data, &entries)?;
+    let files = entries
+        .into_iter()
+        .filter(|(e, _)| !e.folder)
+        .map(|(e, range)| (e.path.to_ascii_lowercase(), range))
+        .collect();
+    Ok(OdbPackage { data, files, job })
 }
 
 #[cfg(test)]
@@ -591,6 +706,129 @@ mod tests {
                 .code,
             ODB_UNSUPPORTED
         );
+    }
+
+    /// A ZIP archive of stored entries (a name that ends with a slash is a folder).
+    fn zip_stored(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in entries {
+            let local = out.len() as u32;
+            let crc = crc32(data);
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&[0, 0]);
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(data);
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            central.extend_from_slice(&crc.to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&[0; 12]);
+            central.extend_from_slice(&local.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let cd_at = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&[0, 0, 0, 0]);
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&cd_at.to_le_bytes());
+        out.extend_from_slice(&[0, 0]);
+        out
+    }
+
+    #[test]
+    fn a_zip_archive_of_a_job_is_read_like_a_tar_and_its_files_can_be_asked_for() {
+        let bytes = zip_stored(&[
+            ("job/", b""),
+            ("job/matrix/matrix", MATRIX.as_bytes()),
+            ("job/steps/pcb/layers/top/features", b"#\n"),
+            ("job/steps/panel/stephdr", b"x"),
+        ]);
+        let job = read_odb_archive(&bytes, &ArchiveLimits::default()).unwrap();
+        assert_eq!(job.root, "job");
+        assert_eq!(job.steps, ["panel", "pcb"]);
+        assert_eq!(job.matrix.layers.len(), 2);
+        assert_eq!(job.entries.len(), 4);
+        assert!(job.entries[0].folder);
+        let package = read_odb_package(&bytes, &ArchiveLimits::default()).unwrap();
+        assert_eq!(package.job, job);
+        assert_eq!(
+            package.file("steps/pcb/layers/top/features"),
+            Some(&b"#\n"[..])
+        );
+        assert_eq!(
+            package.file("STEPS/PCB/Layers/Top/FEATURES"),
+            Some(&b"#\n"[..])
+        );
+        assert_eq!(package.file("steps/pcb/layers/none/features"), None);
+        assert_eq!(package.file("steps"), None);
+        assert!(package.file("matrix/matrix").is_some());
+    }
+
+    #[test]
+    fn a_package_of_a_tgz_and_of_a_tar_gives_the_same_files() {
+        let plain = read_odb_package(&job(), &ArchiveLimits::default()).unwrap();
+        let packed = read_odb_package(&gzip_stored(&job()), &ArchiveLimits::default()).unwrap();
+        assert_eq!(plain, packed);
+        assert_eq!(plain.file("matrix/matrix"), Some(MATRIX.as_bytes()));
+        assert_eq!(plain.file("steps/panel/stephdr"), Some(&b"x"[..]));
+        let top = read_odb_package(
+            &tar(&[("matrix/matrix", MATRIX.as_bytes(), b'0')]),
+            &ArchiveLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(top.file("matrix/matrix"), Some(MATRIX.as_bytes()));
+    }
+
+    #[test]
+    fn a_zip_archive_with_a_bad_path_a_bomb_or_a_cut_is_refused() {
+        let limits = ArchiveLimits::default();
+        for name in ["../evil", "job/../evil", "/etc/passwd", "job\\x", "C:/x"] {
+            let bytes = zip_stored(&[("job/matrix/matrix", MATRIX.as_bytes()), (name, b"x")]);
+            let e = read_odb_archive(&bytes, &limits).unwrap_err();
+            assert_eq!(e.code, ODB_UNSUPPORTED, "{name}");
+        }
+        let deep = format!("job/{}", vec!["a"; 20].join("/"));
+        let bytes = zip_stored(&[
+            ("job/matrix/matrix", MATRIX.as_bytes()),
+            (deep.as_str(), b"x"),
+        ]);
+        assert!(read_odb_archive(&bytes, &limits)
+            .unwrap_err()
+            .detail
+            .contains("deep"));
+        let twice = zip_stored(&[
+            ("job/matrix/matrix", MATRIX.as_bytes()),
+            ("JOB/Matrix/MATRIX", b"x"),
+        ]);
+        assert!(read_odb_archive(&twice, &limits)
+            .unwrap_err()
+            .detail
+            .contains("twice"));
+        let good = zip_stored(&[("job/matrix/matrix", MATRIX.as_bytes())]);
+        let few = ArchiveLimits {
+            max_total_bytes: 10,
+            ..limits
+        };
+        assert!(read_odb_archive(&good, &few).is_err());
+        for cut in 0..good.len() {
+            assert!(read_odb_archive(&good[..cut], &limits).is_err(), "{cut}");
+        }
+        let no_matrix = zip_stored(&[("job/steps/pcb/x", b"1")]);
+        assert!(read_odb_archive(&no_matrix, &limits)
+            .unwrap_err()
+            .detail
+            .contains("no matrix"));
     }
 
     #[test]
