@@ -153,7 +153,7 @@ mod tests {
     use super::*;
     use crate::codes::{INPUT_TOO_LARGE, ODB_UNSUPPORTED};
 
-    const SAMPLE: &str = "UNITS=MM\nH optimize n staggered n\n$0 $NONE$\n$1 Net with spaces\n#\n#Netlist points\n#\n0 0.30 120.0 -102.0 B e c staggered 0 0 0 v\n0 0 124.38 -90.90 T 0.80 0.95 e s\n1 1.14 112.20 -65.35 B e e staggered 0 0 0 ld=5\n";
+    const SAMPLE: &str = "UNITS=MM\nH optimize n staggered n\n$0 $NONE$\n$1 Net with spaces\n#\n#Netlist points\n#\n0 0.30 120.0 -102.0 B e c staggered 0 0 0 v\n0 0 124.38 -90.90 T 0.80 0.95 e s\n1 1.14 112.20 -65.35 B e e staggered 0 0 0 ld=5\n1 0.5 3 3 D e e staggered\n";
 
     fn parse(text: &str) -> Result<OdbNetlist, GbrError> {
         parse_netlist(text.as_bytes(), None, &OdbTextLimits::default())
