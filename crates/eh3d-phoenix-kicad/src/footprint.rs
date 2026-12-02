@@ -389,7 +389,7 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
         let marked = attr.args().iter().any(|a| {
             matches!(
                 a.text(),
-                Some("dnp" | "exclude_from_pos_files" | "exclude_from_bom")
+                Some("dnp" | "exclude_from_pos_files" | "exclude_from_bom" | "virtual")
             )
         });
         if marked {
