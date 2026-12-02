@@ -22,6 +22,9 @@
 //! * [`odb_tools`]: the reader of the table of tools of a drill layer of an ODB++ job;
 //! * [`odb_components`], [`odb_netlist`] and [`odb_eda`]: the readers of the components of a side,
 //!   of the netlist of a step and of the EDA data of a step (nets, packages and pins) of an ODB++ job;
+//! * [`odb_zones`]: the reader of the zones of a rigid-flex step (the rigid and the flexible parts);
+//! * [`odb_job`]: the whole job read from its archive (`.tgz`, `.tar` or `.zip`), one step with its
+//!   layers, tools, components, nets and zones, the files that are refused kept as findings;
 //! * [`odb_keys`]: the reader of the `KEY=VALUE` files of a job (the information, the header of a
 //!   step and the attributes of a layer);
 //! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
@@ -56,12 +59,14 @@ pub mod odb_archive;
 pub mod odb_components;
 pub mod odb_eda;
 pub mod odb_features;
+pub mod odb_job;
 pub mod odb_keys;
 pub mod odb_netlist;
 #[cfg(test)]
 mod odb_tests;
 mod odb_text;
 pub mod odb_tools;
+pub mod odb_zones;
 pub mod parse;
 pub mod report;
 pub mod settings;
@@ -79,16 +84,20 @@ pub use model::{
     Aperture, ApertureShape, DrillFile, GerberLayer, Hit, Item, MacroShape, Slot, Units, P,
 };
 pub use odb::{parse_matrix, OdbAddType, OdbContext, OdbLayer, OdbLayerKind, OdbLimits, OdbMatrix};
-pub use odb_archive::{read_odb_archive, ArchiveEntry, ArchiveLimits, OdbJob};
+pub use odb_archive::{
+    read_odb_archive, read_odb_package, ArchiveEntry, ArchiveLimits, OdbJob, OdbPackage,
+};
 pub use odb_components::{parse_components, OdbComponent, OdbComponents, OdbToeprint};
 pub use odb_eda::{parse_eda, OdbEda, OdbEdaNet, OdbEdaPackage, OdbEdaPin, OdbPinKind};
 pub use odb_features::{
     parse_features, symbol_shape, OdbContour, OdbFeature, OdbFeatureCounts, OdbFeatureLimits,
     OdbFeatures, OdbHole, OdbPoint, OdbSegment, OdbSlot, OdbSymbol, OdbSymbolShape, OdbUnits,
 };
+pub use odb_job::{read_odb_job, OdbFinding, OdbJobData, OdbJobLimits, OdbLayerData, OdbStepData};
 pub use odb_keys::{parse_keys, OdbKeys};
 pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetSide, OdbNetlist};
 pub use odb_text::OdbTextLimits;
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
+pub use odb_zones::{parse_zones, OdbZone, OdbZoneKind, OdbZones};
 pub use parse::parse_gerber;
 pub use settings::{ImportSettings, ZeroOmission};
