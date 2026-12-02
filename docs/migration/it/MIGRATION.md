@@ -32,6 +32,7 @@ Questa pagina affianca le idee e i comandi di EAGLE e KiCad a quelli di questo p
 | EAGLE ULP | no | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` e `.kicad_sch` anche nei comandi che prendono una scheda o uno schema | KiCad 8: `kicad-export` |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

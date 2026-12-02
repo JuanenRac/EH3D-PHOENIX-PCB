@@ -248,6 +248,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::gerber_check::gerber_check_command),
     },
     Command {
+        name: "odb-import",
+        topic: Topic::Formats,
+        doc: "docs/GERBER_IMPORT.md",
+        summary: ["read an ODB++ job from its archive", "lee un trabajo ODB++ desde su archivo", "liest einen ODB++-Auftrag aus seinem Archiv", "lit un travail ODB++ depuis son archive", "legge un job ODB++ dal suo archivio", "ODB++ ジョブをアーカイブから読み込む", "从压缩包读取 ODB++ 作业", "lê um trabalho ODB++ a partir do seu ficheiro"],
+        run: Some(crate::odb_import::odb_import_command),
+    },
+    Command {
         name: "panel",
         topic: Topic::Manufacturing,
         doc: "docs/PANEL.md",
