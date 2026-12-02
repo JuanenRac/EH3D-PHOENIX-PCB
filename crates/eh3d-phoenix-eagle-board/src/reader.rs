@@ -126,8 +126,9 @@ const NOT_FITTED: &str = "part(s) or variant(s) marked as not to be fitted (popu
 const VIA_SHAPE: &str = "square or octagon via(s) read as round";
 const VIA_STOP: &str = "via(s) that EAGLE opens in the solder mask are covered in the files";
 const POURS_JOINED: &str =
-    "pair(s) of pours of different signals lie over each other: EAGLE takes \
-     one out of the other by rank, the files do not and their copper would be joined";
+    "pair(s) of pours of different signals with the same rank lie over each other: EAGLE takes \
+     one out of the other, the files do not and their copper would be joined, so the export of \
+     the copper layer stops until the ranks differ";
 const POUR_AT_EDGE: &str = "pour(s) reach nearer the board edge than the design rules \
      (mdCopperDimension) say: set gerber.zone_edge_clearance_nm in the export profile";
 
@@ -959,8 +960,17 @@ pub fn read_board_with_limits(
                         if item.attr("orphans") != Some("yes") {
                             inform(&mut tally, ORPHANS);
                         }
+                        // rank 1 is the pour that is calculated first and keeps its copper; a
+                        // pour of a higher rank keeps away from it. The model gives the higher
+                        // priority to the pour that wins, so rank 1 is priority 0.
+                        let rank = item
+                            .attr("rank")
+                            .and_then(|r| r.trim().parse::<i32>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 6);
+                        let zone_id = new_id();
                         board.zones.insert(
-                            new_id(),
+                            zone_id,
                             Zone {
                                 net,
                                 layer: *layer,
@@ -969,6 +979,7 @@ pub fn read_board_with_limits(
                                 cutouts: Vec::new(),
                             },
                         );
+                        board.set_zone_priority(zone_id, 1 - rank);
                     }
                     other => note(other, &mut notes),
                 }

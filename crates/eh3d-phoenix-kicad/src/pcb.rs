@@ -586,6 +586,12 @@ impl Reader {
             ctx.invalid(node, "zone", "it names no layer");
             return;
         }
+        // a zone of a higher priority keeps its copper where zones of different nets overlap
+        let priority = node
+            .child("priority")
+            .and_then(|p| p.arg_text(0))
+            .and_then(|p| p.trim().parse::<i32>().ok())
+            .unwrap_or(0);
         for layer in layer_ids {
             let id = ctx.id();
             self.board.zones.insert(
@@ -598,6 +604,7 @@ impl Reader {
                     cutouts: holes.clone(),
                 },
             );
+            self.board.set_zone_priority(id, priority);
         }
     }
 
@@ -1320,8 +1327,8 @@ pub fn read_pcb(
     r.attach_pour_keepouts(&mut ctx);
     for _ in 0..pours_in_conflict(&r.board, ctx.settings.max_keepout_checks) {
         ctx.warn(
-            "pair of zones of different nets lying over each other",
-            "KiCad takes one out of the other by priority, the files do not and their copper would be joined",
+            "pair of zones of different nets and the same priority lying over each other",
+            "KiCad takes one out of the other, the files do not and their copper would be joined, so the export of the copper layer stops until the priorities differ",
         );
     }
     r.board.pad_nets.sort_by_key(|p| p.pad_ref());

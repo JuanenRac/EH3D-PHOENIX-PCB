@@ -41,6 +41,8 @@ What is drawn:
 
 Two zones of different nets closer than the keep-away of one of them to a pad or a via of the other still cut that pad or via from its own pour: the clear objects of a Gerber file act on everything drawn before them.
 
+Zones of different nets that lie over each other are never written as one piece of copper. Each zone has a priority in the board (`zone_priorities`; 0 when none is given): the `rank` of an EAGLE polygon (rank 1 wins over rank 2, and so on; EAGLE ranks 1 to 6) and the `priority` of a KiCad zone (a higher number wins) are read into it, and written back by the EAGLE and KiCad writers. The pour of the lower priority is drawn first and the whole outline of the pour that wins, with a keep-away of the larger of the two clearances around its edge, is cleared out of it (`PHOENIX-EXPORT-024`; `PHOENIX-EXPORT-025` when the winning pour has a cutout that meets the other, where copper of the lower pour could stay and is not given back). Two zones of different nets, over each other, with the same priority cannot be told apart in the files: the export of that board stops with `PHOENIX-EXPORT-023` and writes nothing, and the readers of both formats warn when they read such a pair. A zone lying wholly in a cutout of another is not a pair over each other. The fill of the zones (`docs/ZONES.md`) uses the same priorities when the zone file gives none.
+
 Not done: copper pours made by the export itself beyond the clear-polarity cutouts and keep-away above (a zone is its outline, `PHOENIX-EXPORT-002`; the poured board of `docs/BOARD_ZONES.md` carries the polygons of a fill), the thermal reliefs of pads that are not round and with other numbers of spokes, the removal of small islands of a pour (the poured board of the editor removes them), back drilling, the component attributes beyond the reference, the pin and the net, and a polygon pad.
 
 ## Excellon
@@ -125,7 +127,7 @@ phoenix export [--profile NAME] [--profiles FILE] [--lang CODE] [--eh3dproj FILE
 
 ## Codes
 
-`PHOENIX-EXPORT-001` to `PHOENIX-EXPORT-022`, with their titles in the eight languages (`messages.rs`) and in `ERROR_CODES.md`. A message is built from the title and a detail; the detail is in English.
+`PHOENIX-EXPORT-001` to `PHOENIX-EXPORT-025`, with their titles in the eight languages (`messages.rs`) and in `ERROR_CODES.md`. A message is built from the title and a detail; the detail is in English.
 
 ## Rounding and units
 

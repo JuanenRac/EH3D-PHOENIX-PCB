@@ -56,6 +56,13 @@ pub const ISLAND_LEFT_OUT: &str = "PHOENIX-EXPORT-021";
 /// Not given any more: turned pads get their relief. The number is not used again.
 pub const RELIEF_NOT_MADE: &str = "PHOENIX-EXPORT-022";
 
+/// Pours of different nets and the same priority lie over each other: the export stops.
+pub const ZONES_OVERLAP: &str = "PHOENIX-EXPORT-023";
+/// A pour was cut back from a pour of a higher priority that lies over it.
+pub const ZONE_CUT_BACK: &str = "PHOENIX-EXPORT-024";
+/// A pour was cut back where the pour of a higher priority has a cutout, which is not given back.
+pub const ZONE_CUT_AT_HOLE: &str = "PHOENIX-EXPORT-025";
+
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
     (PAD_ROTATION, "Pad rotation is not a right angle"),
@@ -80,6 +87,15 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (ATTRIBUTE_REJECTED, "Attribute text not allowed"),
     (ISLAND_LEFT_OUT, "Small copper island left out"),
     (RELIEF_NOT_MADE, "Thermal relief not made for a turned pad"),
+    (ZONES_OVERLAP, "Pours of different nets overlap"),
+    (
+        ZONE_CUT_BACK,
+        "Pour cut back from a pour of higher priority",
+    ),
+    (
+        ZONE_CUT_AT_HOLE,
+        "Pour cut back where a pour of higher priority has a cutout",
+    ),
 ];
 
 /// Builds the diagnostic of `code` (which must be in [`REGISTRY`]) with a detail.

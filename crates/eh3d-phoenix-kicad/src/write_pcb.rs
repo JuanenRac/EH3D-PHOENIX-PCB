@@ -673,6 +673,13 @@ fn via_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
 fn zone_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
     let mut out = Vec::new();
     let mut poured = 0usize;
+    // KiCad priorities are not negative: the lowest one of the board is 0
+    let lowest = board
+        .zones
+        .keys()
+        .map(|id| board.zone_priority(*id))
+        .min()
+        .unwrap_or(0);
     for (zone_id, zone) in &board.zones {
         let (Some(layer), Some(net), Some(net_name)) = (
             ctx.names.names.get(&zone.layer),
@@ -745,26 +752,30 @@ fn zone_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
             );
         }
         poured += 1;
-        out.push(list(
-            "zone",
-            vec![
-                list("net", vec![int(*net)]),
-                list("net_name", vec![string(net_name)]),
-                list("layer", vec![string(layer)]),
-                uuid_node(zone_id, "zone"),
-                list("hatch", vec![atom("edge"), num(settings.zone_hatch_nm)]),
-                list(
-                    "connect_pads",
-                    vec![list("clearance", vec![num(zone.clearance.get())])],
-                ),
-                list("min_thickness", vec![num(settings.zone_min_thickness_nm)]),
-                list("fill", vec![atom("yes")]),
-                list(
-                    "polygon",
-                    vec![list("pts", points.iter().map(|p| xy_node(*p)).collect())],
-                ),
-            ],
-        ));
+        let mut parts = vec![
+            list("net", vec![int(*net)]),
+            list("net_name", vec![string(net_name)]),
+            list("layer", vec![string(layer)]),
+            uuid_node(zone_id, "zone"),
+            list("hatch", vec![atom("edge"), num(settings.zone_hatch_nm)]),
+        ];
+        let priority = i64::from(board.zone_priority(*zone_id)) - i64::from(lowest);
+        if priority > 0 {
+            parts.push(list("priority", vec![int(priority)]));
+        }
+        parts.extend([
+            list(
+                "connect_pads",
+                vec![list("clearance", vec![num(zone.clearance.get())])],
+            ),
+            list("min_thickness", vec![num(settings.zone_min_thickness_nm)]),
+            list("fill", vec![atom("yes")]),
+            list(
+                "polygon",
+                vec![list("pts", points.iter().map(|p| xy_node(*p)).collect())],
+            ),
+        ]);
+        out.push(list("zone", parts));
     }
     report.wrote("zones", poured);
     if poured > 0 {

@@ -632,6 +632,8 @@ pub fn poured_board(
             continue;
         };
         out.zones.remove(id);
+        // the fill already has the pour of the higher priority taken out of the others
+        out.zone_priorities.remove(id);
         for polygon in &fill.polygons {
             let outline: Result<Vec<Point>, _> =
                 polygon.iter().map(|p| Point::from_nm(p[0], p[1])).collect();

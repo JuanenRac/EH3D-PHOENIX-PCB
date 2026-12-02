@@ -206,6 +206,7 @@ fn prepare(
     id: Id,
     zone: &Zone,
     entry: Option<&ZoneEntry>,
+    board_priority: i32,
     settings: &ZoneSettings,
 ) -> Result<Resolved, Finding> {
     if zone.outline.len() > settings.max_outline_points {
@@ -283,7 +284,7 @@ fn prepare(
         id,
         net: zone.net,
         layer: zone.layer,
-        priority: entry.map_or(0, |e| e.priority),
+        priority: entry.map_or(board_priority, |e| e.priority),
         clearance: entry
             .and_then(|e| e.clearance_nm)
             .unwrap_or_else(|| zone.clearance.get()),
@@ -795,7 +796,13 @@ pub fn fill_board(
             ));
             continue;
         }
-        match prepare(*id, zone, file.and_then(|f| f.entry(*id)), settings) {
+        match prepare(
+            *id,
+            zone,
+            file.and_then(|f| f.entry(*id)),
+            board.zone_priority(*id),
+            settings,
+        ) {
             Ok(resolved) => prepared.push(resolved),
             Err(finding) => findings.push(finding),
         }

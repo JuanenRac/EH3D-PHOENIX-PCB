@@ -492,6 +492,13 @@ pub struct Board {
     /// when empty; a board made before it existed reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dimensions: BTreeMap<Id, crate::dimension::Dimension>,
+    /// The priority of the zones that have one other than 0, by zone id. Where two zones of
+    /// different nets lie over each other the one of the higher priority keeps its copper and the
+    /// other keeps its clearance away from it (the rank of EAGLE, the priority of KiCad). A zone
+    /// that is not listed has priority 0. Not written when empty; a board made before it existed
+    /// reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_priorities: BTreeMap<Id, i32>,
 }
 
 /// The place of a copper layer in the stack.
@@ -529,6 +536,21 @@ impl Board {
     /// errors; whether the references hold is a separate check ([`Board::validate`]).
     pub fn from_bytes(bytes: &[u8]) -> Result<Board, serde_json::Error> {
         serde_json::from_slice(bytes)
+    }
+
+    /// The priority of a zone (see [`Board::zone_priorities`]); 0 when none is given.
+    pub fn zone_priority(&self, zone: Id) -> i32 {
+        self.zone_priorities.get(&zone).copied().unwrap_or(0)
+    }
+
+    /// Gives a zone a priority; 0 takes the entry away, so that a board with no priorities is
+    /// written as before.
+    pub fn set_zone_priority(&mut self, zone: Id, priority: i32) {
+        if priority == 0 {
+            self.zone_priorities.remove(&zone);
+        } else {
+            self.zone_priorities.insert(zone, priority);
+        }
     }
 
     /// Whether the pad is marked as a test point (see [`Board::test_points`]).

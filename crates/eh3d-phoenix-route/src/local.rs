@@ -210,6 +210,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         silkscreen,
         test_points: _,
         dimensions: _,
+        zone_priorities,
     } = before;
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
@@ -218,6 +219,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         || *copper_stack != after.copper_stack
         || *nets != after.nets
         || *footprints != after.footprints
+        || *zone_priorities != after.zone_priorities
     {
         return None;
     }
@@ -380,6 +382,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         zones,
         test_points: Vec::new(),
         dimensions: BTreeMap::new(),
+        zone_priorities: board.zone_priorities.clone(),
     }
 }
 

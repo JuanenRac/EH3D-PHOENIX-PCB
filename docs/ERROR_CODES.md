@@ -152,6 +152,9 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-020 | Attribute text not allowed | the same kind of text in the strict mode of `gerber.x2`, or a character beyond the first plane of Unicode, which has no escape; the export stops (an error) |
 | PHOENIX-EXPORT-021 | Small copper island left out | zones of one net and one layer that share a stretch of border and have less area than `gerber.zone_island_min_area_nm2`, not written with their clearing (information) |
 | PHOENIX-EXPORT-022 | Thermal relief not made for a turned pad | no longer given: turned pads get their relief (the number is kept) |
+| PHOENIX-EXPORT-023 | Pours of different nets overlap | two pours of different nets lie over each other on one layer and have the same priority (the rank of EAGLE, the priority of KiCad), so the files cannot say which keeps its copper and would join them; the export of the board stops (an error) until the priorities differ or one pour is moved |
+| PHOENIX-EXPORT-024 | Pour cut back from a pour of higher priority | a pour that lies over a pour of another net and a higher priority has the outline of that pour and its keep-away taken out, as EAGLE and KiCad do (information) |
+| PHOENIX-EXPORT-025 | Pour cut back where a pour of higher priority has a cutout | the pour is cut back from the whole outline of the pour that wins, also over a cutout of it, where copper of the pour of the lower priority could stay; it is never joined to the other pour, only smaller (warning) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 

@@ -244,15 +244,49 @@ pub fn point_in_polygon(p: Point, polygon: &[Point]) -> bool {
     inside
 }
 
-/// How many pairs of pours of different nets on one layer lie over each other, outside the
-/// cutouts of the other one. Nothing in the fabrication files takes one out of the other, so
-/// their copper is joined there. The comparison stops after `budget` edge tests; the pairs left
-/// over are counted as lying over each other.
+/// Whether two pours lie over each other: their outlines cross, or one is inside the other. A pour
+/// that lies wholly in a cutout of the other does not count. Exact integer arithmetic; the pours
+/// are not compared by layer or net here.
+pub fn zones_overlap(a: &Zone, b: &Zone) -> bool {
+    if a.outline.len() < 3 || b.outline.len() < 3 {
+        return false;
+    }
+    let within_cutout = |of: &Zone, other: &Zone| {
+        of.cutouts
+            .iter()
+            .any(|c| other.outline.iter().all(|p| point_in_polygon(*p, c)))
+    };
+    if within_cutout(a, b) || within_cutout(b, a) {
+        return false;
+    }
+    let (n, m) = (a.outline.len(), b.outline.len());
+    let crossing = (0..n).any(|k| {
+        (0..m).any(|l| {
+            segments_intersect(
+                a.outline[k],
+                a.outline[(k + 1) % n],
+                b.outline[l],
+                b.outline[(l + 1) % m],
+            )
+        })
+    });
+    crossing
+        || point_in_polygon(a.outline[0], &b.outline)
+        || point_in_polygon(b.outline[0], &a.outline)
+}
+
+/// How many pairs of pours of different nets and the same priority on one layer lie over each
+/// other, outside the cutouts of the other one. The files take nothing out of either, so their
+/// copper is joined there. A pair of different priorities is not counted: the pour of the lower
+/// one is cut back from the other when the files are made (`Board::zone_priorities`). The
+/// comparison stops after `budget` edge tests; the pairs left over are counted as lying over each
+/// other.
 pub fn pours_in_conflict(board: &Board, budget: u64) -> usize {
-    let zones: Vec<&Zone> = board
+    let zones: Vec<(Id, &Zone)> = board
         .zones
-        .values()
-        .filter(|z| z.outline.len() >= 3)
+        .iter()
+        .filter(|(_, z)| z.outline.len() >= 3)
+        .map(|(id, z)| (*id, z))
         .collect();
     let bounds = |ring: &[Point]| {
         ring.iter().fold(
@@ -263,51 +297,31 @@ pub fn pours_in_conflict(board: &Board, budget: u64) -> usize {
             },
         )
     };
-    let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|z| bounds(&z.outline)).collect();
-    let within_cutout = |of: &Zone, other: &Zone| {
-        of.cutouts
-            .iter()
-            .any(|c| other.outline.iter().all(|p| point_in_polygon(*p, c)))
-    };
+    let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|(_, z)| bounds(&z.outline)).collect();
     let mut left = budget;
     let mut found = 0;
     for i in 0..zones.len() {
         for j in i + 1..zones.len() {
-            let (a, b) = (zones[i], zones[j]);
+            let ((a_id, a), (b_id, b)) = (zones[i], zones[j]);
             let (p, q) = (boxes[i], boxes[j]);
             if a.layer != b.layer
                 || a.net == b.net
+                || board.zone_priority(a_id) != board.zone_priority(b_id)
                 || p.0 > q.2
                 || q.0 > p.2
                 || p.1 > q.3
                 || q.1 > p.3
-                || within_cutout(a, b)
-                || within_cutout(b, a)
             {
                 continue;
             }
-            let (n, m) = (a.outline.len(), b.outline.len());
-            let cost = (n as u64).saturating_mul(m as u64);
+            let cost = (a.outline.len() as u64).saturating_mul(b.outline.len() as u64);
             if cost > left {
                 left = 0;
                 found += 1;
                 continue;
             }
             left -= cost;
-            let crossing = (0..n).any(|k| {
-                (0..m).any(|l| {
-                    segments_intersect(
-                        a.outline[k],
-                        a.outline[(k + 1) % n],
-                        b.outline[l],
-                        b.outline[(l + 1) % m],
-                    )
-                })
-            });
-            if crossing
-                || point_in_polygon(a.outline[0], &b.outline)
-                || point_in_polygon(b.outline[0], &a.outline)
-            {
+            if zones_overlap(a, b) {
                 found += 1;
             }
         }

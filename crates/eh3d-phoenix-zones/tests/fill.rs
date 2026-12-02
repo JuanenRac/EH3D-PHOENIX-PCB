@@ -311,6 +311,28 @@ fn the_zone_of_the_higher_priority_is_filled_first_and_the_other_keeps_away() {
 }
 
 #[test]
+fn the_priority_of_the_board_is_used_when_the_zone_file_gives_none() {
+    let mut board = base_board();
+    let low = add_zone(&mut board, 10, NET_A, square(MM, MM, 11 * MM, 11 * MM));
+    let high = add_zone(
+        &mut board,
+        11,
+        NET_B,
+        square(6 * MM, 6 * MM, 16 * MM, 16 * MM),
+    );
+    board.set_zone_priority(high, 1);
+    let report = run(&board);
+    assert!(
+        !report.findings.iter().any(|f| f.code == PRIORITY_TIE),
+        "{:?}",
+        report.findings
+    );
+    assert!(!covered_in(&report, low, 9 * MM, 9 * MM));
+    assert!(covered_in(&report, high, 9 * MM, 9 * MM));
+    assert!(covered_in(&report, low, 3 * MM, 3 * MM));
+}
+
+#[test]
 fn two_zones_of_different_nets_with_the_same_priority_that_overlap_are_a_warning() {
     let mut board = base_board();
     add_zone(&mut board, 10, NET_A, square(MM, MM, 11 * MM, 11 * MM));

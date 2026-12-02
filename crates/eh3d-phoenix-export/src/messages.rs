@@ -355,6 +355,45 @@ pub const TITLES: [(&str, [&str; 8]); 22] = [
             "Alívio térmico não criado para uma pastilha rodada",
         ],
     ),
+    (
+        "PHOENIX-EXPORT-023",
+        [
+            "Pours of different nets overlap",
+            "Las zonas de redes distintas se solapan",
+            "Zonen verschiedener Netze überlappen sich",
+            "Les zones de réseaux différents se chevauchent",
+            "Le zone di reti diverse si sovrappongono",
+            "異なるネットのゾーンが重なっています",
+            "不同网络的敷铜区域相互重叠",
+            "As zonas de redes diferentes sobrepõem-se",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-024",
+        [
+            "Pour cut back from a pour of higher priority",
+            "Zona recortada por una zona de mayor prioridad",
+            "Zone von einer Zone höherer Priorität zurückgeschnitten",
+            "Zone détourée par une zone de priorité supérieure",
+            "Zona ritagliata da una zona di priorità maggiore",
+            "優先度の高いゾーンによってゾーンが切り戻されました",
+            "敷铜区域被更高优先级的区域裁去",
+            "Zona recortada por uma zona de maior prioridade",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-025",
+        [
+            "Pour cut back where a pour of higher priority has a cutout",
+            "Zona recortada donde la zona de mayor prioridad tiene un hueco",
+            "Zone zurückgeschnitten, wo die Zone höherer Priorität eine Aussparung hat",
+            "Zone détourée là où la zone de priorité supérieure a une découpe",
+            "Zona ritagliata dove la zona di priorità maggiore ha un'apertura",
+            "優先度の高いゾーンに切り欠きがある部分でも切り戻されました",
+            "在更高优先级区域有挖空处同样被裁去",
+            "Zona recortada onde a zona de maior prioridade tem um recorte",
+        ],
+    ),
 ];
 
 /// The title of `code` in `lang`, or `"?"` for a code this crate does not have.

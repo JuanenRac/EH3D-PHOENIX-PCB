@@ -12,7 +12,7 @@ use eh3d_parser_gerber::{
     Aperture, Attribute, Command, CoordinateFormat, Dialect, GerberFile, ImageParams, Operation,
     Point as GPoint, Polarity, QuadrantMode, Units, ZeroOmission,
 };
-use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
+use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon, zones_overlap};
 use eh3d_phoenix_board::{
     arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadRef, PadShape, Segment, Via,
     Zone,
@@ -476,6 +476,7 @@ fn zone_clearing(
     x2: &X2Profile,
     thermal: &ZoneThermal,
     earlier: &[&Zone],
+    higher: &[&Zone],
 ) -> Vec<Drawn> {
     let named = x2.level.has_aperture_attributes();
     let ap = |key: ApKey, function: ApFunction| Ap {
@@ -681,6 +682,23 @@ fn zone_clearing(
             }
         }
     }
+    // a pour of a higher priority that lies over this one keeps its copper: its whole outline and
+    // a keep-away of the larger of the two clearances around its edge are taken out of this pour
+    for other in higher.iter().filter(|o| o.outline.len() >= 3) {
+        clear.push((Draw::Region(other.outline.clone(), None), none()));
+        let reach = c.max(other.clearance.get());
+        if reach > 0 {
+            let key = ap(
+                ApKey::Circle(reach.saturating_mul(2)),
+                ApFunction::Conductor,
+            );
+            let n = other.outline.len();
+            for i in 0..n {
+                let (from, to) = (other.outline[i], other.outline[(i + 1) % n]);
+                clear.push((Draw::Line(key, from, to), none()));
+            }
+        }
+    }
     let clear = keep_inside(clear, zone, earlier);
     if clear.is_empty() {
         return clear;
@@ -769,35 +787,103 @@ fn keep_inside(clear: Vec<Drawn>, zone: &Zone, earlier: &[&Zone]) -> Vec<Drawn> 
     out
 }
 
-/// The pours of a layer in the order they are drawn: by id, but a pour that lies inside the
-/// outline of a larger one (in one of its cutouts) after it, so that the cutout of the larger pour
-/// does not take the smaller one away.
-fn drawing_order(zones: Vec<&Zone>) -> Vec<&Zone> {
-    let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|z| poly::bounds(&z.outline)).collect();
+/// A pour of a layer with the pours that win over it where they lie over it.
+type Placed<'a> = (Id, &'a Zone, Vec<&'a Zone>);
+
+/// The pours of a layer in the order they are drawn, each with the pours of a higher priority and
+/// another net that lie over it. The order is by id, but a pour that lies inside the outline of a
+/// larger one (in one of its cutouts) comes after it, so that the cutout of the larger pour does
+/// not take the smaller one away, and a pour comes before the pours of a higher priority that
+/// lie over it, which cut it back. Two pours of different nets and the same priority that lie over
+/// each other cannot be told apart in the files: the answer is the text that says which.
+fn drawing_order<'a>(board: &Board, zones: Vec<(Id, &'a Zone)>) -> Result<Vec<Placed<'a>>, String> {
+    let n = zones.len();
+    let boxes: Vec<(i64, i64, i64, i64)> = zones
+        .iter()
+        .map(|(_, z)| poly::bounds(&z.outline))
+        .collect();
     let areas: Vec<i128> = zones
         .iter()
-        .map(|z| poly::double_area(&z.outline).abs())
+        .map(|(_, z)| poly::double_area(&z.outline).abs())
         .collect();
-    let mut order: Vec<(usize, usize)> = (0..zones.len())
+    let contains = |j: usize, i: usize| {
+        areas[j] > areas[i]
+            && boxes[j].0 <= boxes[i].0
+            && boxes[j].1 <= boxes[i].1
+            && boxes[j].2 >= boxes[i].2
+            && boxes[j].3 >= boxes[i].3
+            && zones[i]
+                .1
+                .outline
+                .iter()
+                .all(|p| point_in_polygon(*p, &zones[j].1.outline))
+    };
+    let depth: Vec<usize> = (0..n)
+        .map(|i| (0..n).filter(|&j| contains(j, i)).count())
+        .collect();
+    let mut base: Vec<usize> = (0..n).collect();
+    base.sort_unstable_by_key(|&i| (depth[i], i));
+    // `after[a]` holds the pours that must be drawn after pour `a`
+    let mut after: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut winners: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut fights: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
+    for i in 0..n {
+        for j in i + 1..n {
+            let ((ia, a), (ib, b)) = (zones[i], zones[j]);
+            let (p, q) = (boxes[i], boxes[j]);
+            if a.net == b.net
+                || p.0 > q.2
+                || q.0 > p.2
+                || p.1 > q.3
+                || q.1 > p.3
+                || !zones_overlap(a, b)
+            {
+                continue;
+            }
+            let (pa, pb) = (board.zone_priority(ia), board.zone_priority(ib));
+            if pa == pb {
+                return Err(format!("zones {ia} and {ib} have the priority {pa}"));
+            }
+            let (low, high) = if pa < pb { (i, j) } else { (j, i) };
+            after[low].push(high);
+            winners[low].push(high);
+            fights.insert((i, j));
+        }
+    }
+    for i in 0..n {
+        for j in 0..n {
+            if i != j && contains(j, i) && !fights.contains(&(i.min(j), i.max(j))) {
+                after[j].push(i);
+            }
+        }
+    }
+    let mut waiting = vec![0usize; n];
+    for list in &after {
+        for &b in list {
+            waiting[b] += 1;
+        }
+    }
+    let mut done = vec![false; n];
+    let mut order: Vec<usize> = Vec::with_capacity(n);
+    while order.len() < n {
+        let Some(i) = base.iter().copied().find(|&i| !done[i] && waiting[i] == 0) else {
+            return Err(
+                "the order of the pours cannot be settled, they cut each other back".to_owned(),
+            );
+        };
+        done[i] = true;
+        order.push(i);
+        for &b in &after[i] {
+            waiting[b] -= 1;
+        }
+    }
+    Ok(order
+        .into_iter()
         .map(|i| {
-            let depth = (0..zones.len())
-                .filter(|&j| {
-                    areas[j] > areas[i]
-                        && boxes[j].0 <= boxes[i].0
-                        && boxes[j].1 <= boxes[i].1
-                        && boxes[j].2 >= boxes[i].2
-                        && boxes[j].3 >= boxes[i].3
-                        && zones[i]
-                            .outline
-                            .iter()
-                            .all(|p| point_in_polygon(*p, &zones[j].outline))
-                })
-                .count();
-            (depth, i)
+            let higher: Vec<&'a Zone> = winners[i].iter().map(|&w| zones[w].1).collect();
+            (zones[i].0, zones[i].1, higher)
         })
-        .collect();
-    order.sort_unstable();
-    order.into_iter().map(|(_, i)| zones[i]).collect()
+        .collect())
 }
 
 /// The strips of width `2 * clearance` along the board outline and its openings, drawn clear, so
@@ -856,6 +942,7 @@ fn collect(
     spec: &LayerFileSpec,
     outline_width: i64,
     diagnostics: &mut Vec<Diagnostic>,
+    fault: &mut Option<String>,
 ) -> Vec<Drawn> {
     let (layer, kind) = (spec.layer, spec.kind);
     let x2 = &spec.x2;
@@ -892,16 +979,31 @@ fn collect(
     if is_copper {
         let mut zones = 0usize;
         let small = islands::dropped_zones(board, layer, spec.zone_island_min_area_nm2);
-        let written: Vec<&Zone> = board
+        let written: Vec<(Id, &Zone)> = board
             .zones
             .iter()
             .filter(|(id, z)| {
                 z.layer == layer && z.outline.len() >= 3 && !small.zones.contains(*id)
             })
-            .map(|(_, z)| z)
+            .map(|(id, z)| (*id, z))
             .collect();
+        let ordered = match drawing_order(board, written) {
+            Ok(ordered) => ordered,
+            Err(why) => {
+                // never written in silence: two pours of different nets over each other would be
+                // one piece of copper in the files
+                *fault = Some(why);
+                Vec::new()
+            }
+        };
+        let (mut cut_back, mut cut_at_hole) = (0usize, 0usize);
         let mut earlier: Vec<&Zone> = Vec::new();
-        for z in drawing_order(written) {
+        for (_, z, higher) in ordered {
+            cut_back += higher.len();
+            cut_at_hole += higher
+                .iter()
+                .filter(|h| h.cutouts.iter().any(|c| poly::meet(c, &z.outline)))
+                .count();
             draws.push((Draw::Region(z.outline.clone(), None), net_set(z.net)));
             zones += 1;
             // the openings of the pour and the keep-away of other copper are cleared out of it,
@@ -913,8 +1015,23 @@ fn collect(
                 x2,
                 &spec.zone_thermal,
                 &earlier,
+                &higher,
             ));
             earlier.push(z);
+        }
+        if cut_back > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::ZONE_CUT_BACK,
+                Severity::Info,
+                &format!("{cut_back} pour(s) on one layer"),
+            ));
+        }
+        if cut_at_hole > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::ZONE_CUT_AT_HOLE,
+                Severity::Warning,
+                &format!("{cut_at_hole} pour(s) on one layer"),
+            ));
         }
         if zones > 0 {
             draws.extend(edge_pull_back(board, spec.zone_edge_clearance, x2));
@@ -1102,6 +1219,14 @@ pub struct LayerFileSpec {
     pub x2: X2Profile,
 }
 
+/// What the export says when pours of different nets lie over each other with the same priority;
+/// `why` names the pours.
+pub(crate) fn overlap_message(why: &str) -> String {
+    format!(
+        "pours of different nets lie over each other and their copper would be joined ({why}); give them different priorities (rank in EAGLE, priority in KiCad) or move one"
+    )
+}
+
 /// Why a layer file could not be written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayerError {
@@ -1113,6 +1238,8 @@ pub enum LayerError {
     Field(FieldError),
     /// The attribute commands could not be put into the file (a defect of this export).
     Attributes,
+    /// Pours of different nets lie over each other with nothing to say which keeps its copper.
+    PoursOverlap(String),
 }
 
 impl std::fmt::Display for LayerError {
@@ -1122,6 +1249,7 @@ impl std::fmt::Display for LayerError {
             LayerError::Drill(e) => write!(f, "{e}"),
             LayerError::Field(e) => write!(f, "{e}"),
             LayerError::Attributes => f.write_str("the attribute commands do not fit the file"),
+            LayerError::PoursOverlap(why) => f.write_str(&overlap_message(why)),
         }
     }
 }
@@ -1153,7 +1281,11 @@ pub fn write_layer(
     outline_width: i64,
 ) -> Result<(GerberOutput, Vec<Diagnostic>), LayerError> {
     let mut diagnostics = Vec::new();
-    let draws = collect(board, spec, outline_width, &mut diagnostics);
+    let mut fault: Option<String> = None;
+    let draws = collect(board, spec, outline_width, &mut diagnostics, &mut fault);
+    if let Some(why) = fault {
+        return Err(LayerError::PoursOverlap(why));
+    }
     let mut keys: Vec<Ap> = draws
         .iter()
         .filter_map(|(d, _)| match d {
