@@ -87,7 +87,7 @@ pub use odb_features::{
     OdbFeatures, OdbHole, OdbPoint, OdbSegment, OdbSlot, OdbSymbol, OdbSymbolShape, OdbUnits,
 };
 pub use odb_keys::{parse_keys, OdbKeys};
-pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetlist};
+pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetSide, OdbNetlist};
 pub use odb_text::OdbTextLimits;
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
 pub use parse::parse_gerber;
