@@ -51,6 +51,16 @@ A rigid-flex job says so in its matrix (the layer type `MASK` and the key `ADD_T
 
 `read_odb_job` of the module `odb_job` reads a whole job from its archive: the matrix, `misc/info`, and for one step (the one asked for, or the first of the matrix that has a folder) its header, its profile, for each layer of the matrix its features, its attributes, its tools when it is a drill layer and its components when it is a component layer, then the EDA data, the netlist and the zones. Only the matrix must be read; any other file that is refused is kept in `findings` with its path and its error and the rest is still read, so a job with one bad file is not lost. A file `features.Z` (compressed with `compress`) is a finding: it is not unpacked. The units of a file that declares none are those of the step header, then those of the job. The number of records of all the files together is limited (`max_total_records`, 8 million).
 
+## The command `phoenix odb-import`
+
+```
+phoenix odb-import [--step NAME] [--json] [--lang CODE] [--out FILE] <job.tgz | job.tar | job.zip>
+```
+
+The command reads an ODB++ job from its archive with `read_odb_job` and reports what it holds: the job (name, version, program, units, steps and whether it is rigid-flex), each layer of the matrix with its row, kind, `ADD_TYPE`, whether it lies on the board and what the step holds for it (the number of lines, pads, arcs, texts and surfaces, the holes and slots of a drill layer, its tools, the components of a component layer), the profile with the size of its outline, the nets and packages of the EDA data, the netlist, the zones of a rigid-flex step with the layers of each, and the files that were refused with their path, their code and their message in the language of `--lang`. `--step` chooses the step (the first step of the matrix by default), `--json` prints the summary as JSON (the schema is `phoenix-odb-import/1`) and `--out` writes it to a file that does not exist yet; an existing file and the archive itself are never written. The labels of the text report are in English; the messages of the codes follow `--lang`.
+
+Exit codes: 0 when the whole job was read, 1 when it was read but some files could not be, 2 when the arguments, the archive (an empty, cut or damaged archive, one that is not a tar, a gzip or a zip, one over the limits, or one whose matrix is refused, which includes a matrix in UTF-16 or Latin-1) or the output are unusable. Nothing is merged into a board.
+
 ## The round trip
 
 `round_trip(board, profile, settings)` writes the files of a board with the export, reads each layer and drill file back with this import and compares:

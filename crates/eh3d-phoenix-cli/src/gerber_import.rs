@@ -251,7 +251,7 @@ fn is_input(candidate: &Path, inputs: &[String]) -> bool {
         .any(|i| Path::new(i).canonicalize().is_ok_and(|p| p == wanted))
 }
 
-fn write_new(path: &str, text: &str, inputs: &[String]) -> Result<(), GbrError> {
+pub(crate) fn write_new(path: &str, text: &str, inputs: &[String]) -> Result<(), GbrError> {
     if is_input(Path::new(path), inputs) {
         return Err(GbrError::new(
             OPTION_INVALID,
