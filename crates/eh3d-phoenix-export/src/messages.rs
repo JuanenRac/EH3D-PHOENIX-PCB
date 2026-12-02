@@ -68,7 +68,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 22] = [
+pub const TITLES: [(&str, [&str; 8]); 25] = [
     (
         "PHOENIX-EXPORT-001",
         [
