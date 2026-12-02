@@ -12,7 +12,8 @@ use eh3d_parser_gerber::{
     Aperture, Attribute, Command, CoordinateFormat, Dialect, GerberFile, ImageParams, Operation,
     Point as GPoint, Polarity, QuadrantMode, Units, ZeroOmission,
 };
-use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon, zones_overlap};
+use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
+use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
     arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadRef, PadShape, Segment, Via,
     Zone,
@@ -488,8 +489,10 @@ fn zone_clearing(
     for cutout in zone.cutouts.iter().filter(|c| c.len() >= 3) {
         clear.push((Draw::Region(cutout.clone(), None), none()));
     }
-    let c = zone.clearance.get();
-    if c > 0 && zone.outline.len() >= 3 {
+    // a clearance of zero (or a negative one) still keeps the pour off the copper of other nets: it
+    // is cut out of the pour at its own size, so that the files never join them
+    let c = zone.clearance.get().max(0);
+    if zone.outline.len() >= 3 {
         let grow = c.saturating_mul(2);
         let xs = zone.outline.iter().map(|p| p.x_nm.get());
         let ys = zone.outline.iter().map(|p| p.y_nm.get());
@@ -787,105 +790,6 @@ fn keep_inside(clear: Vec<Drawn>, zone: &Zone, earlier: &[&Zone]) -> Vec<Drawn> 
     out
 }
 
-/// A pour of a layer with the pours that win over it where they lie over it.
-type Placed<'a> = (Id, &'a Zone, Vec<&'a Zone>);
-
-/// The pours of a layer in the order they are drawn, each with the pours of a higher priority and
-/// another net that lie over it. The order is by id, but a pour that lies inside the outline of a
-/// larger one (in one of its cutouts) comes after it, so that the cutout of the larger pour does
-/// not take the smaller one away, and a pour comes before the pours of a higher priority that
-/// lie over it, which cut it back. Two pours of different nets and the same priority that lie over
-/// each other cannot be told apart in the files: the answer is the text that says which.
-fn drawing_order<'a>(board: &Board, zones: Vec<(Id, &'a Zone)>) -> Result<Vec<Placed<'a>>, String> {
-    let n = zones.len();
-    let boxes: Vec<(i64, i64, i64, i64)> = zones
-        .iter()
-        .map(|(_, z)| poly::bounds(&z.outline))
-        .collect();
-    let areas: Vec<i128> = zones
-        .iter()
-        .map(|(_, z)| poly::double_area(&z.outline).abs())
-        .collect();
-    let contains = |j: usize, i: usize| {
-        areas[j] > areas[i]
-            && boxes[j].0 <= boxes[i].0
-            && boxes[j].1 <= boxes[i].1
-            && boxes[j].2 >= boxes[i].2
-            && boxes[j].3 >= boxes[i].3
-            && zones[i]
-                .1
-                .outline
-                .iter()
-                .all(|p| point_in_polygon(*p, &zones[j].1.outline))
-    };
-    let depth: Vec<usize> = (0..n)
-        .map(|i| (0..n).filter(|&j| contains(j, i)).count())
-        .collect();
-    let mut base: Vec<usize> = (0..n).collect();
-    base.sort_unstable_by_key(|&i| (depth[i], i));
-    // `after[a]` holds the pours that must be drawn after pour `a`
-    let mut after: Vec<Vec<usize>> = vec![Vec::new(); n];
-    let mut winners: Vec<Vec<usize>> = vec![Vec::new(); n];
-    let mut fights: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
-    for i in 0..n {
-        for j in i + 1..n {
-            let ((ia, a), (ib, b)) = (zones[i], zones[j]);
-            let (p, q) = (boxes[i], boxes[j]);
-            if a.net == b.net
-                || p.0 > q.2
-                || q.0 > p.2
-                || p.1 > q.3
-                || q.1 > p.3
-                || !zones_overlap(a, b)
-            {
-                continue;
-            }
-            let (pa, pb) = (board.zone_priority(ia), board.zone_priority(ib));
-            if pa == pb {
-                return Err(format!("zones {ia} and {ib} have the priority {pa}"));
-            }
-            let (low, high) = if pa < pb { (i, j) } else { (j, i) };
-            after[low].push(high);
-            winners[low].push(high);
-            fights.insert((i, j));
-        }
-    }
-    for i in 0..n {
-        for (j, later) in after.iter_mut().enumerate() {
-            if i != j && contains(j, i) && !fights.contains(&(i.min(j), i.max(j))) {
-                later.push(i);
-            }
-        }
-    }
-    let mut waiting = vec![0usize; n];
-    for list in &after {
-        for &b in list {
-            waiting[b] += 1;
-        }
-    }
-    let mut done = vec![false; n];
-    let mut order: Vec<usize> = Vec::with_capacity(n);
-    while order.len() < n {
-        let Some(i) = base.iter().copied().find(|&i| !done[i] && waiting[i] == 0) else {
-            return Err(
-                "the order of the pours cannot be settled, they cut each other back".to_owned(),
-            );
-        };
-        done[i] = true;
-        order.push(i);
-        for &b in &after[i] {
-            waiting[b] -= 1;
-        }
-    }
-    Ok(order
-        .into_iter()
-        .map(|i| {
-            let higher: Vec<&'a Zone> = winners[i].iter().map(|&w| zones[w].1).collect();
-            (zones[i].0, zones[i].1, higher)
-        })
-        .collect())
-}
-
 /// The strips of width `2 * clearance` along the board outline and its openings, drawn clear, so
 /// that no pour reaches within `clearance` of the edge.
 fn edge_pull_back(board: &Board, clearance: i64, x2: &X2Profile) -> Vec<Drawn> {
@@ -987,7 +891,8 @@ fn collect(
             })
             .map(|(id, z)| (*id, z))
             .collect();
-        let ordered = match drawing_order(board, written) {
+        let too_close = pours_too_close(board, &written).len();
+        let ordered = match pour_order(board, written) {
             Ok(ordered) => ordered,
             Err(why) => {
                 // never written in silence: two pours of different nets over each other would be
@@ -1024,6 +929,13 @@ fn collect(
                 codes::ZONE_CUT_BACK,
                 Severity::Info,
                 &format!("{cut_back} pour(s) on one layer"),
+            ));
+        }
+        if too_close > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::ZONES_TOO_CLOSE,
+                Severity::Warning,
+                &format!("{too_close} pair(s) of pours on one layer"),
             ));
         }
         if cut_at_hole > 0 {

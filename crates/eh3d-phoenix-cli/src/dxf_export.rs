@@ -1053,6 +1053,42 @@ mod tests {
     }
 
     #[test]
+    fn pours_are_not_written_so_pours_of_different_nets_cannot_be_joined_in_the_drawing() {
+        // two pours of different nets and the same priority lie over each other: the drawing is
+        // the one of the board without them, and no layer of the drawing holds a pour
+        let mut b = board(0);
+        let top = id(1);
+        b.nets.insert(
+            id(9),
+            Net {
+                name: "M".to_owned(),
+            },
+        );
+        let plain =
+            eh3d_phoenix_dxf::write_dxf(&board_drawing(&b, &DxfSettings::default(), true, true));
+        for (n, net, x0, x1) in [(20, 2, 2, 20), (21, 9, 10, 30)] {
+            b.zones.insert(
+                id(n),
+                eh3d_phoenix_board::Zone {
+                    net: id(net),
+                    layer: top,
+                    outline: vec![
+                        pt(x0 * MM, 2 * MM),
+                        pt(x1 * MM, 2 * MM),
+                        pt(x1 * MM, 20 * MM),
+                        pt(x0 * MM, 20 * MM),
+                    ],
+                    clearance: Nm::new(200_000).unwrap(),
+                    cutouts: Vec::new(),
+                },
+            );
+        }
+        let with_pours =
+            eh3d_phoenix_dxf::write_dxf(&board_drawing(&b, &DxfSettings::default(), true, true));
+        assert_eq!(plain, with_pours);
+    }
+
+    #[test]
     fn the_options_are_read_and_the_wrong_ones_refused() {
         let o = parse_options(&[
             "placa", "--out", "a.dxf", "--silk", "--lang", "es", "b.json",

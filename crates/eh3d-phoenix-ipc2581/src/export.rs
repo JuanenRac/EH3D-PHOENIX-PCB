@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
 use eh3d_phoenix_board::connectivity::pad_position;
+use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
     Board, Footprint, Id, LayerKind, Pad, PadRef, PadShape, Segment, Side, SilkItem, Track, Via,
     Zone,
@@ -31,6 +32,7 @@ use serde::Serialize;
 
 use crate::codes::{
     Finding, Ipc2581Error, Severity, LEFT_OUT, LIMIT_EXCEEDED, NO_OUTLINE, PAD_NO_LAYER,
+    ZONES_OVERLAP, ZONES_TOO_CLOSE, ZONE_CUT_BACK,
 };
 use crate::settings::Ipc2581Settings;
 
@@ -877,27 +879,76 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 .push(el("Features").push(track_polyline(track)));
         }
     }
+    // the pours of a layer where one is cut back from another, in the order they are drawn: a set
+    // of the opposite polarity takes the pour of a higher priority and its keep-away out of what
+    // comes before it, as the Gerber files do
+    let mut ordered: Vec<Vec<Element>> = layers.iter().map(|_| Vec::new()).collect();
     if settings.include_zones {
-        for zone in board.zones.values() {
+        let mut by_layer: BTreeMap<usize, Vec<(Id, &Zone)>> = BTreeMap::new();
+        for (zone_id, zone) in &board.zones {
             let Some(&i) = layer_index.get(&zone.layer) else {
                 continue;
             };
             if !layers[i].copper || zone.outline.len() < 3 {
                 continue;
             }
-            counts.zones += 1;
-            let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
-            sets[i]
-                .entry(net)
-                .or_default()
-                .push(el("Features").push(zone_contour(zone)));
+            by_layer.entry(i).or_default().push((*zone_id, zone));
+        }
+        let (mut cut_back, mut too_close) = (0_usize, 0_usize);
+        for (i, zones) in by_layer {
+            let placed = pour_order(board, zones.clone()).map_err(|why| {
+                Ipc2581Error::new(ZONES_OVERLAP, format!("layer {}: {why}", layers[i].name))
+            })?;
+            counts.zones += placed.len();
+            too_close += pours_too_close(board, &zones).len();
+            if placed.iter().all(|(_, _, higher)| higher.is_empty()) {
+                for (_, zone) in &zones {
+                    let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
+                    sets[i]
+                        .entry(net)
+                        .or_default()
+                        .push(el("Features").push(zone_contour(zone)));
+                }
+                continue;
+            }
+            for (_, zone, higher) in &placed {
+                cut_back += higher.len();
+                let net = net_name(zone.net).unwrap_or_else(|| no_net.clone());
+                ordered[i].push(
+                    el("Set")
+                        .with("net", net)
+                        .push(el("Features").push(zone_contour(zone))),
+                );
+                if !higher.is_empty() {
+                    ordered[i].push(cut_back_set(zone, higher));
+                }
+            }
+        }
+        if too_close > 0 {
+            findings.push(Finding::new(
+                ZONES_TOO_CLOSE,
+                Severity::Warning,
+                None,
+                format!("{too_close} pair(s) of pours"),
+            ));
+        }
+        if cut_back > 0 {
+            findings.push(Finding::new(
+                ZONE_CUT_BACK,
+                Severity::Info,
+                None,
+                format!("{cut_back} pour(s)"),
+            ));
         }
     }
-    for (layer, by_net) in layers.iter().zip(sets) {
+    for ((layer, by_net), cut) in layers.iter().zip(sets).zip(ordered) {
         if !layer.copper {
             continue;
         }
         let mut feature = el("LayerFeature").with("layerRef", layer.name.clone());
+        for set in cut {
+            feature = feature.push(set);
+        }
         for (net, items) in by_net {
             let mut set = el("Set").with("net", net);
             for item in items {
@@ -1109,6 +1160,28 @@ fn path_polyline(path: &[Segment], width_nm: i64) -> Element {
             .with("lineEnd", "ROUND")
             .with("lineWidth", mm(width_nm)),
     )
+}
+
+/// The set of the opposite polarity that cuts a pour back from the pours of a higher priority that
+/// lie over it: each of their whole outlines, and a line along its edge as wide as twice the larger
+/// of the two clearances, so that the keep-away is taken out on both sides of the edge.
+fn cut_back_set(zone: &Zone, higher: &[&Zone]) -> Element {
+    let mut set = el("Set").with("polarity", "NEGATIVE");
+    for other in higher.iter().filter(|o| o.outline.len() >= 3) {
+        set = set.push(
+            el("Features").push(el("Contour").push(polygon_steps(el("Polygon"), &other.outline))),
+        );
+        let reach = zone.clearance.get().max(other.clearance.get());
+        if reach > 0 {
+            let line = polygon_steps(el("Polyline"), &other.outline).push(
+                el("LineDesc")
+                    .with("lineEnd", "ROUND")
+                    .with("lineWidth", mm(reach.saturating_mul(2))),
+            );
+            set = set.push(el("Features").push(line));
+        }
+    }
+    set
 }
 
 fn zone_contour(zone: &Zone) -> Element {

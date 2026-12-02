@@ -39,6 +39,13 @@ pub const READ_STACKUP_INCOMPLETE: &str = "PHOENIX-IPC2581-014";
 pub const READ_ZIP_INVALID: &str = "PHOENIX-IPC2581-015";
 /// A ZIP archive holds no IPC-2581 file.
 pub const READ_ZIP_NO_IPC2581: &str = "PHOENIX-IPC2581-016";
+/// Pours of different nets and the same priority lie over each other: the export stops.
+pub const ZONES_OVERLAP: &str = "PHOENIX-IPC2581-017";
+/// A pour was cut back from a pour of a higher priority that lies over it.
+pub const ZONE_CUT_BACK: &str = "PHOENIX-IPC2581-018";
+/// Pours of different nets and the same priority are closer than their clearance and none can give
+/// way: both are written as they are.
+pub const ZONES_TOO_CLOSE: &str = "PHOENIX-IPC2581-019";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -249,6 +256,45 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ZIP アーカイブに IPC-2581 ファイルがありません",
             "ZIP 压缩包中没有 IPC-2581 文件",
             "O ficheiro ZIP não contém nenhum ficheiro IPC-2581",
+        ],
+    ),
+    (
+        ZONES_OVERLAP,
+        [
+            "Pours of different nets overlap",
+            "Los rellenos de redes distintas se superponen",
+            "Füllungen verschiedener Netze überlappen sich",
+            "Des remplissages de réseaux différents se chevauchent",
+            "I riempimenti di reti diverse si sovrappongono",
+            "異なるネットのベタが重なっています",
+            "不同网络的铺铜相互重叠",
+            "Os preenchimentos de redes diferentes sobrepõem-se",
+        ],
+    ),
+    (
+        ZONE_CUT_BACK,
+        [
+            "Pour cut back from a pour of higher priority",
+            "Relleno recortado por un relleno de mayor prioridad",
+            "Füllung von einer Füllung höherer Priorität zurückgeschnitten",
+            "Remplissage découpé par un remplissage de priorité supérieure",
+            "Riempimento ritagliato da un riempimento di priorità maggiore",
+            "優先度の高いベタによりベタが削られました",
+            "铺铜被更高优先级的铺铜裁剪",
+            "Preenchimento recortado por um preenchimento de maior prioridade",
+        ],
+    ),
+    (
+        ZONES_TOO_CLOSE,
+        [
+            "Pours of different nets closer than their clearance",
+            "Rellenos de redes distintas a menos de su separación",
+            "Füllungen verschiedener Netze näher als ihr Abstand",
+            "Remplissages de réseaux différents plus proches que leur dégagement",
+            "Riempimenti di reti diverse più vicini della loro distanza",
+            "異なるネットのベタがクリアランスより近接しています",
+            "不同网络的铺铜间距小于其间隙",
+            "Preenchimentos de redes diferentes mais próximos do que a sua folga",
         ],
     ),
 ];

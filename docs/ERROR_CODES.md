@@ -155,6 +155,7 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-023 | Pours of different nets overlap | two pours of different nets lie over each other on one layer and have the same priority (the rank of EAGLE, the priority of KiCad), so the files cannot say which keeps its copper and would join them; the export of the board stops (an error) until the priorities differ or one pour is moved |
 | PHOENIX-EXPORT-024 | Pour cut back from a pour of higher priority | a pour that lies over a pour of another net and a higher priority has the outline of that pour and its keep-away taken out, as EAGLE and KiCad do (information) |
 | PHOENIX-EXPORT-025 | Pour cut back where a pour of higher priority has a cutout | the pour is cut back from the whole outline of the pour that wins, also over a cutout of it, where copper of the pour of the lower priority could stay; it is never joined to the other pour, only smaller (warning) |
+| PHOENIX-EXPORT-026 | Pours of different nets closer than their clearance | two pours of different nets and the same priority on one layer do not lie over each other but are less apart than the larger of their two clearances, and nothing says which gives way: both are written as they are (warning; with different priorities the pour of the lower one is cut back and `PHOENIX-EXPORT-024` is given) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 
@@ -1046,6 +1047,9 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-IPC2581-014 | The stack-up lacks a value that the model of the stack-up needs | warning: a layer without a thickness, a dielectric without a constant or a loss tangent |
 | PHOENIX-IPC2581-015 | The ZIP archive is damaged, unsupported or not safe | error: a name that leaves the folder, a name used twice, encryption, ZIP64, a method other than stored or deflate, a size, a ratio or a count over the limits of the settings, a size or a CRC-32 that does not match |
 | PHOENIX-IPC2581-016 | The ZIP archive holds no IPC-2581 file | error: none of the entries named `.xml`, `.cvg` or `.ipc2581` reads as an IPC-2581 file |
+| PHOENIX-IPC2581-017 | Pours of different nets overlap | error: two pours of different nets lie over each other on one copper layer and have the same priority (the rank of EAGLE, the priority of KiCad), so the file could not say which keeps its copper and a viewer would join them; the same rule as `PHOENIX-EXPORT-023`, and the file is not written until the priorities differ or one pour is moved |
+| PHOENIX-IPC2581-018 | Pour cut back from a pour of higher priority | information: a pour that lies over a pour of another net and a higher priority has the whole outline of that pour and a keep-away of the larger of the two clearances taken out, by a set of negative polarity written after it |
+| PHOENIX-IPC2581-019 | Pours of different nets closer than their clearance | warning: two pours of different nets and the same priority on one layer do not lie over each other but are less apart than the larger of their two clearances, and nothing says which gives way: both are written as they are (with different priorities the pour of the lower one is cut back, `PHOENIX-IPC2581-018`) |
 
 ## Comparison of two boards (`eh3d-phoenix-boarddiff`, `src/codes.rs`)
 
