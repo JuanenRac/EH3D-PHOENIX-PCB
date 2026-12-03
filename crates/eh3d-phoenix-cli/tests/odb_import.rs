@@ -452,7 +452,10 @@ fn what_is_left_out_of_the_board_is_listed_and_the_exit_is_1() {
         "{text}"
     );
     assert!(text.contains("a zone of a rigid-flex job"), "{text}");
-    assert!(text.contains("a pad of a copper layer: 1"), "{text}");
+    // the pad of the copper layer belongs to no component: a part of its own
+    assert!(text.contains("2 components with"), "{text}");
+    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&board).unwrap()).unwrap();
+    assert_eq!(v["components"].as_object().unwrap().len(), 2);
 }
 
 fn board_exists(path: &str) -> bool {

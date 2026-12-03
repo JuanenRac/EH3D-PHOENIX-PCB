@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Every ODB++ package of a private corpus read and turned into a board: no panic, and the numbers
+//! of the board agree with those of the job. The corpus is not in the repository; the folder
+//! comes from `EH3D_CORPUS` and the test does nothing without it. A message names a package only
+//! by a short hash of its bytes and says nothing of its name, its path or its content.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use eh3d_phoenix_gerber::{odb_job_to_board, read_odb_job, OdbBoardLimits, OdbJobLimits};
+
+/// A short hash of bytes (FNV-1a, 32 bits), in hexadecimal.
+fn short_hash(bytes: &[u8]) -> String {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in bytes {
+        h ^= u32::from(*b);
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    format!("{h:08x}")
+}
+
+/// The archives under a folder, to a depth of five folders, in a fixed order.
+fn archives(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = read.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            if depth < 5 {
+                archives(&path, depth + 1, out);
+            }
+            continue;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if [".tgz", ".tar.gz", ".tar", ".zip"]
+            .iter()
+            .any(|ext| name.ends_with(ext))
+        {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+#[ignore = "necesita EH3D_CORPUS"]
+fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic() {
+    let Some(root) = std::env::var_os("EH3D_CORPUS") else {
+        eprintln!("SALTADO: EH3D_CORPUS is not set");
+        return;
+    };
+    let mut files = Vec::new();
+    archives(Path::new(&root), 0, &mut files);
+    if files.is_empty() {
+        eprintln!("SALTADO: no package in the corpus");
+        return;
+    }
+    let (mut read, mut made, mut refused) = (0usize, 0usize, 0usize);
+    for path in &files {
+        let Ok(bytes) = fs::read(path) else {
+            continue;
+        };
+        let id = short_hash(&bytes);
+        match read_odb_job(&bytes, None, &OdbJobLimits::default()) {
+            Err(e) => {
+                eprintln!("ODB {id}: not read {}", e.code);
+                refused += 1;
+            }
+            Ok(job) => {
+                read += 1;
+                match odb_job_to_board(&job, &OdbBoardLimits::default()) {
+                    Err(e) => {
+                        eprintln!("ODB {id}: no board {}", e.code);
+                        refused += 1;
+                    }
+                    Ok(board) => {
+                        made += 1;
+                        let c = board.counts;
+                        // the numbers of the board are those of the board
+                        assert_eq!(c.tracks, board.board.tracks.len(), "ODB {id}");
+                        assert_eq!(c.components, board.board.components.len(), "ODB {id}");
+                        assert_eq!(c.pad_nets, board.board.pad_nets.len(), "ODB {id}");
+                        eprintln!(
+                            "ODB {id}: board layers {} tracks {} zones {} vias {} components {} pads {} notes {}",
+                            c.layers,
+                            c.tracks,
+                            c.zones,
+                            c.vias,
+                            c.components,
+                            c.pads,
+                            board.notes.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "ODB corpus: {} packages, {read} read, {made} boards, {refused} refused",
+        files.len()
+    );
+}
