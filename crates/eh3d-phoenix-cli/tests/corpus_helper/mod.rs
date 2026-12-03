@@ -12,7 +12,7 @@
 #![allow(dead_code)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -367,5 +367,102 @@ pub fn judge(
                 )
             })
         }),
+    }
+}
+
+// ---- the private folder of samples ----
+
+/// The most files a walk of the private folder returns.
+pub const MAX_FILES: usize = 5000;
+
+/// The largest file a walk of the private folder returns, in bytes.
+pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The private folder named by `EH3D_CORPUS`, when the variable is set and names a folder with no `..` in its path.
+pub fn corpus_root() -> Option<PathBuf> {
+    let raw = std::env::var_os("EH3D_CORPUS")?;
+    let path = Path::new(&raw);
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir))
+    {
+        return None;
+    }
+    let full = path.canonicalize().ok()?;
+    full.is_dir().then_some(full)
+}
+
+/// The files with the extension `ext` (any case) inside the folder `sub` of `root`, sorted, at most [`MAX_FILES`], none larger than [`MAX_FILE_BYTES`]. Links are not followed.
+pub fn files_in(root: &Path, sub: &str, ext: &str) -> Vec<PathBuf> {
+    let relative = Path::new(sub);
+    if relative.is_absolute()
+        || relative.components().any(|part| {
+            matches!(
+                part,
+                Component::ParentDir | Component::Prefix(_) | Component::RootDir
+            )
+        })
+    {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut pending = vec![root.join(relative)];
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
+            if kind.is_dir() {
+                pending.push(path);
+            } else if kind.is_file() {
+                let same = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case(ext));
+                let small = entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE_BYTES);
+                if same && small {
+                    found.push(path);
+                }
+            }
+        }
+    }
+    found.sort();
+    found.truncate(MAX_FILES);
+    found
+}
+
+/// Makes the panics of the commands silent, so that the text of a panic (which may hold a piece of a private file) never reaches a log; a panic is still caught and told as `Panic`.
+pub fn quiet_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+}
+
+/// What the commands that read a file with this extension are, and how their copies are judged. `folder` is the folder of the private folder where the file lies: the extensions `sch`,
+/// `brd` and `pro` are files of EAGLE in `eagle` and of KiCad 4 and 5 elsewhere.
+pub fn routes(folder: &str, ext: &str) -> Vec<(Cmd, Policy)> {
+    let lossy = Policy::Lossy;
+    match ext.to_ascii_lowercase().as_str() {
+        "kicad_pcb" | "kicad_sch" => vec![(Cmd::KicadRead, lossy), (Cmd::KicadImport, lossy)],
+        "kicad_mod" | "kicad_sym" | "kicad_pro" => vec![(Cmd::KicadRead, lossy)],
+        "sch" | "brd" | "pro" if folder == "eagle" => vec![(Cmd::EagleCheck, lossy)],
+        "lbr" => vec![(Cmd::EagleCheck, lossy)],
+        "sch" | "brd" | "pro" | "net" | "cmp" => vec![(Cmd::LegacyImport, Policy::Legacy)],
+        "gbr" | "gtl" | "gbl" | "gts" | "gbs" | "gto" | "gbo" | "gtp" | "gbp" | "gko" | "gm1"
+        | "ger" | "drl" | "xln" | "nc" => vec![(Cmd::GerberImport, lossy)],
+        "xml" => vec![(Cmd::Ipc2581, lossy)],
+        "zip" => vec![
+            (Cmd::OdbImport, Policy::Archive),
+            (Cmd::Ipc2581, Policy::Archive),
+        ],
+        "tgz" | "tar" => vec![(Cmd::OdbImport, Policy::Archive)],
+        _ => Vec::new(),
     }
 }

@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The same ten damaged copies, made from files of a private folder of samples, and the damaged files that were made from them beforehand. The folder is named by the environment variable
+//! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SALTADO` and passes. Nothing in the folder is copied into the repository, and a failure says only the
+//! variant, a stable code and a short hash of the sample, never the name of a file.
+//!
+//! Run them with `EH3D_CORPUS=<folder> cargo test -p eh3d-phoenix-cli --test private_corpus -- --ignored`. The samples are the files of the folders `kicad` (KiCad 6 to 9 and the older
+//! formats), `eagle`, `pcb` (Gerber, Excellon, ODB++ archives and IPC-2581) and `drill`, each read by the commands that take its extension; the folder `rechazo_generados` has a folder for
+//! each extension, whose files are named `<sample>__<variant>.<extension>`. The ODB++ job of the private folder is read by `crates/eh3d-phoenix-gerber/tests/odb_corpus.rs`, which is not
+//! repeated here.
+
+mod corpus_helper;
+
+use std::path::{Path, PathBuf};
+
+use corpus_helper::{
+    corpus_root, files_in, judge, label, mutate, outcome_of_bytes, quiet_panics, routes, Outcome,
+    Policy, Variant, ALL,
+};
+
+/// The folders of the private folder that hold samples.
+const SAMPLE_FOLDERS: [&str; 4] = ["kicad", "eagle", "pcb", "drill"];
+
+/// The extensions of the samples that are read.
+const SAMPLE_EXTENSIONS: [&str; 24] = [
+    "kicad_pcb",
+    "kicad_sch",
+    "kicad_mod",
+    "kicad_sym",
+    "kicad_pro",
+    "sch",
+    "brd",
+    "pro",
+    "net",
+    "cmp",
+    "lbr",
+    "gbr",
+    "gtl",
+    "gbl",
+    "gts",
+    "gbs",
+    "gto",
+    "gbo",
+    "gko",
+    "drl",
+    "xml",
+    "zip",
+    "tgz",
+    "tar",
+];
+
+/// The extensions of the folders of the damaged files made beforehand.
+const GENERATED_EXTENSIONS: [&str; 8] = [
+    "kicad_pcb",
+    "kicad_sch",
+    "brd",
+    "sch",
+    "xml",
+    "zip",
+    "nc",
+    "drl",
+];
+
+/// The most samples of a folder and an extension that are read.
+const SAMPLES_PER_FOLDER: usize = 40;
+
+/// The largest sample that is read, in bytes.
+const MAX_BYTES: usize = 1024 * 1024;
+
+/// The most damaged files of an extension that are read.
+const GENERATED_PER_EXTENSION: usize = 400;
+
+/// The folder, or `None` after saying that the test is skipped.
+fn root_or_skip(test: &str) -> Option<PathBuf> {
+    let root = corpus_root();
+    if root.is_none() {
+        eprintln!("SALTADO: {test}: EH3D_CORPUS does not name a folder");
+    }
+    root
+}
+
+/// The policy to judge the copies of a sample with: the strict ones only hold for a file that the strict reader reads as it is (a file of another kind that has the same extension is
+/// held to what every reader is held to).
+fn policy_for(policy: Policy, base: &Outcome) -> Policy {
+    match (policy, base) {
+        (Policy::Legacy | Policy::OdbMatrix, Outcome::Refused(_)) => Policy::Lossy,
+        (other, _) => other,
+    }
+}
+
+#[test]
+#[ignore = "necesita EH3D_CORPUS"]
+fn the_samples_of_the_private_folders_get_the_ten_copies() {
+    let Some(root) = root_or_skip("the_samples_of_the_private_folders_get_the_ten_copies") else {
+        return;
+    };
+    quiet_panics();
+    let mut failed = Vec::new();
+    let mut samples = 0usize;
+    for folder in SAMPLE_FOLDERS {
+        for ext in SAMPLE_EXTENSIONS {
+            let commands = routes(folder, ext);
+            if commands.is_empty() {
+                continue;
+            }
+            let mut taken = 0usize;
+            for path in files_in(&root, folder, ext) {
+                if taken >= SAMPLES_PER_FOLDER {
+                    break;
+                }
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
+                if bytes.len() > MAX_BYTES {
+                    continue;
+                }
+                taken += 1;
+                samples += 1;
+                for (cmd, policy) in &commands {
+                    let base = outcome_of_bytes(*cmd, ext, &bytes);
+                    if matches!(base, Outcome::Panic | Outcome::Slow) {
+                        failed.push(label(
+                            Variant::Crlf,
+                            &format!("sample, {cmd:?}: {}", base.shown()),
+                            &bytes,
+                        ));
+                    }
+                    let policy = policy_for(*policy, &base);
+                    for variant in ALL {
+                        let got = outcome_of_bytes(*cmd, ext, &mutate(&bytes, variant));
+                        if let Some(why) = judge(policy, variant, Some(&base), &got) {
+                            failed.push(label(variant, &format!("{cmd:?}: {why}"), &bytes));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("{samples} samples, {} failures", failed.len());
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// The variant that the name of a damaged file made beforehand says: the word after the last `__` of its stem.
+fn variant_of(path: &Path) -> Option<Variant> {
+    let stem = path.file_stem()?.to_str()?;
+    let (_, word) = stem.rsplit_once("__")?;
+    Variant::from_name(word)
+}
+
+#[test]
+#[ignore = "necesita EH3D_CORPUS"]
+fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
+    let Some(root) =
+        root_or_skip("the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics")
+    else {
+        return;
+    };
+    quiet_panics();
+    let mut failed = Vec::new();
+    let mut files = 0usize;
+    for ext in GENERATED_EXTENSIONS {
+        // the sample a file was made from is not at hand and the folder does not say what kind it was: a `.sch` is one of EAGLE or of KiCad 4 and 5, so both readers are given it
+        let mut commands = routes("eagle", ext);
+        for item in routes("kicad", ext) {
+            if !commands.contains(&item) {
+                commands.push(item);
+            }
+        }
+        let mut taken = 0usize;
+        for path in files_in(&root, &format!("rechazo_generados/{ext}"), ext) {
+            if taken >= GENERATED_PER_EXTENSION {
+                break;
+            }
+            let Some(variant) = variant_of(&path) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            if bytes.len() > MAX_BYTES {
+                continue;
+            }
+            taken += 1;
+            files += 1;
+            for (cmd, _) in &commands {
+                // only what every reader is held to: no panic, an empty file and UTF-16 refused
+                let got = outcome_of_bytes(*cmd, ext, &bytes);
+                if let Some(why) = judge(Policy::Lossy, variant, None, &got) {
+                    failed.push(label(variant, &format!("{cmd:?}: {why}"), &bytes));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{files} damaged files made beforehand, {} failures",
+        failed.len()
+    );
+    assert!(failed.is_empty(), "{failed:#?}");
+}
