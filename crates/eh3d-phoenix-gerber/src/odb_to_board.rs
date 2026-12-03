@@ -54,6 +54,8 @@ use crate::odb_tools::OdbToolKind;
 use crate::settings::ImportSettings;
 use crate::units::decimal_to_nm;
 
+mod parts;
+
 /// The name of the net that the tracks, vias and zones of a converted job are given.
 pub const NO_NET: &str = "ODB-NO-NET";
 
@@ -131,6 +133,16 @@ pub struct OdbBoardCounts {
     pub vias: usize,
     /// The strokes of the legend layers.
     pub strokes: usize,
+    /// The nets (the one for the objects with no net included).
+    pub nets: usize,
+    /// The footprints.
+    pub footprints: usize,
+    /// The placed components (the free pads and holes made parts included).
+    pub components: usize,
+    /// The pads of all the footprints.
+    pub pads: usize,
+    /// The pads that have a net.
+    pub pad_nets: usize,
     /// The records that were read from the layers.
     pub records: usize,
 }
@@ -874,9 +886,8 @@ impl<'a> Converter<'a> {
                     self.track(done)?;
                 }
                 OdbFeature::Pad { positive, .. } => {
-                    if *positive {
-                        self.skip("a pad of a copper layer");
-                    } else {
+                    // a pad with a positive polarity is a pad of a part (see `parts`)
+                    if !*positive {
                         self.skip("a pad with a clear polarity");
                     }
                 }
@@ -1069,9 +1080,12 @@ impl<'a> Converter<'a> {
                         })
                     })
                     .and_then(|tool| tool.kind.as_ref());
-                let Some((top, bottom)) = ends.filter(|_| matches!(kind, Some(OdbToolKind::Via)))
-                else {
-                    self.skip("a hole that is not a via of a board with two copper layers");
+                if !matches!(kind, Some(OdbToolKind::Via)) {
+                    // the hole of a pad or a mounting hole: see `parts`
+                    continue;
+                }
+                let Some((top, bottom)) = ends else {
+                    self.skip("a via of a board with fewer than two copper layers");
                     continue;
                 };
                 let drill = self.nm(hole.diameter)?;
@@ -1178,6 +1192,11 @@ impl<'a> Converter<'a> {
             zones: self.board.zones.len(),
             vias: self.board.vias.len(),
             strokes: self.board.silkscreen.len(),
+            nets: self.board.nets.len(),
+            footprints: self.board.footprints.len(),
+            components: self.board.components.len(),
+            pads: self.board.footprints.values().map(|f| f.pads.len()).sum(),
+            pad_nets: self.board.pad_nets.len(),
             records,
         };
         Ok(OdbBoard {
@@ -1234,5 +1253,6 @@ pub fn odb_job_to_board(job: &OdbJobData, lim: &OdbBoardLimits) -> Result<OdbBoa
     c.outline()?;
     c.features()?;
     c.vias()?;
+    c.parts()?;
     c.finish()
 }

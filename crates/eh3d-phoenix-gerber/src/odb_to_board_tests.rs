@@ -208,14 +208,18 @@ fn what_is_left_out_is_counted_in_the_notes() {
     assert!(made.is_partial());
     let text: Vec<String> = made.notes.iter().map(|n| n.detail.clone()).collect();
     let has = |needle: &str| text.iter().any(|t| t.contains(needle));
-    assert!(has("a pad of a copper layer: 2"), "{text:?}");
+    // the pad of the via is the pad of the via; the other pad and the plated hole are parts
+    let mut parts: Vec<&str> = made
+        .board
+        .components
+        .values()
+        .map(|c| c.refdes.as_str())
+        .collect();
+    parts.sort_unstable();
+    assert_eq!(parts, vec!["ODBH1", "ODBP1"]);
     assert!(has("a line with a clear polarity: 1"), "{text:?}");
     assert!(
         has("a record of a layer of a mask, a paste, a drawing or a route: 1"),
-        "{text:?}"
-    );
-    assert!(
-        has("a hole that is not a via of a board with two copper layers: 1"),
         "{text:?}"
     );
     assert!(has("a line drawn with a square symbol"), "{text:?}");
@@ -392,12 +396,7 @@ fn the_limits_on_records_symbols_and_points_are_kept() {
         },
     ] {
         let result = odb_job_to_board(&job, &limits);
-        if limits.max_components == 0 {
-            // the job has no components: nothing to refuse
-            assert!(result.is_ok());
-        } else {
-            assert_eq!(result.unwrap_err().code, LIMIT_EXCEEDED);
-        }
+        assert_eq!(result.unwrap_err().code, LIMIT_EXCEEDED);
     }
     // the polygons that arcs are cut into are limited too
     let top = "UNITS=MM\n$0 r150\nS P 0\nOB 10 0 I\nOC 10 0 0 0 N\nOE\nSE\n";
@@ -718,4 +717,375 @@ fn damage_at_random_never_panics() {
         let job = job_of(&replaced(base.clone(), "profile", &text));
         let _ = odb_job_to_board(&job, &OdbBoardLimits::default());
     }
+}
+
+// ---- components, footprints, pads and nets ----
+
+const PARTS_MATRIX: &str = "STEP {\n COL=1\n NAME=pcb\n}\n\
+LAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=COMPONENT\n NAME=comp_top\n}\n\
+LAYER {\n ROW=2\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n}\n\
+LAYER {\n ROW=3\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=bottom\n}\n\
+LAYER {\n ROW=4\n CONTEXT=BOARD\n TYPE=COMPONENT\n NAME=comp_bot\n}\n\
+LAYER {\n ROW=5\n CONTEXT=BOARD\n TYPE=DRILL\n NAME=drill\n}\n";
+
+const PARTS_TOP: &str = "UNITS=MM\n$0 r150\n$1 r1000\n$2 rect1200x800\nL 5 5 9 5 0 P 0\nP 10 10 2 P 0 0\nP 12 10 2 P 0 0\nP 20 10 1 P 0 0\n";
+
+const PARTS_BOTTOM: &str = "UNITS=MM\n$0 r1000\nP 20 10 0 P 0 0\nP 30 10 0 P 0 0\n";
+
+fn parts_files() -> Vec<(&'static str, String)> {
+    let f = |p: &'static str, t: &str| (p, t.to_owned());
+    vec![
+        f("job/matrix/matrix", PARTS_MATRIX),
+        f("job/misc/info", "JOB_NAME=parts\nUNITS=MM\n"),
+        f("job/steps/pcb/stephdr", "UNITS=MM\n"),
+        f("job/steps/pcb/profile", PROFILE),
+        f("job/steps/pcb/layers/top/features", PARTS_TOP),
+        f("job/steps/pcb/layers/bottom/features", PARTS_BOTTOM),
+        f("job/steps/pcb/layers/drill/features", "UNITS=MM\n$0 r600\nP 20 10 0 P 0 0\n"),
+        f(
+            "job/steps/pcb/layers/drill/tools",
+            "UNITS=MM\nTOOLS {\n NUM=1\n TYPE=PLATED\n DRILL_SIZE=600\n}\n",
+        ),
+        f(
+            "job/steps/pcb/layers/comp_top/components",
+            "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10 10 0 N 0 0 1\nTOP 1 12 10 0 N 1 0 2\nCMP 1 20 10 0 N J1 Conn\nTOP 0 20 10 0 N 0 0 1\n",
+        ),
+        f(
+            "job/steps/pcb/layers/comp_bot/components",
+            "UNITS=MM\nCMP 2 30 10 0 M C1 100n\nTOP 0 30 10 0 M 1 0 1\n",
+        ),
+        f(
+            "job/steps/pcb/eda/data",
+            "UNITS=MM\nLYR top bottom\nNET GND\nSNT TOP T 0 0\nNET VCC\nSNT TOP T 0 0\nPKG R0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\nPKG HDR 1 0 0 1 1\nPIN 1 T 0 0 0 E T\nPKG C0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\n",
+        ),
+        f(
+            "job/steps/pcb/netlists/cadnet/netlist",
+            "UNITS=MM\n$0 GND\n$1 VCC\n0 0.1 10 10 T e e\n1 0.1 12 10 T e e\n",
+        ),
+    ]
+}
+
+/// The place of a pad on the board, by the rules of the model.
+fn pad_at(board: &Board, component: &str, number: &str) -> (i64, i64) {
+    let (cid, c) = board
+        .components
+        .iter()
+        .find(|(_, c)| c.refdes == component)
+        .unwrap();
+    let pads = &board.footprints[&c.footprint].pads;
+    let (pid, _) = pads.iter().find(|(_, p)| p.number == number).unwrap();
+    let p = eh3d_phoenix_board::connectivity::pad_position(
+        board,
+        eh3d_phoenix_board::PadRef {
+            component: *cid,
+            pad: *pid,
+        },
+    )
+    .unwrap();
+    (p.x_nm.get(), p.y_nm.get())
+}
+
+fn net_name_of(board: &Board, component: &str, number: &str) -> Option<String> {
+    let (cid, c) = board
+        .components
+        .iter()
+        .find(|(_, c)| c.refdes == component)
+        .unwrap();
+    let (pid, _) = board.footprints[&c.footprint]
+        .pads
+        .iter()
+        .find(|(_, p)| p.number == number)
+        .unwrap();
+    board
+        .pad_nets
+        .iter()
+        .find(|n| n.component == *cid && n.pad == *pid)
+        .map(|n| board.nets[&n.net].name.clone())
+}
+
+#[test]
+fn two_components_with_pads_hole_and_nets_become_parts() {
+    let made = convert(&job_of(&parts_files()));
+    let board = &made.board;
+    assert_eq!(errors(board), 0);
+    assert_eq!(board.components.len(), 3, "{:?}", made.notes);
+    let find = |name: &str| {
+        board
+            .components
+            .values()
+            .find(|c| c.refdes == name)
+            .unwrap()
+    };
+    let r1 = find("R1");
+    assert_eq!((r1.value.as_str(), r1.side), ("10k", Side::Top));
+    assert_eq!(board.footprints[&r1.footprint].name, "R0603");
+    assert_eq!((r1.at.x_nm.get(), r1.at.y_nm.get()), (mm(11), mm(10)));
+    let c1 = find("C1");
+    assert_eq!(c1.side, Side::Bottom);
+    assert_eq!(board.footprints[&c1.footprint].name, "C0603");
+    // the pads: shape, hole and layers
+    let r1_pads: Vec<_> = board.footprints[&r1.footprint].pads.values().collect();
+    assert_eq!(r1_pads.len(), 2);
+    assert!(r1_pads.iter().all(|p| p.shape
+        == PadShape::Rect {
+            width: Nm::new(1_200_000).unwrap(),
+            height: Nm::new(800_000).unwrap()
+        }
+        && p.drill.is_none()
+        && p.layers.len() == 1));
+    let j1 = find("J1");
+    let j1_pad = board.footprints[&j1.footprint]
+        .pads
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(j1_pad.drill.map(Nm::get), Some(600_000));
+    assert!(j1_pad.plated);
+    assert_eq!(j1_pad.layers.len(), 2);
+    assert_eq!(
+        j1_pad.shape,
+        PadShape::Circle {
+            diameter: Nm::new(1_000_000).unwrap()
+        }
+    );
+    // the pads lie on their toeprints
+    assert_eq!(pad_at(board, "R1", "1"), (mm(10), mm(10)));
+    assert_eq!(pad_at(board, "R1", "2"), (mm(12), mm(10)));
+    assert_eq!(pad_at(board, "J1", "1"), (mm(20), mm(10)));
+    assert_eq!(pad_at(board, "C1", "1"), (mm(30), mm(10)));
+    // the nets of the pads, from the list of nets
+    assert_eq!(net_name_of(board, "R1", "1").as_deref(), Some("GND"));
+    assert_eq!(net_name_of(board, "R1", "2").as_deref(), Some("VCC"));
+    assert_eq!(net_name_of(board, "J1", "1").as_deref(), Some("GND"));
+    assert_eq!(net_name_of(board, "C1", "1").as_deref(), Some("VCC"));
+    assert_eq!(board.pad_nets.len(), 4);
+    assert_eq!(board.nets.len(), 3);
+    // no pad is left over: nothing is a free part
+    assert!(board
+        .components
+        .values()
+        .all(|c| !c.refdes.starts_with("ODB")));
+    assert_eq!(made.counts.components, 3);
+    assert_eq!(made.counts.footprints, 3);
+    assert_eq!(made.counts.pads, 4);
+    assert_eq!(made.counts.pad_nets, 4);
+    assert!(!made.notes.iter().any(|n| n.detail.contains("toeprint")));
+}
+
+#[test]
+fn a_turned_component_keeps_its_pads_on_the_toeprints() {
+    for turn in ["0", "90", "45", "30.5", "270", "180"] {
+        for mirror in ["N", "M"] {
+            let comp_top = format!(
+                "UNITS=MM\nCMP 0 11 10 {turn} {mirror} R1 10k\nTOP 0 10 10 0 N 0 0 1\nTOP 1 12 10 0 N 1 0 2\nCMP 1 20 10 0 N J1 Conn\nTOP 0 20 10 0 N 0 0 1\n"
+            );
+            let comp_bot =
+                format!("UNITS=MM\nCMP 2 30 10 {turn} M C1 100n\nTOP 0 30 10 0 M 1 0 1\n");
+            let f = replaced(
+                replaced(parts_files(), "comp_top/components", &comp_top),
+                "comp_bot/components",
+                &comp_bot,
+            );
+            let made = convert(&job_of(&f));
+            let b = &made.board;
+            for (c, n, at) in [
+                ("R1", "1", (mm(10), mm(10))),
+                ("R1", "2", (mm(12), mm(10))),
+                ("J1", "1", (mm(20), mm(10))),
+                ("C1", "1", (mm(30), mm(10))),
+            ] {
+                let got = pad_at(b, c, n);
+                assert!(
+                    (got.0 - at.0).abs() <= 2 && (got.1 - at.1).abs() <= 2,
+                    "{turn} {mirror} {c}.{n}: {got:?}"
+                );
+            }
+            assert_eq!(errors(b), 0, "{turn} {mirror}");
+        }
+    }
+}
+
+#[test]
+fn a_rotated_flash_gives_a_turned_pad_and_equal_footprints_are_shared() {
+    // two resistors with the same package and the same pads share one footprint
+    let comp_top = "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10 10 0 N 0 0 1\nTOP 1 12 10 0 N 1 0 2\nCMP 0 111 10 0 N R2 10k\nTOP 0 110 10 0 N 0 0 1\nTOP 1 112 10 0 N 1 0 2\n";
+    let top = "UNITS=MM\n$0 rect1200x800\nP 10 10 0 P 0 0\nP 12 10 0 P 0 0\nP 110 10 0 P 0 0\nP 112 10 0 P 0 0\n";
+    let f = replaced(
+        replaced(parts_files(), "comp_top/components", comp_top),
+        "top/features",
+        top,
+    );
+    let made = convert(&job_of(&f));
+    let r = |n: &str| {
+        made.board
+            .components
+            .values()
+            .find(|c| c.refdes == n)
+            .unwrap()
+            .footprint
+    };
+    assert_eq!(r("R1"), r("R2"));
+    assert_eq!(made.board.footprints.len(), 3);
+    // a pad flashed with a turn of 90 degrees is turned on the board
+    let top = "UNITS=MM\n$0 rect1200x800\nP 10 10 0 P 0 1\nP 12 10 0 P 0 0\n";
+    let comp_top =
+        "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10 10 0 N 0 0 1\nTOP 1 12 10 0 N 1 0 2\n";
+    let f = replaced(
+        replaced(parts_files(), "comp_top/components", comp_top),
+        "top/features",
+        top,
+    );
+    let made = convert(&job_of(&f));
+    let fp = &made
+        .board
+        .footprints
+        .values()
+        .find(|f| f.name == "R0603")
+        .unwrap();
+    let mut turns: Vec<i64> = fp.pads.values().map(|p| p.rotation.get()).collect();
+    turns.sort_unstable();
+    assert_eq!(turns, vec![0, 270_000_000]);
+}
+
+#[test]
+fn a_pad_or_a_hole_that_belongs_to_no_component_is_a_part_of_its_own() {
+    let top = "UNITS=MM\n$0 r1000\n$1 r150\nP 50 5 0 P 0 0\nP 60 5 1 P 0 0\n";
+    let comp_top = "UNITS=MM\n";
+    let drill = "UNITS=MM\n$0 r600\n$1 r3000\nP 50 5 0 P 0 0\nP 70 15 1 P 0 0\n";
+    let tools = "UNITS=MM\nTOOLS {\n NUM=1\n TYPE=PLATED\n DRILL_SIZE=600\n}\nTOOLS {\n NUM=2\n TYPE=NON_PLATED\n DRILL_SIZE=3000\n}\n";
+    let f = replaced(
+        replaced(
+            replaced(
+                replaced(parts_files(), "top/features", top),
+                "comp_top/components",
+                comp_top,
+            ),
+            "drill/features",
+            drill,
+        ),
+        "drill/tools",
+        tools,
+    );
+    let made = convert(&job_of(&f));
+    let b = &made.board;
+    let mut names: Vec<&str> = b.components.values().map(|c| c.refdes.as_str()).collect();
+    names.sort_unstable();
+    // C1 stays; two flashes with no component; the plated hole belongs to the first flash, the
+    // other hole is a part with a hole that is not plated
+    assert_eq!(names, vec!["C1", "ODBH1", "ODBP1", "ODBP2", "ODBP3"]);
+    let hole = b.components.values().find(|c| c.refdes == "ODBH1").unwrap();
+    let pad = b.footprints[&hole.footprint].pads.values().next().unwrap();
+    assert_eq!(pad.drill.map(Nm::get), Some(3_000_000));
+    assert!(!pad.plated);
+    let with_hole = b
+        .footprints
+        .values()
+        .flat_map(|f| f.pads.values())
+        .filter(|p| p.drill == Some(Nm::new(600_000).unwrap()))
+        .count();
+    assert_eq!(with_hole, 1);
+    assert_eq!(errors(b), 0);
+    // the setting leaves them out, counted
+    let off = OdbBoardLimits {
+        free_pads_as_parts: false,
+        ..OdbBoardLimits::default()
+    };
+    let made = odb_job_to_board(&job_of(&f), &off).unwrap();
+    assert!(made
+        .board
+        .components
+        .values()
+        .all(|c| !c.refdes.starts_with("ODB")));
+    let text: Vec<String> = made.notes.iter().map(|n| n.detail.clone()).collect();
+    assert!(
+        text.iter()
+            .any(|t| t.contains("a pad that belongs to no component: 3")),
+        "{text:?}"
+    );
+    assert!(
+        text.iter()
+            .any(|t| t.contains("a hole that belongs to no pad: 1")),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn a_toeprint_with_no_pad_and_a_pad_with_no_shape_are_noted_or_refused() {
+    // R1 has no flash at its second toeprint
+    let top = "UNITS=MM\n$0 rect1200x800\nP 10 10 0 P 0 0\nP 20 10 0 P 0 0\n";
+    let made = convert(&job_of(&replaced(parts_files(), "top/features", top)));
+    assert!(made.notes.iter().any(|n| n
+        .detail
+        .contains("a toeprint with no pad on the copper layers: 1")));
+    let r1 = made
+        .board
+        .components
+        .values()
+        .find(|c| c.refdes == "R1")
+        .unwrap();
+    assert_eq!(made.board.footprints[&r1.footprint].pads.len(), 1);
+    // a flash with a symbol that has no shape
+    let top = "UNITS=MM\n$0 hex120\nP 10 10 0 P 0 0\n";
+    let job = job_of(&replaced(parts_files(), "top/features", top));
+    let e = odb_job_to_board(&job, &OdbBoardLimits::default()).unwrap_err();
+    assert_eq!(e.code, ODB_BOARD_SYMBOL);
+    let lenient = OdbBoardLimits {
+        skip_unknown_symbols: true,
+        ..OdbBoardLimits::default()
+    };
+    assert!(odb_job_to_board(&job, &lenient).is_ok());
+}
+
+#[test]
+fn nets_come_from_the_netlist_when_the_job_has_no_eda_nets_and_a_net_out_of_range_is_none() {
+    let eda = "UNITS=MM\nLYR top bottom\nPKG R0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\nPKG HDR 1 0 0 1 1\nPIN 1 T 0 0 0 E T\nPKG C0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\n";
+    let made = convert(&job_of(&replaced(parts_files(), "eda/data", eda)));
+    assert_eq!(net_name_of(&made.board, "R1", "1").as_deref(), Some("GND"));
+    assert_eq!(net_name_of(&made.board, "R1", "2").as_deref(), Some("VCC"));
+    // a toeprint that names a net the job does not have is not on a net
+    let comp = "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10 10 0 N 77 0 1\nTOP 1 12 10 0 N 4294967295 0 2\n";
+    let made = convert(&job_of(&replaced(
+        parts_files(),
+        "comp_top/components",
+        comp,
+    )));
+    assert_eq!(net_name_of(&made.board, "R1", "1"), None);
+    assert_eq!(net_name_of(&made.board, "R1", "2"), None);
+}
+
+#[test]
+fn the_same_reference_twice_is_renamed_and_the_components_are_limited() {
+    let comp = "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10 10 0 N 0 0 1\nCMP 0 11 10 0 N R1 10k\nTOP 0 12 10 0 N 0 0 1\n";
+    let job = job_of(&replaced(parts_files(), "comp_top/components", comp));
+    let made = convert(&job);
+    let mut names: Vec<&str> = made
+        .board
+        .components
+        .values()
+        .map(|c| c.refdes.as_str())
+        .collect();
+    names.sort_unstable();
+    assert!(
+        names.contains(&"R1") && names.contains(&"R1#2"),
+        "{names:?}"
+    );
+    assert_eq!(errors(&made.board), 0);
+    let few = OdbBoardLimits {
+        max_components: 2,
+        ..OdbBoardLimits::default()
+    };
+    assert_eq!(
+        odb_job_to_board(&job_of(&parts_files()), &few)
+            .unwrap_err()
+            .code,
+        LIMIT_EXCEEDED
+    );
+}
+
+#[test]
+fn the_parts_come_out_the_same_every_time() {
+    let job = job_of(&parts_files());
+    let a = convert(&job).board.to_bytes().unwrap();
+    assert_eq!(a, convert(&job).board.to_bytes().unwrap());
+    assert_eq!(Board::from_bytes(&a).unwrap().to_bytes().unwrap(), a);
 }
