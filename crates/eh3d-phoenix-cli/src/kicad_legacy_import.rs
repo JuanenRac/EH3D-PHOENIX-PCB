@@ -1,0 +1,594 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The command `kicad-legacy-import`: report what a file of the older text formats of KiCad
+//! (version 5 and before) holds, as read-only data for review: a schematic (`.sch`) with the
+//! sheets it names, a netlist (`.net`), the footprint assignments (`.cmp`), a project (`.pro`) or
+//! a board (`.brd`, checked and counted).
+//!
+//! The kind of the file is told from its first lines, not from its name. Nothing is merged into a
+//! board or a schematic and nothing is written: the files are only read. The limits come from
+//! `config/kicad.cfg` (or the file given with `--config`), and every finding is listed with its
+//! code (`PHOENIX-KICAD-nnn`, in the language of `--lang`).
+//!
+//! Exit codes: 0 the file was read and nothing was found, 1 the file was read but findings were
+//! made (a sheet that is missing, a line that cannot be used, a count that differs), 2 the
+//! arguments, the file (empty, cut, in UTF-16 or Latin-1, over a limit, of another kind) or the
+//! settings are unusable.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+
+use eh3d_phoenix_gerber::codes::{GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, OPTION_INVALID};
+use eh3d_phoenix_kicad::legacy_sch::{LegacyLabelKind, LegacyLineKind};
+use eh3d_phoenix_kicad::{
+    is_safe_relative_name, read_legacy_info, KicadError, KicadSettings, Language, LegacyInfo,
+    LegacySchematic, LegacySheet,
+};
+use eh3d_phoenix_rules::Lang;
+use serde_json::{json, Value};
+
+pub(crate) const USAGE: &str = "\
+phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] <file>
+
+  kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
+                       before) holds, as read-only data: a schematic (.sch) with the sheets it
+                       names, a netlist (.net), the footprint assignments (.cmp), a project (.pro)
+                       or a board (.brd, checked and counted); the kind is told from the first
+                       lines of the file, nothing is written and nothing is merged into a design
+  --config FILE        the limits (default: config/kicad.cfg when it exists): size, components,
+                       items, sheets, depth, length of a line and findings kept
+  --json               print the report as JSON (schema phoenix-kicad-legacy-import/1)
+  --lang CODE          the messages in en, es, de, fr, it, ja, zh or pt
+
+The text must be UTF-8 (a byte order mark is taken off); UTF-16 and Latin-1 are refused.
+Exit codes: 0 read, 1 read with findings, 2 unusable arguments, file or settings.
+";
+
+const DEFAULT_CONFIG: &str = "config/kicad.cfg";
+
+/// The largest settings file that is read, in bytes.
+const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
+
+#[derive(Default)]
+struct Options {
+    json: bool,
+    langs: Option<(Lang, Language)>,
+    config: Option<String>,
+    inputs: Vec<String>,
+}
+
+fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
+    let mut o = Options::default();
+    let bad = |what: &str| GbrError::new(OPTION_INVALID, what.to_owned());
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let mut value = |name: &str| -> Result<String, GbrError> {
+            iter.next()
+                .map(|v| (*v).to_owned())
+                .ok_or_else(|| bad(&format!("{name} needs a value")))
+        };
+        match *arg {
+            "--json" => o.json = true,
+            "--lang" => {
+                let tag = value("--lang")?;
+                match (Lang::from_tag(&tag), Language::from_tag(&tag)) {
+                    (Some(lang), Some(language)) => o.langs = Some((lang, language)),
+                    _ => return Err(bad("unknown language code")),
+                }
+            }
+            "--config" => o.config = Some(value("--config")?),
+            other if other.starts_with("--") => {
+                return Err(GbrError::new(
+                    OPTION_INVALID,
+                    format!("unknown option {other}"),
+                ))
+            }
+            other => o.inputs.push(other.to_owned()),
+        }
+    }
+    if o.inputs.len() > 1 {
+        return Err(bad("one file at a time"));
+    }
+    Ok(o)
+}
+
+/// An error as the command prints it: the code first, then the title in the language and the
+/// detail.
+fn kicad_message(error: &KicadError, language: Language) -> String {
+    format!("{}: {}", error.code(), error.message(language))
+}
+
+fn load_settings(path: Option<&str>, language: Language) -> Result<KicadSettings, String> {
+    let chosen = path.or_else(|| {
+        Path::new(DEFAULT_CONFIG)
+            .is_file()
+            .then_some(DEFAULT_CONFIG)
+    });
+    let Some(path) = chosen else {
+        return Ok(KicadSettings::default());
+    };
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("cannot read {path}: {e}"))?
+        .len();
+    if size > MAX_SETTINGS_BYTES {
+        return Err(format!("{path} is larger than {MAX_SETTINGS_BYTES} bytes"));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    KicadSettings::parse(&text).map_err(|e| kicad_message(&e, language))
+}
+
+/// The bytes of the file, after a check of what it is and of its size.
+fn read_input(path: &str, limit: u64) -> Result<Vec<u8>, GbrError> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| GbrError::new(INPUT_UNREADABLE, format!("{path}: {e}")))?;
+    if !meta.is_file() {
+        return Err(GbrError::new(
+            INPUT_UNREADABLE,
+            format!("{path} is not a file"),
+        ));
+    }
+    if meta.len() > limit {
+        return Err(GbrError::new(
+            INPUT_TOO_LARGE,
+            format!("{path} is {} bytes, the limit is {limit}", meta.len()),
+        ));
+    }
+    std::fs::read(path).map_err(|e| GbrError::new(INPUT_UNREADABLE, format!("{path}: {e}")))
+}
+
+fn finding(error: &KicadError, file: Option<&str>, language: Language) -> Value {
+    json!({
+        "code": error.code(),
+        "line": error.position().0,
+        "file": file,
+        "message": error.message(language),
+    })
+}
+
+fn add_ignored(into: &mut BTreeMap<String, usize>, from: &BTreeMap<String, usize>) {
+    for (name, n) in from {
+        *into.entry(name.clone()).or_insert(0) += n;
+    }
+}
+
+/// Every finding of a file, in order, with the file of the sheet it comes from for a schematic.
+fn all_findings(info: &LegacyInfo, language: Language) -> Vec<Value> {
+    let list = |errors: &[KicadError]| -> Vec<Value> {
+        errors.iter().map(|e| finding(e, None, language)).collect()
+    };
+    match info {
+        LegacyInfo::Schematic(s) => {
+            let mut out = list(&s.findings);
+            for sheet in &s.sheets {
+                out.extend(
+                    sheet
+                        .findings
+                        .iter()
+                        .map(|e| finding(e, Some(&sheet.file), language)),
+                );
+            }
+            out
+        }
+        LegacyInfo::Netlist(n) => list(&n.findings),
+        LegacyInfo::Assignments(a) => list(&a.findings),
+        LegacyInfo::Project(p) => list(&p.findings),
+        LegacyInfo::Board(b) => list(&b.findings),
+    }
+}
+
+fn suppressed_of(info: &LegacyInfo) -> usize {
+    match info {
+        LegacyInfo::Schematic(s) => {
+            s.suppressed + s.sheets.iter().map(|x| x.suppressed).sum::<usize>()
+        }
+        LegacyInfo::Netlist(n) => n.suppressed,
+        LegacyInfo::Assignments(a) => a.suppressed,
+        LegacyInfo::Project(p) => p.suppressed,
+        LegacyInfo::Board(b) => b.suppressed,
+    }
+}
+
+fn ignored_of(info: &LegacyInfo) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    match info {
+        LegacyInfo::Schematic(s) => {
+            for sheet in &s.sheets {
+                add_ignored(&mut out, &sheet.ignored);
+            }
+        }
+        LegacyInfo::Netlist(n) => add_ignored(&mut out, &n.ignored),
+        LegacyInfo::Assignments(a) => add_ignored(&mut out, &a.ignored),
+        LegacyInfo::Project(p) => add_ignored(&mut out, &p.ignored),
+        LegacyInfo::Board(_) => {}
+    }
+    out
+}
+
+fn segments_of(sheet: &LegacySheet, kind: LegacyLineKind) -> usize {
+    sheet.segments.iter().filter(|g| g.kind == kind).count()
+}
+
+fn labels_of(sheet: &LegacySheet, kind: LegacyLabelKind) -> usize {
+    sheet.labels.iter().filter(|l| l.kind == kind).count()
+}
+
+fn sheet_json(index: usize, sheet: &LegacySheet) -> Value {
+    let components: Vec<Value> = sheet
+        .components
+        .iter()
+        .map(|c| {
+            json!({
+                "reference": c.reference,
+                "symbol": if c.library.is_empty() { c.name.clone() } else { format!("{}:{}", c.library, c.name) },
+                "value": c.value(),
+                "footprint": c.footprint(),
+                "unit": c.unit,
+            })
+        })
+        .collect();
+    json!({
+        "index": index,
+        "file": sheet.file,
+        "name": sheet.name,
+        "depth": sheet.depth,
+        "parent": sheet.parent,
+        "version": sheet.version,
+        "paper": sheet.paper,
+        "title": sheet.title,
+        "revision": sheet.revision,
+        "libraries": sheet.libraries.len(),
+        "components": components,
+        "power_symbols": sheet.components.iter().filter(|c| c.is_power()).count(),
+        "wires": segments_of(sheet, LegacyLineKind::Wire),
+        "buses": segments_of(sheet, LegacyLineKind::Bus),
+        "bus_entries": segments_of(sheet, LegacyLineKind::WireEntry)
+            + segments_of(sheet, LegacyLineKind::BusEntry),
+        "notes_lines": segments_of(sheet, LegacyLineKind::Notes),
+        "junctions": sheet.junctions.len(),
+        "no_connects": sheet.no_connects.len(),
+        "labels": {
+            "local": labels_of(sheet, LegacyLabelKind::Local),
+            "global": labels_of(sheet, LegacyLabelKind::Global),
+            "hierarchical": labels_of(sheet, LegacyLabelKind::Hierarchical),
+            "notes": labels_of(sheet, LegacyLabelKind::Notes),
+        },
+        "sheet_symbols": sheet.sheet_refs.len(),
+        "findings": sheet.findings.len() + sheet.suppressed,
+    })
+}
+
+fn body_json(info: &LegacyInfo) -> Value {
+    match info {
+        LegacyInfo::Schematic(s) => {
+            let sheets: Vec<Value> = s
+                .sheets
+                .iter()
+                .enumerate()
+                .map(|(i, sheet)| sheet_json(i, sheet))
+                .collect();
+            json!({ "sheets": sheets, "components": s.component_count() })
+        }
+        LegacyInfo::Netlist(n) => {
+            let components: Vec<Value> = n
+                .components
+                .iter()
+                .map(|c| {
+                    json!({
+                        "reference": c.reference,
+                        "value": c.value,
+                        "footprint": c.footprint,
+                        "symbol": if c.library.is_empty() { c.part.clone() } else { format!("{}:{}", c.library, c.part) },
+                        "sheet": c.sheet,
+                    })
+                })
+                .collect();
+            let nets: Vec<Value> = n
+                .nets
+                .iter()
+                .map(|net| json!({ "code": net.code, "name": net.name, "nodes": net.nodes.len() }))
+                .collect();
+            json!({
+                "version": n.version,
+                "source": n.source,
+                "tool": n.tool,
+                "components": components,
+                "nets": nets,
+                "nodes": n.node_count(),
+                "libparts": n.libparts,
+                "libraries": n.libraries,
+            })
+        }
+        LegacyInfo::Assignments(a) => {
+            let entries: Vec<Value> = a
+                .entries
+                .iter()
+                .map(|e| {
+                    json!({ "reference": e.reference, "value": e.value, "footprint": e.footprint })
+                })
+                .collect();
+            json!({
+                "version": a.version,
+                "created_by": a.created_by,
+                "components": entries,
+                "unassigned": a.unassigned(),
+            })
+        }
+        LegacyInfo::Project(p) => {
+            let sections: Vec<Value> = p
+                .sections
+                .iter()
+                .map(|s| json!({ "name": s.name, "entries": s.entries.len() }))
+                .collect();
+            json!({
+                "update": p.header_value("update"),
+                "version": p.header_value("version"),
+                "last_client": p.header_value("last_client"),
+                "sections": sections,
+                "entries": p.entry_count(),
+                "libraries": p.libraries,
+                "pcbnew": p.section("pcbnew").is_some(),
+                "eeschema": p.section("eeschema").is_some(),
+            })
+        }
+        LegacyInfo::Board(b) => {
+            let differences: Vec<Value> = b
+                .count_differences()
+                .into_iter()
+                .map(|(key, declared, found)| {
+                    json!({ "count": key, "declared": declared, "found": found })
+                })
+                .collect();
+            json!({
+                "version": b.version,
+                "date": b.date,
+                "layers": b.layer_count,
+                "modules": b.modules(),
+                "nets": b.nets(),
+                "track_records": b.track_records,
+                "blocks": b.blocks,
+                "declared": b.declared,
+                "count_differences": differences,
+                "depth": b.depth,
+            })
+        }
+    }
+}
+
+fn report_json(info: &LegacyInfo, language: Language) -> Value {
+    let mut report = json!({
+        "schema": "phoenix-kicad-legacy-import/1",
+        "kind": info.kind_name(),
+        "findings": all_findings(info, language),
+        "findings_not_listed": suppressed_of(info),
+        "ignored": ignored_of(info),
+    });
+    if let (Some(report), Value::Object(body)) = (report.as_object_mut(), body_json(info)) {
+        for (key, value) in body {
+            report.insert(key, value);
+        }
+    }
+    report
+}
+
+fn schematic_text(s: &LegacySchematic, text: &mut String) {
+    text.push_str(&format!(
+        "schematic: {} sheet(s), {} component(s)\n",
+        s.sheets.len(),
+        s.component_count()
+    ));
+    for (i, sheet) in s.sheets.iter().enumerate() {
+        let indent = "  ".repeat(sheet.depth + 1);
+        let title = if sheet.title.is_empty() {
+            String::new()
+        } else {
+            format!(", title \"{}\"", sheet.title)
+        };
+        text.push_str(&format!(
+            "{indent}{i}: {}{} (version {}{title}): {} components, {} wires, {} buses, {} labels, {} junctions, {} no-connects, {} sheet symbols\n",
+            sheet.file,
+            if sheet.name.is_empty() {
+                String::new()
+            } else {
+                format!(" as \"{}\"", sheet.name)
+            },
+            sheet.version,
+            sheet.components.len(),
+            segments_of(sheet, LegacyLineKind::Wire),
+            segments_of(sheet, LegacyLineKind::Bus),
+            sheet.labels.len(),
+            sheet.junctions.len(),
+            sheet.no_connects.len(),
+            sheet.sheet_refs.len(),
+        ));
+    }
+}
+
+fn report_text(info: &LegacyInfo, language: Language) -> String {
+    let mut text = String::new();
+    match info {
+        LegacyInfo::Schematic(s) => schematic_text(s, &mut text),
+        LegacyInfo::Netlist(n) => {
+            text.push_str(&format!(
+                "netlist (version {}): {} components, {} nets, {} nodes, {} library parts, {} libraries\n",
+                n.version,
+                n.components.len(),
+                n.nets.len(),
+                n.node_count(),
+                n.libparts,
+                n.libraries
+            ));
+            if !n.source.is_empty() {
+                text.push_str(&format!("source: {}\n", n.source));
+            }
+            if !n.tool.is_empty() {
+                text.push_str(&format!("tool: {}\n", n.tool));
+            }
+        }
+        LegacyInfo::Assignments(a) => {
+            text.push_str(&format!(
+                "footprint assignments (version {}): {} components, {} without a footprint\n",
+                a.version,
+                a.entries.len(),
+                a.unassigned()
+            ));
+            if !a.created_by.is_empty() {
+                text.push_str(&format!("{}\n", a.created_by));
+            }
+        }
+        LegacyInfo::Project(p) => {
+            text.push_str(&format!(
+                "project (version {}, client {}): {} sections, {} entries, {} libraries\n",
+                p.header_value("version").unwrap_or("-"),
+                p.header_value("last_client").unwrap_or("-"),
+                p.sections.len(),
+                p.entry_count(),
+                p.libraries.len()
+            ));
+            for section in &p.sections {
+                text.push_str(&format!(
+                    "  [{}]: {} entries\n",
+                    section.name,
+                    section.entries.len()
+                ));
+            }
+        }
+        LegacyInfo::Board(b) => {
+            text.push_str(&format!(
+                "board (version {}, {}): {} layers, {} footprints, {} nets, {} track records\n",
+                b.version,
+                if b.date.is_empty() {
+                    "no date"
+                } else {
+                    b.date.as_str()
+                },
+                b.layer_count.map_or("-".to_owned(), |n| n.to_string()),
+                b.modules(),
+                b.nets(),
+                b.track_records
+            ));
+            for (name, n) in &b.blocks {
+                text.push_str(&format!("  ${name}: {n}\n"));
+            }
+            for (key, declared, found) in b.count_differences() {
+                text.push_str(&format!(
+                    "  {key}: the file declares {declared}, {found} found\n"
+                ));
+            }
+        }
+    }
+    let ignored = ignored_of(info);
+    if !ignored.is_empty() {
+        text.push_str("lines that are not known:\n");
+        for (name, n) in &ignored {
+            text.push_str(&format!("  {name}: {n}\n"));
+        }
+    }
+    let findings = all_findings(info, language);
+    text.push_str(&format!(
+        "findings {}:\n",
+        findings.len() + suppressed_of(info)
+    ));
+    for f in &findings {
+        let file = f["file"]
+            .as_str()
+            .map(|n| format!("{n}: "))
+            .unwrap_or_default();
+        text.push_str(&format!(
+            "  {file}{}: {}\n",
+            f["code"].as_str().unwrap_or(""),
+            f["message"].as_str().unwrap_or("")
+        ));
+    }
+    if suppressed_of(info) > 0 {
+        text.push_str(&format!(
+            "  {} more not listed, because of max_diagnostics\n",
+            suppressed_of(info)
+        ));
+    }
+    text
+}
+
+pub(crate) fn kicad_legacy_import_command(
+    args: &[&str],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let options = match parse_options(args) {
+        Ok(options) => options,
+        Err(error) => {
+            let _ = writeln!(err, "error {}", error.message(Lang::En));
+            let _ = err.write_all(USAGE.as_bytes());
+            return 2;
+        }
+    };
+    let (lang, language) = options.langs.unwrap_or((Lang::En, Language::En));
+    let Some(input) = options.inputs.first() else {
+        let _ = err.write_all(USAGE.as_bytes());
+        return 2;
+    };
+    let settings = match load_settings(options.config.as_deref(), language) {
+        Ok(settings) => settings,
+        Err(message) => {
+            let _ = writeln!(err, "error {message}");
+            return 2;
+        }
+    };
+    let max = settings.max_file_bytes;
+    let bytes = match read_input(input, max) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+    };
+    let path = Path::new(input);
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let root_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let mut loader = |name: &str| -> Option<Vec<u8>> {
+        if !is_safe_relative_name(name) {
+            return None;
+        }
+        let full = folder.join(name.replace('\\', "/"));
+        if std::fs::metadata(&full).ok()?.len() > max {
+            return None;
+        }
+        std::fs::read(&full).ok()
+    };
+    let info = match read_legacy_info(&bytes, root_name, &settings, &mut loader) {
+        Ok(info) => info,
+        Err(error) => {
+            let _ = writeln!(err, "error {}", kicad_message(&error, language));
+            return 2;
+        }
+    };
+    let text = if options.json {
+        serde_json::to_string_pretty(&report_json(&info, language)).unwrap_or_default() + "\n"
+    } else {
+        report_text(&info, language)
+    };
+    let _ = out.write_all(text.as_bytes());
+    i32::from(info.finding_count() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_options_are_read_and_a_second_file_is_refused() {
+        let o = parse_options(&["--json", "--lang", "es", "--config", "c.cfg", "a.sch"]).unwrap();
+        assert!(o.json);
+        assert_eq!(o.config.as_deref(), Some("c.cfg"));
+        assert_eq!(o.inputs, vec!["a.sch".to_owned()]);
+        assert!(o.langs.is_some());
+        for bad in [
+            vec!["a", "b"],
+            vec!["--nope"],
+            vec!["--lang", "xx"],
+            vec!["--lang"],
+            vec!["--config"],
+        ] {
+            assert_eq!(parse_options(&bad).err().unwrap().code, OPTION_INVALID);
+        }
+    }
+}

@@ -25,6 +25,11 @@
 //!   on;
 //! * [`legacy_mod`]: the footprint libraries of KiCad 5 and before (`.mod`), read into the same
 //!   footprints as a `.kicad_mod` file when the setting `legacy_formats` is on;
+//! * [`legacy_sch`], [`legacy_net`], [`legacy_cmp`], [`legacy_pro`] and [`legacy_brd`]: the schematics
+//!   (`.sch`, with their sheets), the netlists (`.net`), the footprint assignments (`.cmp`), the
+//!   projects (`.pro`) and the boards (`.brd`, only checked and counted) of KiCad 5 and before,
+//!   read as data for review, not into the design model (`phoenix kicad-legacy-import`); the text
+//!   must be UTF-8, and the limits of every file are read from `config/kicad.cfg`;
 //! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
 //!   titles in the eight languages of the suite.
 //!
@@ -47,8 +52,15 @@ pub mod footprint;
 pub mod import;
 mod layers;
 pub mod legacy;
+pub mod legacy_brd;
+pub mod legacy_cmp;
+pub mod legacy_info;
 pub mod legacy_lib;
 pub mod legacy_mod;
+pub mod legacy_net;
+pub mod legacy_pro;
+pub mod legacy_sch;
+mod legacy_text;
 pub mod pcb;
 pub mod project;
 pub mod schematic;
@@ -69,8 +81,16 @@ pub use error::{title, KicadError, Language};
 pub use footprint::{read_footprint, ReadFootprint};
 pub use import::{detect_kind, fidelity_of, Fidelity, KicadImporter, KicadKind};
 pub use legacy::{detect_legacy, LegacyKind};
+pub use legacy_brd::{check_legacy_board, LegacyBoardCheck};
+pub use legacy_cmp::{read_legacy_assignments, Assignment, LegacyAssignments};
+pub use legacy_info::{read_legacy_info, LegacyInfo};
 pub use legacy_lib::{read_legacy_symbol_docs, read_legacy_symbols, ReadSymbolDocs, SymbolDoc};
 pub use legacy_mod::{read_legacy_footprints, ReadFootprintLibrary};
+pub use legacy_net::{read_legacy_netlist, LegacyNetlist};
+pub use legacy_pro::{read_legacy_project, LegacyProject};
+pub use legacy_sch::{
+    read_legacy_schematic, read_legacy_schematic_tree, LegacySchematic, LegacySheet,
+};
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
 pub use schematic::{read_schematic, read_schematic_with_sheets, ReadSchematic};
