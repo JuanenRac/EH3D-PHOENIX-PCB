@@ -384,7 +384,7 @@ pub(crate) mod tests {
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
             let pick = (state >> 33) as usize;
-            if pick % 3 == 0 && out.len() > 8 {
+            if pick.is_multiple_of(3) && out.len() > 8 {
                 let from = pick / 3 % (out.len() - 4);
                 for i in 0..(pick % 7 + 2) {
                     let b = out[from + i % 4];
