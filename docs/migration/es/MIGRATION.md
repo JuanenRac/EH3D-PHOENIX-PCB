@@ -31,6 +31,7 @@ Esta página pone las ideas y comandos de EAGLE y KiCad junto a los de este prog
 | EAGLE `.scr` | `script run`, `script report` | - |
 | EAGLE ULP | no | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` y `.kicad_sch` también en los comandos que toman una placa o un esquema | KiCad 8: `kicad-export` |
+| KiCad 4 y 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (solo informa, no se incorpora a ningún diseño) | no |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |

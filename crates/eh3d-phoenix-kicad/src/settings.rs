@@ -44,6 +44,12 @@ pub struct KicadSettings {
     /// reader are read. When they are not, every one of them is refused with
     /// `PHOENIX-KICAD-018`, as before.
     pub legacy_formats: bool,
+    /// The most components (placed symbols, netlist components, footprint assignments) that the
+    /// readers of the older text formats of KiCad read from a file, or from all the sheets of a
+    /// schematic together.
+    pub legacy_max_components: usize,
+    /// The longest line, in bytes, of a file of the older text formats of KiCad.
+    pub legacy_max_line_bytes: usize,
 }
 
 impl Default for KicadSettings {
@@ -65,6 +71,8 @@ impl Default for KicadSettings {
             max_outline_rings: 10_000,
             hatched_zones_solid: false,
             legacy_formats: false,
+            legacy_max_components: 200_000,
+            legacy_max_line_bytes: 65_536,
         }
     }
 }
@@ -147,6 +155,8 @@ impl KicadSettings {
                         }
                     };
                 }
+                "legacy_max_components" => s.legacy_max_components = count(value, line, key)?,
+                "legacy_max_line_bytes" => s.legacy_max_line_bytes = count(value, line, key)?,
                 "legacy_formats" => {
                     s.legacy_formats = match value {
                         "0" => false,
@@ -196,6 +206,18 @@ mod tests {
     }
 
     #[test]
+    fn the_limits_of_the_older_formats_are_read() {
+        let s =
+            KicadSettings::parse("legacy_max_components = 7\nlegacy_max_line_bytes = 99").unwrap();
+        assert_eq!((s.legacy_max_components, s.legacy_max_line_bytes), (7, 99));
+        let d = KicadSettings::default();
+        assert_eq!(
+            (d.legacy_max_components, d.legacy_max_line_bytes),
+            (200_000, 65_536)
+        );
+    }
+
+    #[test]
     fn bad_lines_are_errors_with_their_line() {
         for (text, line) in [
             ("max_depth", 1),
@@ -208,6 +230,8 @@ mod tests {
             ("max_outline_rings = x", 1),
             ("hatched_zones_solid = 2", 1),
             ("legacy_formats = yes", 1),
+            ("legacy_max_components = 0", 1),
+            ("legacy_max_line_bytes = x", 1),
             ("\nlegacy_formats = 2", 2),
         ] {
             match KicadSettings::parse(text) {

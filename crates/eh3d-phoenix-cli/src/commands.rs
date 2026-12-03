@@ -178,6 +178,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::kicad_export::kicad_export),
     },
     Command {
+        name: "kicad-legacy-import",
+        topic: Topic::Formats,
+        doc: "docs/KICAD.md",
+        summary: ["report what a file of the older text formats of KiCad holds (.sch, .net, .cmp, .pro, .brd)", "informa de lo que contiene un fichero de los formatos de texto antiguos de KiCad (.sch, .net, .cmp, .pro, .brd)", "meldet, was eine Datei der älteren KiCad-Textformate enthält (.sch, .net, .cmp, .pro, .brd)", "indique ce que contient un fichier des anciens formats texte de KiCad (.sch, .net, .cmp, .pro, .brd)", "riferisce che cosa contiene un file dei vecchi formati di testo di KiCad (.sch, .net, .cmp, .pro, .brd)", "KiCad の旧テキスト形式のファイル (.sch, .net, .cmp, .pro, .brd) の内容を報告する", "报告 KiCad 旧版文本格式文件 (.sch, .net, .cmp, .pro, .brd) 的内容", "indica o que contém um ficheiro dos formatos de texto antigos do KiCad (.sch, .net, .cmp, .pro, .brd)"],
+        run: Some(crate::kicad_legacy_import::kicad_legacy_import_command),
+    },
+    Command {
         name: "sanitize",
         topic: Topic::Libraries,
         doc: "docs/SANITIZER.md",

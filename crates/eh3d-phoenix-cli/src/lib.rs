@@ -75,6 +75,7 @@ mod ipclib;
 mod kicad;
 mod kicad_export;
 mod kicad_import;
+mod kicad_legacy_import;
 mod kit;
 pub mod kit_codes;
 pub mod launch;
@@ -240,6 +241,15 @@ phoenix kicad-import [--settings FILE] [--lang xx] [--json] [--out FILE.json] <p
                 board) into the design model with one report; a dry run unless --out names a new
                 .json file, never over an input; a prototype. The commands that take a board or
                 a schematic also take a .kicad_pcb or a .kicad_sch file
+
+phoenix kicad-legacy-import [--config FILE] [--json] [--lang xx] <file>
+
+  kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
+                before) holds, as read-only data: a schematic (.sch) with the sheets it names, a
+                netlist (.net), the footprint assignments (.cmp), a project (.pro) or a board
+                (.brd, checked and counted); the kind is told from the first lines, the text
+                must be UTF-8, the limits come from config/kicad.cfg and nothing is merged into a
+                design; a prototype, run `phoenix kicad-legacy-import` alone for its options
 
 phoenix kicad-export [--settings FILE] [--lang xx] [--json] [--board FILE] [--out PATH]
                      <board|schematic|library> <input>
