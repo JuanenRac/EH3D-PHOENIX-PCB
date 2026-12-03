@@ -36,6 +36,7 @@ pub mod read_report;
 #[cfg(test)]
 mod read_tests;
 pub mod settings;
+pub mod shapes;
 pub mod stack_summary;
 pub mod units;
 pub mod xform;
@@ -48,6 +49,7 @@ pub use read::{read_bytes, read_str, ReadOptions};
 pub use read_model::{Counts, IpcDoc};
 pub use read_report::report_text;
 pub use settings::Ipc2581Settings;
+pub use shapes::{PrimShape, ShapeRef};
 pub use stack_summary::{stack_summary, StackKind, StackRow, StackSummary};
 pub use units::Unit;
 pub use xform::Xf;
