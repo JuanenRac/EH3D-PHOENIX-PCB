@@ -25,6 +25,10 @@
 //! * [`odb_zones`]: the reader of the zones of a rigid-flex step (the rigid and the flexible parts);
 //! * [`odb_job`]: the whole job read from its archive (`.tgz`, `.tar` or `.zip`), one step with its
 //!   layers, tools, components, nets and zones, the files that are refused kept as findings;
+//! * [`odb_to_board`]: the step of a job that was read turned into a board of the design model
+//!   (the layers in the order of the matrix, the outline, tracks, zones, vias and legend strokes),
+//!   with the limits of `config/gerber_import.cfg`, a note for everything that is left out and the
+//!   codes `PHOENIX-GBR-021` to `PHOENIX-GBR-025`;
 //! * [`odb_keys`]: the reader of the `KEY=VALUE` files of a job (the information, the header of a
 //!   step and the attributes of a layer);
 //! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
@@ -36,8 +40,9 @@
 //!   codes `PHOENIX-GX2-<NNN>` (the command `phoenix gerber-check`);
 //! * [`codes`]: the stable codes `PHOENIX-GBR-<NNN>` with their titles in the eight languages.
 //!
-//! The geometry is kept apart from the board model: nothing is merged into a board and nothing is
-//! written. Coordinates are integer nanometres; a coordinate that fits the declared format is
+//! The geometry of an import is kept apart from the board model: nothing is merged into a board
+//! and nothing is written, except by the conversion of an ODB++ job (`odb_to_board`), which makes
+//! a new board. Coordinates are integer nanometres; a coordinate that fits the declared format is
 //! exact. Not read: step and repeat, aperture blocks and transforms, thermal and moire macro
 //! primitives, incremental coordinates and arcs in drill routes.
 
@@ -66,6 +71,9 @@ pub mod odb_netlist;
 #[cfg(test)]
 mod odb_tests;
 mod odb_text;
+pub mod odb_to_board;
+#[cfg(test)]
+mod odb_to_board_tests;
 pub mod odb_tools;
 pub mod odb_zones;
 pub mod parse;
@@ -99,6 +107,9 @@ pub use odb_keys::{parse_keys, OdbKeys};
 pub use odb_lzw::decompress_z;
 pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetSide, OdbNetlist};
 pub use odb_text::OdbTextLimits;
+pub use odb_to_board::{
+    odb_job_to_board, pad_symbol, OdbBoard, OdbBoardCounts, OdbBoardLimits, PadSymbol, NO_NET,
+};
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
 pub use odb_zones::{parse_zones, OdbZone, OdbZoneKind, OdbZones};
 pub use parse::parse_gerber;

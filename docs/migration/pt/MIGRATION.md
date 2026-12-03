@@ -33,7 +33,7 @@ Esta página coloca as ideias e os comandos do EAGLE e do KiCad ao lado dos dest
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` e `.kicad_sch` também nos comandos que recebem uma placa ou um esquema | KiCad 8: `kicad-export` |
 | KiCad 4 e 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (apenas um relatório, nada é integrado num projeto) | não |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
-| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

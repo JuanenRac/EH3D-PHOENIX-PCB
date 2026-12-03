@@ -33,7 +33,7 @@ Cette page place les notions et commandes d'EAGLE et de KiCad à côté de celle
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` et `.kicad_sch` aussi dans les commandes qui prennent une carte ou un schéma | KiCad 8: `kicad-export` |
 | KiCad 4 et 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (un rapport seulement, rien n'est intégré à une conception) | non |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
-| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

@@ -327,8 +327,8 @@ phoenix gerber-import [--config FILE] [--json] [--lang xx] [--out FILE] <file or
 phoenix gerber-import [--config FILE] [--json] [--lang xx] [--profile NAME] [--profiles FILE]
                       --roundtrip <board>
 phoenix gerber-check [--config FILE] [--json] [--lang xx] <file or folder> ...
-phoenix odb-import [--config FILE] [--step NAME] [--json] [--lang xx] [--out FILE]
-                   <job.tgz|job.tar|job.zip>
+phoenix odb-import [--config FILE] [--step NAME] [--to-board FILE] [--json] [--lang xx]
+                   [--out FILE] <job.tgz|job.tar|job.zip>
 phoenix panel [--config FILE] [--columns N] [--rows N] [--boards A,B,...] [--profile NAME]
               [--json] [--lang xx] [--out FOLDER] [<board>]
 
@@ -344,7 +344,9 @@ phoenix panel [--config FILE] [--columns N] [--rows N] [--boards A,B,...] [--pro
                 layers of the matrix and, for one step, the profile, the features, the drill
                 tools, the components, the nets and the zones of a rigid-flex board, with a code
                 for each file that cannot be read, and the files packed with `compress` (.Z)
-                that were unpacked; the archive is only read, a prototype, run
+                that were unpacked, and with --to-board a board of the design model made
+                from the step (layers, outline, tracks, zones, vias, legend) with a note for
+                what is left out; the archive is only read, a prototype, run
                 `phoenix odb-import` alone for its options
   panel         lay a board out in a matrix, or a list of different boards, with a gap, a frame,
                 tabs with mouse bite holes or V-score lines, fiducials and tooling holes from
