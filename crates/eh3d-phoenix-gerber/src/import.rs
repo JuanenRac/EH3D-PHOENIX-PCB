@@ -117,6 +117,18 @@ pub fn import_file(name: &str, bytes: &[u8], settings: &ImportSettings) -> Impor
             )),
         };
     }
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return ImportedFile {
+            name: name.to_owned(),
+            identified: None,
+            content: Content::Failed(GbrError::new(
+                GERBER_SYNTAX,
+                "the file is in UTF-16, which is not read; give the file as UTF-8",
+            )),
+        };
+    }
+    // a UTF-8 byte order mark is taken off: it would stay in front of the first block
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
     let text = String::from_utf8_lossy(bytes);
     let by_name_is_drill = crate::identify::from_name(name).is_some_and(|r| r.is_drill());
     let kind = sniff(&text).or(by_name_is_drill.then_some(Kind::Excellon));
@@ -322,5 +334,35 @@ mod tests {
         bytes.extend_from_slice(COPPER.as_bytes());
         let file = import_file("a.gtl", &bytes, &settings());
         assert_eq!(file.gerber().unwrap().flashes(), 1);
+    }
+
+    #[test]
+    fn a_utf8_byte_order_mark_is_taken_off_from_gerber_and_from_excellon() {
+        let mut copper = vec![0xEF, 0xBB, 0xBF];
+        copper.extend_from_slice(COPPER.as_bytes());
+        let file = import_file("a.gtl", &copper, &settings());
+        assert_eq!(file.gerber().unwrap().flashes(), 1);
+        let mut drill = vec![0xEF, 0xBB, 0xBF];
+        drill.extend_from_slice(DRILL.as_bytes());
+        let file = import_file("a.drl", &drill, &settings());
+        assert_eq!(file.drill().unwrap().hits.len(), 1);
+        // by its content alone, with a name that tells nothing
+        let file = import_file("a.txt", &drill, &settings());
+        assert_eq!(file.drill().unwrap().hits.len(), 1);
+    }
+
+    #[test]
+    fn a_file_in_utf16_is_refused_with_the_syntax_code() {
+        for order in [[0xFF, 0xFE], [0xFE, 0xFF]] {
+            for name in ["a.gtl", "a.drl"] {
+                let mut bytes = order.to_vec();
+                bytes.extend_from_slice(COPPER.as_bytes());
+                let file = import_file(name, &bytes, &settings());
+                match file.content {
+                    Content::Failed(e) => assert_eq!(e.code, GERBER_SYNTAX),
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
     }
 }

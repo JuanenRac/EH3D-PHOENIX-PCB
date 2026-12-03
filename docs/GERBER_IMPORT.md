@@ -21,7 +21,7 @@ Step and repeat (`SR`), aperture blocks (`AB`) and aperture transforms (`LM`, `L
 
 ## Limits and errors
 
-`config/gerber_import.cfg` holds the limits: the size of a file and the number of files, the commands, the apertures and tools, the drawn objects, the points of the regions, the primitives and the length of a macro, and the largest coordinate. A file over a limit is `PHOENIX-GBR-002` or `PHOENIX-GBR-003` and is not read further. A file that cannot be read gives an error with a stable code and its line; in a set of files the others are still read. The codes `PHOENIX-GBR-001` to `020` are in `docs/ERROR_CODES.md` with their titles in the eight languages. Text that is not valid UTF-8 is read with its bad bytes replaced.
+`config/gerber_import.cfg` holds the limits: the size of a file and the number of files, the commands, the apertures and tools, the drawn objects, the points of the regions, the primitives and the length of a macro, and the largest coordinate. A file over a limit is `PHOENIX-GBR-002` or `PHOENIX-GBR-003` and is not read further. A file that cannot be read gives an error with a stable code and its line; in a set of files the others are still read. The codes `PHOENIX-GBR-001` to `020` are in `docs/ERROR_CODES.md` with their titles in the eight languages. A UTF-8 byte order mark at the start of a file is taken off; a file in UTF-16 (it starts with `FF FE` or `FE FF`) is refused with `PHOENIX-GBR-004`; other text that is not valid UTF-8 is read with its bad bytes replaced.
 
 ## The matrix of an ODB++ job
 
