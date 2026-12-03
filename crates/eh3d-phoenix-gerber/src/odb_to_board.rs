@@ -220,25 +220,22 @@ pub fn pad_symbol(shape: &OdbSymbolShape, unit_nm: i64) -> Option<PadSymbol> {
 fn thermal(name: &str, unit_nm: i64) -> Option<PadSymbol> {
     let lower = name.to_ascii_lowercase();
     let note = Some("a thermal pad is a pad of its outer size, without its spokes");
-    let (round, rect, oval, rest) = if let Some(r) = lower.strip_prefix("rc_ths") {
-        (false, true, false, r)
-    } else if let Some(r) = lower.strip_prefix("rc_thr") {
-        (false, true, false, r)
-    } else if let Some(r) = lower.strip_prefix("o_ths") {
-        (false, false, true, r)
-    } else if let Some(r) = lower.strip_prefix("s_ths") {
-        (false, false, false, r)
-    } else if let Some(r) = lower.strip_prefix("sr_ths") {
-        (false, false, false, r)
-    } else if let Some(r) = lower.strip_prefix("s_thr") {
-        (true, false, false, r)
-    } else if let Some(r) = lower.strip_prefix("ths") {
-        (false, false, false, r)
-    } else if let Some(r) = lower.strip_prefix("thr") {
-        (true, false, false, r)
-    } else {
-        return None;
-    };
+    // the name starts with the family: (prefix, round, rectangular, oval)
+    const FAMILIES: [(&str, bool, bool, bool); 8] = [
+        ("rc_ths", false, true, false),
+        ("rc_thr", false, true, false),
+        ("o_ths", false, false, true),
+        ("s_ths", false, false, false),
+        ("sr_ths", false, false, false),
+        ("s_thr", true, false, false),
+        ("ths", false, false, false),
+        ("thr", true, false, false),
+    ];
+    let (round, rect, oval, rest) = FAMILIES.iter().find_map(|(prefix, round, rect, oval)| {
+        lower
+            .strip_prefix(prefix)
+            .map(|rest| (*round, *rect, *oval, rest))
+    })?;
     let (first, second) = first_sizes(rest, unit_nm);
     let first = Nm::new(first?).ok()?;
     let shape = if round {
