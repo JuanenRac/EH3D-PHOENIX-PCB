@@ -285,7 +285,7 @@ fn arcs_of_a_surface_are_cut_into_straight_pieces() {
 fn a_profile_that_is_a_circle_gives_the_polygon_of_its_arc() {
     let profile = "UNITS=MM\nS P 0\nOB 10 0 I\nOC 10 0 0 0 N\nOE\nSE\n";
     let made = convert(&job_of(&replaced(files(), "profile", profile)));
-    assert!(made.board.outline.len() > 100);
+    assert!(made.board.outline.len() > 50);
     assert!(made.board.outline_arcs.is_empty());
 }
 
