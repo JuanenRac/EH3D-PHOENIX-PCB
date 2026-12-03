@@ -71,6 +71,22 @@ pub struct Ipc2581Settings {
     pub zip_max_entries: usize,
     /// The most that an entry may grow when unpacked, as a multiple of its packed size.
     pub zip_max_ratio: usize,
+    /// The most objects of a step that is turned into a board.
+    pub board_max_objects: usize,
+    /// The most points of the polygons of that board, arcs cut into pieces included.
+    pub board_max_points: usize,
+    /// The largest coordinate or size of that board, in nanometres.
+    pub board_coordinate_limit_nm: usize,
+    /// The most that a straight piece may be from the arc it replaces, in nanometres.
+    pub board_arc_chord_nm: usize,
+    /// The most straight pieces that replace one arc.
+    pub board_arc_max_segments: usize,
+    /// The ring of a via hole that has no pad, on each side, in nanometres.
+    pub board_via_ring_nm: usize,
+    /// The clearance of a zone made from a region, in nanometres.
+    pub board_zone_clearance_nm: usize,
+    /// Whether a pad of no part and no via becomes a part of its own.
+    pub board_free_pads_as_parts: bool,
 }
 
 /// The tag of the format of these settings, for the identity of the writer profile.
@@ -79,6 +95,14 @@ pub const WRITER_FORMAT: &str = "phoenix-ipc2581/1";
 impl Default for Ipc2581Settings {
     fn default() -> Self {
         Ipc2581Settings {
+            board_max_objects: 1_000_000,
+            board_max_points: 5_000_000,
+            board_coordinate_limit_nm: 1_000_000_000,
+            board_arc_chord_nm: 5_000,
+            board_arc_max_segments: 256,
+            board_via_ring_nm: 150_000,
+            board_zone_clearance_nm: 200_000,
+            board_free_pads_as_parts: true,
             origination: "1970-01-01T00:00:00".to_owned(),
             include_bom: true,
             include_tracks: true,
@@ -180,6 +204,22 @@ impl Ipc2581Settings {
                 }
                 "zip_max_entries" => s.zip_max_entries = value.parse().map_err(|_| bad())?,
                 "zip_max_ratio" => s.zip_max_ratio = value.parse().map_err(|_| bad())?,
+                "board_max_objects" => s.board_max_objects = value.parse().map_err(|_| bad())?,
+                "board_max_points" => s.board_max_points = value.parse().map_err(|_| bad())?,
+                "board_coordinate_limit_nm" => {
+                    s.board_coordinate_limit_nm = value.parse().map_err(|_| bad())?
+                }
+                "board_arc_chord_nm" => s.board_arc_chord_nm = value.parse().map_err(|_| bad())?,
+                "board_arc_max_segments" => {
+                    s.board_arc_max_segments = value.parse().map_err(|_| bad())?
+                }
+                "board_via_ring_nm" => s.board_via_ring_nm = value.parse().map_err(|_| bad())?,
+                "board_zone_clearance_nm" => {
+                    s.board_zone_clearance_nm = value.parse().map_err(|_| bad())?
+                }
+                "board_free_pads_as_parts" => {
+                    s.board_free_pads_as_parts = parse_bool(value).ok_or_else(bad)?
+                }
                 _ => {
                     return Err(Ipc2581Error::new(
                         SETTINGS_INVALID,
@@ -229,7 +269,7 @@ impl Ipc2581Settings {
                 "max_items must be between 1 and 100000000",
             ));
         }
-        let ranges: [(&str, usize, usize, usize); 10] = [
+        let ranges: [(&str, usize, usize, usize); 17] = [
             ("read_max_bytes", self.read_max_bytes, 1, 2_000_000_000),
             ("read_max_depth", self.read_max_depth, 4, 1000),
             (
@@ -250,6 +290,28 @@ impl Ipc2581Settings {
             ),
             ("zip_max_entries", self.zip_max_entries, 1, 100_000),
             ("zip_max_ratio", self.zip_max_ratio, 1, 100_000),
+            ("board_max_objects", self.board_max_objects, 1, 100_000_000),
+            ("board_max_points", self.board_max_points, 3, 100_000_000),
+            (
+                "board_coordinate_limit_nm",
+                self.board_coordinate_limit_nm,
+                1000,
+                2_000_000_000,
+            ),
+            ("board_arc_chord_nm", self.board_arc_chord_nm, 1, 1_000_000),
+            (
+                "board_arc_max_segments",
+                self.board_arc_max_segments,
+                1,
+                100_000,
+            ),
+            ("board_via_ring_nm", self.board_via_ring_nm, 1, 10_000_000),
+            (
+                "board_zone_clearance_nm",
+                self.board_zone_clearance_nm,
+                0,
+                10_000_000,
+            ),
         ];
         for (key, value, low, high) in ranges {
             if !(low..=high).contains(&value) {

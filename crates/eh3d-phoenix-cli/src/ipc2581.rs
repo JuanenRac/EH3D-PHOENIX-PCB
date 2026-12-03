@@ -24,7 +24,8 @@ const DEFAULT_CONFIG: &str = "config/ipc2581.cfg";
 pub(crate) const USAGE: &str = "\
 phoenix ipc2581 [--config FILE] [--out FILE] [--d356 FILE] [--overwrite] [--json] [--lang CODE]
                 <board>
-phoenix ipc2581 --read FILE [--config FILE] [--html FILE] [--stackup-out FILE] [--overwrite]
+phoenix ipc2581 --read FILE [--to-board FILE] [--config FILE] [--html FILE]
+                [--stackup-out FILE] [--overwrite]
                 [--json] [--lang CODE]
 
   ipc2581       a board as an IPC-2581 file (revision C, a subset): the layers, the outline and
@@ -51,6 +52,11 @@ phoenix ipc2581 --read FILE [--config FILE] [--html FILE] [--stackup-out FILE] [
   --stackup-out FILE
                 with --read: write the stack-up and its materials as a job file for
                 `phoenix stackup` (add the lines to compute)
+  --to-board FILE
+                with --read: turn the first step with a profile into a board of the design model
+                and write it to a new file (a file that exists is never replaced); what is left
+                out is listed with its code; exit 0 all carried, 1 written but something is left
+                out, 2 nothing written
   --json        print the summary as JSON
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -63,6 +69,7 @@ struct Options {
     out: Option<String>,
     d356: Option<String>,
     read: Option<String>,
+    to_board: Option<String>,
     html: Option<String>,
     stackup_out: Option<String>,
     files: Vec<String>,
@@ -77,6 +84,7 @@ fn parse_options(args: &[&str]) -> Result<Options, Ipc2581Error> {
         out: None,
         d356: None,
         read: None,
+        to_board: None,
         html: None,
         stackup_out: None,
         files: Vec::new(),
@@ -100,6 +108,7 @@ fn parse_options(args: &[&str]) -> Result<Options, Ipc2581Error> {
             "--out" => options.out = Some(value("--out needs a file")?),
             "--d356" => options.d356 = Some(value("--d356 needs a file")?),
             "--read" => options.read = Some(value("--read needs a file")?),
+            "--to-board" => options.to_board = Some(value("--to-board needs a file")?),
             "--html" => options.html = Some(value("--html needs a file")?),
             "--stackup-out" => options.stackup_out = Some(value("--stackup-out needs a file")?),
             other if other.starts_with("--") => {
@@ -121,10 +130,18 @@ fn parse_options(args: &[&str]) -> Result<Options, Ipc2581Error> {
         if options.html.is_some() && options.html == options.stackup_out {
             return Err(bad("--html and --stackup-out name the same file"));
         }
+        if options.to_board.is_some()
+            && (options.to_board == options.html || options.to_board == options.stackup_out)
+        {
+            return Err(bad("--to-board names the file of another output"));
+        }
         return Ok(options);
     }
     if options.html.is_some() || options.stackup_out.is_some() {
         return Err(bad("--html and --stackup-out need --read"));
+    }
+    if options.to_board.is_some() {
+        return Err(bad("--to-board needs --read"));
     }
     if options.overwrite && options.out.is_none() && options.d356.is_none() {
         return Err(bad("--overwrite needs --out or --d356"));
@@ -250,6 +267,7 @@ fn read_mode(options: &Options, path: &str, out: &mut dyn Write) -> Result<i32, 
         path,
         html: options.html.as_deref(),
         stackup_out: options.stackup_out.as_deref(),
+        to_board: options.to_board.as_deref(),
         overwrite: options.overwrite,
         json: options.json,
         lang: options.lang,
