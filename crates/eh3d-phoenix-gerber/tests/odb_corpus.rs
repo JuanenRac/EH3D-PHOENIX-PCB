@@ -84,6 +84,22 @@ fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic()
                         assert_eq!(c.tracks, board.board.tracks.len(), "ODB {id}");
                         assert_eq!(c.components, board.board.components.len(), "ODB {id}");
                         assert_eq!(c.pad_nets, board.board.pad_nets.len(), "ODB {id}");
+                        // the copper that was given a net is in the nets of the board
+                        assert!(c.tracks_on_nets <= c.tracks, "ODB {id}");
+                        assert!(c.vias_on_nets <= c.vias, "ODB {id}");
+                        assert!(c.zones_on_nets <= c.zones, "ODB {id}");
+                        assert!(
+                            board
+                                .board
+                                .tracks
+                                .values()
+                                .all(|t| board.board.nets.contains_key(&t.net)),
+                            "ODB {id}"
+                        );
+                        eprintln!(
+                            "ODB {id}: copper on a net: tracks {} vias {} zones {} possible shorts {}",
+                            c.tracks_on_nets, c.vias_on_nets, c.zones_on_nets, c.net_conflicts
+                        );
                         eprintln!(
                             "ODB {id}: board layers {} tracks {} zones {} vias {} components {} pads {} notes {}",
                             c.layers,

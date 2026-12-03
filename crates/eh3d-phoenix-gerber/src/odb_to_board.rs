@@ -17,10 +17,16 @@
 //!   as wide as its side) is a piece of a track; the consecutive pieces that meet and have the same
 //!   width are one track. A positive surface is a zone: each island with the holes that follow it.
 //!   A legend line or arc is a stroke of the legend layer.
-//! * **Vias.** A hole of a drill layer whose tool is a via is a via through the whole stack; its pad
-//!   is the round pad of the first copper layer at the same place, or the drill with a ring.
-//! * **Nets.** The tracks, vias and zones are given the net `ODB-NO-NET`: the nets of the netlist
-//!   are not inferred for them yet.
+//! * **Vias.** A hole of a drill layer whose tool is a via is a via; it spans the copper layers that
+//!   its drill layer starts and ends on (`START_NAME` and `END_NAME` of the matrix: a blind or a
+//!   buried via), or the whole stack when the matrix says nothing; its pad is the round pad of the
+//!   first copper layer at the same place, or the drill with a ring.
+//! * **Nets.** The tracks, vias and zones are given a net by contact (see `nets`): a piece of copper
+//!   takes the net of the pad that it touches, and the net spreads through the pieces that touch
+//!   on a layer and through the vias from layer to layer. Copper that touches the pads of two
+//!   nets is left on `ODB-NO-NET` and reported with `PHOENIX-GBR-026`; copper that touches no pad
+//!   stays on `ODB-NO-NET`; when a limit stops the inference every piece stays there
+//!   (`PHOENIX-GBR-027`).
 //!
 //! What is not carried (a clear polarity, texts, the layers of a mask, a paste or a drawing, the
 //! zones of a rigid-flex job, slots, ...) is counted and reported as a note with
@@ -54,6 +60,7 @@ use crate::odb_tools::OdbToolKind;
 use crate::settings::ImportSettings;
 use crate::units::decimal_to_nm;
 
+mod nets;
 mod parts;
 
 /// The name of the net that the tracks, vias and zones of a converted job are given.
@@ -86,6 +93,16 @@ pub struct OdbBoardLimits {
     pub skip_unknown_symbols: bool,
     /// Whether a pad or a hole that belongs to no component becomes a part of its own.
     pub free_pads_as_parts: bool,
+    /// Whether the tracks, vias and zones are given the net of the pad that they touch.
+    pub infer_nets: bool,
+    /// How far two pieces of copper may be apart and still touch, in nanometres.
+    pub net_tolerance_nm: i64,
+    /// The most pads, tracks, vias and zones that the inference of nets looks at.
+    pub net_max_objects: usize,
+    /// The most contacts that the inference of nets finds.
+    pub net_max_contacts: usize,
+    /// The most steps that the inference of nets takes.
+    pub net_max_steps: u64,
 }
 
 impl OdbBoardLimits {
@@ -102,6 +119,11 @@ impl OdbBoardLimits {
             zone_clearance_nm: s.odb_board_zone_clearance_nm,
             skip_unknown_symbols: s.odb_board_skip_unknown_symbols,
             free_pads_as_parts: s.odb_board_free_pads_as_parts,
+            infer_nets: s.odb_board_infer_nets,
+            net_tolerance_nm: s.odb_board_net_tolerance_nm,
+            net_max_objects: s.odb_board_net_max_objects,
+            net_max_contacts: s.odb_board_net_max_contacts,
+            net_max_steps: s.odb_board_net_max_steps,
         }
     }
 }
@@ -143,6 +165,14 @@ pub struct OdbBoardCounts {
     pub pads: usize,
     /// The pads that have a net.
     pub pad_nets: usize,
+    /// The tracks that took the net of a pad.
+    pub tracks_on_nets: usize,
+    /// The vias that took the net of a pad.
+    pub vias_on_nets: usize,
+    /// The zones that took the net of a pad.
+    pub zones_on_nets: usize,
+    /// The sets of copper that touch the pads of two nets (possible short circuits).
+    pub net_conflicts: usize,
     /// The records that were read from the layers.
     pub records: usize,
 }
@@ -410,6 +440,8 @@ struct Converter<'a> {
     skips: BTreeMap<&'static str, usize>,
     approximations: BTreeMap<&'static str, usize>,
     points: usize,
+    net_notes: Vec<Finding>,
+    net_stats: nets::NetStats,
 }
 
 impl<'a> Converter<'a> {
@@ -426,6 +458,8 @@ impl<'a> Converter<'a> {
             skips: BTreeMap::new(),
             approximations: BTreeMap::new(),
             points: 0,
+            net_notes: Vec::new(),
+            net_stats: nets::NetStats::default(),
         }
     }
 
@@ -1032,6 +1066,27 @@ impl<'a> Converter<'a> {
         Ok(())
     }
 
+    /// The two copper layers that a drill layer starts and ends on, when the matrix names them
+    /// (`START_NAME` and `END_NAME`), both are copper layers of the board and they are two layers.
+    fn drill_span(&self, index: usize) -> Option<(Id, Id)> {
+        let layers = &self.job.matrix.layers;
+        let layer = layers.get(index)?;
+        let find = |name: &Option<String>| -> Option<Id> {
+            let name = name.as_deref()?;
+            let at = layers
+                .iter()
+                .position(|l| l.name.eq_ignore_ascii_case(name))?;
+            let plan = self.plans.get(at)?;
+            if plan.board && plan.copper {
+                plan.id
+            } else {
+                None
+            }
+        };
+        let (start, end) = (find(&layer.start_name)?, find(&layer.end_name)?);
+        (start != end).then_some((start, end))
+    }
+
     /// The vias: the holes of the drill layers whose tool is a via.
     fn vias(&mut self) -> Result<(), GbrError> {
         let job = self.job;
@@ -1060,6 +1115,7 @@ impl<'a> Converter<'a> {
             }
         }
         let mut drill_layers = 0usize;
+        let mut unspanned = 0usize;
         for (index, data) in job.step.layers.iter().enumerate() {
             if !self.plans[index].board || self.plans[index].kind != OdbLayerKind::Drill {
                 continue;
@@ -1068,6 +1124,10 @@ impl<'a> Converter<'a> {
                 continue;
             };
             drill_layers += 1;
+            let span = self.drill_span(index);
+            if span.is_none() {
+                unspanned += 1;
+            }
             self.skip_n("a slot of a drill layer", f.slots().len());
             for hole in f.holes() {
                 let kind = data
@@ -1101,6 +1161,12 @@ impl<'a> Converter<'a> {
                 let at = self.pt(&hole.at)?;
                 let net = self.no_net()?;
                 let id = self.ids.next()?;
+                let (from_layer, to_layer) = span.unwrap_or((top, bottom));
+                if (from_layer, to_layer) != (top, bottom)
+                    && (from_layer, to_layer) != (bottom, top)
+                {
+                    self.approximate("a blind or buried via takes the span of its drill layer");
+                }
                 self.board.vias.insert(
                     id,
                     Via {
@@ -1108,13 +1174,13 @@ impl<'a> Converter<'a> {
                         at,
                         drill,
                         diameter,
-                        from_layer: top,
-                        to_layer: bottom,
+                        from_layer,
+                        to_layer,
                     },
                 );
             }
         }
-        if drill_layers > 1 {
+        if drill_layers > 1 && unspanned > 0 {
             self.approximate(
                 "a via is made through the whole stack: the span of a drill layer is not read",
             );
@@ -1158,6 +1224,7 @@ impl<'a> Converter<'a> {
                 format!("{}: {}", f.path, f.error.detail),
             ));
         }
+        notes.append(&mut self.net_notes);
         for (why, n) in &self.skips {
             notes.push(Finding::new(
                 ODB_BOARD_SKIPPED,
@@ -1197,6 +1264,10 @@ impl<'a> Converter<'a> {
             components: self.board.components.len(),
             pads: self.board.footprints.values().map(|f| f.pads.len()).sum(),
             pad_nets: self.board.pad_nets.len(),
+            tracks_on_nets: self.net_stats.tracks,
+            vias_on_nets: self.net_stats.vias,
+            zones_on_nets: self.net_stats.zones,
+            net_conflicts: self.net_stats.conflicts,
             records,
         };
         Ok(OdbBoard {
@@ -1254,5 +1325,6 @@ pub fn odb_job_to_board(job: &OdbJobData, lim: &OdbBoardLimits) -> Result<OdbBoa
     c.features()?;
     c.vias()?;
     c.parts()?;
+    c.infer_nets();
     c.finish()
 }
