@@ -87,6 +87,8 @@ pub fn read_project(bytes: &[u8], settings: &KicadSettings) -> Result<ReadProjec
         }
         .diagnostic());
     }
+    // a UTF-8 byte order mark is taken off, as the readers of the other KiCad files do
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
     let value: Value = serde_json::from_slice(bytes).map_err(|e| {
         fail(format!(
             "line {}, column {}: {}",
@@ -211,6 +213,15 @@ pub(crate) mod tests {
 
     fn read(text: &str) -> Result<ReadProject, Diagnostic> {
         read_project(text.as_bytes(), &KicadSettings::default())
+    }
+
+    #[test]
+    fn a_utf8_byte_order_mark_is_taken_off() {
+        let marked = format!("\u{feff}{PRO_V6}");
+        let with = read(&marked).unwrap();
+        let without = read(PRO_V6).unwrap();
+        assert_eq!(with.meta_version, without.meta_version);
+        assert_eq!(with.net_classes, without.net_classes);
     }
 
     #[test]

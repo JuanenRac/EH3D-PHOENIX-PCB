@@ -14,7 +14,8 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// A damaged copy of a sample.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,9 +171,15 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 impl Temp {
     /// Writes `bytes` to a new file with the extension `ext`.
     pub fn new(ext: &str, bytes: &[u8]) -> Temp {
+        // the time of the start of the test run keeps two runs that share the folder apart
+        static STAMP: OnceLock<u128> = OnceLock::new();
+        let stamp = *STAMP.get_or_init(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        });
         let name = format!(
-            "corpus-{}-{}.{ext}",
-            std::process::id(),
+            "corpus-{stamp}-{}.{ext}",
             COUNTER.fetch_add(1, Ordering::Relaxed)
         );
         let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
