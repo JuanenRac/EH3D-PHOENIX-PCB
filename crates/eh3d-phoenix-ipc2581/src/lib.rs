@@ -12,8 +12,9 @@
 //!   conversion of every length to nanometres, the layers, the stack-up with its materials, the
 //!   outline, holes, parts, nets and copper of every step, the bills of materials, what was left
 //!   out by name, and a report in the eight languages;
+//! * [`to_board`]: a file read turned into a board of the design model;
 //! * [`settings`]: what goes into the file and the limits, read from `config/ipc2581.cfg`;
-//! * [`codes`]: the codes `PHOENIX-IPC2581-001` to `PHOENIX-IPC2581-008` with their titles in the
+//! * [`codes`]: the codes `PHOENIX-IPC2581-001` to `PHOENIX-IPC2581-023` with their titles in the
 //!   eight languages.
 //!
 //! **State: prototype.** The file the writer makes has been read back only by the XML reader of
@@ -38,6 +39,7 @@ mod read_tests;
 pub mod settings;
 pub mod shapes;
 pub mod stack_summary;
+pub mod to_board;
 pub mod units;
 pub mod xform;
 pub mod zipread;
@@ -51,6 +53,7 @@ pub use read_report::report_text;
 pub use settings::Ipc2581Settings;
 pub use shapes::{PrimShape, ShapeRef};
 pub use stack_summary::{stack_summary, StackKind, StackRow, StackSummary};
+pub use to_board::{to_board, BoardCounts, BoardOptions, IpcBoard};
 pub use units::Unit;
 pub use xform::Xf;
 pub use zipread::{read_archive, ZipLimits};

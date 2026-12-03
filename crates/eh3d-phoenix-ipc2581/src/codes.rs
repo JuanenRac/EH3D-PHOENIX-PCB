@@ -51,6 +51,10 @@ pub const ZONES_TOO_CLOSE: &str = "PHOENIX-IPC2581-019";
 pub const ZONE_ISOLATION: &str = "PHOENIX-IPC2581-020";
 /// The pours were kept off the board edge by a set of negative polarity along the outline.
 pub const ZONE_EDGE_PULL_BACK: &str = "PHOENIX-IPC2581-021";
+/// The file cannot be made into a board.
+pub const BOARD_INVALID: &str = "PHOENIX-IPC2581-022";
+/// Part of the file is not carried into the board, or is approximated.
+pub const BOARD_LEFT_OUT: &str = "PHOENIX-IPC2581-023";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -326,6 +330,32 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ベタを基板外形から離して書き出しました",
             "铺铜已与板边保持距离",
             "Preenchimentos afastados do limite da placa",
+        ],
+    ),
+    (
+        BOARD_INVALID,
+        [
+            "The file cannot be made into a board",
+            "El archivo no se puede convertir en una placa",
+            "Aus der Datei kann keine Platine gemacht werden",
+            "Le fichier ne peut pas être converti en carte",
+            "Il file non può essere trasformato in una scheda",
+            "このファイルは基板に変換できません",
+            "无法将此文件转换为电路板",
+            "O ficheiro não pode ser convertido numa placa",
+        ],
+    ),
+    (
+        BOARD_LEFT_OUT,
+        [
+            "Part of the file is not carried into the board",
+            "Parte del archivo no pasa a la placa",
+            "Ein Teil der Datei wird nicht in die Platine übernommen",
+            "Une partie du fichier n'est pas reprise dans la carte",
+            "Una parte del file non è riportata nella scheda",
+            "ファイルの一部は基板に反映されません",
+            "文件的部分内容未带入电路板",
+            "Parte do ficheiro não passa para a placa",
         ],
     ),
 ];

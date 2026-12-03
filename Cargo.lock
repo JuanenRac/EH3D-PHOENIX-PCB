@@ -1154,6 +1154,7 @@ dependencies = [
 name = "eh3d-phoenix-ipc2581"
 version = "0.2.2"
 dependencies = [
+ "eh3d-diagnostic",
  "eh3d-phoenix-board",
  "eh3d-phoenix-eagle",
  "eh3d-phoenix-model",

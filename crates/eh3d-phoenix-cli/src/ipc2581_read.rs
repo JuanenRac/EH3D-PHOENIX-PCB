@@ -3,8 +3,9 @@
 //! (revisions A, B and C, as XML), reports what it holds in the eight languages and can write the
 //! stack-up as a page of HTML (`--html`) and as a job file for `phoenix stackup` (`--stackup-out`).
 //!
-//! Exit codes: 0 done, 2 the arguments, the input or the output are unusable. Nothing is written
-//! unless `--html` or `--stackup-out` names a file, and a file that exists is never replaced
+//! Exit codes: 0 done, 1 a board was written and something of the file is not in it (only with
+//! `--to-board`), 2 the arguments, the input or the output are unusable. Nothing is written
+//! unless `--to-board`, `--html` or `--stackup-out` names a file, and a file that exists is never replaced
 //! unless `--overwrite` is given. The file that is read is not trusted: its size, depth, elements
 //! and items are limited by the settings (`read_max_bytes`, `read_max_depth`,
 //! `read_max_elements`, `read_max_items`). A ZIP archive is read in memory (nothing is written to a
@@ -14,11 +15,14 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 
-use eh3d_phoenix_ipc2581::codes::{Finding, INPUT_UNREADABLE, READ_LIMIT, READ_STACKUP_INCOMPLETE};
+use eh3d_phoenix_ipc2581::codes::{
+    Finding, BOARD_INVALID, INPUT_UNREADABLE, OUTPUT_FAILED, READ_LIMIT, READ_STACKUP_INCOMPLETE,
+};
 use eh3d_phoenix_ipc2581::zipread::looks_like_zip;
 use eh3d_phoenix_ipc2581::{
-    read_archive, read_bytes, report_text, stack_summary, Counts, Ipc2581Error, Ipc2581Settings,
-    ReadOptions, StackKind, StackSummary, ZipLimits,
+    read_archive, read_bytes, report_text, stack_summary, to_board, BoardCounts, BoardOptions,
+    Counts, Ipc2581Error, Ipc2581Settings, ReadOptions, Severity, StackKind, StackSummary,
+    ZipLimits,
 };
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_stackup::{
@@ -39,6 +43,8 @@ pub(crate) struct ReadRequest<'a> {
     pub html: Option<&'a str>,
     /// The job file for `phoenix stackup` to write.
     pub stackup_out: Option<&'a str>,
+    /// The board to write; a file that exists is never replaced.
+    pub to_board: Option<&'a str>,
     /// Replace the files that exist.
     pub overwrite: bool,
     /// Print JSON.
@@ -176,6 +182,15 @@ struct ReadJson<'a> {
     counts: Counts,
     stackup: Option<&'a StackSummary>,
     findings: &'a [Finding],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    board: Option<BoardJson<'a>>,
+}
+
+#[derive(Serialize)]
+struct BoardJson<'a> {
+    path: &'a str,
+    counts: BoardCounts,
+    findings: &'a [Finding],
 }
 
 fn language_of(lang: Lang) -> Language {
@@ -222,6 +237,32 @@ pub(crate) fn read_command(
         (None, read_bytes(&bytes, &options)?)
     };
     drop(bytes);
+    // the board is made, and its text is known, before anything is written
+    let board = match request.to_board {
+        None => None,
+        Some(path) => {
+            if std::path::Path::new(path).exists() {
+                return Err(Ipc2581Error::new(
+                    OUTPUT_FAILED,
+                    format!("{path} already exists"),
+                ));
+            }
+            if !settings.read_keep_geometry {
+                return Err(Ipc2581Error::new(
+                    BOARD_INVALID,
+                    "read_keep_geometry is false: there is no geometry to make a board of",
+                ));
+            }
+            let made = to_board(&doc, &BoardOptions::from(settings))?;
+            let text = made
+                .board
+                .to_bytes()
+                .map_err(|e| format!("{e:?}"))
+                .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
+                .map_err(|why| Ipc2581Error::new(BOARD_INVALID, why))?;
+            Some((path, made, text))
+        }
+    };
     let summary = stack_summary(&doc, 0);
     let reference_ghz = settings.read_reference_mhz as f64 / 1000.0;
     let mapped = summary.as_ref().map(|s| to_stackup(s, reference_ghz));
@@ -246,6 +287,12 @@ pub(crate) fn read_command(
             "the file has no stack-up to write",
         ));
     }
+    if let Some((path, _, text)) = &board {
+        write_file(path, text, false, request.path)?;
+    }
+    let partial = board.as_ref().is_some_and(|(_, made, _)| {
+        made.is_partial() || doc.findings.iter().any(|f| f.severity != Severity::Info)
+    });
     let mut text = if request.json {
         let report = ReadJson {
             archive_entry: entry.as_deref(),
@@ -255,6 +302,11 @@ pub(crate) fn read_command(
             counts: doc.counts(),
             stackup: summary.as_ref(),
             findings: &doc.findings,
+            board: board.as_ref().map(|(path, made, _)| BoardJson {
+                path,
+                counts: made.counts,
+                findings: &made.findings,
+            }),
         };
         let mut json = serde_json::to_string_pretty(&report).unwrap_or_default();
         json.push('\n');
@@ -270,6 +322,26 @@ pub(crate) fn read_command(
                 text.push_str(&format!("note: {note}\n"));
             }
         }
+        if let Some((path, made, _)) = &board {
+            let c = made.counts;
+            text.push_str(&format!(
+                "board: layers {} (copper {}), tracks {}, zones {}, vias {}, components {}, pads {} (with net {}), nets {}\n",
+                c.layers,
+                c.copper_layers,
+                c.tracks,
+                c.zones,
+                c.vias,
+                c.components,
+                c.pads,
+                c.pad_nets,
+                c.nets
+            ));
+            for f in &made.findings {
+                text.push_str(&f.line(request.lang));
+                text.push('\n');
+            }
+            text.push_str(&format!("written: {path}\n"));
+        }
         for path in request.html.iter().chain(request.stackup_out.iter()) {
             text.push_str(&format!("written: {path}\n"));
         }
@@ -279,7 +351,7 @@ pub(crate) fn read_command(
         text.push('\n');
     }
     let _ = out.write_all(text.as_bytes());
-    Ok(0)
+    Ok(i32::from(partial))
 }
 
 #[cfg(test)]
