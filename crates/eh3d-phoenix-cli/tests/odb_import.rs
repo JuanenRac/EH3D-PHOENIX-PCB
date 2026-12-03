@@ -428,6 +428,11 @@ fn the_json_summary_carries_the_counts_and_the_notes_of_the_board() {
     assert_eq!(v["board"]["partial"], false);
     assert_eq!(v["board"]["counts"]["tracks"], 2);
     assert_eq!(v["board"]["counts"]["copper_layers"], 2);
+    // no pad of the job is on a net, so no copper takes one and nothing is a short circuit
+    assert_eq!(v["board"]["counts"]["tracks_on_nets"], 0);
+    assert_eq!(v["board"]["counts"]["vias_on_nets"], 0);
+    assert_eq!(v["board"]["counts"]["zones_on_nets"], 0);
+    assert_eq!(v["board"]["counts"]["net_conflicts"], 0);
     assert!(v["board"]["notes"].as_array().unwrap().is_empty());
 }
 
