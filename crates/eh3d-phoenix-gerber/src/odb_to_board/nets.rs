@@ -249,7 +249,15 @@ fn segments_cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
         && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
 }
 
+fn finite(points: &[Pt]) -> bool {
+    points.iter().all(|p| p.x.is_finite() && p.y.is_finite())
+}
+
+/// The distance between two segments; infinite (never near) when a coordinate is not finite.
 fn dist_seg_seg(a: Pt, b: Pt, c: Pt, d: Pt) -> f64 {
+    if !finite(&[a, b, c, d]) {
+        return f64::INFINITY;
+    }
     if segments_cross(a, b, c, d) {
         return 0.0;
     }
@@ -262,6 +270,9 @@ fn dist_seg_seg(a: Pt, b: Pt, c: Pt, d: Pt) -> f64 {
 /// The distance from the segment ab to the rectangle of half sizes `hx` and `hy` about the
 /// origin (0 when they meet).
 fn dist_seg_box(a: Pt, b: Pt, hx: f64, hy: f64) -> f64 {
+    if !finite(&[a, b]) || !hx.is_finite() || !hy.is_finite() {
+        return f64::INFINITY;
+    }
     let inside = |p: Pt| p.x.abs() <= hx && p.y.abs() <= hy;
     if inside(a) || inside(b) {
         return 0.0;
