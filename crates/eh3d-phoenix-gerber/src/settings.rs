@@ -44,6 +44,10 @@ pub struct ImportSettings {
     pub coordinate_limit_nm: i64,
     /// How far two positions may differ and still be the same in the comparison with a board.
     pub compare_tolerance_nm: i64,
+    /// The most bytes that one compressed file (`.Z`) of an ODB++ job may unpack to.
+    pub odb_z_max_output_bytes: usize,
+    /// The most codes that one compressed file (`.Z`) of an ODB++ job may hold.
+    pub odb_z_max_codes: usize,
     /// The zeros an Excellon file leaves out when it does not say.
     pub excellon_omission: ZeroOmission,
     /// The digits before the point of an Excellon file in inches that does not say.
@@ -72,6 +76,8 @@ impl Default for ImportSettings {
             arc_radius_tolerance_nm: 5_000,
             coordinate_limit_nm: 1 << 30,
             compare_tolerance_nm: 1_000,
+            odb_z_max_output_bytes: 256 * 1024 * 1024,
+            odb_z_max_codes: 250_000_000,
             excellon_omission: ZeroOmission::Leading,
             excellon_inch_integer_digits: 2,
             excellon_inch_decimal_digits: 4,
@@ -125,6 +131,10 @@ impl ImportSettings {
                 "compare_tolerance_nm" => {
                     s.compare_tolerance_nm = value.parse().map_err(|_| bad())?
                 }
+                "odb_z_max_output_bytes" => {
+                    s.odb_z_max_output_bytes = value.parse().map_err(|_| bad())?
+                }
+                "odb_z_max_codes" => s.odb_z_max_codes = value.parse().map_err(|_| bad())?,
                 "excellon_omission" => {
                     s.excellon_omission = match value {
                         "leading" => ZeroOmission::Leading,
@@ -198,6 +208,12 @@ impl ImportSettings {
         if !(0..=1_000_000).contains(&self.compare_tolerance_nm) {
             return fail("compare_tolerance_nm must be between 0 and 1000000");
         }
+        if !(1..=1 << 30).contains(&self.odb_z_max_output_bytes) {
+            return fail("odb_z_max_output_bytes must be between 1 and 2^30");
+        }
+        if !(1..=1 << 30).contains(&self.odb_z_max_codes) {
+            return fail("odb_z_max_codes must be between 1 and 2^30");
+        }
         let digits = |integer: u32, decimal: u32| {
             (1..=8).contains(&integer) && (1..=8).contains(&decimal) && integer + decimal <= 15
         };
@@ -235,6 +251,13 @@ mod tests {
         assert_eq!(s.excellon_omission, ZeroOmission::Trailing);
         assert_eq!(s.arc_chord_nm, 100);
         assert_eq!(s.max_objects, ImportSettings::default().max_objects);
+        let z = ImportSettings::parse(
+            "odb_z_max_output_bytes = 1000
+odb_z_max_codes = 50
+",
+        )
+        .unwrap();
+        assert_eq!((z.odb_z_max_output_bytes, z.odb_z_max_codes), (1000, 50));
     }
 
     #[test]
@@ -246,6 +269,8 @@ mod tests {
             ("oops", "key = value"),
             ("excellon_omission = both", "excellon_omission"),
             ("arc_chord_nm = 0", "arc_chord_nm"),
+            ("odb_z_max_output_bytes = 0", "odb_z_max_output_bytes"),
+            ("odb_z_max_codes = 2000000000", "odb_z_max_codes"),
             ("max_expression_chars = 2", "max_expression_chars"),
             ("excellon_inch_integer_digits = 9", "inch digits"),
             ("excellon_metric_decimal_digits = 0", "metric digits"),

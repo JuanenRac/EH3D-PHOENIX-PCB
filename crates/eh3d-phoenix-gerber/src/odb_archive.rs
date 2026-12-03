@@ -25,6 +25,7 @@ use eh3d_phoenix_ipc2581::zipread::{
 
 use crate::codes::{GbrError, INPUT_TOO_LARGE, LIMIT_EXCEEDED, ODB_UNSUPPORTED};
 use crate::odb::{parse_matrix, OdbLimits, OdbMatrix};
+use crate::odb_lzw::decompress_z;
 
 /// The limits of the reader of the archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +44,10 @@ pub struct ArchiveLimits {
     pub max_depth: usize,
     /// The most bytes of a path.
     pub max_name_bytes: usize,
+    /// The most bytes that one compressed file (`features.Z`) may unpack to.
+    pub max_z_output_bytes: usize,
+    /// The most codes that one compressed file may hold.
+    pub max_z_codes: usize,
 }
 
 impl Default for ArchiveLimits {
@@ -55,6 +60,8 @@ impl Default for ArchiveLimits {
             max_ratio: 200,
             max_depth: 12,
             max_name_bytes: 255,
+            max_z_output_bytes: 256 << 20,
+            max_z_codes: 250_000_000,
         }
     }
 }
@@ -441,6 +448,11 @@ pub struct OdbPackage {
     files: std::collections::BTreeMap<String, std::ops::Range<usize>>,
     /// What is read of the archive: the folder, the entries, the steps and the matrix.
     pub job: OdbJob,
+    /// The compressed files (`.Z`) that were unpacked, by their path below the folder of the job;
+    /// each one can be asked for under its name without the `.Z`.
+    pub unpacked: Vec<String>,
+    /// The compressed files that could not be unpacked, with the reason.
+    pub refused: Vec<(String, GbrError)>,
 }
 
 impl OdbPackage {
@@ -460,15 +472,61 @@ impl OdbPackage {
 /// Read the archive of an ODB++ job and keep it in memory with its files (a `.tgz`, `.tar.gz`, a
 /// plain tar or a ZIP archive, with the same limits and the same refusals as
 /// [`read_odb_archive`]).
+///
+/// A file that ends in `.Z` (made by the Unix `compress` tool) is unpacked in memory within the
+/// limits `max_z_output_bytes` and `max_z_codes` and also kept under its name without `.Z`,
+/// unless the archive holds a file of that name; one that cannot be unpacked is listed in
+/// `refused` and the rest is still read.
 pub fn read_odb_package(bytes: &[u8], limits: &ArchiveLimits) -> Result<OdbPackage, GbrError> {
-    let (data, entries) = open_archive(bytes, limits)?;
+    let (mut data, entries) = open_archive(bytes, limits)?;
     let job = job_of(&data, &entries)?;
-    let files = entries
-        .into_iter()
+    let mut files: std::collections::BTreeMap<String, std::ops::Range<usize>> = entries
+        .iter()
         .filter(|(e, _)| !e.folder)
-        .map(|(e, range)| (e.path.to_ascii_lowercase(), range))
+        .map(|(e, range)| (e.path.to_ascii_lowercase(), range.clone()))
         .collect();
-    Ok(OdbPackage { data, files, job })
+    let mut unpacked = Vec::new();
+    let mut refused_files = Vec::new();
+    for (entry, range) in entries.iter().filter(|(e, _)| !e.folder) {
+        let lower = entry.path.to_ascii_lowercase();
+        let Some(plain) = lower.strip_suffix(".z") else {
+            continue;
+        };
+        let shown = if job.root.is_empty() {
+            entry.path.clone()
+        } else {
+            entry
+                .path
+                .strip_prefix(job.root.as_str())
+                .map_or(entry.path.as_str(), |rest| rest.trim_start_matches('/'))
+                .to_owned()
+        };
+        if files.contains_key(plain) {
+            continue;
+        }
+        let room = limits
+            .max_total_bytes
+            .saturating_sub(data.len())
+            .min(limits.max_entry_bytes)
+            .min(limits.max_z_output_bytes);
+        let result = decompress_z(&data[range.clone()], room, limits.max_z_codes);
+        match result {
+            Ok(text) => {
+                let start = data.len();
+                data.extend_from_slice(&text);
+                files.insert(plain.to_owned(), start..data.len());
+                unpacked.push(shown);
+            }
+            Err(error) => refused_files.push((shown, error)),
+        }
+    }
+    Ok(OdbPackage {
+        data,
+        files,
+        job,
+        unpacked,
+        refused: refused_files,
+    })
 }
 
 #[cfg(test)]
@@ -773,6 +831,41 @@ mod tests {
         assert_eq!(package.file("steps/pcb/layers/none/features"), None);
         assert_eq!(package.file("steps"), None);
         assert!(package.file("matrix/matrix").is_some());
+    }
+
+    #[test]
+    fn compressed_files_of_a_zip_are_unpacked_under_their_name_without_z() {
+        let text = b"UNITS=MM\n$0 r100\nP 2 2 0 P 0 0\n";
+        let packed = crate::odb_lzw::tests::pack(text, 16, true, None);
+        let bytes = zip_stored(&[
+            ("job/matrix/matrix", MATRIX.as_bytes()),
+            ("job/steps/pcb/layers/top/features.Z", &packed[..]),
+            (
+                "job/steps/pcb/layers/drill/features.Z",
+                b"not a compressed file",
+            ),
+        ]);
+        let package = read_odb_package(&bytes, &ArchiveLimits::default()).unwrap();
+        assert_eq!(
+            package.file("steps/pcb/layers/top/features"),
+            Some(&text[..])
+        );
+        assert_eq!(
+            package.file("steps/pcb/layers/top/features.Z"),
+            Some(&packed[..])
+        );
+        assert_eq!(package.unpacked, ["steps/pcb/layers/top/features.Z"]);
+        assert_eq!(package.refused.len(), 1);
+        assert_eq!(package.refused[0].0, "steps/pcb/layers/drill/features.Z");
+        assert_eq!(package.refused[0].1.code, ODB_UNSUPPORTED);
+        assert_eq!(package.file("steps/pcb/layers/drill/features"), None);
+        // An archive without a folder of the job keeps the whole path.
+        let top = zip_stored(&[
+            ("matrix/matrix", MATRIX.as_bytes()),
+            ("steps/pcb/layers/top/features.Z", &packed[..]),
+        ]);
+        let package = read_odb_package(&top, &ArchiveLimits::default()).unwrap();
+        assert_eq!(package.unpacked, ["steps/pcb/layers/top/features.Z"]);
     }
 
     #[test]

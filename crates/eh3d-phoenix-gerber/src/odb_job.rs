@@ -8,7 +8,9 @@
 //! other file is read on its own, and one that is refused is not lost silently: it is kept as a
 //! finding with its path and its error, and the rest of the job is still read. A file that the
 //! step does not have is simply absent. The files of the layers are looked for by the lower case
-//! name of the layer in the matrix. A layer file that is compressed (`features.Z`) is a finding.
+//! name of the layer in the matrix. A file that is compressed with the Unix `compress` tool
+//! (`features.Z`) is unpacked in memory and read under its name without `.Z` (see `odb_lzw`);
+//! one that cannot be unpacked is a finding with its path and its error.
 //!
 //! One step is read: the one asked for, or the first step of the matrix that has a folder in the
 //! archive. The number of records of all the layers together is limited.
@@ -114,6 +116,8 @@ pub struct OdbJobData {
     pub steps: Vec<String>,
     /// The step that was read.
     pub step: OdbStepData,
+    /// The compressed files (`.Z`) that were unpacked, by their path below the folder of the job.
+    pub unpacked: Vec<String>,
     /// The files that were refused.
     pub findings: Vec<OdbFinding>,
 }
@@ -158,7 +162,14 @@ pub fn read_odb_job(
     limits: &OdbJobLimits,
 ) -> Result<OdbJobData, GbrError> {
     let package = read_odb_package(bytes, &limits.archive)?;
-    let mut findings: Vec<OdbFinding> = Vec::new();
+    let mut findings: Vec<OdbFinding> = package
+        .refused
+        .iter()
+        .map(|(path, error)| OdbFinding {
+            path: path.clone(),
+            error: error.clone(),
+        })
+        .collect();
     let info = take(
         &mut findings,
         "misc/info",
@@ -231,15 +242,6 @@ pub fn read_odb_job(
         );
         if let Some(f) = &features {
             count(f)?;
-        }
-        if features.is_none() && package.file(&format!("{features_path}.z")).is_some() {
-            findings.push(OdbFinding {
-                path: format!("{features_path}.Z"),
-                error: GbrError::new(
-                    ODB_UNSUPPORTED,
-                    "a compressed file (.Z) is not read as text; give the features unpacked",
-                ),
-            });
         }
         let tools = if layer.kind == OdbLayerKind::Drill {
             let path = format!("{dir}/tools");
@@ -318,6 +320,7 @@ pub fn read_odb_job(
             netlist,
             zones,
         },
+        unpacked: package.unpacked.clone(),
         findings,
     })
 }
@@ -505,6 +508,101 @@ mod tests {
         assert_eq!(job.findings.len(), 1);
         assert!(job.findings[0].error.detail.contains(".Z"));
         assert_eq!(job.findings[0].path, "steps/pcb/layers/silk/features.Z");
+    }
+
+    fn tar_bytes(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (path, data) in files {
+            out.extend(header(path, data.len(), b'0'));
+            out.extend(data);
+            out.resize(out.len().div_ceil(512) * 512, 0);
+        }
+        out.extend([0u8; 1024]);
+        out
+    }
+
+    /// The files of the job with the features of the silk layer packed as a `.Z` file.
+    fn packed_job(features: &str) -> Vec<(&'static str, Vec<u8>)> {
+        let mut list: Vec<(&'static str, Vec<u8>)> = files()
+            .into_iter()
+            .filter(|(p, _)| *p != "job/steps/pcb/layers/silk/features")
+            .map(|(p, t)| (p, t.as_bytes().to_vec()))
+            .collect();
+        list.push((
+            "job/steps/pcb/layers/silk/features.Z",
+            crate::odb_lzw::tests::pack(features.as_bytes(), 16, true, None),
+        ));
+        list
+    }
+
+    #[test]
+    fn features_compressed_with_compress_are_read_as_features() {
+        let text = "UNITS=MM\n$0 r100\nL 0 0 5 0 0 P 0\nL 0 1 5 1 0 P 0\nP 2 2 0 P 0 0\n";
+        let list = packed_job(text);
+        for bytes in [tar_bytes(&list), gzip_stored(&tar_bytes(&list))] {
+            let job = read_odb_job(&bytes, None, &OdbJobLimits::default()).unwrap();
+            assert!(job.findings.is_empty(), "{:?}", job.findings);
+            assert_eq!(job.unpacked, ["steps/pcb/layers/silk/features.Z"]);
+            let silk = job.step.layers[4].features.as_ref().unwrap();
+            assert_eq!(silk.counts().lines, 2);
+            assert_eq!(silk.counts().pads, 1);
+        }
+        // The file that is not packed wins when both are there.
+        let mut both = packed_job("UNITS=MM\n$0 r100\nP 2 2 0 P 0 0\n");
+        both.push((
+            "job/steps/pcb/layers/silk/features",
+            b"UNITS=MM\n$0 r100\nL 0 0 5 0 0 P 0\n".to_vec(),
+        ));
+        let job = read_odb_job(&tar_bytes(&both), None, &OdbJobLimits::default()).unwrap();
+        assert!(job.unpacked.is_empty());
+        let counts = job.step.layers[4].features.as_ref().unwrap().counts();
+        assert_eq!((counts.lines, counts.pads), (1, 0));
+    }
+
+    #[test]
+    fn a_compressed_file_that_is_damaged_or_too_big_is_a_finding_and_the_rest_is_read() {
+        let text = "UNITS=MM\n$0 r100\nL 0 0 5 0 0 P 0\n";
+        let good = packed_job(text);
+        // Damaged: the header says 17 bits.
+        let mut bad = good.clone();
+        let last = bad.len() - 1;
+        bad[last].1[2] = 0x91;
+        let job = read_odb_job(&tar_bytes(&bad), None, &OdbJobLimits::default()).unwrap();
+        assert_eq!(job.findings.len(), 1);
+        assert_eq!(job.findings[0].error.code, ODB_UNSUPPORTED);
+        assert_eq!(job.findings[0].path, "steps/pcb/layers/silk/features.Z");
+        assert!(job.step.layers[4].features.is_none());
+        assert!(job.step.layers[0].features.is_some());
+        assert!(job.unpacked.is_empty());
+        // Too big: the result is longer than the limit of a compressed file.
+        let big = format!("UNITS=MM\n$0 r100\n{}", "L 0 0 5 0 0 P 0\n".repeat(2000));
+        let list = packed_job(&big);
+        let limits = OdbJobLimits {
+            archive: ArchiveLimits {
+                max_z_output_bytes: 1000,
+                ..ArchiveLimits::default()
+            },
+            ..OdbJobLimits::default()
+        };
+        let job = read_odb_job(&tar_bytes(&list), None, &limits).unwrap();
+        assert_eq!(job.findings.len(), 1);
+        assert_eq!(job.findings[0].error.code, LIMIT_EXCEEDED);
+        assert!(job.step.layers[0].features.is_some());
+        let limits = OdbJobLimits {
+            archive: ArchiveLimits {
+                max_z_codes: 3,
+                ..ArchiveLimits::default()
+            },
+            ..OdbJobLimits::default()
+        };
+        let job = read_odb_job(&tar_bytes(&list), None, &limits).unwrap();
+        assert_eq!(job.findings[0].error.code, LIMIT_EXCEEDED);
+        let job = read_odb_job(&tar_bytes(&list), None, &OdbJobLimits::default()).unwrap();
+        assert!(job.findings.is_empty());
+        assert_eq!(
+            job.step.layers[4].features.as_ref().unwrap().counts().lines,
+            2000
+        );
     }
 
     #[test]
