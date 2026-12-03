@@ -33,7 +33,7 @@
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` 和 `.kicad_sch` 也可用于接收电路板或原理图的其他命令 | KiCad 8: `kicad-export` |
 | KiCad 4 和 5 的 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import`（仅生成报告，不会并入设计） | 否 |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
-| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import` | no |
+| ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

@@ -63,6 +63,9 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | Gerber and Excellon | config/gerber_import.cfg | coordinate_limit_nm | 1073741824 |
 | ODB++ compressed files | config/gerber_import.cfg | odb_z_max_output_bytes | 268435456 |
 | ODB++ compressed files | config/gerber_import.cfg | odb_z_max_codes | 250000000 |
+| ODB++ board | config/gerber_import.cfg | odb_board_max_features | 2000000 |
+| ODB++ board | config/gerber_import.cfg | odb_board_max_symbols | 65536 |
+| ODB++ board | config/gerber_import.cfg | odb_board_max_components | 200000 |
 | DXF | config/dxf.cfg | max_file_bytes | 16777216 |
 | DXF | config/dxf.cfg | max_entities | 500000 |
 | DXF | config/dxf.cfg | max_block_depth | 8 |

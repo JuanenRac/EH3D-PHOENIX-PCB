@@ -362,3 +362,225 @@ fn the_size_a_packed_file_may_unpack_to_comes_from_the_settings_file() {
     let (code, _, _) = command(&["odb-import", "--config", "nope.cfg", path.as_str()]);
     assert_eq!(code, 2);
 }
+
+const CLEAN_MATRIX: &str = "STEP {\n COL=1\n NAME=pcb\n}\nLAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n}\nLAYER {\n ROW=2\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=bottom\n}\n";
+
+const CLEAN_PROFILE: &[u8] =
+    b"UNITS=MM\nS P 0\nOB 0 0 I\nOS 40 0\nOS 40 20\nOS 0 20\nOS 0 0\nOE\nSE\n";
+
+/// A job that the conversion into a board takes whole: two copper layers, a profile and a track
+/// on each layer.
+fn clean_files() -> Vec<(&'static str, &'static [u8])> {
+    vec![
+        ("job/matrix/matrix", CLEAN_MATRIX.as_bytes()),
+        ("job/steps/pcb/stephdr", b"UNITS=MM\n"),
+        ("job/steps/pcb/profile", CLEAN_PROFILE),
+        (
+            "job/steps/pcb/layers/top/features",
+            b"UNITS=MM\n$0 r150\nL 1 1 5 1 0 P 0\n",
+        ),
+        (
+            "job/steps/pcb/layers/bottom/features",
+            b"UNITS=MM\n$0 r150\nL 2 2 6 2 0 P 0\n",
+        ),
+    ]
+}
+
+#[test]
+fn a_whole_job_is_written_as_a_board_and_the_exit_is_0() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "clean.tar", &tar(&clean_files()));
+    let board = dir.path().join("board.json").to_string_lossy().into_owned();
+    let (code, text, err) = command(&["odb-import", "--to-board", board.as_str(), path.as_str()]);
+    assert_eq!(code, 0, "{err}\n{text}");
+    assert!(text.contains("board written to"), "{text}");
+    assert!(text.contains("2 layers (2 copper)"), "{text}");
+    assert!(text.contains("2 tracks"), "{text}");
+    assert!(text.contains("board notes 0:"), "{text}");
+    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&board).unwrap()).unwrap();
+    assert_eq!(v["name"], "pcb");
+    assert_eq!(v["outline"].as_array().unwrap().len(), 4);
+    assert_eq!(v["tracks"].as_object().unwrap().len(), 2);
+    assert_eq!(v["copper_stack"].as_array().unwrap().len(), 2);
+    // the same archive gives the same bytes
+    let again = dir.path().join("again.json").to_string_lossy().into_owned();
+    let (code, _, _) = command(&["odb-import", "--to-board", again.as_str(), path.as_str()]);
+    assert_eq!(code, 0);
+    assert_eq!(fs::read(&board).unwrap(), fs::read(&again).unwrap());
+}
+
+#[test]
+fn the_json_summary_carries_the_counts_and_the_notes_of_the_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "clean.tar", &tar(&clean_files()));
+    let board = dir.path().join("board.json").to_string_lossy().into_owned();
+    let (code, text, err) = command(&[
+        "odb-import",
+        "--json",
+        "--to-board",
+        board.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["board"]["schema"], "phoenix-odb-to-board/1");
+    assert_eq!(v["board"]["written"], board.as_str());
+    assert_eq!(v["board"]["partial"], false);
+    assert_eq!(v["board"]["counts"]["tracks"], 2);
+    assert_eq!(v["board"]["counts"]["copper_layers"], 2);
+    assert!(v["board"]["notes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn what_is_left_out_of_the_board_is_listed_and_the_exit_is_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "demo.tar", &tar(&job_files()));
+    let board = dir.path().join("board.json").to_string_lossy().into_owned();
+    let (code, text, err) = command(&[
+        "odb-import",
+        "--lang",
+        "es",
+        "--to-board",
+        board.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 1, "{err}");
+    assert!(board_exists(&board));
+    assert!(text.contains("PHOENIX-GBR-024"), "{text}");
+    assert!(
+        text.contains("Una parte del trabajo ODB++ no pasó a la placa"),
+        "{text}"
+    );
+    assert!(text.contains("a zone of a rigid-flex job"), "{text}");
+    assert!(text.contains("a pad of a copper layer: 1"), "{text}");
+}
+
+fn board_exists(path: &str) -> bool {
+    Path::new(path).is_file()
+}
+
+#[test]
+fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = dir.path().join("board.json").to_string_lossy().into_owned();
+    let summary = dir
+        .path()
+        .join("summary.json")
+        .to_string_lossy()
+        .into_owned();
+    // no profile
+    let mut files = clean_files();
+    files.retain(|(p, _)| !p.ends_with("/profile"));
+    let path = write(dir.path(), "noprofile.tar", &tar(&files));
+    let args = [
+        "odb-import",
+        "--to-board",
+        board.as_str(),
+        "--out",
+        summary.as_str(),
+        path.as_str(),
+    ];
+    let (code, _, err) = command(&args);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-023"), "{err}");
+    assert!(!board_exists(&board) && !board_exists(&summary));
+    // a coordinate that is not a number leaves the profile out
+    let mut files = clean_files();
+    for (p, text) in &mut files {
+        if p.ends_with("/profile") {
+            *text = &b"UNITS=MM\nS P 0\nOB 0 0 I\nOS nan 0\nOS 40 20\nOE\nSE\n"[..];
+        }
+    }
+    let path = write(dir.path(), "nan.tar", &tar(&files));
+    let (code, _, err) = command(&["odb-import", "--to-board", board.as_str(), path.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-023"), "{err}");
+    assert!(!board_exists(&board));
+    // a symbol that has no shape in the board
+    let mut files = clean_files();
+    for (p, text) in &mut files {
+        if p.ends_with("top/features") {
+            *text = &b"UNITS=MM\n$0 hex120\nL 1 1 5 1 0 P 0\n"[..];
+        }
+    }
+    let path = write(dir.path(), "symbol.tar", &tar(&files));
+    let (code, _, err) = command(&["odb-import", "--to-board", board.as_str(), path.as_str()]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("PHOENIX-GBR-021") && err.contains("hex120"),
+        "{err}"
+    );
+    assert!(!board_exists(&board));
+    // the limits of the settings file
+    let config = write(dir.path(), "limits.cfg", b"odb_board_max_features = 1\n");
+    let path = write(dir.path(), "clean.tar", &tar(&clean_files()));
+    let (code, _, err) = command(&[
+        "odb-import",
+        "--config",
+        config.as_str(),
+        "--to-board",
+        board.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-003"), "{err}");
+    assert!(!board_exists(&board));
+    // a symbol that has no shape is skipped when the settings say so
+    let config = write(
+        dir.path(),
+        "lenient.cfg",
+        b"odb_board_skip_unknown_symbols = true\n",
+    );
+    let path = write(dir.path(), "symbol.tar", &tar(&files));
+    let (code, text, err) = command(&[
+        "odb-import",
+        "--config",
+        config.as_str(),
+        "--to-board",
+        board.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        text.contains("a symbol that has no shape in the board: 1"),
+        "{text}"
+    );
+    assert!(board_exists(&board));
+}
+
+#[test]
+fn a_board_is_never_written_over_a_file_or_over_the_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "clean.tar", &tar(&clean_files()));
+    let existing = write(dir.path(), "board.json", b"keep");
+    let (code, _, err) = command(&["odb-import", "--to-board", existing.as_str(), path.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-018"), "{err}");
+    assert_eq!(fs::read(&existing).unwrap(), b"keep");
+    let (code, _, err) = command(&["odb-import", "--to-board", path.as_str(), path.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("is one of the inputs"), "{err}");
+    // the summary and the board are two files
+    let (code, _, err) = command(&[
+        "odb-import",
+        "--out",
+        existing.as_str(),
+        "--to-board",
+        existing.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-018"), "{err}");
+    // an existing summary stops the job before the board is written
+    let fresh = dir.path().join("fresh.json").to_string_lossy().into_owned();
+    let (code, _, err) = command(&[
+        "odb-import",
+        "--out",
+        existing.as_str(),
+        "--to-board",
+        fresh.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(!board_exists(&fresh));
+}

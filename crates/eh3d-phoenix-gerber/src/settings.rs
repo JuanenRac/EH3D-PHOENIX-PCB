@@ -48,6 +48,25 @@ pub struct ImportSettings {
     pub odb_z_max_output_bytes: usize,
     /// The most codes that one compressed file (`.Z`) of an ODB++ job may hold.
     pub odb_z_max_codes: usize,
+    /// The most records (lines, pads, arcs, texts and surfaces) of all the layers of an ODB++ job
+    /// that are turned into a board, and the most points of the polygons that its arcs are cut
+    /// into.
+    pub odb_board_max_features: usize,
+    /// The most symbols of all the layers of an ODB++ job that is turned into a board.
+    pub odb_board_max_symbols: usize,
+    /// The most components of an ODB++ job that is turned into a board.
+    pub odb_board_max_components: usize,
+    /// The ring of copper around the hole of a via whose pad is not found, on each side, in
+    /// nanometres.
+    pub odb_board_via_ring_nm: i64,
+    /// The clearance that a zone made from a surface of copper is given, in nanometres.
+    pub odb_board_zone_clearance_nm: i64,
+    /// Whether a record with a symbol that cannot be turned into a shape of the board is skipped
+    /// (and counted) instead of refusing the job.
+    pub odb_board_skip_unknown_symbols: bool,
+    /// Whether a pad or a hole that belongs to no component becomes a part of its own, instead of
+    /// being left out.
+    pub odb_board_free_pads_as_parts: bool,
     /// The zeros an Excellon file leaves out when it does not say.
     pub excellon_omission: ZeroOmission,
     /// The digits before the point of an Excellon file in inches that does not say.
@@ -78,12 +97,28 @@ impl Default for ImportSettings {
             compare_tolerance_nm: 1_000,
             odb_z_max_output_bytes: 256 * 1024 * 1024,
             odb_z_max_codes: 250_000_000,
+            odb_board_max_features: 2_000_000,
+            odb_board_max_symbols: 65_536,
+            odb_board_max_components: 200_000,
+            odb_board_via_ring_nm: 150_000,
+            odb_board_zone_clearance_nm: 200_000,
+            odb_board_skip_unknown_symbols: false,
+            odb_board_free_pads_as_parts: true,
             excellon_omission: ZeroOmission::Leading,
             excellon_inch_integer_digits: 2,
             excellon_inch_decimal_digits: 4,
             excellon_metric_integer_digits: 3,
             excellon_metric_decimal_digits: 3,
         }
+    }
+}
+
+/// A switch written as `true` or `false`.
+fn flag(value: &str) -> Option<bool> {
+    match value {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -135,6 +170,27 @@ impl ImportSettings {
                     s.odb_z_max_output_bytes = value.parse().map_err(|_| bad())?
                 }
                 "odb_z_max_codes" => s.odb_z_max_codes = value.parse().map_err(|_| bad())?,
+                "odb_board_max_features" => {
+                    s.odb_board_max_features = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_max_symbols" => {
+                    s.odb_board_max_symbols = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_max_components" => {
+                    s.odb_board_max_components = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_via_ring_nm" => {
+                    s.odb_board_via_ring_nm = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_zone_clearance_nm" => {
+                    s.odb_board_zone_clearance_nm = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_skip_unknown_symbols" => {
+                    s.odb_board_skip_unknown_symbols = flag(value).ok_or_else(bad)?
+                }
+                "odb_board_free_pads_as_parts" => {
+                    s.odb_board_free_pads_as_parts = flag(value).ok_or_else(bad)?
+                }
                 "excellon_omission" => {
                     s.excellon_omission = match value {
                         "leading" => ZeroOmission::Leading,
@@ -214,6 +270,21 @@ impl ImportSettings {
         if !(1..=1 << 30).contains(&self.odb_z_max_codes) {
             return fail("odb_z_max_codes must be between 1 and 2^30");
         }
+        if !(1..=100_000_000).contains(&self.odb_board_max_features) {
+            return fail("odb_board_max_features must be between 1 and 100000000");
+        }
+        if !(1..=1_000_000).contains(&self.odb_board_max_symbols) {
+            return fail("odb_board_max_symbols must be between 1 and 1000000");
+        }
+        if !(1..=10_000_000).contains(&self.odb_board_max_components) {
+            return fail("odb_board_max_components must be between 1 and 10000000");
+        }
+        if !(1..=10_000_000).contains(&self.odb_board_via_ring_nm) {
+            return fail("odb_board_via_ring_nm must be between 1 and 10000000");
+        }
+        if !(0..=100_000_000).contains(&self.odb_board_zone_clearance_nm) {
+            return fail("odb_board_zone_clearance_nm must be between 0 and 100000000");
+        }
         let digits = |integer: u32, decimal: u32| {
             (1..=8).contains(&integer) && (1..=8).contains(&decimal) && integer + decimal <= 15
         };
@@ -261,6 +332,33 @@ odb_z_max_codes = 50
     }
 
     #[test]
+    fn the_limits_of_the_board_made_from_an_odb_job_are_read() {
+        let s = ImportSettings::parse(
+            "odb_board_max_features = 10
+odb_board_max_symbols = 20
+odb_board_max_components = 30
+odb_board_via_ring_nm = 40
+odb_board_zone_clearance_nm = 0
+odb_board_skip_unknown_symbols = true
+odb_board_free_pads_as_parts = false
+",
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                s.odb_board_max_features,
+                s.odb_board_max_symbols,
+                s.odb_board_max_components,
+                s.odb_board_via_ring_nm,
+                s.odb_board_zone_clearance_nm
+            ),
+            (10, 20, 30, 40, 0)
+        );
+        assert!(s.odb_board_skip_unknown_symbols);
+        assert!(!s.odb_board_free_pads_as_parts);
+    }
+
+    #[test]
     fn bad_lines_are_refused_with_their_number() {
         for (text, needle) in [
             ("max_files = many", "max_files"),
@@ -271,6 +369,22 @@ odb_z_max_codes = 50
             ("arc_chord_nm = 0", "arc_chord_nm"),
             ("odb_z_max_output_bytes = 0", "odb_z_max_output_bytes"),
             ("odb_z_max_codes = 2000000000", "odb_z_max_codes"),
+            ("odb_board_max_features = 0", "odb_board_max_features"),
+            ("odb_board_max_symbols = 2000000", "odb_board_max_symbols"),
+            ("odb_board_max_components = 0", "odb_board_max_components"),
+            ("odb_board_via_ring_nm = 0", "odb_board_via_ring_nm"),
+            (
+                "odb_board_zone_clearance_nm = -1",
+                "odb_board_zone_clearance_nm",
+            ),
+            (
+                "odb_board_skip_unknown_symbols = yes",
+                "odb_board_skip_unknown_symbols",
+            ),
+            (
+                "odb_board_free_pads_as_parts = 1",
+                "odb_board_free_pads_as_parts",
+            ),
             ("max_expression_chars = 2", "max_expression_chars"),
             ("excellon_inch_integer_digits = 9", "inch digits"),
             ("excellon_metric_decimal_digits = 0", "metric digits"),

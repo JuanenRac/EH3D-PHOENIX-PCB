@@ -47,6 +47,16 @@ pub const OPTION_INVALID: &str = "PHOENIX-GBR-018";
 pub const ROUND_TRIP_FAILED: &str = "PHOENIX-GBR-019";
 /// An ODB++ file is not valid or is not read.
 pub const ODB_UNSUPPORTED: &str = "PHOENIX-GBR-020";
+/// A symbol of an ODB++ job that cannot be turned into a shape of the board.
+pub const ODB_BOARD_SYMBOL: &str = "PHOENIX-GBR-021";
+/// The layers of an ODB++ job that cannot be turned into the layers of a board.
+pub const ODB_BOARD_LAYER: &str = "PHOENIX-GBR-022";
+/// The profile of an ODB++ step that gives no usable outline of the board.
+pub const ODB_BOARD_OUTLINE: &str = "PHOENIX-GBR-023";
+/// A part of an ODB++ job that was not carried into the board (a warning, with how many).
+pub const ODB_BOARD_SKIPPED: &str = "PHOENIX-GBR-024";
+/// The board made from an ODB++ job does not pass the checks of the board model.
+pub const ODB_BOARD_INVALID: &str = "PHOENIX-GBR-025";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -309,6 +319,71 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ODB++ ファイルが無効か、サポートされていません",
             "ODB++ 文件无效或不受支持",
             "O ficheiro ODB++ não é válido ou não é suportado",
+        ],
+    ),
+    (
+        ODB_BOARD_SYMBOL,
+        [
+            "ODB++ symbol cannot be turned into a shape of the board",
+            "El símbolo ODB++ no se puede convertir en una forma de la placa",
+            "Das ODB++-Symbol lässt sich nicht in eine Form der Leiterplatte umsetzen",
+            "Le symbole ODB++ ne peut pas devenir une forme de la carte",
+            "Il simbolo ODB++ non può diventare una forma della scheda",
+            "ODB++ のシンボルを基板の形状に変換できません",
+            "ODB++ 符号无法转换为电路板形状",
+            "O símbolo ODB++ não pode tornar-se uma forma da placa",
+        ],
+    ),
+    (
+        ODB_BOARD_LAYER,
+        [
+            "ODB++ layers cannot be turned into the layers of a board",
+            "Las capas ODB++ no se pueden convertir en capas de una placa",
+            "Die ODB++-Lagen lassen sich nicht in Lagen einer Leiterplatte umsetzen",
+            "Les couches ODB++ ne peuvent pas devenir les couches d'une carte",
+            "I livelli ODB++ non possono diventare i livelli di una scheda",
+            "ODB++ のレイヤーを基板のレイヤーに変換できません",
+            "ODB++ 层无法转换为电路板的层",
+            "As camadas ODB++ não podem tornar-se as camadas de uma placa",
+        ],
+    ),
+    (
+        ODB_BOARD_OUTLINE,
+        [
+            "The profile of the ODB++ step gives no usable board outline",
+            "El perfil del paso ODB++ no da un contorno de placa utilizable",
+            "Das Profil des ODB++-Schritts liefert keinen verwendbaren Platinenumriss",
+            "Le profil de l'étape ODB++ ne donne pas de contour de carte utilisable",
+            "Il profilo dello step ODB++ non dà un contorno della scheda utilizzabile",
+            "ODB++ ステップのプロファイルから使用できる基板外形が得られません",
+            "ODB++ 步骤的轮廓没有给出可用的板框",
+            "O perfil do passo ODB++ não dá um contorno de placa utilizável",
+        ],
+    ),
+    (
+        ODB_BOARD_SKIPPED,
+        [
+            "Part of the ODB++ job was not carried into the board",
+            "Una parte del trabajo ODB++ no pasó a la placa",
+            "Ein Teil des ODB++-Auftrags wurde nicht in die Leiterplatte übernommen",
+            "Une partie du travail ODB++ n'a pas été reprise dans la carte",
+            "Una parte del job ODB++ non è stata riportata nella scheda",
+            "ODB++ ジョブの一部は基板に取り込まれませんでした",
+            "ODB++ 作业的一部分未写入电路板",
+            "Uma parte do trabalho ODB++ não passou para a placa",
+        ],
+    ),
+    (
+        ODB_BOARD_INVALID,
+        [
+            "The board made from the ODB++ job is not valid",
+            "La placa hecha con el trabajo ODB++ no es válida",
+            "Die aus dem ODB++-Auftrag erzeugte Leiterplatte ist ungültig",
+            "La carte créée à partir du travail ODB++ n'est pas valide",
+            "La scheda creata dal job ODB++ non è valida",
+            "ODB++ ジョブから作成した基板が無効です",
+            "由 ODB++ 作业生成的电路板无效",
+            "A placa criada a partir do trabalho ODB++ não é válida",
         ],
     ),
 ];

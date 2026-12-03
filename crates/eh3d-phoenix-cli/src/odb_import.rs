@@ -5,19 +5,26 @@
 //! a rigid-flex board.
 //!
 //! The archive is only read. `--out` writes the JSON summary to a file that does not exist yet; an
-//! existing file, and the archive itself, are refused. Every file of the job that cannot be read
+//! existing file, and the archive itself, are refused. `--to-board FILE` also turns the step into a
+//! board of the design model and writes it, as the canonical JSON of a board, to a new file: nothing
+//! of the job is run, what is left out is listed with its code, and a job that cannot be made into a
+//! board is refused before anything is written. Every file of the job that cannot be read
 //! is listed with its path and its code (`PHOENIX-GBR-nnn`, in the language of `--lang`) and the
 //! rest of the job is still reported.
 //!
-//! Exit codes: 0 done, 1 the job was read but some of its files could not be, 2 the arguments,
-//! the archive (or its matrix) or the output are unusable.
+//! Exit codes: 0 done, 1 the job was read but some of its files could not be (or, with
+//! `--to-board`, something of it is not in the board), 2 the arguments, the archive (or its matrix),
+//! the board or the output are unusable.
 
 use std::io::Write;
 
-use eh3d_phoenix_gerber::codes::{GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, OPTION_INVALID};
+use eh3d_phoenix_gerber::codes::{
+    GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, ODB_BOARD_INVALID, OPTION_INVALID,
+};
 use eh3d_phoenix_gerber::{
-    read_odb_job, ArchiveLimits, OdbAddType, OdbContext, OdbFeature, OdbFeatures, OdbJobData,
-    OdbJobLimits, OdbLayerKind, OdbPoint, OdbSegment, OdbUnits, OdbZoneKind,
+    odb_job_to_board, read_odb_job, ArchiveLimits, OdbAddType, OdbBoard, OdbBoardLimits,
+    OdbContext, OdbFeature, OdbFeatures, OdbJobData, OdbJobLimits, OdbLayerKind, OdbPoint,
+    OdbSegment, OdbUnits, OdbZoneKind,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
@@ -25,8 +32,8 @@ use serde_json::{json, Value};
 use crate::gerber_import::{load_settings, write_new};
 
 pub(crate) const USAGE: &str = "\
-phoenix odb-import [--config FILE] [--step NAME] [--json] [--lang CODE] [--out FILE]
-                   <job.tgz | job.tar | job.zip>
+phoenix odb-import [--config FILE] [--step NAME] [--to-board FILE] [--json] [--lang CODE]
+                   [--out FILE] <job.tgz | job.tar | job.zip>
 
   odb-import    read an ODB++ job from its archive as read-only data for review: the matrix with
                 its layers and, for one step, the profile, the features (lines, pads, arcs, texts
@@ -37,6 +44,12 @@ phoenix odb-import [--config FILE] [--step NAME] [--json] [--lang CODE] [--out F
                 size that a file packed with compress (.Z) may unpack to
   --step NAME   the step to read (default: the first step of the matrix)
   --out FILE    write the JSON summary to a new file (an existing file is never replaced)
+  --to-board FILE
+                also turn the step into a board of the design model and write it to a new file
+                (an existing file is never replaced): the layers of the matrix in their order,
+                the outline, the tracks, zones, vias and legend strokes; everything that is left
+                out is listed with its code, the limits come from the settings file, and a job
+                that cannot be made into a board is refused before anything is written (exit 2)
   --json        print the summary as JSON
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -47,6 +60,7 @@ struct Options {
     lang: Option<Lang>,
     step: Option<String>,
     out: Option<String>,
+    to_board: Option<String>,
     config: Option<String>,
     inputs: Vec<String>,
 }
@@ -69,6 +83,7 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
             }
             "--step" => o.step = Some(value("--step")?),
             "--out" => o.out = Some(value("--out")?),
+            "--to-board" => o.to_board = Some(value("--to-board")?),
             "--config" => o.config = Some(value("--config")?),
             other if other.starts_with("--") => {
                 return Err(GbrError::new(
@@ -81,6 +96,9 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
     }
     if o.inputs.len() > 1 {
         return Err(bad("one archive at a time"));
+    }
+    if o.out.is_some() && o.out == o.to_board {
+        return Err(bad("--out and --to-board name the same file"));
     }
     Ok(o)
 }
@@ -296,6 +314,55 @@ fn summary_json(job: &OdbJobData, lang: Lang) -> Value {
     })
 }
 
+/// What the conversion into a board gave, as JSON.
+fn board_json(made: &OdbBoard, written: &str, lang: Lang) -> Value {
+    let c = &made.counts;
+    let notes: Vec<Value> = made
+        .notes
+        .iter()
+        .map(|n| {
+            json!({
+                "code": n.code,
+                "severity": n.severity.word(),
+                "line": n.line,
+                "message": n.message(lang),
+            })
+        })
+        .collect();
+    json!({
+        "schema": "phoenix-odb-to-board/1",
+        "written": written,
+        "partial": made.is_partial(),
+        "counts": {
+            "layers": c.layers,
+            "copper_layers": c.copper_layers,
+            "outline_corners": c.outline_corners,
+            "outline_arcs": c.outline_arcs,
+            "cutouts": c.cutouts,
+            "tracks": c.tracks,
+            "zones": c.zones,
+            "vias": c.vias,
+            "strokes": c.strokes,
+            "records": c.records,
+        },
+        "notes": notes,
+    })
+}
+
+/// What the conversion into a board gave, as text.
+fn board_text(made: &OdbBoard, written: &str, lang: Lang) -> String {
+    let c = &made.counts;
+    let mut text = format!(
+        "board written to {written}: {} layers ({} copper), outline of {} corners ({} arcs, {} cutouts), {} tracks, {} zones, {} vias, {} legend strokes\n",
+        c.layers, c.copper_layers, c.outline_corners, c.outline_arcs, c.cutouts, c.tracks, c.zones, c.vias, c.strokes
+    );
+    text.push_str(&format!("board notes {}:\n", made.notes.len()));
+    for note in &made.notes {
+        text.push_str(&format!("  {}\n", note.message(lang)));
+    }
+    text
+}
+
 /// What a job holds, as text.
 fn summary_text(job: &OdbJobData, lang: Lang) -> String {
     let mut text = String::new();
@@ -455,21 +522,65 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
             return 2;
         }
     };
-    let json_text =
-        serde_json::to_string_pretty(&summary_json(&job, lang)).unwrap_or_default() + "\n";
+    // the board is made, and its bytes are known, before anything is written
+    let board = match &options.to_board {
+        None => None,
+        Some(path) => {
+            let made = match odb_job_to_board(&job, &OdbBoardLimits::from_settings(&settings)) {
+                Ok(made) => made,
+                Err(error) => {
+                    let _ = writeln!(err, "error {}", error.message(lang));
+                    return 2;
+                }
+            };
+            let bytes = made.board.to_bytes().map_err(|e| format!("{e:?}"));
+            let text = bytes.and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()));
+            match text {
+                Ok(text) => Some((made, path.clone(), text)),
+                Err(why) => {
+                    let error = GbrError::new(ODB_BOARD_INVALID, why);
+                    let _ = writeln!(err, "error {}", error.message(lang));
+                    return 2;
+                }
+            }
+        }
+    };
+    // a file that exists stops the job before anything is written
+    for path in [&options.out, &options.to_board].into_iter().flatten() {
+        if !options.inputs.contains(path) && std::path::Path::new(path).exists() {
+            let error = GbrError::new(OPTION_INVALID, format!("{path} already exists"));
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+    }
+    let mut summary = summary_json(&job, lang);
+    if let Some((made, path, _)) = &board {
+        summary["board"] = board_json(made, path, lang);
+    }
+    let json_text = serde_json::to_string_pretty(&summary).unwrap_or_default() + "\n";
     if let Some(path) = &options.out {
         if let Err(error) = write_new(path, &json_text, &options.inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
             return 2;
         }
     }
-    let text = if options.json {
+    if let Some((_, path, text)) = &board {
+        if let Err(error) = write_new(path, text, &options.inputs) {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+    }
+    let mut text = if options.json {
         json_text
     } else {
         summary_text(&job, lang)
     };
+    if let (false, Some((made, path, _))) = (options.json, &board) {
+        text.push_str(&board_text(made, path, lang));
+    }
     let _ = out.write_all(text.as_bytes());
-    i32::from(!job.findings.is_empty())
+    let partial = board.as_ref().is_some_and(|(made, _, _)| made.is_partial());
+    i32::from(!job.findings.is_empty() || partial)
 }
 
 #[cfg(test)]
@@ -479,10 +590,21 @@ mod tests {
     #[test]
     fn the_options_are_read_and_a_second_archive_is_refused() {
         let o = parse_options(&[
-            "--json", "--step", "pcb", "--lang", "es", "--out", "x.json", "--config", "c.cfg",
+            "--json",
+            "--step",
+            "pcb",
+            "--lang",
+            "es",
+            "--out",
+            "x.json",
+            "--config",
+            "c.cfg",
+            "--to-board",
+            "b.json",
             "a.tgz",
         ])
         .unwrap();
+        assert_eq!(o.to_board.as_deref(), Some("b.json"));
         assert_eq!(o.config.as_deref(), Some("c.cfg"));
         assert!(o.json);
         assert_eq!(o.step.as_deref(), Some("pcb"));
@@ -495,6 +617,8 @@ mod tests {
             vec!["--lang", "xx"],
             vec!["--step"],
             vec!["--config"],
+            vec!["--to-board"],
+            vec!["--out", "x", "--to-board", "x"],
         ] {
             assert_eq!(parse_options(&bad).err().unwrap().code, OPTION_INVALID);
         }
