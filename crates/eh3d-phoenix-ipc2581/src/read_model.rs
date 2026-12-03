@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::codes::Finding;
+use crate::shapes::{PrimShape, ShapeRef};
 use crate::units::Unit;
 
 /// What a layer of the file is for (the attribute `layerFunction`).
@@ -310,7 +311,7 @@ pub struct IpcRegion {
 
 /// What one layer of a step holds. The counts are always kept; the geometry only when the reader
 /// is asked to keep it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LayerContent {
     /// The layer it is about.
     pub layer: String,
@@ -330,6 +331,10 @@ pub struct LayerContent {
     pub slots: usize,
     /// The groups of features placed with a mirror, a scale or a turn.
     pub placed_features: usize,
+    /// The sets of negative polarity (keep-aways): their geometry is not kept as copper.
+    pub negative_sets: usize,
+    /// The geometry, when kept: the pads.
+    pub pad_items: Vec<IpcPad>,
     /// The geometry, when kept: lines.
     pub line_items: Vec<IpcLine>,
     /// The geometry, when kept: arcs.
@@ -338,6 +343,53 @@ pub struct LayerContent {
     pub polyline_items: Vec<IpcPolyline>,
     /// The geometry, when kept: regions.
     pub region_items: Vec<IpcRegion>,
+}
+
+/// A pad placed on a layer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IpcPad {
+    /// The net of the set, empty when none.
+    pub net: String,
+    /// The place.
+    pub at_nm: (i64, i64),
+    /// The turn in degrees (finite).
+    pub rotation_deg: f64,
+    /// Whether the pad is mirrored.
+    pub mirror: bool,
+    /// The shape.
+    pub shape: Option<ShapeRef>,
+    /// The padstack definition it refers to, empty when none.
+    pub padstack: String,
+    /// The pin it is, as (reference designator, pin).
+    pub pin: Option<(String, String)>,
+    /// The use of the pads of the set (`padUsage`), as written.
+    pub usage: String,
+}
+
+/// A pin of a package.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IpcPin {
+    /// The number.
+    pub number: String,
+    /// The place in the package.
+    pub at_nm: (i64, i64),
+    /// The turn in degrees (finite).
+    pub rotation_deg: f64,
+    /// The shape.
+    pub shape: Option<ShapeRef>,
+}
+
+/// The pad of a padstack definition on one layer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IpcPadDef {
+    /// The layer.
+    pub layer: String,
+    /// The use (`REGULAR`, `ANTIPAD`, `THERMAL`, ...), as written.
+    pub usage: String,
+    /// The place relative to the padstack.
+    pub offset_nm: (i64, i64),
+    /// The shape.
+    pub shape: Option<ShapeRef>,
 }
 
 /// A part placed on the board.
@@ -364,7 +416,7 @@ pub struct IpcComponent {
 }
 
 /// A package (footprint).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IpcPackage {
     /// The name.
     pub name: String,
@@ -374,6 +426,8 @@ pub struct IpcPackage {
     pub height_nm: Option<i64>,
     /// The number of pins.
     pub pins: usize,
+    /// The pins with their places and shapes.
+    pub pin_items: Vec<IpcPin>,
 }
 
 /// A padstack definition.
@@ -385,6 +439,8 @@ pub struct IpcPadstack {
     pub holes: Vec<Hole>,
     /// The layers the pads are on, with their use (`REGULAR`, `ANTIPAD`, `THERMAL`).
     pub pads: Vec<(String, String)>,
+    /// The same pads with their places and shapes.
+    pub defs: Vec<IpcPadDef>,
 }
 
 /// A net of the step, with the pins on it.
@@ -482,6 +538,8 @@ pub struct IpcDoc {
     pub software: String,
     /// The dictionaries.
     pub dictionaries: Vec<DictionaryInfo>,
+    /// The standard shapes of the dictionary, by their id.
+    pub shapes: BTreeMap<String, PrimShape>,
     /// The layers.
     pub layers: Vec<IpcLayer>,
     /// The specifications of the header.
@@ -583,6 +641,14 @@ impl IpcDoc {
         }
         c.bom_items = self.boms.iter().map(|b| b.items.len()).sum();
         c
+    }
+
+    /// The shape that a reference stands for; `None` when the dictionary does not hold the name.
+    pub fn resolve<'a>(&'a self, shape: &'a ShapeRef) -> Option<&'a PrimShape> {
+        match shape {
+            ShapeRef::Named(id) => self.shapes.get(id),
+            ShapeRef::Inline(p) => Some(p),
+        }
     }
 
     /// The layer with a name.

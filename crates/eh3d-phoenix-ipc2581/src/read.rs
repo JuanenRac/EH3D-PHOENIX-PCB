@@ -13,7 +13,8 @@
 //! constant, loss tangent, resin content, conductivity); for each step its origin, its profile
 //! and cutouts, its padstacks, holes and slots, packages, placed parts, nets with their pins and
 //! physical nets; for each layer the pads, lines, arcs, polylines and regions of copper, mask and
-//! legend; and the bills of materials. The dictionaries of shapes are counted and not kept.
+//! legend; and the bills of materials. The standard shapes of the dictionary are kept; the other
+//! dictionaries are counted and not kept.
 //!
 //! **State:** checked against the sample files of several makers of design tools in revisions A,
 //! B and C; not against the schema of the standard. A group of features placed with an `Xform`
@@ -30,10 +31,12 @@ use crate::codes::{
 use crate::pull::{Event, Node, Pull, PullError, PullLimits, Tag};
 use crate::read_model::{
     DictionaryInfo, Hole, IpcArc, IpcBom, IpcBomItem, IpcComponent, IpcDoc, IpcLayer, IpcLine,
-    IpcNet, IpcOutline, IpcPackage, IpcPadstack, IpcPhyNet, IpcPolyline, IpcRegion, IpcSpec,
-    IpcStackup, IpcStep, LayerContent, LayerFunction, Plating, PolyPoint, Side, StackLayer,
+    IpcNet, IpcOutline, IpcPackage, IpcPad, IpcPadDef, IpcPadstack, IpcPhyNet, IpcPin, IpcPolyline,
+    IpcRegion, IpcSpec, IpcStackup, IpcStep, LayerContent, LayerFunction, Plating, PolyPoint, Side,
+    StackLayer,
 };
 use crate::settings::Ipc2581Settings;
+use crate::shapes::{is_primitive, primitive, shape_of};
 use crate::units::{to_f64, to_nm, Unit};
 use crate::xform::Xf;
 
@@ -282,6 +285,10 @@ impl Reader {
                 let node = pull.subtree(tag).map_err(map_pull)?;
                 self.read_line_dictionary(&node);
             }
+            (Some("Content"), "DictionaryStandard") => {
+                let node = pull.subtree(tag).map_err(map_pull)?;
+                self.read_shape_dictionary(&node)?;
+            }
             (Some("Content"), n) if n.starts_with("Dictionary") => {
                 let unit = tag.attr("units").and_then(Unit::parse);
                 let elements = pull.skip_subtree().map_err(map_pull)?;
@@ -349,7 +356,7 @@ impl Reader {
             }
             (Some("Step"), "Package") => {
                 let node = pull.subtree(tag).map_err(map_pull)?;
-                self.read_package(&node);
+                self.read_package(&node)?;
             }
             (Some("Step"), "Component") => {
                 let node = pull.subtree(tag).map_err(map_pull)?;
@@ -434,6 +441,85 @@ impl Reader {
             unit: Some(unit),
             elements: entries,
         });
+    }
+
+    fn read_shape_dictionary(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        let written = node.attr("units").and_then(Unit::parse);
+        let unit = written.unwrap_or(self.units);
+        for entry in node.children_named("EntryStandard") {
+            self.tick()?;
+            let Some(id) = entry.attr("id") else {
+                self.bad("EntryStandard@id");
+                continue;
+            };
+            let Some(shape) = entry.children.iter().find(|c| is_primitive(c.name())) else {
+                self.bad("EntryStandard");
+                continue;
+            };
+            self.doc.shapes.insert(clean(id), primitive(shape, unit));
+        }
+        self.doc.dictionaries.push(DictionaryInfo {
+            name: "DictionaryStandard".to_owned(),
+            unit: written,
+            elements: node.count(),
+        });
+        Ok(())
+    }
+
+    /// The turn and the mirror that the `Xform` of an element says; a bad angle is counted.
+    fn turn_of(&mut self, node: &Node<'_>) -> (f64, bool) {
+        let Some(xf) = node.child("Xform") else {
+            return (0.0, false);
+        };
+        let rotation = match xf.attr("rotation") {
+            Some(r) => to_f64(r).filter(|v| v.is_finite()).unwrap_or_else(|| {
+                self.bad("Xform@rotation");
+                0.0
+            }),
+            None => 0.0,
+        };
+        let mirror = xf
+            .attr("mirror")
+            .is_some_and(|m| m.trim().eq_ignore_ascii_case("true"));
+        (rotation, mirror)
+    }
+
+    /// The place that the `Location` of an element says, the origin when it has none.
+    fn location_of(&mut self, node: &Node<'_>, key: &str) -> (i64, i64) {
+        node.child("Location")
+            .and_then(|l| self.coord(l, "x", "y", key))
+            .unwrap_or((0, 0))
+    }
+
+    fn read_pad(&mut self, node: &Node<'_>, net: &str, usage: &str) {
+        if !self.options.keep_geometry {
+            return;
+        }
+        // a pad without a place cannot be put anywhere: it is counted and left out
+        let at = node
+            .child("Location")
+            .and_then(|l| self.coord(l, "x", "y", "Pad@Location"));
+        let Some(at_nm) = at else {
+            self.bad("Pad@Location");
+            return;
+        };
+        let (rotation_deg, mirror) = self.turn_of(node);
+        let item = IpcPad {
+            net: net.to_owned(),
+            at_nm,
+            rotation_deg,
+            mirror,
+            shape: shape_of(node, self.units),
+            padstack: clean(node.attr("padstackDefRef").unwrap_or("")),
+            pin: node.child("PinRef").map(|p| {
+                (
+                    clean(p.attr("componentRef").unwrap_or("")),
+                    clean(p.attr("pin").unwrap_or("")),
+                )
+            }),
+            usage: usage.to_owned(),
+        };
+        self.content_mut(|c| c.pad_items.push(item));
     }
 
     fn read_spec(&mut self, node: &Node<'_>) {
@@ -685,6 +771,7 @@ impl Reader {
             name: clean(node.attr("name").unwrap_or("")),
             holes: Vec::new(),
             pads: Vec::new(),
+            defs: Vec::new(),
         };
         for child in &node.children {
             match child.name() {
@@ -694,10 +781,19 @@ impl Reader {
                         def.holes.push(h);
                     }
                 }
-                "PadstackPadDef" => def.pads.push((
-                    clean(child.attr("layerRef").unwrap_or("")),
-                    clean(child.attr("padUse").unwrap_or("")),
-                )),
+                "PadstackPadDef" => {
+                    self.tick()?;
+                    let layer = clean(child.attr("layerRef").unwrap_or(""));
+                    let usage = clean(child.attr("padUse").unwrap_or(""));
+                    def.pads.push((layer.clone(), usage.clone()));
+                    let offset_nm = self.location_of(child, "PadstackPadDef@Location");
+                    def.defs.push(IpcPadDef {
+                        layer,
+                        usage,
+                        offset_nm,
+                        shape: shape_of(child, self.units),
+                    });
+                }
                 _ => {}
             }
         }
@@ -709,6 +805,14 @@ impl Reader {
 
     /// The older form of a padstack: a hole for each `LayerHole`, a count for each `LayerPad`.
     fn read_padstack_old(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        // some writers (this one too) use the element `PadStack` for a definition
+        let is_definition = node
+            .children
+            .iter()
+            .any(|c| matches!(c.name(), "PadstackHoleDef" | "PadstackPadDef"));
+        if is_definition {
+            return self.read_padstack_def(node);
+        }
         let pads = node.children_named("LayerPad").count();
         let mut holes = Vec::new();
         for child in node.children_named("LayerHole") {
@@ -734,17 +838,31 @@ impl Reader {
         Ok(())
     }
 
-    fn read_package(&mut self, node: &Node<'_>) {
+    fn read_package(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        let mut pin_items = Vec::new();
+        for pin in node.children_named("Pin") {
+            self.tick()?;
+            let at_nm = self.location_of(pin, "Pin@Location");
+            let (rotation_deg, _) = self.turn_of(pin);
+            pin_items.push(IpcPin {
+                number: clean(pin.attr("number").unwrap_or("")),
+                at_nm,
+                rotation_deg,
+                shape: shape_of(pin, self.units),
+            });
+        }
         let height = self.len(node.attr("height"), "Package@height");
         let package = IpcPackage {
             name: clean(node.attr("name").unwrap_or("")),
             kind: clean(node.attr("type").unwrap_or("")),
             height_nm: height,
-            pins: node.children_named("Pin").count(),
+            pins: pin_items.len(),
+            pin_items,
         };
         if let Some(step) = self.step.as_mut() {
             step.packages.push(package);
         }
+        Ok(())
     }
 
     fn read_component(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
@@ -753,22 +871,7 @@ impl Reader {
             .child("Location")
             .and_then(|l| self.coord(l, "x", "y", "Component@Location"))
             .unwrap_or((0, 0));
-        let (rotation_deg, mirror) = match node.child("Xform") {
-            Some(xf) => {
-                let rotation = match xf.attr("rotation") {
-                    Some(r) => to_f64(r).unwrap_or_else(|| {
-                        self.bad("Xform@rotation");
-                        0.0
-                    }),
-                    None => 0.0,
-                };
-                let mirror = xf
-                    .attr("mirror")
-                    .is_some_and(|m| m.trim().eq_ignore_ascii_case("true"));
-                (rotation, mirror)
-            }
-            None => (0.0, false),
-        };
+        let (rotation_deg, mirror) = self.turn_of(node);
         let component = IpcComponent {
             ref_des: clean(node.attr("refDes").unwrap_or("")),
             package: clean(node.attr("packageRef").unwrap_or("")),
@@ -868,11 +971,18 @@ impl Reader {
             .and_then(|s| s.contents.get(self.content))
             .map(|c| c.layer.clone())
             .unwrap_or_default();
+        let usage = clean(node.attr("padUsage").unwrap_or(""));
+        // a set of negative polarity takes copper away: its geometry is not kept as copper
+        let negative = node
+            .attr("polarity")
+            .is_some_and(|p| p.trim().eq_ignore_ascii_case("NEGATIVE"));
+        let kept = self.kept_lengths();
         for child in &node.children {
             match child.name() {
                 "Pad" => {
                     self.tick()?;
                     self.content_mut(|c| c.pads += 1);
+                    self.read_pad(child, &net, &usage);
                 }
                 "Hole" => {
                     self.tick()?;
@@ -898,7 +1008,33 @@ impl Reader {
                 other => self.skip_named(other, 1),
             }
         }
+        if negative {
+            self.content_mut(|c| {
+                c.negative_sets += 1;
+                c.pad_items.truncate(kept[0]);
+                c.line_items.truncate(kept[1]);
+                c.arc_items.truncate(kept[2]);
+                c.polyline_items.truncate(kept[3]);
+                c.region_items.truncate(kept[4]);
+            });
+        }
         Ok(())
+    }
+
+    /// How many pads, lines, arcs, polylines and regions are kept for the current layer.
+    fn kept_lengths(&self) -> [usize; 5] {
+        self.step
+            .as_ref()
+            .and_then(|s| s.contents.get(self.content))
+            .map_or([0; 5], |c| {
+                [
+                    c.pad_items.len(),
+                    c.line_items.len(),
+                    c.arc_items.len(),
+                    c.polyline_items.len(),
+                    c.region_items.len(),
+                ]
+            })
     }
 
     /// The placement of a group of features: the `Xform` of the element and its `Location`.
