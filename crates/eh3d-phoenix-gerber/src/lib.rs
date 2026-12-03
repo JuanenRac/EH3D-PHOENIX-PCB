@@ -61,6 +61,7 @@ pub mod odb_eda;
 pub mod odb_features;
 pub mod odb_job;
 pub mod odb_keys;
+pub mod odb_lzw;
 pub mod odb_netlist;
 #[cfg(test)]
 mod odb_tests;
@@ -95,6 +96,7 @@ pub use odb_features::{
 };
 pub use odb_job::{read_odb_job, OdbFinding, OdbJobData, OdbJobLimits, OdbLayerData, OdbStepData};
 pub use odb_keys::{parse_keys, OdbKeys};
+pub use odb_lzw::decompress_z;
 pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetSide, OdbNetlist};
 pub use odb_text::OdbTextLimits;
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};

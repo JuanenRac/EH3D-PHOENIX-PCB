@@ -22,16 +22,19 @@ use eh3d_phoenix_gerber::{
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
 
-use crate::gerber_import::write_new;
+use crate::gerber_import::{load_settings, write_new};
 
 pub(crate) const USAGE: &str = "\
-phoenix odb-import [--step NAME] [--json] [--lang CODE] [--out FILE] <job.tgz | job.tar | job.zip>
+phoenix odb-import [--config FILE] [--step NAME] [--json] [--lang CODE] [--out FILE]
+                   <job.tgz | job.tar | job.zip>
 
   odb-import    read an ODB++ job from its archive as read-only data for review: the matrix with
                 its layers and, for one step, the profile, the features (lines, pads, arcs, texts
                 and surfaces), the drill tools, the components, the nets, the EDA data and the
                 zones of a rigid-flex board, with a code for every file that could not be read;
                 the archive is only read
+  --config FILE the limits (default: config/gerber_import.cfg when it exists), among them the
+                size that a file packed with compress (.Z) may unpack to
   --step NAME   the step to read (default: the first step of the matrix)
   --out FILE    write the JSON summary to a new file (an existing file is never replaced)
   --json        print the summary as JSON
@@ -44,6 +47,7 @@ struct Options {
     lang: Option<Lang>,
     step: Option<String>,
     out: Option<String>,
+    config: Option<String>,
     inputs: Vec<String>,
 }
 
@@ -65,6 +69,7 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
             }
             "--step" => o.step = Some(value("--step")?),
             "--out" => o.out = Some(value("--out")?),
+            "--config" => o.config = Some(value("--config")?),
             other if other.starts_with("--") => {
                 return Err(GbrError::new(
                     OPTION_INVALID,
@@ -272,6 +277,7 @@ fn summary_json(job: &OdbJobData, lang: Lang) -> Value {
             "rigid_flex": job.matrix.is_rigid_flex(),
         },
         "layers": layers,
+        "unpacked": job.unpacked,
         "profile": job.step.profile.as_ref().map(|p| json!({
             "contours": p.outline().map_or(0, <[_]>::len),
             "bounds_mm": outline_bounds(p),
@@ -397,6 +403,9 @@ fn summary_text(job: &OdbJobData, lang: Lang) -> String {
             names.join(", ")
         ));
     }
+    if !job.unpacked.is_empty() {
+        text.push_str(&format!("unpacked from .Z: {}\n", job.unpacked.join(", ")));
+    }
     text.push_str(&format!("findings {}:\n", job.findings.len()));
     for finding in &job.findings {
         text.push_str(&format!(
@@ -422,8 +431,23 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
         let _ = err.write_all(USAGE.as_bytes());
         return 2;
     };
+    let settings = match load_settings(options.config.as_deref()) {
+        Ok(settings) => settings,
+        Err(error) => {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+    };
+    let limits = OdbJobLimits {
+        archive: ArchiveLimits {
+            max_z_output_bytes: settings.odb_z_max_output_bytes,
+            max_z_codes: settings.odb_z_max_codes,
+            ..ArchiveLimits::default()
+        },
+        ..OdbJobLimits::default()
+    };
     let result = read_archive_file(input)
-        .and_then(|bytes| read_odb_job(&bytes, options.step.as_deref(), &OdbJobLimits::default()));
+        .and_then(|bytes| read_odb_job(&bytes, options.step.as_deref(), &limits));
     let job = match result {
         Ok(job) => job,
         Err(error) => {
@@ -455,9 +479,11 @@ mod tests {
     #[test]
     fn the_options_are_read_and_a_second_archive_is_refused() {
         let o = parse_options(&[
-            "--json", "--step", "pcb", "--lang", "es", "--out", "x.json", "a.tgz",
+            "--json", "--step", "pcb", "--lang", "es", "--out", "x.json", "--config", "c.cfg",
+            "a.tgz",
         ])
         .unwrap();
+        assert_eq!(o.config.as_deref(), Some("c.cfg"));
         assert!(o.json);
         assert_eq!(o.step.as_deref(), Some("pcb"));
         assert_eq!(o.out.as_deref(), Some("x.json"));
@@ -468,6 +494,7 @@ mod tests {
             vec!["--nope"],
             vec!["--lang", "xx"],
             vec!["--step"],
+            vec!["--config"],
         ] {
             assert_eq!(parse_options(&bad).err().unwrap().code, OPTION_INVALID);
         }

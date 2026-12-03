@@ -261,3 +261,104 @@ fn a_matrix_in_another_coding_or_with_a_mark_or_a_nul_is_refused_or_read_by_the_
     assert_eq!(code, 1, "{err}");
     assert!(text.contains("layers 5:"), "{text}");
 }
+
+/// A file as the Unix `compress` tool writes it, for short data: 9-bit codes, block mode, no
+/// table clear and no width change (the data is shorter than the table of 9 bits).
+fn compress(data: &[u8]) -> Vec<u8> {
+    let mut table: std::collections::HashMap<(u16, u8), u16> = std::collections::HashMap::new();
+    let mut next = 257u16;
+    let mut codes: Vec<u16> = Vec::new();
+    let mut entry = u16::from(data[0]);
+    for &byte in &data[1..] {
+        if let Some(&n) = table.get(&(entry, byte)) {
+            entry = n;
+        } else {
+            codes.push(entry);
+            table.insert((entry, byte), next);
+            next += 1;
+            entry = u16::from(byte);
+        }
+    }
+    codes.push(entry);
+    assert!(next < 511, "the sample is too long for 9-bit codes");
+    let mut out = vec![0x1f, 0x9d, 0x90];
+    let mut bits = 0u32;
+    let mut count = 0u32;
+    for code in codes {
+        bits |= u32::from(code) << count;
+        count += 9;
+        while count >= 8 {
+            out.push((bits & 0xff) as u8);
+            bits >>= 8;
+            count -= 8;
+        }
+    }
+    if count > 0 {
+        out.push((bits & 0xff) as u8);
+    }
+    out
+}
+
+fn packed_job() -> Vec<u8> {
+    let mut files: Vec<(&str, Vec<u8>)> = job_files()
+        .into_iter()
+        .filter(|(p, _)| *p != "job/steps/pcb/layers/silk/features")
+        .map(|(p, d)| (p, d.to_vec()))
+        .collect();
+    files.push((
+        "job/steps/pcb/layers/silk/features.Z",
+        compress(b"UNITS=MM\n$0 r100\nL 0 0 5 0 0 P 0\nL 0 1 5 1 0 P 0\nP 2 2 0 P 0 0\n"),
+    ));
+    let mut out = Vec::new();
+    for (path, data) in &files {
+        out.extend(header(path, data.len(), b'0'));
+        out.extend(data);
+        out.resize(out.len().div_ceil(512) * 512, 0);
+    }
+    out.extend([0u8; 1024]);
+    out
+}
+
+#[test]
+fn a_features_file_packed_with_compress_is_read_and_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "packed.tar", &packed_job());
+    let (code, text, err) = command(&["odb-import", path.as_str()]);
+    assert_eq!(code, 0, "{err}\n{text}");
+    assert!(
+        text.contains("unpacked from .Z: steps/pcb/layers/silk/features.Z"),
+        "{text}"
+    );
+    assert!(text.contains("2 lines, 1 pads"), "{text}");
+    assert!(text.contains("findings 0:"), "{text}");
+    let (code, json, _) = command(&["odb-import", "--json", path.as_str()]);
+    assert_eq!(code, 0);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["unpacked"][0], "steps/pcb/layers/silk/features.Z");
+    assert_eq!(v["findings"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn the_size_a_packed_file_may_unpack_to_comes_from_the_settings_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "packed.tar", &packed_job());
+    let config = write(dir.path(), "limits.cfg", b"odb_z_max_output_bytes = 20\n");
+    let (code, json, err) = command(&[
+        "odb-import",
+        "--json",
+        "--config",
+        config.as_str(),
+        path.as_str(),
+    ]);
+    assert_eq!(code, 1, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["findings"][0]["code"], "PHOENIX-GBR-003");
+    assert_eq!(v["findings"][0]["path"], "steps/pcb/layers/silk/features.Z");
+    assert_eq!(v["unpacked"].as_array().unwrap().len(), 0);
+    let bad = write(dir.path(), "bad.cfg", b"odb_z_max_output_bytes = 0\n");
+    let (code, _, err) = command(&["odb-import", "--config", bad.as_str(), path.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-GBR-"), "{err}");
+    let (code, _, _) = command(&["odb-import", "--config", "nope.cfg", path.as_str()]);
+    assert_eq!(code, 2);
+}
