@@ -487,7 +487,10 @@ impl Converter<'_> {
         let stack = self.copper_ids.clone();
         if !self.lim.free_pads_as_parts {
             self.skip_n("a pad that belongs to no component", free.len());
-            let loose = holes.keys().filter(|k| !state.used.contains(*k)).count();
+            let loose = holes
+                .keys()
+                .filter(|k| !state.used.contains(*k) && !free.contains_key(*k))
+                .count();
             self.skip_n("a hole that belongs to no pad", loose);
             return Ok(());
         }

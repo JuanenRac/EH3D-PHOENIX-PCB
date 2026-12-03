@@ -396,12 +396,7 @@ fn the_limits_on_records_symbols_and_points_are_kept() {
         },
     ] {
         let result = odb_job_to_board(&job, &limits);
-        if limits.max_components == 0 {
-            // the job has no components: nothing to refuse
-            assert!(result.is_ok());
-        } else {
-            assert_eq!(result.unwrap_err().code, LIMIT_EXCEEDED);
-        }
+        assert_eq!(result.unwrap_err().code, LIMIT_EXCEEDED);
     }
     // the polygons that arcs are cut into are limited too
     let top = "UNITS=MM\n$0 r150\nS P 0\nOB 10 0 I\nOC 10 0 0 0 N\nOE\nSE\n";
