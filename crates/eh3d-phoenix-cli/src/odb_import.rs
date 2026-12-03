@@ -48,7 +48,8 @@ phoenix odb-import [--config FILE] [--step NAME] [--to-board FILE] [--json] [--l
                 also turn the step into a board of the design model and write it to a new file
                 (an existing file is never replaced): the layers of the matrix in their order,
                 the outline, the tracks, zones, vias and legend strokes, the components with
-                their footprints, pads and nets; everything that is left
+                their footprints, pads and nets, and the net of each track, via and zone from the
+                pad that it touches; everything that is left
                 out is listed with its code, the limits come from the settings file, and a job
                 that cannot be made into a board is refused before anything is written (exit 2)
   --json        print the summary as JSON
@@ -349,6 +350,10 @@ fn board_json(made: &OdbBoard, written: &str, lang: Lang) -> Value {
             "components": c.components,
             "pads": c.pads,
             "pad_nets": c.pad_nets,
+            "tracks_on_nets": c.tracks_on_nets,
+            "vias_on_nets": c.vias_on_nets,
+            "zones_on_nets": c.zones_on_nets,
+            "net_conflicts": c.net_conflicts,
             "records": c.records,
         },
         "notes": notes,
@@ -362,6 +367,10 @@ fn board_text(made: &OdbBoard, written: &str, lang: Lang) -> String {
         "board written to {written}: {} layers ({} copper), outline of {} corners ({} arcs, {} cutouts), {} tracks, {} zones, {} vias, {} legend strokes, {} nets, {} components with {} footprints and {} pads ({} on a net)\n",
         c.layers, c.copper_layers, c.outline_corners, c.outline_arcs, c.cutouts, c.tracks, c.zones, c.vias, c.strokes, c.nets, c.components, c.footprints, c.pads, c.pad_nets
     );
+    text.push_str(&format!(
+        "copper given the net of a pad: {} tracks, {} vias, {} zones; sets of copper on the pads of two nets: {}\n",
+        c.tracks_on_nets, c.vias_on_nets, c.zones_on_nets, c.net_conflicts
+    ));
     text.push_str(&format!("board notes {}:\n", made.notes.len()));
     for note in &made.notes {
         text.push_str(&format!("  {}\n", note.message(lang)));

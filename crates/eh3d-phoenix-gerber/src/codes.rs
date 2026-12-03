@@ -57,6 +57,10 @@ pub const ODB_BOARD_OUTLINE: &str = "PHOENIX-GBR-023";
 pub const ODB_BOARD_SKIPPED: &str = "PHOENIX-GBR-024";
 /// The board made from an ODB++ job does not pass the checks of the board model.
 pub const ODB_BOARD_INVALID: &str = "PHOENIX-GBR-025";
+/// Copper of an ODB++ job that touches the pads of two nets: a possible short circuit (a warning).
+pub const ODB_BOARD_NET_SHORT: &str = "PHOENIX-GBR-026";
+/// The inference of the nets of the copper of an ODB++ job was stopped by a limit (a warning).
+pub const ODB_BOARD_NET_STOPPED: &str = "PHOENIX-GBR-027";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -384,6 +388,32 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ODB++ ジョブから作成した基板が無効です",
             "由 ODB++ 作业生成的电路板无效",
             "A placa criada a partir do trabalho ODB++ não é válida",
+        ],
+    ),
+    (
+        ODB_BOARD_NET_SHORT,
+        [
+            "Copper of the ODB++ job touches the pads of two nets (possible short circuit)",
+            "El cobre del trabajo ODB++ toca los pads de dos redes (posible cortocircuito)",
+            "Kupfer des ODB++-Auftrags berührt die Pads zweier Netze (möglicher Kurzschluss)",
+            "Le cuivre du travail ODB++ touche les pastilles de deux réseaux (court-circuit possible)",
+            "Il rame del job ODB++ tocca i pad di due reti (possibile cortocircuito)",
+            "ODB++ ジョブの銅箔が 2 つのネットのパッドに接しています(ショートの可能性)",
+            "ODB++ 作业的铜皮接触了两个网络的焊盘(可能短路)",
+            "O cobre do trabalho ODB++ toca nos pads de duas redes (possível curto-circuito)",
+        ],
+    ),
+    (
+        ODB_BOARD_NET_STOPPED,
+        [
+            "The nets of the copper of the ODB++ job were not inferred: a limit was reached",
+            "No se dedujeron las redes del cobre del trabajo ODB++: se alcanzó un límite",
+            "Die Netze des Kupfers des ODB++-Auftrags wurden nicht abgeleitet: ein Limit wurde erreicht",
+            "Les réseaux du cuivre du travail ODB++ n'ont pas été déduits : une limite a été atteinte",
+            "Le reti del rame del job ODB++ non sono state dedotte: è stato raggiunto un limite",
+            "ODB++ ジョブの銅箔のネットは推定されませんでした(上限に達しました)",
+            "未推断 ODB++ 作业铜皮的网络:已达到限制",
+            "As redes do cobre do trabalho ODB++ não foram deduzidas: foi atingido um limite",
         ],
     ),
 ];

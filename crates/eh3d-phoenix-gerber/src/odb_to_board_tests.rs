@@ -44,7 +44,8 @@ LAYER {\n ROW=3\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=bottom\n}\n\
 LAYER {\n ROW=4\n CONTEXT=BOARD\n TYPE=DRILL\n NAME=drill\n}\n\
 LAYER {\n ROW=5\n CONTEXT=BOARD\n TYPE=DOCUMENT\n NAME=doc\n}\n";
 
-const PROFILE: &str = "UNITS=MM\nS P 0\nOB 0 0 I\nOS 40 0\nOS 40 20\nOS 0 20\nOS 0 0\nOE\nSE\n";
+pub(crate) const PROFILE: &str =
+    "UNITS=MM\nS P 0\nOB 0 0 I\nOS 40 0\nOS 40 20\nOS 0 20\nOS 0 0\nOE\nSE\n";
 
 const TOP: &str = "UNITS=MM\n$0 r150\n$1 s200\n$2 r600\nL 1 1 5 1 0 P 0\nL 5 1 5 4 0 P 0\nL 5 4 6 4 1 P 0\nP 3 3 2 P 0 0\nP 10 10 0 P 0 0\nS P 0\nOB 20 5 I\nOS 30 5\nOS 30 15\nOS 20 15\nOS 20 5\nOE\nOB 22 7 H\nOS 24 7\nOS 24 9\nOS 22 9\nOS 22 7\nOE\nSE\n";
 
@@ -74,11 +75,11 @@ fn files() -> Vec<(&'static str, String)> {
     ]
 }
 
-fn job_of(files: &[(&str, String)]) -> OdbJobData {
+pub(crate) fn job_of(files: &[(&str, String)]) -> OdbJobData {
     read_odb_job(&tar(files), None, &OdbJobLimits::default()).unwrap()
 }
 
-fn replaced(
+pub(crate) fn replaced(
     files: Vec<(&'static str, String)>,
     path: &str,
     text: &str,
@@ -100,7 +101,7 @@ fn mm(v: i64) -> i64 {
 }
 
 /// How many errors the checks of the model find in a board.
-fn errors(board: &Board) -> usize {
+pub(crate) fn errors(board: &Board) -> usize {
     board
         .validate()
         .iter()
@@ -108,7 +109,7 @@ fn errors(board: &Board) -> usize {
         .count()
 }
 
-fn convert(job: &OdbJobData) -> crate::odb_to_board::OdbBoard {
+pub(crate) fn convert(job: &OdbJobData) -> crate::odb_to_board::OdbBoard {
     odb_job_to_board(job, &OdbBoardLimits::default()).unwrap()
 }
 
@@ -732,7 +733,7 @@ const PARTS_TOP: &str = "UNITS=MM\n$0 r150\n$1 r1000\n$2 rect1200x800\nL 5 5 9 5
 
 const PARTS_BOTTOM: &str = "UNITS=MM\n$0 r1000\nP 20 10 0 P 0 0\nP 30 10 0 P 0 0\n";
 
-fn parts_files() -> Vec<(&'static str, String)> {
+pub(crate) fn parts_files() -> Vec<(&'static str, String)> {
     let f = |p: &'static str, t: &str| (p, t.to_owned());
     vec![
         f("job/matrix/matrix", PARTS_MATRIX),

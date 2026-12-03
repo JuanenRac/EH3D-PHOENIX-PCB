@@ -15,8 +15,8 @@
 //! whole number or that is repeated, with no name or with a name that is repeated (in any case),
 //! with a context other than `BOARD` and `MISC`, with a kind that is not in the list of
 //! [`OdbLayerKind`] and with a polarity other than `POSITIVE` and `NEGATIVE`; and a job with no
-//! layer. The keys that are not named here (colour, old name, the start and the end of a drill
-//! span, the type of a dielectric) are skipped.
+//! layer. The span of a drill layer (`START_NAME` and `END_NAME`) is kept as the two names; the
+//! keys that are not named here (colour, old name, the type of a dielectric) are skipped.
 //!
 //! Not read: the features of the layers, the components, the nets, the stack-up of the job and
 //! the other files of the folder. Nothing is written and nothing is merged into a board.
@@ -160,6 +160,10 @@ pub struct OdbLayer {
     pub positive: bool,
     /// What the layer adds to the stack of a rigid-flex job, when the matrix says so.
     pub add_type: Option<OdbAddType>,
+    /// The name of the layer that a drill layer starts on (the key `START_NAME`), when it says one.
+    pub start_name: Option<String>,
+    /// The name of the layer that a drill layer ends on (the key `END_NAME`), when it says one.
+    pub end_name: Option<String>,
 }
 
 /// The matrix of a job.
@@ -255,6 +259,8 @@ struct Pending {
     kind: Option<OdbLayerKind>,
     positive: Option<bool>,
     add_type: Option<OdbAddType>,
+    start_name: Option<String>,
+    end_name: Option<String>,
 }
 
 fn magic_refusal(bytes: &[u8]) -> Option<&'static str> {
@@ -395,6 +401,12 @@ fn read_field(pending: &mut Pending, key: &str, value: &str, line: usize) -> Res
         "ADD_TYPE" => {
             pending.add_type = OdbAddType::from_word(value);
         }
+        "START_NAME" => {
+            pending.start_name = Some(value.to_owned()).filter(|v| !v.is_empty());
+        }
+        "END_NAME" => {
+            pending.end_name = Some(value.to_owned()).filter(|v| !v.is_empty());
+        }
         "POLARITY" => {
             pending.positive = Some(match value.to_ascii_uppercase().as_str() {
                 "POSITIVE" => true,
@@ -469,6 +481,8 @@ fn close_block(
         kind,
         positive: pending.positive.unwrap_or(true),
         add_type: pending.add_type,
+        start_name: pending.start_name,
+        end_name: pending.end_name,
     });
     Ok(())
 }

@@ -67,6 +67,19 @@ pub struct ImportSettings {
     /// Whether a pad or a hole that belongs to no component becomes a part of its own, instead of
     /// being left out.
     pub odb_board_free_pads_as_parts: bool,
+    /// Whether the tracks, vias and zones of an ODB++ job that is turned into a board are given
+    /// the net of the pad that they touch (false leaves them all on the net `ODB-NO-NET`).
+    pub odb_board_infer_nets: bool,
+    /// How far two pieces of copper may be apart and still touch, in nanometres, when the nets
+    /// of the tracks, vias and zones are inferred.
+    pub odb_board_net_tolerance_nm: i64,
+    /// The most pads, tracks, vias and zones that the inference of nets looks at.
+    pub odb_board_net_max_objects: usize,
+    /// The most contacts between pieces of copper that the inference of nets finds.
+    pub odb_board_net_max_contacts: usize,
+    /// The most steps (pairs of pieces of copper tried, cells of the grid filled, points of the
+    /// polygons walked) that the inference of nets takes.
+    pub odb_board_net_max_steps: u64,
     /// The zeros an Excellon file leaves out when it does not say.
     pub excellon_omission: ZeroOmission,
     /// The digits before the point of an Excellon file in inches that does not say.
@@ -104,6 +117,11 @@ impl Default for ImportSettings {
             odb_board_zone_clearance_nm: 200_000,
             odb_board_skip_unknown_symbols: false,
             odb_board_free_pads_as_parts: true,
+            odb_board_infer_nets: true,
+            odb_board_net_tolerance_nm: 1_000,
+            odb_board_net_max_objects: 2_000_000,
+            odb_board_net_max_contacts: 8_000_000,
+            odb_board_net_max_steps: 200_000_000,
             excellon_omission: ZeroOmission::Leading,
             excellon_inch_integer_digits: 2,
             excellon_inch_decimal_digits: 4,
@@ -190,6 +208,19 @@ impl ImportSettings {
                 }
                 "odb_board_free_pads_as_parts" => {
                     s.odb_board_free_pads_as_parts = flag(value).ok_or_else(bad)?
+                }
+                "odb_board_infer_nets" => s.odb_board_infer_nets = flag(value).ok_or_else(bad)?,
+                "odb_board_net_tolerance_nm" => {
+                    s.odb_board_net_tolerance_nm = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_net_max_objects" => {
+                    s.odb_board_net_max_objects = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_net_max_contacts" => {
+                    s.odb_board_net_max_contacts = value.parse().map_err(|_| bad())?
+                }
+                "odb_board_net_max_steps" => {
+                    s.odb_board_net_max_steps = value.parse().map_err(|_| bad())?
                 }
                 "excellon_omission" => {
                     s.excellon_omission = match value {
@@ -285,6 +316,18 @@ impl ImportSettings {
         if !(0..=100_000_000).contains(&self.odb_board_zone_clearance_nm) {
             return fail("odb_board_zone_clearance_nm must be between 0 and 100000000");
         }
+        if !(0..=1_000_000).contains(&self.odb_board_net_tolerance_nm) {
+            return fail("odb_board_net_tolerance_nm must be between 0 and 1000000");
+        }
+        if !(1..=100_000_000).contains(&self.odb_board_net_max_objects) {
+            return fail("odb_board_net_max_objects must be between 1 and 100000000");
+        }
+        if !(1..=1_000_000_000).contains(&self.odb_board_net_max_contacts) {
+            return fail("odb_board_net_max_contacts must be between 1 and 1000000000");
+        }
+        if !(1..=1_000_000_000_000).contains(&self.odb_board_net_max_steps) {
+            return fail("odb_board_net_max_steps must be between 1 and 1000000000000");
+        }
         let digits = |integer: u32, decimal: u32| {
             (1..=8).contains(&integer) && (1..=8).contains(&decimal) && integer + decimal <= 15
         };
@@ -356,6 +399,50 @@ odb_board_free_pads_as_parts = false
         );
         assert!(s.odb_board_skip_unknown_symbols);
         assert!(!s.odb_board_free_pads_as_parts);
+    }
+
+    #[test]
+    fn the_settings_of_the_net_inference_are_read_and_kept_in_range() {
+        let s = ImportSettings::parse(
+            "odb_board_infer_nets = false
+odb_board_net_tolerance_nm = 0
+odb_board_net_max_objects = 5
+odb_board_net_max_contacts = 6
+odb_board_net_max_steps = 7
+",
+        )
+        .unwrap();
+        assert!(!s.odb_board_infer_nets);
+        assert_eq!(
+            (
+                s.odb_board_net_tolerance_nm,
+                s.odb_board_net_max_objects,
+                s.odb_board_net_max_contacts,
+                s.odb_board_net_max_steps
+            ),
+            (0, 5, 6, 7)
+        );
+        for (text, needle) in [
+            ("odb_board_infer_nets = maybe", "odb_board_infer_nets"),
+            (
+                "odb_board_net_tolerance_nm = -1",
+                "odb_board_net_tolerance_nm",
+            ),
+            (
+                "odb_board_net_tolerance_nm = 2000000",
+                "odb_board_net_tolerance_nm",
+            ),
+            ("odb_board_net_max_objects = 0", "odb_board_net_max_objects"),
+            (
+                "odb_board_net_max_contacts = 0",
+                "odb_board_net_max_contacts",
+            ),
+            ("odb_board_net_max_steps = 0", "odb_board_net_max_steps"),
+            ("odb_board_net_max_steps = many", "odb_board_net_max_steps"),
+        ] {
+            let e = ImportSettings::parse(text).unwrap_err();
+            assert!(e.detail.contains(needle), "{text}: {}", e.detail);
+        }
     }
 
     #[test]

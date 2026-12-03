@@ -28,7 +28,7 @@
 //! * [`odb_to_board`]: the step of a job that was read turned into a board of the design model
 //!   (the layers in the order of the matrix, the outline, tracks, zones, vias and legend strokes),
 //!   with the limits of `config/gerber_import.cfg`, a note for everything that is left out and the
-//!   codes `PHOENIX-GBR-021` to `PHOENIX-GBR-025`;
+//!   codes `PHOENIX-GBR-021` to `PHOENIX-GBR-027`;
 //! * [`odb_keys`]: the reader of the `KEY=VALUE` files of a job (the information, the header of a
 //!   step and the attributes of a layer);
 //! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
@@ -72,6 +72,8 @@ pub mod odb_netlist;
 mod odb_tests;
 mod odb_text;
 pub mod odb_to_board;
+#[cfg(test)]
+mod odb_to_board_nets_tests;
 #[cfg(test)]
 mod odb_to_board_tests;
 pub mod odb_tools;
