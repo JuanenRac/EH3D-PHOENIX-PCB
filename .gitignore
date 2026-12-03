@@ -34,3 +34,7 @@ Thumbs.db
 .DS_Store
 .idea/
 .vscode/
+
+# private samples of the tests of damaged files: never in the repository
+corpus_privado/
+*.sample.local

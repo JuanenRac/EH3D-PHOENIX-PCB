@@ -15,7 +15,7 @@ The corpus is the test material of this repository for the readers and the write
 | `route/` | the same small board and three sessions of an autorouter, and the same board with cutouts in its pour and an opening in its outline | the file for the autorouter (DSN, written from the board), the session (SES, read) |
 | `spice/` | a divider, a netlist with a byte order mark, mixed line ends and a continuation, and the netlists that must be refused | SPICE-style netlists |
 
-There are 112 expectations (71 files that must be read and 41 that must be refused) over 84 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
+There are 112 expectations (72 files that must be read and 40 that must be refused) over 84 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
 
 ### The adversarial files
 
@@ -31,7 +31,7 @@ There are 112 expectations (71 files that must be read and 41 that must be refus
 
 The limits of each reader are the ones the reader has in its own settings (`EAGLE`: `max_bytes`, `max_depth`, `max_nodes`; KiCad: `config/kicad.cfg`; Gerber: `config/gerber_import.cfg`; the simulator: `config/sim.cfg`). A piece may lower a limit for itself with `limits`, so that the file stays small: `@size` is the size of the data file and `@size-1` one byte less, which puts a file exactly at the limit and one byte over without counting bytes by hand.
 
-One behaviour that the corpus pins today and that is worth knowing: a Gerber file that starts with a byte order mark is refused with `PHOENIX-GBR-004`, while the EAGLE, KiCad and SPICE readers take the mark off and the JSON reader of the model refuses it without a code. A change of any of these is a decision, and the corpus then changes with it.
+One behaviour that the corpus pins today and that is worth knowing: the Gerber, Excellon, EAGLE, KiCad and SPICE readers take a UTF-8 byte order mark off, while the JSON reader of the model refuses it without a code. A change of any of these is a decision, and the corpus then changes with it.
 
 ## The expectation file
 
@@ -144,3 +144,7 @@ The codes `PHOENIX-CORPUS-001` to `PHOENIX-CORPUS-012` are in `ERROR_CODES.md` w
 ## The inventory of a private folder
 
 `phoenix inventory` (the same crate, module `inventory`) counts the design files of a folder that must not be shown, in redacted form: files by extension, kind and declared version, and one fingerprint of the content, never a name or a value. Its limits are a plain `key = value` file given with `phoenix --config FILE inventory <folder>`: `max_files`, `max_depth`, `sniff_bytes`, `max_file_bytes` and `fingerprint`. `config/phoenix.cfg` holds the default values; a missing line keeps its default and a file of more than 1 MiB is refused (`PHOENIX-SEC-003`).
+
+## Damaged copies of a file
+
+`crates/eh3d-phoenix-cli/tests/corpus_variants.rs` gives ten damaged copies of a small file (empty, cut in half, cut at ten bytes, cut and padded with zeros, with garbage at the end, with a UTF-8 byte order mark, with CR LF line ends, in UTF-16 of both orders and in Latin-1) to the commands that read a file: Gerber and Excellon, KiCad 6 to 9, the older text formats of KiCad, EAGLE, IPC-2581 and ODB++. What a copy must get is what the design of its reader says: a UTF-8 byte order mark and CR LF line ends change nothing, an empty file and a text in UTF-16 are refused, the older formats of KiCad and the matrix of ODB++ refuse text in UTF-16 or Latin-1 or with bytes that are not UTF-8 with a stable code, and the readers that read such text with a note on purpose (Gerber, Excellon, EAGLE, KiCad 6 to 9, IPC-2581) may read or refuse a copy but never panic or take more than ten seconds.
