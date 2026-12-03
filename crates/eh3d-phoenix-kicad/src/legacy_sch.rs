@@ -1314,7 +1314,7 @@ mod tests {
         let a = sheet_with(&["a1.sch"]);
         let leaf = sheet_text(COMP);
         let t = {
-            let files = vec![
+            let files = [
                 ("a.sch".to_owned(), a),
                 ("a1.sch".to_owned(), leaf.clone()),
                 ("b.sch".to_owned(), leaf),
