@@ -465,6 +465,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::eagle_deep::eagle_convert_command),
     },
     Command {
+        name: "eagle-import",
+        topic: Topic::Formats,
+        doc: "docs/EAGLE_DEEP.md",
+        summary: ["turn an EAGLE board into a board of the design model", "convierte una placa de EAGLE en una placa del modelo de diseño", "macht aus einer EAGLE-Platine eine Platine des Entwurfsmodells", "transforme une carte EAGLE en une carte du modèle de conception", "trasforma una scheda EAGLE in una scheda del modello di progetto", "EAGLE の基板を設計モデルの基板に変換する", "把 EAGLE 电路板转换为设计模型中的电路板", "transforma uma placa do EAGLE numa placa do modelo de desenho"],
+        run: Some(crate::eagle_import::eagle_import_command),
+    },
+    Command {
         name: "bom",
         topic: Topic::Manufacturing,
         doc: "docs/BOM.md",

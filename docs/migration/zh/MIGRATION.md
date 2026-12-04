@@ -22,7 +22,7 @@
 
 | 文件 | 读取 | 写出 |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` 以及所有接收电路板或原理图的命令 | 以 EAGLE XML 形式的电路板和原理图: `boardedit`, `sync --apply`, `annotate --apply`; 库: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` 以及所有接收电路板或原理图的命令 | 以 EAGLE XML 形式的电路板和原理图: `boardedit`, `sync --apply`, `annotate --apply`; 库: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` （版本 3 至 5） | `libedit` | 否 |
 | EAGLE binary `.brd` （版本 3 至 5） | 窗口、套件项目、读取电路板的命令；`eagle-convert xml` | 否 |
 | EAGLE binary `.sch` | 否 | 否 |

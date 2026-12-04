@@ -11,6 +11,10 @@ pub const ITEM_LEFT_OUT: &str = "PHOENIX-EAGLE-021";
 pub const NOT_READ: &str = "PHOENIX-EAGLE-022";
 /// A file cannot be read into a board at all.
 pub const UNREADABLE: &str = "PHOENIX-EAGLE-023";
+/// An option or an argument of the import of a board cannot be used.
+pub const OPTION_UNUSABLE: &str = "PHOENIX-EAGLE-024";
+/// The board cannot be written to the file asked for.
+pub const OUTPUT_UNUSABLE: &str = "PHOENIX-EAGLE-025";
 
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -18,6 +22,8 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (ITEM_LEFT_OUT, "Item left out of the EAGLE file"),
     (NOT_READ, "Part of the EAGLE file not read into the board"),
     (UNREADABLE, "EAGLE file cannot be read into a board"),
+    (OPTION_UNUSABLE, "Option of the EAGLE import not usable"),
+    (OUTPUT_UNUSABLE, "Board file cannot be written"),
 ];
 
 /// The tags of the languages of [`TITLES`], in the order of its columns.
@@ -76,6 +82,32 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "EAGLE ファイルを基板として読み込めません",
             "无法将 EAGLE 文件读取为电路板",
             "O ficheiro EAGLE não pode ser lido como placa",
+        ],
+    ),
+    (
+        OPTION_UNUSABLE,
+        [
+            "Option of the EAGLE import not usable",
+            "Opción de la importación EAGLE no utilizable",
+            "Option des EAGLE-Imports nicht verwendbar",
+            "Option de l'import EAGLE inutilisable",
+            "Opzione dell'importazione EAGLE non utilizzabile",
+            "EAGLE 取り込みのオプションが使えません",
+            "EAGLE 导入的选项无法使用",
+            "Opção da importação EAGLE não utilizável",
+        ],
+    ),
+    (
+        OUTPUT_UNUSABLE,
+        [
+            "Board file cannot be written",
+            "No se puede escribir el fichero de la placa",
+            "Die Platinendatei kann nicht geschrieben werden",
+            "Le fichier de la carte ne peut pas être écrit",
+            "Il file della scheda non può essere scritto",
+            "基板ファイルを書き込めません",
+            "无法写入电路板文件",
+            "Não é possível escrever o ficheiro da placa",
         ],
     ),
 ];
