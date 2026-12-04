@@ -10,6 +10,8 @@
 //! * [`outline_arc`]: arcs in the outline of the board, kept apart from its corners, and the polygon
 //!   of straight pieces that they are cut into;
 //! * [`silk`]: text and strokes printed on the silkscreen layers, with a built-in stroke font;
+//! * [`import_aids`]: what the readers of other programs share (joining the ends of an outline,
+//!   placing the drawings and texts of parts, telling bare holes from parts);
 //! * [`dimension`]: the distances between two points of the board, drawn on a documentation layer;
 //! * [`stack`]: the checks of the ordered stack of copper layers;
 //! * [`ops`]: reversible operations with an exact inverse, and an undo/redo history that can be
@@ -23,6 +25,7 @@
 
 pub mod connectivity;
 pub mod dimension;
+pub mod import_aids;
 pub mod model;
 pub mod ops;
 pub mod outline_arc;
@@ -35,6 +38,7 @@ pub mod zone_order;
 
 pub use connectivity::{pours_in_conflict, slot_ends, zones_overlap};
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};
+pub use import_aids::{join_ends, placed_point, text_origin, HAlign, VAlign};
 pub use model::{
     Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,
     PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone,

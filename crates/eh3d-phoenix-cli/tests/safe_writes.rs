@@ -149,7 +149,9 @@ fn the_output_options_are_the_ones_the_commands_use() {
             "--csv",
             "--html",
             "--parts-out",
-            "--assembler-file"
+            "--assembler-file",
+            "--to-board",
+            "--stackup-out"
         ]
     );
 }

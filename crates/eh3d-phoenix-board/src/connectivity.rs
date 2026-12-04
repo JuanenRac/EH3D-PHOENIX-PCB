@@ -125,7 +125,7 @@ pub fn slot_ends(at: Point, total_udeg: i64, pad: &crate::model::Pad) -> Option<
     ))
 }
 
-fn rotate(x: i64, y: i64, angle: Udeg) -> (i64, i64) {
+pub(crate) fn rotate(x: i64, y: i64, angle: Udeg) -> (i64, i64) {
     let a = angle.normalised().get();
     match a {
         0 => (x, y),

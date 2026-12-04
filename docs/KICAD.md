@@ -4,6 +4,8 @@ The crate `eh3d-phoenix-kicad` reads the files of KiCad 6 to 9 into the same des
 
 **State: prototype.** The readers are written from the public description of the file formats (the file format pages of the KiCad developer documentation) and tried on files written by hand for the tests, in the forms of KiCad 6, 7 and 8 and on damaged files. They have not been compared with KiCad itself and have not run on a public collection of designs, so nothing here is `validated`: the oracle of requirement PPCB-012 (the same connectivity as the reference tool on a public corpus with reviewed licences) is still to be run. Where a rule below says what KiCad does, it is the reading of the public description; the first comparison with the oracle may change it.
 
+**Outline ends and silkscreen.** Ends of the pieces of the outline no further apart than `outline_join_tolerance_nm` (10000 nm, `config/kicad.cfg`) are one corner. A silkscreen text of the board is placed by its justification (the middle when the file gives none). With `footprint_silk = 1` (0 as shipped) the silkscreen lines, arcs and shown texts of the footprints of a `.kicad_pcb` file are read as silkscreen of the board; circles, rectangles and polygons of footprints are not.
+
 ## What is read from each format
 
 | File | Into the model | Read | Not read |

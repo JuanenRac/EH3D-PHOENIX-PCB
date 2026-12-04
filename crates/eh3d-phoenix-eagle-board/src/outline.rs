@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use eh3d_phoenix_board::{arc_chords, ArcSettings, OutlineArc, Segment};
+use eh3d_phoenix_board::{arc_chords, join_ends, ArcSettings, OutlineArc, Segment};
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
 /// A closed ring: its pieces, each starting where the one before ends.
@@ -33,6 +33,26 @@ fn reversed(segment: Segment) -> Segment {
             },
         },
     }
+}
+
+/// The pieces with the ends that lie within `tolerance_nm` of each other moved to one place, so
+/// that they close, and how many ends were moved. A line that has no length after that is left out.
+pub(crate) fn joined(pieces: &[Segment], tolerance_nm: i64) -> (Vec<Segment>, usize) {
+    let mut ends: Vec<Point> = pieces.iter().flat_map(|s| [s.start(), s.end()]).collect();
+    let moved = join_ends(&mut ends, tolerance_nm);
+    let out = pieces
+        .iter()
+        .zip(ends.chunks_exact(2))
+        .filter_map(|(piece, ends)| {
+            let (start, end) = (ends[0], ends[1]);
+            match *piece {
+                Segment::Line { start: a, end: b } if start == end && a != b => None,
+                Segment::Line { .. } => Some(Segment::Line { start, end }),
+                Segment::Arc { sweep, .. } => Some(Segment::Arc { start, end, sweep }),
+            }
+        })
+        .collect();
+    (out, moved)
 }
 
 /// Joins the pieces that share their ends into closed rings; the second value is how many pieces
@@ -218,6 +238,21 @@ mod tests {
         let (corners, arcs) = outline_of(&found[0]).unwrap();
         assert_eq!(corners, vec![a, b, c, d]);
         assert!(arcs.is_empty());
+    }
+
+    #[test]
+    fn ends_that_miss_by_a_hair_close_a_ring() {
+        let near = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
+        let (a, b, c) = (near(0, 0), near(1_000_000, 0), near(0, 1_000_000));
+        let pieces = [
+            line(a, b),
+            line(near(1_000_011, 0), c),
+            line(c, near(0, 9_000)),
+        ];
+        assert_eq!(rings(&pieces).0.len(), 0);
+        let (closed, moved) = joined(&pieces, 10_000);
+        assert_eq!(moved, 2);
+        assert_eq!(rings(&closed).0.len(), 1);
     }
 
     #[test]

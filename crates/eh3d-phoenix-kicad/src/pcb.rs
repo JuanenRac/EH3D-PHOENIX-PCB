@@ -18,8 +18,9 @@ use std::collections::BTreeMap;
 use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::{
-    pours_in_conflict, Board, Component, Dimension, DimensionKind, Id, LayerKind, Net, OutlineArc,
-    PadNet, Segment, Side, SilkItem, Track, Via, Zone,
+    join_ends, placed_point, pours_in_conflict, text_origin, Board, Component, Dimension,
+    DimensionKind, HAlign, Id, LayerKind, Net, OutlineArc, PadNet, Segment, Side, SilkItem, Track,
+    VAlign, Via, Zone,
 };
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -627,7 +628,12 @@ impl Reader {
             self.board.footprints.insert(id, built.footprint);
             self.footprints.insert(key.clone(), (id, built.pad_ids));
         }
-        self.footprint_extras += def.extras;
+        let read = if ctx.settings.footprint_silk {
+            self.footprint_silk(node, &def, ctx)
+        } else {
+            0
+        };
+        self.footprint_extras += def.extras.saturating_sub(read);
         let Some((footprint, pad_ids)) = self.footprints.get(&key).cloned() else {
             return;
         };
@@ -662,6 +668,132 @@ impl Reader {
                 });
             }
         }
+    }
+
+    /// Reads the silkscreen lines, arcs and texts of one placed footprint as silkscreen of the
+    /// board, and says how many of the items counted as extras of the footprint were read. The
+    /// positions of a footprint in a board file are relative to it and not turned; the angles of
+    /// its texts are the ones on the board.
+    fn footprint_silk(&mut self, node: &Node, def: &FootprintDef, ctx: &mut Ctx) -> usize {
+        let Some(origin) = to_model(def.at) else {
+            return 0;
+        };
+        let turn = Udeg::new(def.angle_udeg).unwrap_or(Udeg::ZERO);
+        let place = |local: Point| placed_point(origin, local, turn, false);
+        let mut read = 0usize;
+        for child in node.args() {
+            let Some(head) = child.head() else {
+                continue;
+            };
+            let Some(layer_name) = child.child("layer").and_then(|l| l.arg_text(0)) else {
+                continue;
+            };
+            if meaning(layer_name).0 != LayerKind::Silkscreen {
+                continue;
+            }
+            if self.board.silkscreen.len() >= ctx.settings.max_items {
+                ctx.ignore("silkscreen item (over max_items)");
+                break;
+            }
+            match head {
+                "fp_line" | "fp_arc" => {
+                    let gr = if head == "fp_line" {
+                        "gr_line"
+                    } else {
+                        "gr_arc"
+                    };
+                    let width = stroke_width(child)
+                        .and_then(|w| Nm::new(w).ok())
+                        .filter(|w| w.get() > 0);
+                    let segment = match (self.shape(child, gr, ctx), width) {
+                        (Some(Shape::Line(a, b)), Some(width)) => place(a)
+                            .zip(place(b))
+                            .map(|(start, end)| (width, Segment::Line { start, end })),
+                        (Some(Shape::Arc(geometry, a, b)), Some(width)) => {
+                            place(a).zip(place(b)).zip(geometry.sweep_udeg()).map(
+                                |((start, end), sweep)| (width, Segment::Arc { start, end, sweep }),
+                            )
+                        }
+                        _ => None,
+                    };
+                    let Some((width, segment)) = segment else {
+                        continue;
+                    };
+                    let layer = self.layers.intern(layer_name, ctx);
+                    let id = ctx.id();
+                    self.board.silkscreen.insert(
+                        id,
+                        SilkItem::Stroke {
+                            layer,
+                            width,
+                            path: vec![segment],
+                        },
+                    );
+                    read += 1;
+                }
+                "fp_text" | "property" => {
+                    if is_hidden(child) {
+                        continue;
+                    }
+                    // the reference and the value are not counted as extras
+                    let field = child.arg_text(0).unwrap_or("");
+                    let counted = !matches!(field, "reference" | "value" | "Reference" | "Value");
+                    let written = child.arg_text(1).unwrap_or("");
+                    let text = written
+                        .replace("${REFERENCE}", &def.reference)
+                        .replace("%R", &def.reference)
+                        .replace("${VALUE}", &def.value)
+                        .replace("%V", &def.value);
+                    let at = child.child("at").and_then(at_args);
+                    let font = child.child("effects").and_then(|e| e.child("font"));
+                    let size = font.and_then(|f| f.child("size")).and_then(xy_args);
+                    let (Some((local, angle)), Some((height, _))) = (at, size) else {
+                        continue;
+                    };
+                    let thickness = font
+                        .and_then(|f| length_arg(f.child("thickness")))
+                        .filter(|t| *t > 0)
+                        .unwrap_or(height / 8);
+                    let (Some(anchor), Ok(height), Ok(stroke), Ok(rotation)) = (
+                        to_model(local).and_then(place),
+                        Nm::new(height),
+                        Nm::new(thickness),
+                        Udeg::new(angle),
+                    ) else {
+                        continue;
+                    };
+                    if text.is_empty() || height.get() <= 0 || stroke.get() <= 0 {
+                        continue;
+                    }
+                    let mirrored = layer_name.starts_with("B.");
+                    let (h, v) = justification(child);
+                    let Some(at) = text_origin(anchor, &text, height, rotation, mirrored, h, v)
+                    else {
+                        continue;
+                    };
+                    let layer = self.layers.intern(layer_name, ctx);
+                    let id = ctx.id();
+                    self.board.silkscreen.insert(
+                        id,
+                        SilkItem::Text {
+                            layer,
+                            at,
+                            text,
+                            height,
+                            stroke,
+                            rotation,
+                            mirrored,
+                        },
+                    );
+                    read += usize::from(counted);
+                }
+                _ => {}
+            }
+        }
+        if read > 0 {
+            ctx.keep("silkscreen items of footprints", read);
+        }
+        read
     }
 
     /// The shape of a `gr_*` item, in the orientation of the model.
@@ -849,17 +981,23 @@ impl Reader {
                 ctx.invalid(node, "text", "the size is not above zero");
                 return;
             }
+            let mirrored = layer_name.starts_with("B.");
+            let (h, v) = justification(node);
+            let Some(origin) = text_origin(point, text, height, rotation, mirrored, h, v) else {
+                ctx.invalid(node, "text", "a value is outside the range of the model");
+                return;
+            };
             let id = ctx.id();
             self.board.silkscreen.insert(
                 id,
                 SilkItem::Text {
                     layer,
-                    at: point,
+                    at: origin,
                     text: text.to_owned(),
                     height,
                     stroke,
                     rotation,
-                    mirrored: layer_name.starts_with("B."),
+                    mirrored,
                 },
             );
             return;
@@ -933,6 +1071,7 @@ impl Reader {
 /// there (cut-outs, pieces that do not close) is counted as dropped.
 pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
     let steps = ctx.settings.outline_arc_steps_per_quarter;
+    let pieces = join_pieces(pieces, ctx);
     // how many pieces join each pair of points: an arc that is the only piece between its
     // two end points is kept as an arc of the outline (its end points are corners), any
     // other arc is cut into straight pieces
@@ -1052,6 +1191,70 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
             }
         }
     }
+}
+
+/// Which point of a text its position names; the middle when the file does not say.
+fn justification(node: &Node) -> (HAlign, VAlign) {
+    let mut found = (HAlign::Center, VAlign::Center);
+    let words = node.child("effects").and_then(|e| e.child("justify"));
+    for word in words.into_iter().flat_map(|j| j.args()) {
+        match word.text() {
+            Some("left") => found.0 = HAlign::Left,
+            Some("right") => found.0 = HAlign::Right,
+            Some("top") => found.1 = VAlign::Top,
+            Some("bottom") => found.1 = VAlign::Bottom,
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Whether a text of a footprint is not shown: a `hide` word or list, on it or in its effects.
+fn is_hidden(node: &Node) -> bool {
+    let hides = |n: &Node| {
+        n.args().iter().any(|a| a.text() == Some("hide"))
+            || n.child("hide").is_some_and(|h| h.arg_text(0) != Some("no"))
+    };
+    hides(node) || node.child("effects").is_some_and(hides)
+}
+
+/// Moves the ends of the lines and arcs that are no further apart than the tolerance of the
+/// settings to one place, so that they close; a line that has no length after that is left out.
+fn join_pieces(mut pieces: Vec<Shape>, ctx: &mut Ctx) -> Vec<Shape> {
+    let mut ends: Vec<Point> = Vec::new();
+    for shape in &pieces {
+        if let Shape::Line(a, b) | Shape::Arc(_, a, b) = shape {
+            ends.push(*a);
+            ends.push(*b);
+        }
+    }
+    let moved = join_ends(&mut ends, ctx.settings.outline_join_tolerance_nm);
+    if moved == 0 {
+        return pieces;
+    }
+    ctx.transform(
+        "ends of the outline moved to close it (within the tolerance)",
+        moved,
+    );
+    let mut joined = ends.chunks_exact(2);
+    let mut collapsed = Vec::new();
+    for (i, shape) in pieces.iter_mut().enumerate() {
+        if let Shape::Line(a, b) | Shape::Arc(_, a, b) = shape {
+            let Some(pair) = joined.next() else {
+                break;
+            };
+            let had_length = *a != *b;
+            *a = pair[0];
+            *b = pair[1];
+            if had_length && *a == *b && matches!(shape, Shape::Line(..)) {
+                collapsed.push(i);
+            }
+        }
+    }
+    for i in collapsed.into_iter().rev() {
+        pieces.remove(i);
+    }
+    pieces
 }
 
 /// Two points of a drawing in nanometres, the smaller first.
@@ -1620,6 +1823,42 @@ pub(crate) mod tests {
             text,
             ("HELLO".to_owned(), 180_000_000, 1_000_000, 150_000, false)
         );
+    }
+
+    #[test]
+    fn outline_ends_that_miss_by_a_hair_close_and_footprint_silk_is_read_when_asked() {
+        let text = r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user) (37 "F.SilkS" user))
+  (footprint "R" (layer "F.Cu") (at 10 10 90)
+    (fp_text reference "R1" (at 0 -2 90) (layer "F.SilkS") (effects (font (size 0.6 0.6) (thickness 0.1))))
+    (fp_line (start 0 0) (end 1 0) (layer "F.SilkS") (width 0.1))
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))
+  (gr_line (start 0 0) (end 50 0) (layer "Edge.Cuts") (width 0.1))
+  (gr_line (start 50.000011 0) (end 50 30) (layer "Edge.Cuts") (width 0.1))
+  (gr_line (start 50 30) (end 0 30) (layer "Edge.Cuts") (width 0.1))
+  (gr_line (start 0 30) (end 0 0.009) (layer "Edge.Cuts") (width 0.1))
+)"#;
+        let plain = read(text).board;
+        assert_eq!(plain.outline.len(), 4);
+        assert!(plain.silkscreen.is_empty());
+        let asked = KicadSettings {
+            footprint_silk: true,
+            ..KicadSettings::default()
+        };
+        let mut ids = crate::sequential_ids().unwrap();
+        let b = read_pcb(text.as_bytes(), &asked, &mut ids).unwrap().board;
+        assert_eq!(b.silkscreen.len(), 2);
+        // the line of the footprint, turned a quarter with it
+        let line = b
+            .silkscreen
+            .values()
+            .find_map(|s| match s {
+                SilkItem::Stroke { path, .. } => Some((path[0].start(), path[0].end())),
+                SilkItem::Text { .. } => None,
+            })
+            .unwrap();
+        assert_eq!(line.0, Point::from_nm(10_000_000, -10_000_000).unwrap());
+        assert_eq!(line.1, Point::from_nm(10_000_000, -9_000_000).unwrap());
     }
 
     #[test]
