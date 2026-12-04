@@ -1236,7 +1236,7 @@ fn join_pieces(mut pieces: Vec<Shape>, ctx: &mut Ctx) -> Vec<Shape> {
         "ends of the outline moved to close it (within the tolerance)",
         moved,
     );
-    let mut joined = ends.chunks_exact(2);
+    let mut joined = ends.chunks(2);
     let mut collapsed = Vec::new();
     for (i, shape) in pieces.iter_mut().enumerate() {
         if let Shape::Line(a, b) | Shape::Arc(_, a, b) = shape {

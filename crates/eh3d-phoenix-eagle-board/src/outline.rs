@@ -42,7 +42,7 @@ pub(crate) fn joined(pieces: &[Segment], tolerance_nm: i64) -> (Vec<Segment>, us
     let moved = join_ends(&mut ends, tolerance_nm);
     let out = pieces
         .iter()
-        .zip(ends.chunks_exact(2))
+        .zip(ends.chunks(2))
         .filter_map(|(piece, ends)| {
             let (start, end) = (ends[0], ends[1]);
             match *piece {
