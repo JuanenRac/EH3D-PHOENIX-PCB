@@ -89,6 +89,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLE-021 | Item left out of the EAGLE file | an item with no place in the file: a component without a footprint, a track, zone, via or silkscreen item on a layer that has no EAGLE number, a silkscreen item that cannot be drawn, a seventeenth copper layer, a cutout of a zone with fewer than three points or on an inner layer, buses and bus entries of a schematic (a warning) |
 | PHOENIX-EAGLE-022 | Part of the EAGLE file not read into the board | elements of a board file that the board reader does not interpret, counted by name, and the wires and labels of a bus, the names of a bus that are not vectors and a restrict area that lies in no pour (information); also what went over a limit of `config/eagle_board.cfg` (`EagleLimits`), counted under the name `outline ring (over max_outline_rings)`, `polygon (over max_restrict_checks)` or `bus entry (over max_bus_checks)` |
 | PHOENIX-EAGLE-023 | EAGLE file cannot be read into a board | text that is not XML, whose root is not `eagle` or that has no board in its drawing (an error) |
+| PHOENIX-EAGLE-024 | Option of the EAGLE import not usable | `eagle-import` with an unknown option, an option without its value, an unknown language or other than one board file (an error) |
+| PHOENIX-EAGLE-025 | Board file cannot be written | `eagle-import --to-board` names a file that exists or a place that cannot be written (an error) |
 
 The same titles in the eight languages of the suite (English, Spanish, German, French, Italian, Japanese, Chinese and European Portuguese), as the program prints them:
 
@@ -98,6 +100,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLE-021 | Item left out of the EAGLE file | Elemento omitido del fichero EAGLE | Element nicht in die EAGLE-Datei geschrieben | Élément omis du fichier EAGLE | Elemento omesso dal file EAGLE | 項目は EAGLE ファイルに書き出されませんでした | 项目未写入 EAGLE 文件 | Elemento omitido do ficheiro EAGLE |
 | PHOENIX-EAGLE-022 | Part of the EAGLE file not read into the board | Parte del fichero EAGLE no leída en la placa | Teil der EAGLE-Datei nicht in die Platine eingelesen | Partie du fichier EAGLE non lue dans la carte | Parte del file EAGLE non letta nella scheda | EAGLE ファイルの一部は基板に読み込まれませんでした | EAGLE 文件的一部分未读入电路板 | Parte do ficheiro EAGLE não lida para a placa |
 | PHOENIX-EAGLE-023 | EAGLE file cannot be read into a board | El fichero EAGLE no se puede leer como placa | Die EAGLE-Datei kann nicht als Platine gelesen werden | Le fichier EAGLE ne peut pas être lu comme une carte | Il file EAGLE non può essere letto come scheda | EAGLE ファイルを基板として読み込めません | 无法将 EAGLE 文件读取为电路板 | O ficheiro EAGLE não pode ser lido como placa |
+| PHOENIX-EAGLE-024 | Option of the EAGLE import not usable | Opción de la importación EAGLE no utilizable | Option des EAGLE-Imports nicht verwendbar | Option de l'import EAGLE inutilisable | Opzione dell'importazione EAGLE non utilizzabile | EAGLE 取り込みのオプションが使えません | EAGLE 导入的选项无法使用 | Opção da importação EAGLE não utilizável |
+| PHOENIX-EAGLE-025 | Board file cannot be written | No se puede escribir el fichero de la placa | Die Platinendatei kann nicht geschrieben werden | Le fichier de la carte ne peut pas être écrit | Il file della scheda non può essere scritto | 基板ファイルを書き込めません | 无法写入电路板文件 | Não é possível escrever o ficheiro da placa |
 
 ## Rule check (`eh3d-phoenix-board`, `src/rules.rs`)
 

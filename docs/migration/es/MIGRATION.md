@@ -22,7 +22,7 @@ Esta página pone las ideas y comandos de EAGLE y KiCad junto a los de este prog
 
 | Fichero | Lectura | Escritura |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` y todos los comandos que toman una placa o un esquema | placas y esquemas como XML de EAGLE: `boardedit`, `sync --apply`, `annotate --apply`; bibliotecas: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` y todos los comandos que toman una placa o un esquema | placas y esquemas como XML de EAGLE: `boardedit`, `sync --apply`, `annotate --apply`; bibliotecas: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` (versiones 3 a 5) | `libedit` | no |
 | EAGLE binary `.brd` (versiones 3 a 5) | ventana, proyecto de la suite, las órdenes que toman una placa; `eagle-convert xml` | no |
 | EAGLE binary `.sch` | no | no |

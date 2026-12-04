@@ -22,7 +22,7 @@
 
 | ファイル | 読み込み | 書き出し |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` および、基板や回路図を受け取るすべてのコマンド | EAGLE XML としての基板と回路図: `boardedit`, `sync --apply`, `annotate --apply`; ライブラリ: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` および、基板や回路図を受け取るすべてのコマンド | EAGLE XML としての基板と回路図: `boardedit`, `sync --apply`, `annotate --apply`; ライブラリ: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` （バージョン 3～5） | `libedit` | いいえ |
 | EAGLE binary `.brd` （バージョン 3～5） | ウィンドウ、スイートのプロジェクト、基板を受け取るコマンド；`eagle-convert xml` | いいえ |
 | EAGLE binary `.sch` | いいえ | いいえ |

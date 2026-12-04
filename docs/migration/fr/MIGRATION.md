@@ -22,7 +22,7 @@ Cette page place les notions et commandes d'EAGLE et de KiCad à côté de celle
 
 | Fichier | Lecture | Écriture |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` et toute commande qui prend une carte ou un schéma | cartes et schémas en XML EAGLE: `boardedit`, `sync --apply`, `annotate --apply`; bibliothèques: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` et toute commande qui prend une carte ou un schéma | cartes et schémas en XML EAGLE: `boardedit`, `sync --apply`, `annotate --apply`; bibliothèques: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` (versions 3 à 5) | `libedit` | non |
 | EAGLE binary `.brd` (versions 3 à 5) | fenêtre, projet de la suite, les commandes qui prennent une carte ; `eagle-convert xml` | non |
 | EAGLE binary `.sch` | non | non |

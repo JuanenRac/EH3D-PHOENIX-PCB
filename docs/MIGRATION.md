@@ -22,7 +22,7 @@ This page sets the ideas and commands of EAGLE and KiCad beside those of this pr
 
 | File | Read | Written |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` and every command that takes a board or a schematic | boards and schematics as EAGLE XML: `boardedit`, `sync --apply`, `annotate --apply`; libraries: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` and every command that takes a board or a schematic | boards and schematics as EAGLE XML: `boardedit`, `sync --apply`, `annotate --apply`; libraries: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` (versions 3 to 5) | `libedit` | no |
 | EAGLE binary `.brd` (versions 3 to 5) | window, suite project, the commands that take a board; `eagle-convert xml` | no |
 | EAGLE binary `.sch` | no | no |

@@ -22,7 +22,7 @@ Diese Seite stellt die Begriffe und Befehle von EAGLE und KiCad denen dieses Pro
 
 | Datei | Lesen | Schreiben |
 |---|---|---|
-| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-check` und jeder Befehl, der eine Platine oder einen Schaltplan nimmt | Platinen und Schaltpläne als EAGLE-XML: `boardedit`, `sync --apply`, `annotate --apply`; Bibliotheken: `libedit`, `footprint`, `ipc` |
+| EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` und jeder Befehl, der eine Platine oder einen Schaltplan nimmt | Platinen und Schaltpläne als EAGLE-XML: `boardedit`, `sync --apply`, `annotate --apply`; Bibliotheken: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` (Versionen 3 bis 5) | `libedit` | nein |
 | EAGLE binary `.brd` (Versionen 3 bis 5) | Fenster, Suite-Projekt, die Befehle für eine Platine; `eagle-convert xml` | nein |
 | EAGLE binary `.sch` | nein | nein |
