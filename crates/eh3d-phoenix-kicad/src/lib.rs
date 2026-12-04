@@ -25,9 +25,11 @@
 //!   on;
 //! * [`legacy_mod`]: the footprint libraries of KiCad 5 and before (`.mod`), read into the same
 //!   footprints as a `.kicad_mod` file when the setting `legacy_formats` is on;
+//! * [`legacy_board_model`]: the boards of KiCad 4 and 5 (`.brd`, `PCBNEW-BOARD`) read into the
+//!   board model;
 //! * [`legacy_sch`], [`legacy_net`], [`legacy_cmp`], [`legacy_pro`] and [`legacy_brd`]: the schematics
 //!   (`.sch`, with their sheets), the netlists (`.net`), the footprint assignments (`.cmp`), the
-//!   projects (`.pro`) and the boards (`.brd`, only checked and counted) of KiCad 5 and before,
+//!   projects (`.pro`) and the boards (`.brd`, checked and counted) of KiCad 5 and before,
 //!   read as data for review, not into the design model (`phoenix kicad-legacy-import`); the text
 //!   must be UTF-8, and the limits of every file are read from `config/kicad.cfg`;
 //! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
@@ -52,6 +54,9 @@ pub mod footprint;
 pub mod import;
 mod layers;
 pub mod legacy;
+pub mod legacy_board_model;
+#[cfg(test)]
+mod legacy_board_model_tests;
 pub mod legacy_brd;
 pub mod legacy_cmp;
 pub mod legacy_info;
@@ -81,6 +86,7 @@ pub use error::{title, KicadError, Language};
 pub use footprint::{read_footprint, ReadFootprint};
 pub use import::{detect_kind, fidelity_of, Fidelity, KicadImporter, KicadKind};
 pub use legacy::{detect_legacy, LegacyKind};
+pub use legacy_board_model::{read_legacy_board, LegacyBoardRead};
 pub use legacy_brd::{check_legacy_board, LegacyBoardCheck};
 pub use legacy_cmp::{read_legacy_assignments, Assignment, LegacyAssignments};
 pub use legacy_info::{read_legacy_info, LegacyInfo};

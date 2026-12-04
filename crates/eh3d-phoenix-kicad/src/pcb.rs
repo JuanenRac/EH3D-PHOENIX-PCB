@@ -126,7 +126,7 @@ impl NetTable {
 }
 
 /// A drawn shape in the orientation of the model.
-enum Shape {
+pub(crate) enum Shape {
     Line(Point, Point),
     Arc(ArcGeom, Point, Point),
     Ring(Vec<Point>),
@@ -921,129 +921,133 @@ impl Reader {
         );
     }
 
-    /// The outline from the pieces drawn on `Edge.Cuts`: the largest closed ring, from a
-    /// rectangle, a circle, a polygon or lines and arcs that join end to end. What else was drawn
-    /// there (cut-outs, pieces that do not close) is counted as dropped.
     fn outline(&mut self, ctx: &mut Ctx) {
-        let steps = ctx.settings.outline_arc_steps_per_quarter;
         let pieces = std::mem::take(&mut self.edge);
-        // how many pieces join each pair of points: an arc that is the only piece between its
-        // two end points is kept as an arc of the outline (its end points are corners), any
-        // other arc is cut into straight pieces
-        let mut joins: BTreeMap<PointPair, usize> = BTreeMap::new();
-        for shape in &pieces {
-            if let Shape::Line(a, b) | Shape::Arc(_, a, b) = shape {
-                *joins.entry(pair_key(a, b)).or_default() += 1;
+        chain_edge(pieces, &mut self.board, ctx);
+    }
+}
+
+/// The outline from the pieces drawn on the edge layer: the largest closed ring, from a
+/// rectangle, a circle, a polygon or lines and arcs that join end to end. What else was drawn
+/// there (cut-outs, pieces that do not close) is counted as dropped.
+pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
+    let steps = ctx.settings.outline_arc_steps_per_quarter;
+    // how many pieces join each pair of points: an arc that is the only piece between its
+    // two end points is kept as an arc of the outline (its end points are corners), any
+    // other arc is cut into straight pieces
+    let mut joins: BTreeMap<PointPair, usize> = BTreeMap::new();
+    for shape in &pieces {
+        if let Shape::Line(a, b) | Shape::Arc(_, a, b) = shape {
+            *joins.entry(pair_key(a, b)).or_default() += 1;
+        }
+    }
+    let mut rings: Vec<Vec<Point>> = Vec::new();
+    let mut segments: Vec<(Point, Point)> = Vec::new();
+    let mut arcs: Vec<KeptArc> = Vec::new();
+    for shape in pieces {
+        match shape {
+            Shape::Ring(points) => rings.push(points),
+            Shape::Line(a, b) => segments.push((a, b)),
+            Shape::Arc(geometry, a, b) => {
+                let alone = joins.get(&pair_key(&a, &b)) == Some(&1);
+                let sweep = geometry
+                    .sweep_udeg()
+                    .filter(|s| s.get() != 0 && s.get().abs() < 360_000_000);
+                if let (true, true, Some(sweep)) = (alone, a != b, sweep) {
+                    segments.push((a, b));
+                    arcs.push(KeptArc {
+                        from: a,
+                        to: b,
+                        geometry,
+                        sweep,
+                    });
+                    continue;
+                }
+                let mut previous = a;
+                for p in geometry.inner_points(steps) {
+                    segments.push((previous, p));
+                    previous = p;
+                }
+                segments.push((previous, b));
+                ctx.transform("arcs of the outline (cut into straight pieces)", 1);
             }
         }
-        let mut rings: Vec<Vec<Point>> = Vec::new();
-        let mut segments: Vec<(Point, Point)> = Vec::new();
-        let mut arcs: Vec<KeptArc> = Vec::new();
-        for shape in pieces {
-            match shape {
-                Shape::Ring(points) => rings.push(points),
-                Shape::Line(a, b) => segments.push((a, b)),
-                Shape::Arc(geometry, a, b) => {
-                    let alone = joins.get(&pair_key(&a, &b)) == Some(&1);
-                    let sweep = geometry
-                        .sweep_udeg()
-                        .filter(|s| s.get() != 0 && s.get().abs() < 360_000_000);
-                    if let (true, true, Some(sweep)) = (alone, a != b, sweep) {
-                        segments.push((a, b));
-                        arcs.push(KeptArc {
-                            from: a,
-                            to: b,
-                            geometry,
-                            sweep,
-                        });
-                        continue;
-                    }
-                    let mut previous = a;
-                    for p in geometry.inner_points(steps) {
-                        segments.push((previous, p));
-                        previous = p;
-                    }
-                    segments.push((previous, b));
-                    ctx.transform("arcs of the outline (cut into straight pieces)", 1);
-                }
+    }
+    let total = rings.len() + segments.len();
+    // every closed ring that the loose lines and arcs make when joined end to end (the outline and the openings)
+    let (chains, open) = chain_rings(&segments);
+    let mut unused = open;
+    let mut candidates: Vec<Vec<Point>> = rings;
+    candidates.extend(chains);
+    let mut best: Option<Vec<Point>> = None;
+    let mut others: Vec<Vec<Point>> = Vec::new();
+    for ring in candidates {
+        let larger = match &best {
+            Some(current) => area2(&ring) > area2(current),
+            None => true,
+        };
+        if larger {
+            if let Some(previous) = best.replace(ring) {
+                others.push(previous);
             }
+        } else {
+            others.push(ring);
         }
-        let total = rings.len() + segments.len();
-        // every closed ring that the loose lines and arcs make when joined end to end (the outline and the openings)
-        let (chains, open) = chain_rings(&segments);
-        let mut unused = open;
-        let mut candidates: Vec<Vec<Point>> = rings;
-        candidates.extend(chains);
-        let mut best: Option<Vec<Point>> = None;
-        let mut others: Vec<Vec<Point>> = Vec::new();
-        for ring in candidates {
-            let larger = match &best {
-                Some(current) => area2(&ring) > area2(current),
-                None => true,
-            };
-            if larger {
-                if let Some(previous) = best.replace(ring) {
-                    others.push(previous);
+    }
+    match best {
+        Some(ring) => {
+            // a closed ring inside the largest one is an opening of the board
+            let mut cutouts: Vec<Vec<Point>> = Vec::new();
+            let mut tested = 1usize;
+            for other in others {
+                if tested >= ctx.settings.max_outline_rings {
+                    ctx.ignore("outline ring (over max_outline_rings)");
+                    unused += 1;
+                    continue;
                 }
-            } else {
-                others.push(ring);
+                tested += 1;
+                if other.len() >= 3 && other.iter().all(|p| point_in_polygon(*p, &ring)) {
+                    cutouts.push(other);
+                } else {
+                    unused += 1;
+                }
             }
+            ctx.lose(
+                "outline pieces not used (cut-outs and pieces that do not close)",
+                unused,
+            );
+            // the edges of the outline that are arcs are kept as arcs; the arcs are looked up
+            // by the pair of points they join, so that the time does not grow with the number
+            // of corners times the number of arcs
+            let by_pair = index_arcs(&arcs);
+            let outline_arcs = outline_arcs_of(&ring, &arcs, &by_pair);
+            // the arcs of the openings are cut into straight pieces
+            let mut cut_arcs = 0usize;
+            let cutouts: Vec<Vec<Point>> = cutouts
+                .into_iter()
+                .map(|opening| {
+                    let (points, cut) = cut_arcs_of(&opening, &arcs, &by_pair, steps);
+                    cut_arcs += cut;
+                    points
+                })
+                .collect();
+            if cut_arcs > 0 {
+                ctx.transform("arcs of the outline (cut into straight pieces)", cut_arcs);
+            }
+            ctx.keep("outline points", ring.len());
+            if !outline_arcs.is_empty() {
+                ctx.keep("outline arcs", outline_arcs.len());
+            }
+            if !cutouts.is_empty() {
+                ctx.keep("outline cutouts", cutouts.len());
+            }
+            board.outline = ring;
+            board.outline_arcs = outline_arcs;
+            board.outline_cutouts = cutouts;
         }
-        match best {
-            Some(ring) => {
-                // a closed ring inside the largest one is an opening of the board
-                let mut cutouts: Vec<Vec<Point>> = Vec::new();
-                let mut tested = 1usize;
-                for other in others {
-                    if tested >= ctx.settings.max_outline_rings {
-                        ctx.ignore("outline ring (over max_outline_rings)");
-                        unused += 1;
-                        continue;
-                    }
-                    tested += 1;
-                    if other.len() >= 3 && other.iter().all(|p| point_in_polygon(*p, &ring)) {
-                        cutouts.push(other);
-                    } else {
-                        unused += 1;
-                    }
-                }
-                ctx.lose(
-                    "outline pieces not used (cut-outs and pieces that do not close)",
-                    unused,
-                );
-                // the edges of the outline that are arcs are kept as arcs; the arcs are looked up
-                // by the pair of points they join, so that the time does not grow with the number
-                // of corners times the number of arcs
-                let by_pair = index_arcs(&arcs);
-                let outline_arcs = outline_arcs_of(&ring, &arcs, &by_pair);
-                // the arcs of the openings are cut into straight pieces
-                let mut cut_arcs = 0usize;
-                let cutouts: Vec<Vec<Point>> = cutouts
-                    .into_iter()
-                    .map(|opening| {
-                        let (points, cut) = cut_arcs_of(&opening, &arcs, &by_pair, steps);
-                        cut_arcs += cut;
-                        points
-                    })
-                    .collect();
-                if cut_arcs > 0 {
-                    ctx.transform("arcs of the outline (cut into straight pieces)", cut_arcs);
-                }
-                ctx.keep("outline points", ring.len());
-                if !outline_arcs.is_empty() {
-                    ctx.keep("outline arcs", outline_arcs.len());
-                }
-                if !cutouts.is_empty() {
-                    ctx.keep("outline cutouts", cutouts.len());
-                }
-                self.board.outline = ring;
-                self.board.outline_arcs = outline_arcs;
-                self.board.outline_cutouts = cutouts;
-            }
-            None => {
-                if total > 0 {
-                    ctx.lose("outline pieces that do not close", total);
-                }
+        None => {
+            if total > 0 {
+                ctx.lose("outline pieces that do not close", total);
             }
         }
     }
