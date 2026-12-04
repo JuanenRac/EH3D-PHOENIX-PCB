@@ -31,7 +31,7 @@
 | EAGLE `.scr` | `script run`, `script report` | - |
 | EAGLE ULP | いいえ | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` と `.kicad_sch` は、基板や回路図を受け取る他のコマンドでも使えます | KiCad 8: `kicad-export` |
-| KiCad 4 と 5 の `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import`（レポートのみ。設計には取り込まれません） | いいえ |
+| KiCad 4 と 5 の `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (レポート。`--to-board` は `.brd`、`.net`、`.cmp`、`.sch` から新しい基板を作ります) | いいえ |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
