@@ -59,6 +59,7 @@ mod design;
 mod dxf_export;
 mod dxf_import;
 mod eagle_deep;
+mod eagle_footprints;
 mod eagle_import;
 mod enclosure;
 mod export;
@@ -243,7 +244,7 @@ phoenix kicad-import [--settings FILE] [--lang xx] [--json] [--out FILE.json] <p
                 .json file, never over an input; a prototype. The commands that take a board or
                 a schematic also take a .kicad_pcb or a .kicad_sch file
 
-phoenix kicad-legacy-import [--config FILE] [--json] [--lang xx] [--to-board FILE] [--cmp FILE] [--footprints FILE]... <file>
+phoenix kicad-legacy-import [--config FILE] [--json] [--lang xx] [--to-board FILE] [--cmp FILE] [--footprints FILE]... [--lbr FILE]... [--symbols FILE]... <file>
 
   kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
                 before) holds, as read-only data: a schematic (.sch) with the sheets it names, a

@@ -30,7 +30,8 @@
 //! * [`legacy_sch`], [`legacy_net`], [`legacy_cmp`], [`legacy_pro`] and [`legacy_brd`]: the schematics
 //!   (`.sch`, with their sheets), the netlists (`.net`), the footprint assignments (`.cmp`), the
 //!   projects (`.pro`) and the boards (`.brd`, checked and counted) of KiCad 5 and before,
-//!   read as data for review, not into the design model (`phoenix kicad-legacy-import`); the text
+//!   read as data for review, not into the design model (`phoenix kicad-legacy-import`);
+//!   [`legacy_sch_nets`] computes the nets of a schematic with its symbol libraries; the text
 //!   must be UTF-8, and the limits of every file are read from `config/kicad.cfg`;
 //! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
 //!   titles in the eight languages of the suite.
@@ -66,6 +67,7 @@ pub mod legacy_net;
 pub mod legacy_parts;
 pub mod legacy_pro;
 pub mod legacy_sch;
+pub mod legacy_sch_nets;
 mod legacy_text;
 pub mod pcb;
 pub mod project;
@@ -98,6 +100,9 @@ pub use legacy_parts::legacy_parts_to_board;
 pub use legacy_pro::{read_legacy_project, LegacyProject};
 pub use legacy_sch::{
     read_legacy_schematic, read_legacy_schematic_tree, LegacySchematic, LegacySheet,
+};
+pub use legacy_sch_nets::{
+    legacy_schematic_nets, LegacySchematicNet, LegacySchematicNets, LegacySymbolLibrary,
 };
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
