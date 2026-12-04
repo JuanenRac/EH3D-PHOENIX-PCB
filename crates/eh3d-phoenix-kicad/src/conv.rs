@@ -4,8 +4,9 @@
 //! decimals) into integer nanometres and micro-degrees.
 //!
 //! KiCad's y axis points down and the design model's points up, so every position read from a
-//! file goes through [`to_model`], which turns y; angles keep their sign (a positive angle is a
-//! counter-clockwise turn on the screen in both).
+//! file goes through [`to_model`], which turns y; rotations keep their sign (a positive angle is
+//! a counter-clockwise turn on the screen in both). The angle of a drawn arc of the older forms is
+//! the exception: it is positive clockwise.
 
 use std::collections::BTreeMap;
 
