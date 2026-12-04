@@ -509,11 +509,10 @@ impl Scene {
         if board.outline.len() >= 2 {
             let item = b.item(ItemKind::Outline, "outline", None);
             // the outline, with its arcs cut into the chords they are drawn as, and then every
-            // opening inside it with the same look
+            // opening inside it, its arcs cut the same way, with the same look
             let outline = board.outline_polygon(&ArcSettings::current());
-            for ring in std::iter::once(&outline)
-                .chain(board.outline_cutouts.iter().filter(|c| c.len() >= 3))
-            {
+            let cutouts = board.cutout_polygons(&ArcSettings::current());
+            for ring in std::iter::once(&outline).chain(cutouts.iter().filter(|c| c.len() >= 3)) {
                 b.push(
                     Shape::Polygon {
                         points: ring.iter().map(|p| pt(*p)).collect(),
@@ -1096,6 +1095,36 @@ mod tests {
                 _ => None,
             });
         assert_eq!(points, Some(82));
+    }
+
+    #[test]
+    fn the_arcs_of_the_openings_are_drawn_as_the_chords_they_are_cut_into() {
+        // the strip of the test above, here as an opening inside a plain square outline
+        let mm = |x: i64, y: i64| Point::from_nm(x * 1_000_000, y * 1_000_000).unwrap();
+        let mut board = sample::board();
+        board.outline = vec![mm(-10, -10), mm(20, -10), mm(20, 20), mm(-10, 20)];
+        board.outline_arcs.clear();
+        board.outline_cutouts.clear();
+        board.cutout_arcs.clear();
+        board.push_cutout(
+            vec![mm(0, 0), mm(10, 0), mm(10, 2), mm(0, 2)],
+            &[eh3d_phoenix_board::OutlineArc {
+                edge: 0,
+                sweep: Udeg::new(180_000_000).unwrap(),
+            }],
+        );
+        let scene = Scene::from_board(&board, &ViewerSettings::default()).unwrap();
+        let layer = scene.layer_of_role(Role::Outline).unwrap();
+        let points: Vec<usize> = scene
+            .prims
+            .iter()
+            .filter(|p| p.layer == layer)
+            .filter_map(|p| match &p.shape {
+                Shape::Polygon { points } => Some(points.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(points, vec![4, 82]);
     }
 
     #[test]
