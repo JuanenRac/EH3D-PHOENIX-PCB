@@ -59,6 +59,7 @@ mod design;
 mod dxf_export;
 mod dxf_import;
 mod eagle_deep;
+mod eagle_import;
 mod enclosure;
 mod export;
 mod fabpack;
@@ -683,6 +684,12 @@ phoenix eagle-convert <dru-to-rules|rules-to-dru|cam-to-profile|layers|variants|
                 profiles, the table of the layers and the variants and attributes of parts, each
                 with the list of what has no equivalent; written only to a new file, a prototype,
                 run `phoenix eagle-convert` alone for its options
+
+phoenix eagle-import [--sch FILE] [--to-board FILE] [--json] [--lang xx] <board.brd>
+
+  eagle-import  turn an EAGLE board (XML, or binary of versions 3 to 5) into a board of the design
+                model and write it to a new file, with a code for what is not read; the files are
+                only read, run `phoenix eagle-import` alone for its options
 
 phoenix view [--settings FILE] [--lang xx] [<board or schematic>]
 phoenix view --summary <file>  |  phoenix view --snapshot OUT.svg <file>  |  phoenix view --bench
