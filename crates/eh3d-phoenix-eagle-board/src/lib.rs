@@ -36,9 +36,11 @@ mod signature;
 mod writer;
 
 pub use codes::{
-    diagnostic, title, ITEM_LEFT_OUT, ITEM_SIMPLIFIED, NOT_READ, REGISTRY, TITLES, TITLE_LANGUAGES,
-    UNREADABLE,
+    diagnostic, title, ITEM_LEFT_OUT, ITEM_SIMPLIFIED, NOT_READ, OPTION_UNUSABLE, OUTPUT_UNUSABLE,
+    REGISTRY, TITLES, TITLE_LANGUAGES, UNREADABLE,
 };
+/// What the readers report with.
+pub use eh3d_diagnostic::{Diagnostic, Severity};
 pub use library::write_library;
 pub use limits::EagleLimits;
 pub use reader::{read_board, read_board_with_limits, ReadBoard};
