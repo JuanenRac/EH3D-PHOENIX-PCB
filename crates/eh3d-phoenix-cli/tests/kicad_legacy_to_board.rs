@@ -149,6 +149,68 @@ fn a_netlist_gives_components_pads_and_nets_and_says_what_is_missing() {
     assert!(!Path::new(&other).exists());
 }
 
+const SCH: &str = "EESchema Schematic File Version 4\n$Comp\nL Device:R R1\nU 1 1 A1\nP 1000 1000\n\t1    1000 1000\n\t1    0    0    -1\nF 2 \"Lib:R_0603\" H 0 0 50 0001 C CNN\n$EndComp\n$Comp\nL Device:R R2\nU 1 1 A2\nP 3000 1000\n\t1    3000 1000\n\t1    0    0    -1\nF 2 \"Lib:R_0603\" H 0 0 50 0001 C CNN\n$EndComp\nWire Wire Line\n\t1000 850 3000 850\nText GLabel 2000 850 0 50 Input ~ 0\nSIG\n$EndSCHEMATC\n";
+
+const SYMBOLS: &str = "EESchema-LIBRARY Version 2.4\nDEF Device_R R 0 0 N Y 1 F N\nDRAW\nX ~ 1 0 150 50 D 50 50 1 1 P\nX ~ 2 0 -150 50 U 50 50 1 1 P\nENDDRAW\nENDDEF\n#End Library\n";
+
+const LBR: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<eagle version=\"9.6.2\"><drawing><layers><layer number=\"1\" name=\"Top\" color=\"4\" fill=\"1\" visible=\"yes\" active=\"yes\"/></layers><library><packages><package name=\"R_0603\"><smd name=\"1\" x=\"-0.8\" y=\"0\" dx=\"0.8\" dy=\"0.9\" layer=\"1\"/><smd name=\"2\" x=\"0.8\" y=\"0\" dx=\"0.8\" dy=\"0.9\" layer=\"1\"/></package></packages><symbols/><devicesets/></library></drawing></eagle>\n";
+
+#[test]
+fn the_nets_of_a_schematic_reach_a_board_with_pads_of_an_eagle_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let [sch, symbols, library, target] =
+        ["a.sch", "a-cache.lib", "a.lbr", "board.json"].map(|n| path_in(dir.path(), n));
+    fs::write(&sch, SCH).unwrap();
+    fs::write(&symbols, SYMBOLS).unwrap();
+    fs::write(&library, LBR).unwrap();
+    // the nets alone: nothing is written and nothing is left apart
+    let (code, out, err) = command(&["kicad-legacy-import", "--json", "--symbols", &symbols, &sch]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["computed"]["nets"][0]["name"], "SIG");
+    assert_eq!(
+        value["computed"]["nets"][0]["pins"],
+        serde_json::json!(["R1.1", "R2.1"])
+    );
+
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--json",
+        "--symbols",
+        &symbols,
+        "--lbr",
+        &library,
+        "--to-board",
+        &target,
+        &sch,
+    ]);
+    // there is no outline, so the board is not whole
+    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["board"]["kept"]["components"], 2);
+    assert_eq!(value["board"]["kept"]["pad nets"], 2);
+    assert_eq!(value["board"]["kept"]["nets"], 1);
+
+    // the options say what they need
+    let (code, _, _) = command(&["kicad-legacy-import", "--lbr", &library, &sch]);
+    assert_eq!(code, 2);
+    let net = path_in(dir.path(), "a.net");
+    fs::write(&net, NET).unwrap();
+    let (code, _, err) = command(&["kicad-legacy-import", "--symbols", &symbols, &net]);
+    assert_eq!(code, 2, "{err}");
+    let other = path_in(dir.path(), "other.json");
+    let (code, _, err) = command(&[
+        "kicad-legacy-import",
+        "--lbr",
+        &symbols,
+        "--to-board",
+        &other,
+        &sch,
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(!Path::new(&other).exists());
+}
+
 /// The `.brd` files of a folder and of the folders inside it.
 fn boards_under(folder: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(folder) else {

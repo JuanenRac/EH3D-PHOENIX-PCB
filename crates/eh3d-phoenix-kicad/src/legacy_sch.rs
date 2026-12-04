@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Schematics of KiCad 4 and 5: a `.sch` file whose first line is
 //! `EESchema Schematic File Version N`, read as data for review (what the sheet holds), not into
-//! the schematic model: the nets are not computed and nothing is merged into a design.
+//! the schematic model: nothing is merged into a design. The nets are computed apart, from this
+//! reading and the symbol libraries (`legacy_sch_nets`).
 //!
 //! The file is line-based text, written from the public description of the format:
 //!
@@ -78,6 +79,11 @@ pub struct LegacyComponent {
     pub fields: Vec<LegacyField>,
     /// The lines `AR` (one for each sheet that uses the symbol).
     pub alternate_references: usize,
+    /// The path and the reference of each line `AR` that gives both.
+    pub sheet_references: Vec<(String, String)>,
+    /// The matrix of the symbol (`x1 y1 x2 y2`): a point `(x, y)` of the library (y up) is at
+    /// `(px + x1*x + y1*y, py + x2*x + y2*y)` on the sheet (y down).
+    pub matrix: Option<[i64; 4]>,
     /// The line of `$Comp`.
     pub line: usize,
 }
@@ -207,6 +213,10 @@ pub struct LegacySheet {
     pub depth: usize,
     /// The index of the sheet that uses it, `None` for the first sheet.
     pub parent: Option<usize>,
+    /// The index of the sheet symbol of the parent that uses it.
+    pub parent_symbol: usize,
+    /// The timestamps of the sheet symbols down to this sheet (`/A/B`), empty for the first.
+    pub path: String,
     /// The version of the file.
     pub version: u32,
     /// The libraries the file lists (`LIBS:`).
@@ -409,6 +419,12 @@ fn parse_field(w: &[String], line: usize, notes: &mut Notes) -> Option<LegacyFie
     })
 }
 
+/// The text between `marker` and the next quote.
+fn quoted_after(line: &str, marker: &str) -> Option<String> {
+    let rest = &line[line.find(marker)? + marker.len()..];
+    Some(rest[..rest.find('"')?].to_owned())
+}
+
 fn parse_comp(
     reader: &mut LineReader,
     sheet: &mut LegacySheet,
@@ -424,7 +440,13 @@ fn parse_comp(
     let mut named = false;
     while let Some((n, raw)) = block_line(reader, "$EndComp", "$Comp")? {
         if raw.starts_with(char::is_whitespace) {
-            // the place and the matrix of the symbol: known, not kept
+            // the place (three numbers, not kept) and the matrix of the symbol
+            let numbers: Vec<Option<i64>> = raw.split_whitespace().map(int).collect();
+            if let [Some(a), Some(b), Some(c2), Some(d)] = numbers[..] {
+                if [a, b, c2, d].iter().all(|v| (-1..=1).contains(v)) {
+                    c.matrix = Some([a, b, c2, d]);
+                }
+            }
             continue;
         }
         let w = match tokens(raw) {
@@ -468,7 +490,20 @@ fn parse_comp(
                 Some(at) => c.at = at,
                 None => notes.invalid(n, "symbol place", "two whole numbers expected"),
             },
-            "AR" => c.alternate_references += 1,
+            "AR" => {
+                c.alternate_references += 1;
+                if let (Some(path), Some(reference)) =
+                    (quoted_after(raw, "Path=\""), quoted_after(raw, "Ref=\""))
+                {
+                    room(
+                        c.sheet_references.len(),
+                        "the number of references of a symbol",
+                        settings,
+                        n,
+                    )?;
+                    c.sheet_references.push((path, reference));
+                }
+            }
             "F" => {
                 if let Some(field) = parse_field(&w, n, notes) {
                     room(
@@ -833,15 +868,20 @@ struct Pending {
     parent: usize,
     depth: usize,
     trail: Vec<String>,
+    symbol: usize,
+    path: String,
 }
 
 fn children(sheet: &LegacySheet, index: usize, depth: usize, trail: &[String]) -> Vec<Pending> {
     sheet
         .sheet_refs
         .iter()
+        .enumerate()
         .rev()
-        .filter(|r| !r.file.is_empty())
-        .map(|r| Pending {
+        .filter(|(_, r)| !r.file.is_empty())
+        .map(|(symbol, r)| Pending {
+            symbol,
+            path: format!("{}/{}", sheet.path, r.timestamp),
             file: r.file.clone(),
             name: r.name.clone(),
             parent: index,
@@ -937,6 +977,8 @@ pub fn read_legacy_schematic_tree(
         sheet.name = p.name.clone();
         sheet.depth = p.depth;
         sheet.parent = Some(p.parent);
+        sheet.parent_symbol = p.symbol;
+        sheet.path = p.path.clone();
         let index = sheets.len();
         let mut trail = p.trail.clone();
         trail.push(key);
