@@ -7,7 +7,9 @@
 //! The kind of the file is told from its first lines, not from its name. Without `--to-board`
 //! nothing is merged into a board or a schematic and nothing is written: the files are only read.
 //! `--to-board FILE` reads a board (`.brd`) into the design model and writes it to a new file (an
-//! existing file, and the input, are refused). The limits come from
+//! existing file, and the input, are refused). A netlist, a `.cmp` or a schematic also makes a
+//! board with `--to-board`: its components on a grid, with the pads of the libraries given with
+//! `--footprints` and, from a netlist, the nets. The limits come from
 //! `config/kicad.cfg` (or the file given with `--config`), and every finding is listed with its
 //! code (`PHOENIX-KICAD-nnn`, in the language of `--lang`).
 //!
@@ -24,8 +26,9 @@ use std::path::Path;
 use eh3d_phoenix_gerber::codes::{GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, OPTION_INVALID};
 use eh3d_phoenix_kicad::legacy_sch::{LegacyLabelKind, LegacyLineKind};
 use eh3d_phoenix_kicad::{
-    is_safe_relative_name, read_legacy_board, read_legacy_info, sequential_ids, title, KicadError,
-    KicadSettings, Language, LegacyBoardRead, LegacyInfo, LegacySchematic, LegacySheet,
+    is_safe_relative_name, legacy_parts_to_board, read_legacy_board, read_legacy_footprints,
+    read_legacy_info, sequential_ids, title, KicadError, KicadSettings, Language, LegacyBoardRead,
+    LegacyInfo, LegacySchematic, LegacySheet,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
@@ -33,7 +36,8 @@ use serde_json::{json, Value};
 use crate::gerber_import::write_new;
 
 pub(crate) const USAGE: &str = "\
-phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board FILE] <file>
+phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board FILE]
+                            [--cmp FILE] [--footprints FILE]... <file>
 
   kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
                        before) holds, as read-only data: a schematic (.sch) with the sheets it
@@ -41,8 +45,12 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
                        or a board (.brd, checked and counted); the kind is told from the first
                        lines of the file; without --to-board nothing is written and nothing is
                        merged into a design
-  --to-board FILE      read a board (.brd) into the design model and write it to a new file (an
-                       existing file is never replaced)
+  --to-board FILE      write a new board of the design model (an existing file is never
+                       replaced): a .brd is read whole; a .net, .cmp or .sch gives its
+                       components on a grid, and a .net its nets
+  --cmp FILE           with --to-board of a .net or .sch: the footprint assignments to use
+  --footprints FILE    with --to-board of a .net, .cmp or .sch: a footprint library (.mod) the
+                       pads come from; may be given more than once
   --config FILE        the limits (default: config/kicad.cfg when it exists): size, components,
                        items, sheets, depth, length of a line and findings kept
   --json               print the report as JSON (schema phoenix-kicad-legacy-import/1)
@@ -64,6 +72,8 @@ struct Options {
     langs: Option<(Lang, Language)>,
     config: Option<String>,
     to_board: Option<String>,
+    cmp: Option<String>,
+    footprints: Vec<String>,
     inputs: Vec<String>,
 }
 
@@ -88,6 +98,8 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
             }
             "--config" => o.config = Some(value("--config")?),
             "--to-board" => o.to_board = Some(value("--to-board")?),
+            "--cmp" => o.cmp = Some(value("--cmp")?),
+            "--footprints" => o.footprints.push(value("--footprints")?),
             other if other.starts_with("--") => {
                 return Err(GbrError::new(
                     OPTION_INVALID,
@@ -99,6 +111,9 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
     }
     if o.inputs.len() > 1 {
         return Err(bad("one file at a time"));
+    }
+    if o.to_board.is_none() && (o.cmp.is_some() || !o.footprints.is_empty()) {
+        return Err(bad("--cmp and --footprints need --to-board"));
     }
     Ok(o)
 }
@@ -519,18 +534,83 @@ fn report_text(info: &LegacyInfo, language: Language) -> String {
     text
 }
 
-/// The board of a `.brd` file, ready to be written: what was read, and its canonical text.
+/// A diagnostic of a reader as the command prints it.
+fn diagnostic_message(code: Option<&str>, message: &str, language: Language) -> String {
+    let code = code.unwrap_or("");
+    let head = title(code, language).unwrap_or("");
+    format!("{code}: {head}: {message}")
+}
+
+/// The board of a netlist, of the assignments or of a schematic, with the files of `--cmp` and
+/// `--footprints`.
+fn parts_board(
+    info: &LegacyInfo,
+    options: &Options,
+    settings: &KicadSettings,
+    (lang, language): (Lang, Language),
+    new_id: &mut dyn FnMut() -> eh3d_phoenix_board::Id,
+) -> Result<LegacyBoardRead, String> {
+    let read = |path: &str| read_input(path, settings.max_file_bytes).map_err(|e| e.message(lang));
+    let assignments = match &options.cmp {
+        None => None,
+        Some(path) => {
+            let found = read_legacy_info(&read(path)?, "", settings, &mut |_| None)
+                .map_err(|e| kicad_message(&e, language))?;
+            if !matches!(found, LegacyInfo::Assignments(_)) || found.finding_count() > 0 {
+                return Err(kicad_message(
+                    &KicadError::NotKicad {
+                        expected: "footprint assignments (.cmp) with nothing wrong".to_owned(),
+                        found: path.clone(),
+                    },
+                    language,
+                ));
+            }
+            Some(found)
+        }
+    };
+    // the option is the request: no setting is needed
+    let allowed = KicadSettings {
+        legacy_formats: true,
+        ..settings.clone()
+    };
+    let mut libraries = Vec::new();
+    for path in &options.footprints {
+        let library = read_legacy_footprints(&read(path)?, &allowed, new_id)
+            .map_err(|d| diagnostic_message(d.code.as_deref(), &d.message, language))?;
+        libraries.extend(library.footprints);
+    }
+    match legacy_parts_to_board(info, assignments.as_ref(), &libraries, settings, new_id) {
+        Some(made) => made.map_err(|d| diagnostic_message(d.code.as_deref(), &d.message, language)),
+        None => Err(GbrError::new(
+            OPTION_INVALID,
+            "--to-board needs a .brd, .net, .cmp or .sch file".to_owned(),
+        )
+        .message(lang)),
+    }
+}
+
+/// The board of the file, ready to be written: what was read, and its canonical text.
 fn board_of(
     bytes: &[u8],
+    info: &LegacyInfo,
+    options: &Options,
     settings: &KicadSettings,
-    language: Language,
+    (lang, language): (Lang, Language),
 ) -> Result<(LegacyBoardRead, String), String> {
     let mut ids = sequential_ids().map_err(|e| kicad_message(&e, language))?;
-    let made = read_legacy_board(bytes, settings, &mut ids).map_err(|d| {
-        let code = d.code.as_deref().unwrap_or("");
-        let head = title(code, language).unwrap_or("");
-        format!("{code}: {head}: {}", d.message)
-    })?;
+    let made = if matches!(info, LegacyInfo::Board(_)) {
+        if options.cmp.is_some() || !options.footprints.is_empty() {
+            return Err(GbrError::new(
+                OPTION_INVALID,
+                "a .brd holds its footprints: --cmp and --footprints are not used".to_owned(),
+            )
+            .message(lang));
+        }
+        read_legacy_board(bytes, settings, &mut ids)
+            .map_err(|d| diagnostic_message(d.code.as_deref(), &d.message, language))?
+    } else {
+        parts_board(info, options, settings, (lang, language), &mut ids)?
+    };
     let text = made
         .board
         .to_bytes()
@@ -657,10 +737,6 @@ pub(crate) fn kicad_legacy_import_command(
         None => None,
         Some(target) => {
             let refused = |why: &str| GbrError::new(OPTION_INVALID, why.to_owned()).message(lang);
-            if !matches!(info, LegacyInfo::Board(_)) {
-                let _ = writeln!(err, "error {}", refused("--to-board needs a board (.brd)"));
-                return 2;
-            }
             if !options.inputs.contains(target) && Path::new(target).exists() {
                 let _ = writeln!(
                     err,
@@ -669,7 +745,7 @@ pub(crate) fn kicad_legacy_import_command(
                 );
                 return 2;
             }
-            match board_of(&bytes, &settings, language) {
+            match board_of(&bytes, &info, &options, &settings, (lang, language)) {
                 Ok((made, text)) => Some((made, target.clone(), text)),
                 Err(message) => {
                     let _ = writeln!(err, "error {message}");
