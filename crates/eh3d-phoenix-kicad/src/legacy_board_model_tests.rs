@@ -267,3 +267,42 @@ fn other_codings_and_limits_are_refused_and_no_cut_panics() {
         let _ = read_legacy_board(BRD.replace(from, to).as_bytes(), &settings, &mut ids);
     }
 }
+
+#[test]
+fn the_silkscreen_of_the_board_and_of_the_footprints_is_read() {
+    let text = "PCBNEW-BOARD Version 1\n$GENERAL\nUnits mm\n$EndGENERAL\n\
+$DRAWSEGMENT\nPo 0 0 0 10 0 0.1\nDe 21 0 0 0 0\n$EndDRAWSEGMENT\n\
+$DRAWSEGMENT\nPo 3 5 5 7 5 0.1\nDe 20 0 0 0 0\n$EndDRAWSEGMENT\n\
+$TEXTPCB\nTe \"REV A\"\nPo 5 8 1 1 0.15 0\nDe 21 1 0 Normal\n$EndTEXTPCB\n\
+$MODULE M\nPo 20 10 900 15 00000000 00000000 ~~\nLi M\n\
+T0 0 -2 1 1 900 0.15 N V 21 N \"U1\"\nT1 0 2 1 1 900 0.15 N I 21 N \"x\"\n\
+DS 0 0 1 0 0.1 21\nDC 0 0 1 0 0.1 21\n\
+DP 0 0 0 0 3 0.1 21\nDl 0 0\nDl 1 0\nDl 1 1\n\
+$EndMODULE M\n$EndBOARD\n";
+    // only the board itself without the setting
+    assert_eq!(read(text).board.silkscreen.len(), 3);
+    let asked = KicadSettings {
+        footprint_silk: true,
+        ..KicadSettings::default()
+    };
+    let mut ids = sequential_ids().unwrap();
+    let made = read_legacy_board(text.as_bytes(), &asked, &mut ids).unwrap();
+    // the line, the circle and the text of the board, and the shown reference, the line, the
+    // circle and the polygon of the footprint
+    assert_eq!(made.board.silkscreen.len(), 7);
+    // the circles are four quarter arcs each
+    let round = made
+        .board
+        .silkscreen
+        .values()
+        .filter(|item| {
+            matches!(item, eh3d_phoenix_board::SilkItem::Stroke { path, .. }
+                if path.len() == 4 && path.iter().all(|s| matches!(s, Segment::Arc { .. })))
+        })
+        .count();
+    assert_eq!(round, 2);
+    assert_eq!(
+        dropped(&made, "footprint graphics, texts and 3D models"),
+        None
+    );
+}

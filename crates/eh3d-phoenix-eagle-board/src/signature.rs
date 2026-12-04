@@ -64,6 +64,14 @@ pub fn signature(board: &Board) -> Vec<String> {
             cutout.iter().map(|p| pt(*p)).collect::<Vec<_>>().join(" ")
         ));
     }
+    for (edge, sweep) in board.usable_outline_arcs() {
+        lines.push(format!("outline arc {edge} {}", sweep.get()));
+    }
+    for (cutout, arcs) in board.usable_cutout_arcs() {
+        for (edge, sweep) in arcs {
+            lines.push(format!("cutout arc {cutout} {edge} {}", sweep.get()));
+        }
+    }
     for fp in board.footprints.values() {
         lines.push(format!("footprint {}", fp.name));
         for pad in fp.pads.values() {

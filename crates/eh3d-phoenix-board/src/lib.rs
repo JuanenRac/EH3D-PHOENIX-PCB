@@ -44,6 +44,6 @@ pub use model::{
     PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone,
 };
 pub use ops::{History, OpError, Operation, Step};
-pub use outline_arc::{arc_chords, ArcSettings, ArcSettingsGuard, OutlineArc};
+pub use outline_arc::{arc_chords, ArcSettings, ArcSettingsGuard, CutoutArc, OutlineArc};
 pub use rules_more::PadCheckWork;
 pub use silk::{DrawError, Drawn, SilkItem};

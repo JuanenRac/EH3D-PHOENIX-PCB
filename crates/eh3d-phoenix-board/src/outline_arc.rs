@@ -39,6 +39,39 @@ pub struct OutlineArc {
     pub sweep: Udeg,
 }
 
+/// An arc of an opening of the board: the edge of cutout `cutout` (its index in
+/// `Board::outline_cutouts`) that starts at corner `edge` and ends at the next corner of that
+/// cutout is a circular arc of the signed sweep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CutoutArc {
+    /// The index of the cutout in `Board::outline_cutouts`.
+    pub cutout: u32,
+    /// The index in that cutout of the corner where the edge starts.
+    pub edge: u32,
+    /// The sweep of the arc from the first corner to the next; positive is counter-clockwise.
+    pub sweep: Udeg,
+}
+
+/// The closed ring `ring` with the points of each arc of `arcs` (by the corner where the edge
+/// starts) between the two corners of its edge.
+fn ring_polygon(
+    ring: &[Point],
+    arcs: Option<&BTreeMap<usize, Udeg>>,
+    settings: &ArcSettings,
+) -> Vec<Point> {
+    let n = ring.len();
+    let mut out: Vec<Point> = Vec::with_capacity(n);
+    for i in 0..n {
+        let (start, end) = (ring[i], ring[(i + 1) % n]);
+        out.push(start);
+        if let Some(sweep) = arcs.and_then(|a| a.get(&i)) {
+            out.extend(arc_interior(start, end, *sweep, settings));
+        }
+    }
+    out
+}
+
 /// How an arc of the outline is cut into chords, read from `config/outline_arcs.cfg`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArcSettings {
@@ -264,16 +297,63 @@ impl Board {
         if self.outline_arcs.is_empty() || n < 3 {
             return self.outline.clone();
         }
-        let arcs = self.usable_outline_arcs();
-        let mut out: Vec<Point> = Vec::with_capacity(n);
-        for i in 0..n {
-            let (start, end) = (self.outline[i], self.outline[(i + 1) % n]);
-            out.push(start);
-            if let Some(sweep) = arcs.get(&i) {
-                out.extend(arc_interior(start, end, *sweep, settings));
+        ring_polygon(&self.outline, Some(&self.usable_outline_arcs()), settings)
+    }
+
+    /// Adds an opening of the board with its arcs (`edge` counts the corners of `corners`).
+    pub fn push_cutout(&mut self, corners: Vec<Point>, arcs: &[OutlineArc]) {
+        // a board cannot hold more cutouts than the index counts; the arcs would be lost, not
+        // given to another cutout
+        if let Ok(cutout) = u32::try_from(self.outline_cutouts.len()) {
+            self.cutout_arcs.extend(arcs.iter().map(|a| CutoutArc {
+                cutout,
+                edge: a.edge,
+                sweep: a.sweep,
+            }));
+        }
+        self.outline_cutouts.push(corners);
+    }
+
+    /// The arcs of the cutouts that can be used: for each cutout that has some, by the index of
+    /// the corner where the edge starts, the first arc of the edge that has a shape.
+    pub fn usable_cutout_arcs(&self) -> BTreeMap<usize, BTreeMap<usize, Udeg>> {
+        let mut out: BTreeMap<usize, BTreeMap<usize, Udeg>> = BTreeMap::new();
+        for arc in &self.cutout_arcs {
+            let (cutout, edge) = (arc.cutout as usize, arc.edge as usize);
+            let Some(ring) = self.outline_cutouts.get(cutout) else {
+                continue;
+            };
+            let n = ring.len();
+            if n < 3 || edge >= n {
+                continue;
+            }
+            let as_outline = OutlineArc {
+                edge: arc.edge,
+                sweep: arc.sweep,
+            };
+            let (start, end) = (ring[edge], ring[(edge + 1) % n]);
+            if arc_problem(n, &as_outline, Some(start), Some(end)).is_none() {
+                out.entry(cutout)
+                    .or_default()
+                    .entry(edge)
+                    .or_insert(arc.sweep);
             }
         }
         out
+    }
+
+    /// The cutouts as polygons of straight edges, in the order of `outline_cutouts`: each with
+    /// the points of its arcs, cut as [`Board::outline_polygon`] cuts them.
+    pub fn cutout_polygons(&self, settings: &ArcSettings) -> Vec<Vec<Point>> {
+        if self.cutout_arcs.is_empty() {
+            return self.outline_cutouts.clone();
+        }
+        let arcs = self.usable_cutout_arcs();
+        self.outline_cutouts
+            .iter()
+            .enumerate()
+            .map(|(k, ring)| ring_polygon(ring, arcs.get(&k), settings))
+            .collect()
     }
 
     /// The box of the board outline as `[x0, y0, x1, y1]` in nanometres: its corners and, for
@@ -349,6 +429,36 @@ impl Board {
                 ));
             }
             seen.insert(arc.edge);
+        }
+        let mut taken: BTreeSet<(u32, u32)> = BTreeSet::new();
+        for (i, arc) in self.cutout_arcs.iter().enumerate() {
+            let Some(ring) = self.outline_cutouts.get(arc.cutout as usize) else {
+                out.push(format!(
+                    "cutout arc {}: cutout {} does not exist",
+                    i + 1,
+                    u64::from(arc.cutout) + 1
+                ));
+                continue;
+            };
+            let corners = ring.len();
+            let at = |k: usize| ring.get(k).copied();
+            let as_outline = OutlineArc {
+                edge: arc.edge,
+                sweep: arc.sweep,
+            };
+            let (start, end) = (
+                at(arc.edge as usize),
+                at((arc.edge as usize + 1) % corners.max(1)),
+            );
+            if let Some(why) = arc_problem(corners, &as_outline, start, end) {
+                out.push(format!("cutout arc {}: {why}", i + 1));
+            } else if !taken.insert((arc.cutout, arc.edge)) {
+                out.push(format!(
+                    "cutout arc {}: edge {} already has an arc",
+                    i + 1,
+                    arc.edge
+                ));
+            }
         }
         out
     }
@@ -484,6 +594,44 @@ mod tests {
         assert_eq!(
             plain.outline_polygon(&ArcSettings::default()),
             plain.outline
+        );
+    }
+
+    #[test]
+    fn a_round_opening_keeps_its_arcs_and_its_polygon_follows_them() {
+        let mut board = rounded_corner_board();
+        // a circle of radius 1 mm about (4, 4) as four quarter turns
+        let corners = vec![
+            pt(5 * MM, 4 * MM),
+            pt(4 * MM, 5 * MM),
+            pt(3 * MM, 4 * MM),
+            pt(4 * MM, 3 * MM),
+        ];
+        let arcs: Vec<OutlineArc> = (0..4)
+            .map(|edge| OutlineArc {
+                edge,
+                sweep: deg(90),
+            })
+            .collect();
+        board.push_cutout(corners.clone(), &arcs);
+        assert!(board.outline_arc_problems().is_empty());
+        let flat = board.cutout_polygons(&ArcSettings::default());
+        assert_eq!(flat.len(), 1);
+        // 18 chords for each quarter of radius 1 mm
+        assert_eq!(flat[0].len(), 4 * 18);
+        for p in &flat[0] {
+            let r = ((p.x_nm.get() - 4 * MM) as f64).hypot((p.y_nm.get() - 4 * MM) as f64);
+            assert!((r - 1e6).abs() <= 0.8, "{r}");
+        }
+        // an arc of a cutout that is not there is a problem and is not used
+        board.cutout_arcs[0].cutout = 7;
+        assert_eq!(board.outline_arc_problems().len(), 1);
+        assert_eq!(board.usable_cutout_arcs()[&0].len(), 3);
+        // without arcs the polygons are the corners
+        board.cutout_arcs.clear();
+        assert_eq!(
+            board.cutout_polygons(&ArcSettings::default()),
+            vec![corners]
         );
     }
 

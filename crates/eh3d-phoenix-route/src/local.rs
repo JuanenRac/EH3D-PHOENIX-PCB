@@ -198,6 +198,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         outline,
         outline_cutouts,
         outline_arcs,
+        cutout_arcs,
         layers,
         copper_stack,
         nets,
@@ -215,6 +216,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
         || *outline_arcs != after.outline_arcs
+        || *cutout_arcs != after.cutout_arcs
         || *layers != after.layers
         || *copper_stack != after.copper_stack
         || *nets != after.nets
@@ -370,6 +372,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         outline: board.outline.clone(),
         outline_cutouts: board.outline_cutouts.clone(),
         outline_arcs: board.outline_arcs.clone(),
+        cutout_arcs: board.cutout_arcs.clone(),
         layers: board.layers.clone(),
         copper_stack: board.copper_stack.clone(),
         nets,

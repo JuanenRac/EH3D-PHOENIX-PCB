@@ -4,22 +4,25 @@
 //!
 //! What is read: the copper layers (from `LayerCount`), the nets (`$EQUIPOT`), the footprints with
 //! their pads and the net of each pad (`$MODULE`, `$PAD`), the tracks and vias (`$TRACK`), the
-//! zones (`$CZONE_OUTLINE`: outline, openings, clearance and priority) and the outline drawn on
-//! the edge layer (`$DRAWSEGMENT`: lines, arcs and circles). Lengths are tenths of a mil unless
+//! zones (`$CZONE_OUTLINE`: outline, openings, clearance and priority), the outline drawn on
+//! the edge layer (`$DRAWSEGMENT`: lines, arcs and circles) and the silkscreen of the board
+//! (`$DRAWSEGMENT` and `$TEXTPCB` on layers 20 and 21; with `footprint_silk` the drawings and
+//! shown texts of the footprints too). Lengths are tenths of a mil unless
 //! `$GENERAL` says `Units mm`; they become whole nanometres with the y axis turned to point up.
 //! Angles are tenths of a degree; the angle of a drawn arc is positive clockwise as seen.
 //!
 //! The file is first checked as a whole ([`crate::check_legacy_board`]): its coding (UTF-8 only),
 //! its blocks and the limits of the settings. What the model cannot hold is counted in the quality
-//! report and never left out in silence: silkscreen and other drawings, texts, footprint graphics,
+//! report and never left out in silence: other drawings and texts, footprint graphics,
 //! copper without a net and keep-out areas. A board that does not hold together is refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::{
-    pours_in_conflict, Board, Component, DrillSlot, Footprint, Id, LayerKind, Net, Pad, PadMargins,
-    PadNet, PadShape, Segment, Side, Track, Via, Zone,
+    placed_point, pours_in_conflict, text_origin, Board, Component, DrillSlot, Footprint, HAlign,
+    Id, LayerKind, Net, Pad, PadMargins, PadNet, PadShape, Segment, Side, SilkItem, Track, VAlign,
+    Via, Zone,
 };
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -31,7 +34,7 @@ use crate::layers::LayerMap;
 use crate::legacy_brd::check_legacy_board;
 use crate::legacy_mod::scaled;
 use crate::legacy_text::{over, strict_text, tokens, LineReader};
-use crate::pcb::{chain_edge, Shape as EdgeShape};
+use crate::pcb::{chain_edge, shape_path, Shape as EdgeShape};
 use crate::settings::KicadSettings;
 
 /// The number of the edge layer.
@@ -528,6 +531,11 @@ impl Reader {
             })
             .count()
             + block.children.iter().filter(|c| c.name != "PAD").count();
+        let extras = if ctx.settings.footprint_silk {
+            extras.saturating_sub(self.module_silk(block, at, angle, &reference, &value, ctx))
+        } else {
+            extras
+        };
         if extras > 0 {
             ctx.lose("footprint graphics, texts and 3D models", extras);
         }
@@ -587,6 +595,215 @@ impl Reader {
                     net,
                 });
             }
+        }
+    }
+
+    /// A stroke of the silkscreen on layer 20 or 21; false when it cannot be one.
+    fn stroke(&mut self, layer: i64, width: i64, path: Vec<Segment>, ctx: &mut Ctx) -> bool {
+        let name = u32::try_from(layer).ok().and_then(Self::technical);
+        let (Some(name @ ("B.SilkS" | "F.SilkS")), Ok(width)) = (name, Nm::new(width)) else {
+            return false;
+        };
+        if width.get() <= 0 || path.is_empty() {
+            return false;
+        }
+        if self.board.silkscreen.len() >= ctx.settings.max_items {
+            ctx.ignore("silkscreen item (over max_items)");
+            return false;
+        }
+        let layer = self.layers.intern(name, ctx);
+        let id = ctx.id();
+        self.board
+            .silkscreen
+            .insert(id, SilkItem::Stroke { layer, width, path });
+        true
+    }
+
+    /// A text of the silkscreen, centred on `anchor`; false when it cannot be one.
+    #[allow(clippy::too_many_arguments)]
+    fn legend(
+        &mut self,
+        layer: i64,
+        anchor: Point,
+        text: String,
+        height: i64,
+        stroke: i64,
+        angle: i64,
+        mirrored: bool,
+        ctx: &mut Ctx,
+    ) -> bool {
+        let name = u32::try_from(layer).ok().and_then(Self::technical);
+        let Some(name @ ("B.SilkS" | "F.SilkS")) = name else {
+            return false;
+        };
+        let (Ok(height), Ok(stroke)) = (Nm::new(height), Nm::new(stroke)) else {
+            return false;
+        };
+        if text.is_empty() || height.get() <= 0 || stroke.get() <= 0 {
+            return false;
+        }
+        if self.board.silkscreen.len() >= ctx.settings.max_items {
+            ctx.ignore("silkscreen item (over max_items)");
+            return false;
+        }
+        let rotation = udeg(angle);
+        let Some(at) = text_origin(
+            anchor,
+            &text,
+            height,
+            rotation,
+            mirrored,
+            HAlign::Center,
+            VAlign::Center,
+        ) else {
+            return false;
+        };
+        let layer = self.layers.intern(name, ctx);
+        let id = ctx.id();
+        self.board.silkscreen.insert(
+            id,
+            SilkItem::Text {
+                layer,
+                at,
+                text,
+                height,
+                stroke,
+                rotation,
+                mirrored,
+            },
+        );
+        true
+    }
+
+    /// The silkscreen of one placed footprint: its drawings (`DS`, `DC`, `DA`, `DP`) and shown
+    /// texts (`T0`, `T1`, ...), whose places are relative to the footprint and not turned, while
+    /// the angle of a text is the one on the board. Returns how many of the items counted as
+    /// extras of the footprint were read.
+    fn module_silk(
+        &mut self,
+        block: &Block<'_>,
+        origin: Point,
+        angle: i64,
+        reference: &str,
+        value: &str,
+        ctx: &mut Ctx,
+    ) -> usize {
+        let place = |local: Point| placed_point(origin, local, udeg(angle), false);
+        let mut read = 0usize;
+        let mut lines = block.lines.iter().peekable();
+        while let Some((_, line)) = lines.next() {
+            let kind = key(line);
+            let w = words(line);
+            if kind.starts_with('T') {
+                if w.get(7).map(String::as_str) != Some("V") {
+                    continue;
+                }
+                let (Some(layer), Some(anchor), Some(height), Some(stroke), Some(turn)) = (
+                    integer(w.get(8)),
+                    self.point(&w, 0).and_then(place),
+                    self.length(w.get(2)),
+                    self.length(w.get(5)),
+                    tenths(w.get(4)),
+                ) else {
+                    continue;
+                };
+                let text = quoted(line)
+                    .unwrap_or_default()
+                    .replace("%R", reference)
+                    .replace("%V", value);
+                let mirrored = w.get(6).map(String::as_str) == Some("M");
+                let made = self.legend(layer, anchor, text, height, stroke, turn, mirrored, ctx);
+                read += usize::from(made && kind != "T0" && kind != "T1");
+                continue;
+            }
+            let (found, width, layer) = match kind {
+                "DS" | "DC" => {
+                    let shape = if kind == "DS" { "0" } else { "3" };
+                    let found = self
+                        .pair(&w, 0)
+                        .zip(self.pair(&w, 2))
+                        .and_then(|(a, b)| drawn_shape(shape, a, b, None, ctx));
+                    (found, self.length(w.get(4)), integer(w.get(5)))
+                }
+                "DA" => {
+                    let angle = tenths(w.get(4));
+                    let found = self
+                        .pair(&w, 0)
+                        .zip(self.pair(&w, 2))
+                        .and_then(|(a, b)| drawn_shape("2", a, b, angle, ctx));
+                    (found, self.length(w.get(5)), integer(w.get(6)))
+                }
+                "DP" => {
+                    let wanted = integer(w.get(4))
+                        .and_then(|n| usize::try_from(n).ok())
+                        .unwrap_or(0);
+                    let mut points: Vec<Point> = Vec::new();
+                    let mut seen = 0usize;
+                    while let Some((_, next)) = lines.peek() {
+                        if key(next) != "Dl" {
+                            break;
+                        }
+                        seen += 1;
+                        points.extend(self.point(&words(next), 0));
+                        lines.next();
+                    }
+                    let whole = points.len() >= 3 && points.len() == wanted && seen == wanted;
+                    (
+                        whole.then_some(EdgeShape::Ring(points)),
+                        self.length(w.get(5)),
+                        integer(w.get(6)),
+                    )
+                }
+                _ => continue,
+            };
+            let (Some(found), Some(width), Some(layer)) = (found, width, layer) else {
+                continue;
+            };
+            let path: Option<Vec<Segment>> = shape_path(found)
+                .into_iter()
+                .map(|piece| match piece {
+                    Segment::Line { start, end } => place(start)
+                        .zip(place(end))
+                        .map(|(start, end)| Segment::Line { start, end }),
+                    Segment::Arc { start, end, sweep } => place(start)
+                        .zip(place(end))
+                        .map(|(start, end)| Segment::Arc { start, end, sweep }),
+                })
+                .collect();
+            read += usize::from(path.is_some_and(|p| self.stroke(layer, width, p, ctx)));
+        }
+        read
+    }
+
+    /// A `$TEXTPCB` block: a text of the board; only the silkscreen ones are read.
+    fn board_text(&mut self, block: &Block<'_>, ctx: &mut Ctx) {
+        let po = field(block, "Po").map(|(_, w)| w).unwrap_or_default();
+        let de = field(block, "De").map(|(_, w)| w).unwrap_or_default();
+        let text = block
+            .lines
+            .iter()
+            .find(|(_, l)| key(l) == "Te")
+            .and_then(|(_, l)| quoted(l))
+            .unwrap_or_default();
+        let several = block.lines.iter().any(|(_, l)| key(l) == "nl");
+        let made = match (
+            integer(de.first()),
+            self.point(&po, 0),
+            self.length(po.get(3)),
+            self.length(po.get(4)),
+            tenths(po.get(5)),
+        ) {
+            (Some(layer), Some(anchor), Some(height), Some(stroke), Some(angle)) if !several => {
+                let mirrored = de.get(1).map(String::as_str) == Some("0");
+                self.legend(layer, anchor, text, height, stroke, angle, mirrored, ctx)
+            }
+            _ => false,
+        };
+        if !made {
+            ctx.lose(
+                "drawings and texts outside the outline (silkscreen and others)",
+                1,
+            );
         }
     }
 
@@ -848,12 +1065,25 @@ impl Reader {
         Ok(())
     }
 
-    /// A drawing of the board: only those of the edge layer are kept, for the outline.
+    /// A drawing of the board: those of the edge layer make the outline, those of the
+    /// silkscreen layers are strokes of the board.
     fn drawing(&mut self, block: &Block<'_>, ctx: &mut Ctx) {
         let po = field(block, "Po").map(|(_, w)| w).unwrap_or_default();
         let de = field(block, "De").map(|(_, w)| w).unwrap_or_default();
         let layer = integer(de.first());
+        let shape = po.first().map(String::as_str).unwrap_or("");
+        let angle = tenths(de.get(2));
+        let found = self
+            .pair(&po, 1)
+            .zip(self.pair(&po, 3))
+            .and_then(|(a, b)| drawn_shape(shape, a, b, angle, ctx));
         if layer != Some(i64::from(EDGE_LAYER)) {
+            if let (Some(layer), Some(width), Some(found)) = (layer, self.length(po.get(5)), found)
+            {
+                if self.stroke(layer, width, shape_path(found), ctx) {
+                    return;
+                }
+            }
             if layer.is_some_and(|l| (0..=i64::from(TOP_LAYER)).contains(&l)) {
                 ctx.warn(
                     "drawing or text on copper, mask or paste",
@@ -866,32 +1096,6 @@ impl Reader {
             );
             return;
         }
-        let shape = po.first().map(String::as_str).unwrap_or("");
-        let a = self.pair(&po, 1);
-        let b = self.pair(&po, 3);
-        let found = a.zip(b).and_then(|(a, b)| match shape {
-            "0" => Some(EdgeShape::Line(to_model(a)?, to_model(b)?)),
-            // the centre and the first point; a positive angle turns clockwise as seen
-            "2" => {
-                let angle = tenths(de.get(2))?;
-                let arc = ArcGeom::from_centre(a, b, -angle)?;
-                Some(EdgeShape::Arc(arc, arc.point_at(0.0)?, arc.point_at(1.0)?))
-            }
-            // the centre and a point of the circle
-            "3" => {
-                let arc = ArcGeom::from_centre(a, b, 360_000_000)?;
-                let n = ctx
-                    .settings
-                    .outline_arc_steps_per_quarter
-                    .saturating_mul(4)
-                    .max(4);
-                let ring: Vec<Point> = (0..n)
-                    .filter_map(|k| arc.point_at(k as f64 / n as f64))
-                    .collect();
-                (ring.len() == n).then_some(EdgeShape::Ring(ring))
-            }
-            _ => None,
-        });
         match found {
             Some(shape) => self.edge.push(shape),
             None => {
@@ -899,6 +1103,34 @@ impl Reader {
                 ctx.lose("outline pieces that cannot be read", 1);
             }
         }
+    }
+}
+
+/// The shape of a drawing from its code (0 a line, 2 an arc, 3 a circle) and its two points in
+/// the orientation of the file; `angle` (tenths of a degree, positive clockwise as seen) is for
+/// the arc.
+fn drawn_shape(shape: &str, a: P, b: P, angle: Option<i64>, ctx: &Ctx) -> Option<EdgeShape> {
+    match shape {
+        "0" => Some(EdgeShape::Line(to_model(a)?, to_model(b)?)),
+        // the centre and the first point; a positive angle turns clockwise as seen
+        "2" => {
+            let arc = ArcGeom::from_centre(a, b, -angle?)?;
+            Some(EdgeShape::Arc(arc, arc.point_at(0.0)?, arc.point_at(1.0)?))
+        }
+        // the centre and a point of the circle
+        "3" => {
+            let arc = ArcGeom::from_centre(a, b, 360_000_000)?;
+            let n = ctx
+                .settings
+                .outline_arc_steps_per_quarter
+                .saturating_mul(4)
+                .max(4);
+            let ring: Vec<Point> = (0..n)
+                .filter_map(|k| arc.point_at(k as f64 / n as f64))
+                .collect();
+            (ring.len() == n).then_some(EdgeShape::Circle(ring))
+        }
+        _ => None,
     }
 }
 
@@ -1008,7 +1240,8 @@ pub fn read_legacy_board(
             "DRAWSEGMENT" => r.drawing(block, &mut ctx),
             // the filled copper is computed again by the tool
             "ZONE" => filled |= !block.lines.is_empty(),
-            "TEXTPCB" | "COTATION" | "MIREPCB" => {
+            "TEXTPCB" => r.board_text(block, &mut ctx),
+            "COTATION" | "MIREPCB" => {
                 ctx.lose(
                     "drawings and texts outside the outline (silkscreen and others)",
                     1,

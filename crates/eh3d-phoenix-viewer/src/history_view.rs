@@ -230,7 +230,7 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
             Operation::AddZone { zone, .. } => zone_added = Some(zone.net),
             Operation::RemoveZone { .. } => zone_removed = true,
             Operation::SetOutline { .. } => outline = true,
-            Operation::SetOutlineCutouts { cutouts } => openings = Some(cutouts.len()),
+            Operation::SetOutlineCutouts { cutouts, .. } => openings = Some(cutouts.len()),
             _ => {}
         }
     }
@@ -381,7 +381,7 @@ pub fn describe_operation(
         Operation::AddSilk { .. } => WinText::OpAddSilk.tr(lang).to_string(),
         Operation::RemoveSilk { .. } => WinText::OpRemoveSilk.tr(lang).to_string(),
         Operation::SetOutline { .. } => WinText::OpSetOutline.tr(lang).to_string(),
-        Operation::SetOutlineCutouts { cutouts } => fill(
+        Operation::SetOutlineCutouts { cutouts, .. } => fill(
             WinText::OpSetOutlineCutouts,
             lang,
             &cutouts.len().to_string(),
@@ -637,6 +637,7 @@ mod tests {
         let ring = vec![point(1.0, 1.0), point(2.0, 1.0), point(2.0, 2.0)];
         let cut = Operation::SetOutlineCutouts {
             cutouts: vec![ring.clone(), ring.clone()],
+            arcs: Vec::new(),
         };
         assert_eq!(
             named(&cut, Lang::En),
@@ -716,6 +717,7 @@ mod tests {
         let steps = [
             Operation::SetOutlineCutouts {
                 cutouts: vec![ring],
+                arcs: Vec::new(),
             },
             Operation::Batch {
                 ops: vec![line(1.0, 2.0, 11), line(1.0, 2.0, 10)],

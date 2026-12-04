@@ -284,7 +284,10 @@ fn the_content_names_the_step_the_layers_and_the_shapes() {
     let content = root.child("Content").unwrap();
     assert_eq!(content.child("StepRef").unwrap().attr("name"), Some("demo"));
     // the documentation layer is not in the file
-    assert_eq!(names(content, "LayerRef"), vec!["Top", "Bottom", "Silk"]);
+    assert_eq!(
+        names(content, "LayerRef"),
+        vec!["Top", "Bottom", "Silk", "Drill_NPTH"]
+    );
     assert_eq!(content.child("BomRef").unwrap().attr("name"), Some("Bom"));
     let dictionary = content.child("DictionaryStandard").unwrap();
     assert_eq!(dictionary.attr("units"), Some("MILLIMETER"));
@@ -317,6 +320,7 @@ fn the_layers_have_their_function_and_side() {
             ("Top", "CONDUCTOR", "TOP"),
             ("Bottom", "CONDUCTOR", "BOTTOM"),
             ("Silk", "SILKSCREEN", "TOP"),
+            ("Drill_NPTH", "DRILL", "ALL"),
         ]
     );
 }
@@ -469,7 +473,8 @@ fn the_nets_list_their_pins() {
 fn the_copper_layers_hold_pads_vias_tracks_and_zones_grouped_by_net() {
     let (out, root) = file(&Ipc2581Settings::default());
     let features: Vec<&Element> = step(&root).children_named("LayerFeature").collect();
-    assert_eq!(features.len(), 2);
+    // the two copper layers and the holes that are not plated
+    assert_eq!(features.len(), 3);
     let top = features[0];
     assert_eq!(top.attr("layerRef"), Some("Top"));
     let sets: Vec<&str> = top
@@ -556,7 +561,6 @@ fn what_is_left_out_is_said() {
     let (out, _) = file(&Ipc2581Settings::default());
     let f = out.findings.iter().find(|f| f.code == LEFT_OUT).unwrap();
     for part in [
-        "1 holes that are not plated",
         "the thermal reliefs, the pull-back from the board edge and the islands of the zones",
         "the documentation layers",
         "the stack-up",
@@ -637,8 +641,8 @@ fn a_board_without_the_order_of_its_layers_still_gives_a_file() {
     let out = export(&b, &Ipc2581Settings::default()).unwrap();
     let root = parse(&out.xml, &Limits::default()).unwrap();
     assert_eq!(out.summary.copper_layers, 2);
-    // the via joins the two layers it starts and ends on
-    assert_eq!(step(&root).children_named("LayerFeature").count(), 2);
+    // the via joins the two layers it starts and ends on; the third holds the holes not plated
+    assert_eq!(step(&root).children_named("LayerFeature").count(), 3);
 }
 
 #[test]
@@ -961,7 +965,7 @@ fn layers_of_one_name_are_told_apart() {
         .children_named("LayerFeature")
         .filter_map(|f| f.attr("layerRef"))
         .collect();
-    assert_eq!(features, ["Top", "Top_2"]);
+    assert_eq!(features, ["Top", "Top_2", "Drill_NPTH"]);
 }
 
 #[test]
@@ -997,4 +1001,33 @@ fn the_turn_of_a_bottom_pad_is_taken_off_the_turn_of_its_part() {
     // R1 is on top, R2 on the bottom, where the file mirrors before it turns
     assert_eq!(turn_of("R1"), "120");
     assert_eq!(turn_of("R2"), "60");
+}
+
+#[test]
+fn a_mounting_hole_is_written_in_a_drill_layer_and_comes_back_on_reading() {
+    let (out, root) = file(&Ipc2581Settings::default());
+    assert!(
+        out.xml.contains("layerFunction=\"DRILL\""),
+        "no drill layer"
+    );
+    assert!(root.child("Ecad").is_some());
+    let read = eh3d_phoenix_ipc2581::read_str(&out.xml, &Default::default()).unwrap();
+    let made = eh3d_phoenix_ipc2581::to_board(&read, &Default::default()).unwrap();
+    // the connector J1 is at (10, 8) mm and its mounting hole 3 mm to the right of it
+    let back = made.board.components.iter().any(|(cid, component)| {
+        made.board.footprints[&component.footprint]
+            .pads
+            .iter()
+            .any(|(pid, pad)| {
+                let place = eh3d_phoenix_board::PadRef {
+                    component: *cid,
+                    pad: *pid,
+                };
+                !pad.plated
+                    && pad.drill.map(|d| d.get()) == Some(3 * MM)
+                    && eh3d_phoenix_board::connectivity::pad_position(&made.board, place)
+                        == Some(pt(13 * MM, 8 * MM))
+            })
+    });
+    assert!(back, "the mounting hole did not come back");
 }

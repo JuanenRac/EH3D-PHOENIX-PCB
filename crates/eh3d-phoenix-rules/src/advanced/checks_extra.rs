@@ -268,12 +268,25 @@ pub(super) fn outline_corners(board: &Board, cfg: &AdvancedConfig, out: &mut Rep
             })
             .collect()
     };
+    // the corners where an arc of a cutout starts or ends are not sharp corners of a polygon
+    let mut round: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for arc in &board.cutout_arcs {
+        let Some(ring) = board.outline_cutouts.get(arc.cutout as usize) else {
+            continue;
+        };
+        if !ring.is_empty() {
+            let start = arc.edge as usize % ring.len();
+            round
+                .entry(arc.cutout as usize)
+                .or_default()
+                .extend([start, (start + 1) % ring.len()]);
+        }
+    }
     let polygons = std::iter::once(("outline".to_owned(), &board.outline, skip)).chain(
-        board
-            .outline_cutouts
-            .iter()
-            .enumerate()
-            .map(|(k, hole)| (format!("cutout {}", k + 1), hole, BTreeSet::new())),
+        board.outline_cutouts.iter().enumerate().map(|(k, hole)| {
+            let skipped = round.remove(&k).unwrap_or_default();
+            (format!("cutout {}", k + 1), hole, skipped)
+        }),
     );
     for (name, points, skipped) in polygons {
         for (i, angle, (x, y)) in sharp_corners(points, &skipped, min_deg) {

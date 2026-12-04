@@ -31,7 +31,7 @@ use eh3d_phoenix_board::{
     Zone,
 };
 use eh3d_phoenix_eagle::Element;
-use eh3d_phoenix_model::Point;
+use eh3d_phoenix_model::{Point, Udeg};
 use serde::Serialize;
 
 use crate::codes::{
@@ -472,14 +472,18 @@ fn outline_steps(board: &Board) -> Element {
 /// The steps of the outline of the board (the arcs as curve steps) added to `polygon`, which is a
 /// `Polygon` for the profile and a `Polyline` for a line drawn along it.
 fn outline_path(polygon: Element, board: &Board) -> Element {
+    ring_path(polygon, &board.outline, &board.usable_outline_arcs())
+}
+
+/// The steps of a closed ring, the edges of `arcs` as curve steps.
+fn ring_path(polygon: Element, ring: &[Point], arcs: &BTreeMap<usize, Udeg>) -> Element {
     let mut polygon = polygon;
-    let n = board.outline.len();
-    let arcs = board.usable_outline_arcs();
-    if let Some(first) = board.outline.first() {
+    let n = ring.len();
+    if let Some(first) = ring.first() {
         polygon = polygon.push(point_attrs("PolyBegin", *first));
     }
     for i in 0..n {
-        let (start, end) = (board.outline[i], board.outline[(i + 1) % n]);
+        let (start, end) = (ring[i], ring[(i + 1) % n]);
         let curve = arcs
             .get(&i)
             .and_then(|sweep| arc_centre(start, end, sweep.get()).map(|c| (c, sweep.get())));
@@ -598,6 +602,19 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         .map(|(i, k)| (k.clone(), format!("PS{}", i + 1)))
         .collect();
 
+    // the holes that are not plated are written in a drill layer of their own
+    let drill_layer = board
+        .components
+        .values()
+        .filter_map(|c| board.footprints.get(&c.footprint))
+        .flat_map(|f| f.pads.values())
+        .any(|p| p.is_npth() && p.drill.is_some())
+        .then(|| {
+            let wanted: BTreeSet<String> = layers.iter().map(|l| l.name.clone()).collect();
+            let mut taken = wanted.clone();
+            unused("Drill_NPTH", &mut taken, &wanted)
+        });
+
     // ---- Content
     let mut content = el("Content")
         .with("roleRef", "Owner")
@@ -605,6 +622,9 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         .push(el("StepRef").with("name", board.name.clone()));
     for layer in &layers {
         content = content.push(el("LayerRef").with("name", layer.name.clone()));
+    }
+    if let Some(name) = &drill_layer {
+        content = content.push(el("LayerRef").with("name", name.clone()));
     }
     if settings.include_bom {
         content = content.push(el("BomRef").with("name", "Bom"));
@@ -714,9 +734,12 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     step = step.push(el("Datum").with("x", "0").with("y", "0"));
     if board.outline.len() >= 3 {
         let mut profile = el("Profile").push(outline_steps(board));
-        for cutout in &board.outline_cutouts {
+        let openings = board.usable_cutout_arcs();
+        let no_arcs = BTreeMap::new();
+        for (k, cutout) in board.outline_cutouts.iter().enumerate() {
             if cutout.len() >= 3 {
-                profile = profile.push(polygon_steps(el("Cutout"), cutout));
+                let arcs = openings.get(&k).unwrap_or(&no_arcs);
+                profile = profile.push(ring_path(el("Cutout"), cutout, arcs));
             }
         }
         step = step.push(profile);
@@ -865,7 +888,7 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     let mut sets: Vec<BTreeMap<String, Vec<Element>>> =
         layers.iter().map(|_| BTreeMap::new()).collect();
     let no_net = "No Net".to_owned();
-    let mut unplated = 0_usize;
+    let mut holes: Vec<(Point, i64)> = Vec::new();
     for (id, c) in &parts {
         let Some(footprint) = board.footprints.get(&c.footprint) else {
             continue;
@@ -874,7 +897,13 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         pads.sort_by(|a, b| a.1.number.cmp(&b.1.number).then(a.0.cmp(b.0)));
         for (pad_id, pad) in pads {
             if pad.is_npth() {
-                unplated += 1;
+                let place = PadRef {
+                    component: *id,
+                    pad: *pad_id,
+                };
+                if let (Some(at), Some(drill)) = (pad_position(board, place), pad.drill) {
+                    holes.push((at, drill.get()));
+                }
                 continue;
             }
             let pad_ref = PadRef {
@@ -1144,6 +1173,25 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         }
     }
 
+    if let Some(name) = &drill_layer {
+        let mut set = el("Set");
+        for (i, (at, drill)) in holes.iter().enumerate() {
+            set = set.push(
+                el("Hole")
+                    .with("name", format!("NPTH{}", i + 1))
+                    .with("diameter", mm(*drill))
+                    .with("platingStatus", "NONPLATED")
+                    .with("plusTol", "0")
+                    .with("minusTol", "0")
+                    .with("x", mm(at.x_nm.get()))
+                    .with("y", mm(at.y_nm.get())),
+            );
+        }
+        if !holes.is_empty() {
+            step = step.push(el("LayerFeature").with("layerRef", name.clone()).push(set));
+        }
+    }
+
     // ---- the layers of the Ecad section
     let mut cad = el("CadData");
     for layer in &layers {
@@ -1152,6 +1200,15 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 .with("name", layer.name.clone())
                 .with("layerFunction", layer.function)
                 .with("side", layer.side)
+                .with("polarity", "POSITIVE"),
+        );
+    }
+    if let Some(name) = &drill_layer {
+        cad = cad.push(
+            el("Layer")
+                .with("name", name.clone())
+                .with("layerFunction", "DRILL")
+                .with("side", "ALL")
                 .with("polarity", "POSITIVE"),
         );
     }
@@ -1189,11 +1246,7 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     if silk_left > 0 {
         left.push(format!("{silk_left} silkscreen items"));
     }
-    if unplated > 0 {
-        left.push(format!(
-            "{unplated} holes that are not plated (in the padstacks only)"
-        ));
-    }
+
     let slots = board
         .components
         .values()
@@ -1350,8 +1403,14 @@ fn edge_pull_back_set(board: &Board, clearance: i64) -> Element {
     };
     let mut set = el("Set").with("polarity", "NEGATIVE");
     set = set.push(el("Features").push(outline_path(el("Polyline"), board).push(line())));
-    for cutout in board.outline_cutouts.iter().filter(|c| c.len() >= 3) {
-        set = set.push(el("Features").push(polygon_steps(el("Polyline"), cutout).push(line())));
+    let openings = board.usable_cutout_arcs();
+    let no_arcs = BTreeMap::new();
+    for (k, cutout) in board.outline_cutouts.iter().enumerate() {
+        if cutout.len() >= 3 {
+            let arcs = openings.get(&k).unwrap_or(&no_arcs);
+            set =
+                set.push(el("Features").push(ring_path(el("Polyline"), cutout, arcs).push(line())));
+        }
     }
     set
 }

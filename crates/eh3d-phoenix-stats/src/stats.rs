@@ -243,7 +243,7 @@ fn drill_entry(drills: &mut BTreeMap<i64, DrillStats>, diameter: i64) -> &mut Dr
 fn board_area(board: &Board) -> (BoardArea, i128) {
     let outline = polygon_area_nm2(&board.outline);
     let cutouts: i128 = board
-        .outline_cutouts
+        .cutout_polygons(&eh3d_phoenix_board::ArcSettings::current())
         .iter()
         .map(|c| polygon_area_nm2(c))
         .sum();
@@ -522,7 +522,7 @@ pub fn compute(board: &Board, settings: &StatsSettings) -> Result<BoardStats, St
     if let Some(g) = &grid {
         // the area of the board in each cell: the outline less its cutouts, clipped to the cell
         let mut cell_areas = g.polygon_areas(&xy(&board.outline));
-        for cutout in &board.outline_cutouts {
+        for cutout in &board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current()) {
             for (total, cut) in cell_areas.iter_mut().zip(g.polygon_areas(&xy(cutout))) {
                 *total -= cut;
             }

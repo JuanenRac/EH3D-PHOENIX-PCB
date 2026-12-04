@@ -106,7 +106,11 @@ pub(crate) fn plan_outline(
             cutouts.len(),
             board.outline_cutouts.len()
         ));
-        ops.push(Operation::SetOutlineCutouts { cutouts });
+        // the new openings are polygons of straight edges
+        ops.push(Operation::SetOutlineCutouts {
+            cutouts,
+            arcs: Vec::new(),
+        });
     }
     let mut plan = match ops.len() {
         1 => single(ops.remove(0)),

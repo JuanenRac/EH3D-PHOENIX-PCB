@@ -392,7 +392,19 @@ impl Checker<'_> {
                     .filter(|c| c.len() >= 3)
                     .map(Vec::len)
                     .sum();
-                self.count(name, "lines", outline.len() + cutout_lines, gerber.lines());
+                // an edge that is an arc is written as an arc and not as a line
+                let arc_edges = board.usable_outline_arcs().len()
+                    + board
+                        .usable_cutout_arcs()
+                        .values()
+                        .map(|a| a.len())
+                        .sum::<usize>();
+                self.count(
+                    name,
+                    "lines",
+                    (outline.len() + cutout_lines).saturating_sub(arc_edges),
+                    gerber.lines(),
+                );
                 let xs = outline.iter().map(|p| p.x_nm.get());
                 let ys = outline.iter().map(|p| p.y_nm.get());
                 let model = (

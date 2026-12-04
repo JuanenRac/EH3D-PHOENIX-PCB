@@ -169,6 +169,9 @@ pub enum Operation {
     SetOutlineCutouts {
         /// The cutouts.
         cutouts: Vec<Vec<Point>>,
+        /// The arcs of those cutouts; the ones there were are replaced.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        arcs: Vec<crate::outline_arc::CutoutArc>,
     },
     /// Several operations that are applied and undone as one.
     Batch {
@@ -492,9 +495,13 @@ impl Board {
                 let before = std::mem::replace(&mut self.outline, outline.clone());
                 Ok(Operation::SetOutline { outline: before })
             }
-            Operation::SetOutlineCutouts { cutouts } => {
+            Operation::SetOutlineCutouts { cutouts, arcs } => {
                 let before = std::mem::replace(&mut self.outline_cutouts, cutouts.clone());
-                Ok(Operation::SetOutlineCutouts { cutouts: before })
+                let before_arcs = std::mem::replace(&mut self.cutout_arcs, arcs.clone());
+                Ok(Operation::SetOutlineCutouts {
+                    cutouts: before,
+                    arcs: before_arcs,
+                })
             }
             Operation::Batch { ops } => {
                 // All or nothing: on a failure everything applied so far is undone.

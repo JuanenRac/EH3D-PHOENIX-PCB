@@ -770,7 +770,8 @@ impl Board {
         let mut edges: Vec<(Point, Point)> = Vec::new();
         // the arcs of the outline are measured as the chords they are cut into
         let outline = self.outline_polygon(&ArcSettings::current());
-        for ring in std::iter::once(&outline).chain(self.outline_cutouts.iter()) {
+        let cutouts = self.cutout_polygons(&ArcSettings::current());
+        for ring in std::iter::once(&outline).chain(cutouts.iter()) {
             let n = ring.len();
             if n < 3 {
                 continue;

@@ -208,19 +208,20 @@ fn gp(p: Point) -> GPoint {
 /// How many edges of the outline of the board are written as arcs: the arcs that can be used and
 /// have a centre.
 pub(crate) fn outline_arc_count(board: &Board) -> usize {
-    let n = board.outline.len();
-    board
-        .usable_outline_arcs()
+    let count = |ring: &[Point], arcs: &BTreeMap<usize, Udeg>| -> usize {
+        let n = ring.len();
+        arcs.iter()
+            .filter(|(edge, sweep)| {
+                arc_centre(ring[**edge], ring[(**edge + 1) % n], sweep.get()).is_some()
+            })
+            .count()
+    };
+    let openings: usize = board
+        .usable_cutout_arcs()
         .iter()
-        .filter(|(edge, sweep)| {
-            arc_centre(
-                board.outline[**edge],
-                board.outline[(**edge + 1) % n],
-                sweep.get(),
-            )
-            .is_some()
-        })
-        .count()
+        .map(|(k, arcs)| count(&board.outline_cutouts[*k], arcs))
+        .sum();
+    count(&board.outline, &board.usable_outline_arcs()) + openings
 }
 
 /// The offsets `(I, J)` from the start of an arc to its centre, in millimetres, and whether it runs
@@ -812,6 +813,7 @@ fn edge_pull_back(board: &Board, clearance: i64, x2: &X2Profile) -> Vec<Drawn> {
 /// The outline and then every opening inside it, each a closed contour drawn with `line`.
 fn outline_draws(board: &Board, line: Ap) -> Vec<Drawn> {
     let mut draws: Vec<Drawn> = Vec::new();
+    let mut openings = board.usable_cutout_arcs();
     for (r, ring) in std::iter::once(&board.outline)
         .chain(board.outline_cutouts.iter())
         .enumerate()
@@ -820,11 +822,11 @@ fn outline_draws(board: &Board, line: Ap) -> Vec<Drawn> {
         if n < 3 {
             continue;
         }
-        // only the outline itself has arcs; each is written as a circular interpolation
+        // each arc is written as a circular interpolation
         let arcs = if r == 0 {
             board.usable_outline_arcs()
         } else {
-            BTreeMap::new()
+            openings.remove(&(r - 1)).unwrap_or_default()
         };
         for i in 0..n {
             let (from, to) = (ring[i], ring[(i + 1) % n]);
