@@ -2,7 +2,7 @@
 
 The outline of a board (`Board::outline`) is a closed polygon of corners. An edge of that polygon may be a circular arc instead of a straight piece: the board keeps the arcs apart, in `Board::outline_arcs`, and the corners stay as they were.
 
-**State: prototype.** It has been tried on boards made by the tests only. The Gerber outline file writes the arcs as arcs; the checks of distance, the pour of the zones and the router see the polygon that the arcs are cut into; the viewer draws them as the chords they are cut into; the writers of the other formats and the board editor do not know the arcs yet (see the limits).
+**State: prototype.** It has been tried on boards made by the tests only. The Gerber, IPC-2581, KiCad, EAGLE and DXF writers write the arcs as arcs; the checks of distance, the pour of the zones and the router see the polygon that the arcs are cut into; the viewer draws them as the chords they are cut into; the Specctra file and the board editor do not keep or edit them (see the limits).
 
 ## The model
 
@@ -30,7 +30,7 @@ tolerance_nm = 1000
 max_pieces = 1024
 ```
 
-A line that is not `key = value`, an unknown key or a value out of range (1 to 1000000 for the tolerance, 1 to 65536 for the pieces) is refused with its line number. Every command reads the two numbers from the option `--limits FILE`, whose file may hold them together with the lines of `config/board.cfg` and `config/eagle_board.cfg` in any order; the rule check, the zone fill, the own autorouter, the window and the writers (KiCad, EAGLE, DXF, Specctra) cut the arcs with them, and without the option the defaults are used.
+A line that is not `key = value`, an unknown key or a value out of range (1 to 1000000 for the tolerance, 1 to 65536 for the pieces) is refused with its line number. Every command reads the two numbers from the option `--limits FILE`, whose file may hold them together with the lines of `config/board.cfg` and `config/eagle_board.cfg` in any order; the rule check, the zone fill, the own autorouter, the window and the Specctra writer cut the arcs with them, and without the option the defaults are used.
 
 ## The checks
 
@@ -46,11 +46,12 @@ A line that is not `key = value`, an unknown key or a value out of range (1 to 1
 * **Viewer:** the drawing of the board (`Scene::from_board`) draws the outline as the same polygon.
 * **Placement origin:** the pick and place file and the placement file measure from the corner of the box of the outline with the points where its arcs reach furthest (`Board::outline_bounds`), and the check of parts outside the outline uses the same box.
 * **IPC-2581:** an arc edge is a curve step of the profile (`PolyStepCurve`).
+* **KiCad, EAGLE and DXF writers:** an arc edge is written as an arc.
 
 ## Limits
 
 * There is no editing operation and no tool of the window for the arcs of the outline: the field is set by a reader or by the code that builds the board. The drawing of the editor window (`board_gui`) and the printed scenes still draw the outline by its corners.
-* The writers of KiCad, EAGLE, Specctra and DXF files write the outline as the polygon of straight pieces that the arcs are cut into, so the arc is not an arc in them; the router space of `phoenix route` uses the same polygon. The panel and the 3D views read the corners only, so an arc becomes a straight edge in them.
-* In KiCad boards an arc that shares its two end points with another piece is still cut into straight pieces, in an opening as in the outline. The DXF reader and the outline editor make openings of straight pieces; the window draws the openings by their corners; the panel routing and the Specctra file see the chords.
+* The Specctra writer writes the polygon of straight pieces that the arcs are cut into; the router space of `phoenix route` uses the same polygon. The 3D views read the corners only, so an arc becomes a straight edge in them.
+* In KiCad boards an arc that shares its two end points with another piece is still cut into straight pieces, in an opening as in the outline. The DXF reader and the outline editor make openings of straight pieces; the window draws the openings by their corners; the panel routing sees the chords.
 * The cut is made with floating point and rounded to the nanometre; it is the same on the machines that round the same way and has not been compared on several.
 * Nothing has been compared with the outline that another tool draws for the same arc.
