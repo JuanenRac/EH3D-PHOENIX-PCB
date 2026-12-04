@@ -183,6 +183,7 @@ fn the_cutouts_of_the_outline_are_replaced_and_undone_byte_for_byte() {
             &mut b,
             Operation::SetOutlineCutouts {
                 cutouts: vec![hole.clone()],
+                arcs: Vec::new(),
             },
         )
         .unwrap();
@@ -191,7 +192,11 @@ fn the_cutouts_of_the_outline_are_replaced_and_undone_byte_for_byte() {
     assert!(history.undo(&mut b));
     assert!(b.outline_cutouts.is_empty());
     assert_eq!(b.to_bytes().unwrap(), before);
-    let text = serde_json::to_string(&Operation::SetOutlineCutouts { cutouts: vec![] }).unwrap();
+    let text = serde_json::to_string(&Operation::SetOutlineCutouts {
+        cutouts: vec![],
+        arcs: vec![],
+    })
+    .unwrap();
     assert!(text.starts_with(r#"{"op":"set_outline_cutouts""#), "{text}");
 }
 

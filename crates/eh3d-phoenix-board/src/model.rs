@@ -456,6 +456,11 @@ pub struct Board {
     /// a board made before it existed reads as before, with straight edges only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline_arcs: Vec<crate::outline_arc::OutlineArc>,
+    /// The edges of the cutouts that are circular arcs, each the cutout, the corner where the
+    /// edge starts and a signed sweep. Not written when empty; a board made before it existed
+    /// reads as before, with cutouts of straight edges only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cutout_arcs: Vec<crate::outline_arc::CutoutArc>,
     /// The layers, by id.
     pub layers: BTreeMap<Id, Layer>,
     /// The copper layers from the top of the board to the bottom. Empty when the order is not

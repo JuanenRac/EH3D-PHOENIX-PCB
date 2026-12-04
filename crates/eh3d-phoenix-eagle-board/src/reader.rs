@@ -132,7 +132,7 @@ const POURS_JOINED: &str =
      one out of the other, the files do not and their copper would be joined, so the export of \
      the copper layer stops until the ranks differ";
 const OUTLINE_JOINED: &str = "end(s) of the outline moved to close it (outline_join_tolerance_nm)";
-const CURVED_OPENING: &str = "curved opening(s) of the board cut into chords";
+
 const BOARD_HOLE: &str = "hole(s) of the board read as parts EAGLEH<n> with one hole that is not \
      plated: the bill of materials and the placement leave them out";
 const POUR_AT_EDGE: &str = "pour(s) reach nearer the board edge than the design rules \
@@ -1092,8 +1092,12 @@ pub fn read_board_with_limits(
                 let layer = item
                     .attr("layer")
                     .and_then(|n| n.trim().parse::<u32>().ok())
-                    .filter(|n| matches!(n, 21 | 22))
-                    .and_then(|n| layer_ids.get(&n))
+                    // the names layers (25, 26) are printed with the placement layers
+                    .and_then(|n| match n {
+                        21 | 25 => layer_ids.get(&21),
+                        22 | 26 => layer_ids.get(&22),
+                        _ => None,
+                    })
                     .copied();
                 if let Some(layer) = layer {
                     let texts = silk_text::items(item, &item.text, layer);
@@ -1176,7 +1180,7 @@ pub fn read_board_with_limits(
             (0..rings.len()).max_by_key(|&i| (doubled_area(&rings[i]), usize::MAX - i))
         {
             let mut tested = 1usize;
-            let mut curved_openings = 0;
+
             for (i, ring) in rings.iter().enumerate() {
                 if i == largest {
                     continue;
@@ -1187,18 +1191,17 @@ pub fn read_board_with_limits(
                 }
                 tested += 1;
                 if ring.len() >= 3 && ring.iter().all(|p| point_in_polygon(*p, &rings[largest])) {
-                    curved_openings +=
-                        usize::from(closed[i].iter().any(|s| matches!(s, Segment::Arc { .. })));
-                    board.outline_cutouts.push(ring.clone());
+                    match outline::outline_of(&closed[i]) {
+                        Some((corners, arcs)) => board.push_cutout(corners, &arcs),
+                        None => board.push_cutout(ring.clone(), &[]),
+                    }
                 } else {
                     for _ in &closed[i] {
                         note("wire", &mut notes);
                     }
                 }
             }
-            for _ in 0..curved_openings {
-                inform(&mut tally, CURVED_OPENING);
-            }
+
             match outline::outline_of(&closed[largest]) {
                 Some((corners, arcs)) => {
                     board.outline = corners;

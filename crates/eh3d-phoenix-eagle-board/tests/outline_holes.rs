@@ -46,7 +46,9 @@ fn a_curved_outline_drawn_out_of_order_keeps_its_arc_and_its_round_opening() {
     assert_eq!(board.outline_arcs[0].sweep.get(), 90_000_000);
     assert_eq!(board.outline_arcs[0].edge, 1);
     assert_eq!(board.outline_cutouts.len(), 1);
-    assert!(board.outline_cutouts[0].len() > 8);
+    // the round opening keeps its arcs: four quarter turns
+    assert_eq!(board.outline_cutouts[0].len(), 4);
+    assert_eq!(board.cutout_arcs.len(), 4);
 }
 
 #[test]
@@ -75,6 +77,24 @@ fn a_hole_of_the_board_is_a_part_with_one_hole_that_is_not_plated() {
         .diagnostics
         .iter()
         .any(|d| d.message.contains("EAGLEH")));
+}
+
+#[test]
+fn a_text_of_a_names_layer_goes_to_the_silkscreen_of_its_side() {
+    let text = "<eagle version=\"9.6.2\"><drawing><layers>\
+        <layer number=\"21\" name=\"tPlace\"/><layer number=\"22\" name=\"bPlace\"/>\
+        <layer number=\"25\" name=\"tNames\"/><layer number=\"26\" name=\"bNames\"/></layers>\
+        <board><plain>\
+        <text x=\"1\" y=\"1\" size=\"1\" layer=\"25\">TOP</text>\
+        <text x=\"1\" y=\"3\" size=\"1\" layer=\"26\" rot=\"MR0\">BOTTOM</text>\
+        </plain><libraries/><elements/><signals/></board></drawing></eagle>";
+    let mut n = 4000u16;
+    let mut ids = move || -> Id {
+        n += 1;
+        ObjectId::from_parts(1_700_000_000_000, n, u64::from(n)).unwrap()
+    };
+    let board = read_board(text, &mut ids).unwrap().board;
+    assert_eq!(board.silkscreen.len(), 2);
 }
 
 #[test]

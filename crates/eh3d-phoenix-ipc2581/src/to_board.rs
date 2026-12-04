@@ -446,10 +446,33 @@ impl Make<'_> {
             .as_ref()
             .ok_or_else(|| refused("the step has no profile"))?;
         self.spend(profile.outer.len())?;
+        let (corners, arcs) = self.ring(&profile.outer)?;
+        if corners.len() < 3 {
+            return Err(refused("the outline has fewer than three corners"));
+        }
+        self.board.outline = corners;
+        self.board.outline_arcs = arcs;
+        for cutout in &profile.cutouts {
+            self.spend(cutout.len())?;
+            let (polygon, arcs) = self.ring(cutout)?;
+            if polygon.len() >= 3 {
+                self.board.push_cutout(polygon, &arcs);
+            } else {
+                self.leave("a cutout with fewer than three corners", 1);
+            }
+        }
+        Ok(())
+    }
+
+    /// The corners of a ring of the profile and its arcs, with the arcs kept as arcs.
+    fn ring(
+        &mut self,
+        steps: &[PolyPoint],
+    ) -> Result<(Vec<Point>, Vec<OutlineArc>), Ipc2581Error> {
         let mut corners: Vec<Point> = Vec::new();
         let mut arcs = Vec::new();
         let mut from = (0, 0);
-        for (i, p) in profile.outer.iter().enumerate() {
+        for (i, p) in steps.iter().enumerate() {
             let to = (p.x_nm, p.y_nm);
             let point = self.pt(to)?;
             if let (Some(c), true) = (p.center_nm, i > 0) {
@@ -467,23 +490,10 @@ impl Make<'_> {
         }
         if corners.len() < 3 {
             // a circle written as one arc: the polygon it is cut into
-            corners = self.flatten(&profile.outer)?;
+            corners = self.flatten(steps)?;
             arcs.clear();
         }
-        if corners.len() < 3 {
-            return Err(refused("the outline has fewer than three corners"));
-        }
-        self.board.outline = corners;
-        self.board.outline_arcs = arcs;
-        for cutout in &profile.cutouts {
-            let polygon = self.flatten(cutout)?;
-            if polygon.len() >= 3 {
-                self.board.outline_cutouts.push(polygon);
-            } else {
-                self.leave("a cutout with fewer than three corners", 1);
-            }
-        }
-        Ok(())
+        Ok((corners, arcs))
     }
 
     /// The pad of the board that a shape stands for.

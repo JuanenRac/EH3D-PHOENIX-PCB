@@ -391,7 +391,8 @@ impl<'a> World<'a> {
         }
         let mut edges = Vec::new();
         let outline = board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current());
-        for ring in std::iter::once(&outline).chain(board.outline_cutouts.iter()) {
+        let cutouts = board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
+        for ring in std::iter::once(&outline).chain(cutouts.iter()) {
             if ring.len() >= 3 {
                 for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
                     edges.push((key(*a), key(*b)));

@@ -673,8 +673,9 @@ fn hole_edges(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
     if least <= 0 {
         return;
     }
+    let openings = board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
     let rings: Vec<&Vec<Point>> = std::iter::once(&board.outline)
-        .chain(board.outline_cutouts.iter())
+        .chain(openings.iter())
         .filter(|ring| ring.len() >= 3)
         .collect();
     if rings.is_empty() {
@@ -741,7 +742,8 @@ fn cutouts(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
     if least <= 0 {
         return;
     }
-    for (index, ring) in board.outline_cutouts.iter().enumerate() {
+    let openings = board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
+    for (index, ring) in openings.iter().enumerate() {
         if ring.len() < 3 {
             continue;
         }

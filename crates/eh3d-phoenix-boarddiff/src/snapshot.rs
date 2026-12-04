@@ -257,7 +257,10 @@ pub fn snapshot(board: &Board, settings: &DiffSettings) -> Result<Snapshot, Diff
         cutouts: board.outline_cutouts.len(),
         width_nm: span(xs.collect()),
         height_nm: span(ys.collect()),
-        double_area: polygon_with_cutouts(&board.outline, &board.outline_cutouts),
+        double_area: polygon_with_cutouts(
+            &board.outline,
+            &board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current()),
+        ),
     };
     Ok(snap)
 }

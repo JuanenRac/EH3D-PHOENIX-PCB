@@ -169,7 +169,8 @@ pub fn fixed_items(board: &Board, layer: Id) -> Vec<Item> {
     }
     // the edge of the board: the outline and the cutouts inside it, each a closed ring
     let outline = board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current());
-    for ring in std::iter::once(&outline).chain(board.outline_cutouts.iter()) {
+    let cutouts = board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
+    for ring in std::iter::once(&outline).chain(cutouts.iter()) {
         if ring.len() < 3 {
             continue;
         }

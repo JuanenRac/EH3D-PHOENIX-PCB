@@ -453,7 +453,7 @@ pub fn export(
     );
     // an opening inside the board is a keep-out on every layer
     for (i, cutout) in board
-        .outline_cutouts
+        .cutout_polygons(&eh3d_phoenix_board::ArcSettings::current())
         .iter()
         .filter(|c| c.len() >= 3)
         .enumerate()

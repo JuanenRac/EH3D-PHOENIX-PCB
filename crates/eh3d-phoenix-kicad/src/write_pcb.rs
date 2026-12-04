@@ -13,7 +13,7 @@ use eh3d_phoenix_board::{
     Board, Component, DimensionKind, Footprint, Id, LayerKind, Pad, PadShape, Segment, Side,
     SilkItem,
 };
-use eh3d_phoenix_model::Point;
+use eh3d_phoenix_model::{Point, Udeg};
 
 use crate::settings::KicadSettings;
 use crate::write_codes::{
@@ -791,7 +791,13 @@ fn zone_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
 
 /// The lines of one closed ring on `Edge.Cuts`. `ring` is the number of the ring (0 for the
 /// outline, 1 and up for the cutouts) and goes into the identity of the lines.
-fn ring_lines(board: &Board, ctx: &Ctx, ring: usize, points: &[Point]) -> Vec<Sx> {
+fn ring_lines(
+    board: &Board,
+    ctx: &Ctx,
+    ring: usize,
+    points: &[Point],
+    arcs: &BTreeMap<usize, Udeg>,
+) -> Vec<Sx> {
     let mut out = Vec::new();
     for (index, a) in points.iter().enumerate() {
         let b = &points[(index + 1) % points.len()];
@@ -804,16 +810,20 @@ fn ring_lines(board: &Board, ctx: &Ctx, ring: usize, points: &[Point]) -> Vec<Sx
             key.extend_from_slice(&(ring as u64).to_be_bytes());
         }
         key.extend_from_slice(&(index as u64).to_be_bytes());
-        out.push(list(
-            "gr_line",
-            vec![
-                pair("start", kx(*a), ky(*a)),
-                pair("end", kx(*b), ky(*b)),
-                stroke(ctx.settings.edge_width_nm),
-                list("layer", vec![string("Edge.Cuts")]),
-                list("uuid", vec![string(&uuid_from("outline", &key))]),
-            ],
-        ));
+        let mid = arcs
+            .get(&index)
+            .and_then(|sweep| arc_mid(*a, *b, sweep.get()));
+        let mut nodes = vec![pair("start", kx(*a), ky(*a))];
+        let mut head = "gr_line";
+        if let Some((mx, my)) = mid {
+            nodes.push(pair("mid", mx, -my));
+            head = "gr_arc";
+        }
+        nodes.push(pair("end", kx(*b), ky(*b)));
+        nodes.push(stroke(ctx.settings.edge_width_nm));
+        nodes.push(list("layer", vec![string("Edge.Cuts")]));
+        nodes.push(list("uuid", vec![string(&uuid_from("outline", &key))]));
+        out.push(list(head, nodes));
     }
     out
 }
@@ -828,8 +838,7 @@ fn closed_ring(points: &[Point]) -> Vec<Point> {
 
 fn outline_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
     let mut out = Vec::new();
-    // the arcs of the outline are written as the chords they are cut into
-    let points = closed_ring(&board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current()));
+    let points = closed_ring(&board.outline);
     if points.is_empty() {
         return out;
     }
@@ -841,10 +850,17 @@ fn outline_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx>
         );
         return out;
     }
-    out.extend(ring_lines(board, ctx, 0, &points));
+    out.extend(ring_lines(
+        board,
+        ctx,
+        0,
+        &points,
+        &board.usable_outline_arcs(),
+    ));
     report.wrote("outline lines", out.len());
     // the openings inside the outline are closed rings on the same layer
     let mut cutouts = 0usize;
+    let mut openings = board.usable_cutout_arcs();
     for (index, cutout) in board.outline_cutouts.iter().enumerate() {
         let ring = closed_ring(cutout);
         if ring.len() < 3 {
@@ -855,7 +871,8 @@ fn outline_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx>
             );
             continue;
         }
-        out.extend(ring_lines(board, ctx, index + 1, &ring));
+        let arcs = openings.remove(&index).unwrap_or_default();
+        out.extend(ring_lines(board, ctx, index + 1, &ring, &arcs));
         cutouts += 1;
     }
     if cutouts > 0 {

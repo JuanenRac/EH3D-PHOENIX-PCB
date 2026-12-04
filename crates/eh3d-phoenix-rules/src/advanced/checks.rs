@@ -520,6 +520,7 @@ fn outside_outline(ctx: &Ctx<'_>, out: &mut Report) {
     }
     // the arcs of the outline as the chords that the other checks of distance see
     let outline = board.outline_polygon(&ArcSettings::current());
+    let cutouts = board.cutout_polygons(&ArcSettings::current());
     for (cid, component) in &board.components {
         let mut centres: Vec<Point> = Vec::new();
         if let Some(footprint) = board.footprints.get(&component.footprint) {
@@ -541,8 +542,7 @@ fn outside_outline(ctx: &Ctx<'_>, out: &mut Report) {
             .filter(|p| {
                 // outside the outline, or inside an opening of the board
                 !inside_polygon(**p, &outline)
-                    || board
-                        .outline_cutouts
+                    || cutouts
                         .iter()
                         .any(|cutout| inside_polygon(**p, cutout))
             })

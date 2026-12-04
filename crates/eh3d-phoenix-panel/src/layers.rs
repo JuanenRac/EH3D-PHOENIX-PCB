@@ -154,7 +154,7 @@ pub fn panel_layers(
         }
     }
     let openings: Vec<Vec<Pt>> = full
-        .outline_cutouts
+        .cutout_polygons(&eh3d_phoenix_board::ArcSettings::current())
         .iter()
         .map(|ring| {
             ring.iter()

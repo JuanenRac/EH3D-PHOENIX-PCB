@@ -578,15 +578,24 @@ pub fn write_board(board: &Board) -> Written {
 
     let mut plain = Vec::new();
     // the outline and then each opening inside it, each a closed ring of wires on layer 20
-    // the arcs of the outline are written as the chords they are cut into
-    let outline = board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current());
-    for ring in std::iter::once(&outline).chain(board.outline_cutouts.iter()) {
+    // an edge that is an arc is a wire with a curve
+    let mut openings = board.usable_cutout_arcs();
+    for (r, ring) in std::iter::once(&board.outline)
+        .chain(board.outline_cutouts.iter())
+        .enumerate()
+    {
         let n = ring.len();
         if n < 3 {
             continue;
         }
+        let arcs = if r == 0 {
+            board.usable_outline_arcs()
+        } else {
+            openings.remove(&(r - 1)).unwrap_or_default()
+        };
         for i in 0..n {
-            plain.push(wire(ring[i], ring[(i + 1) % n], 0, 20, None));
+            let curve = arcs.get(&i).map(|sweep| sweep.get());
+            plain.push(wire(ring[i], ring[(i + 1) % n], 0, 20, curve));
         }
     }
     for (restrict, ring) in &restricts {

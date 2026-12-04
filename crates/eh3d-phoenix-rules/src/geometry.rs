@@ -455,7 +455,8 @@ impl<'a> Area<'a> {
 pub(crate) fn outline_edges(board: &Board) -> Vec<Prim> {
     let mut out = Vec::new();
     let outline = board.outline_polygon(&ArcSettings::current());
-    for ring in std::iter::once(&outline).chain(board.outline_cutouts.iter()) {
+    let cutouts = board.cutout_polygons(&ArcSettings::current());
+    for ring in std::iter::once(&outline).chain(cutouts.iter()) {
         let n = ring.len();
         if n < 3 {
             continue;

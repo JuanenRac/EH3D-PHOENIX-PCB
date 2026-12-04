@@ -251,7 +251,11 @@ impl Board {
                 polygon_findings(cutout, &what, max_points, &mut error, &mut warnings);
             }
         }
-        for (i, cutout) in self.outline_cutouts.iter().enumerate() {
+        for (i, cutout) in self
+            .cutout_polygons(&ArcSettings::current())
+            .iter()
+            .enumerate()
+        {
             let what = format!("cutout {}", i + 1);
             polygon_findings(cutout, &what, max_points, &mut error, &mut warnings);
         }

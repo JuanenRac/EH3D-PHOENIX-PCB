@@ -762,9 +762,9 @@ impl<'a> Converter<'a> {
                     self.skip("an island of the profile after the first one");
                 }
             } else if islands == 1 {
-                let polygon = self.flatten(contour)?;
+                let (polygon, arcs) = self.corners(contour)?;
                 if polygon.len() >= 3 {
-                    self.board.outline_cutouts.push(polygon);
+                    self.board.push_cutout(polygon, &arcs);
                 } else {
                     self.skip("a hole of the profile with fewer than three corners");
                 }

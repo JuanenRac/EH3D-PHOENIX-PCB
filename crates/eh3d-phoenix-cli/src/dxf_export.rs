@@ -270,19 +270,33 @@ pub(crate) fn board_drawing(
     dimensions: bool,
 ) -> Drawing {
     let mut d = Drawing::new();
-    // the arcs of the outline are written as the chords they are cut into
-    let outline: Vec<P> = board
-        .outline_polygon(&eh3d_phoenix_board::ArcSettings::current())
-        .iter()
-        .map(|p| (p.x_nm.get(), p.y_nm.get()))
-        .collect();
-    d.polygon(&settings.layer_outline, &outline);
-    for cutout in board.outline_cutouts.iter().filter(|c| c.len() >= 3) {
-        let ring: Vec<P> = cutout
+    // an edge that is an arc is the bulge of its vertex
+    let mut openings = board.usable_cutout_arcs();
+    for (r, ring) in std::iter::once(&board.outline)
+        .chain(board.outline_cutouts.iter())
+        .enumerate()
+    {
+        if ring.len() < 3 {
+            continue;
+        }
+        let arcs = if r == 0 {
+            board.usable_outline_arcs()
+        } else {
+            openings.remove(&(r - 1)).unwrap_or_default()
+        };
+        let segs: Vec<Seg> = ring
             .iter()
-            .map(|p| (p.x_nm.get(), p.y_nm.get()))
+            .enumerate()
+            .map(|(i, a)| {
+                let b = ring[(i + 1) % ring.len()];
+                Seg {
+                    a: (a.x_nm.get(), a.y_nm.get()),
+                    b: (b.x_nm.get(), b.y_nm.get()),
+                    sweep_udeg: arcs.get(&i).map_or(0, |sweep| sweep.get()),
+                }
+            })
             .collect();
-        d.polygon(&settings.layer_outline, &ring);
+        d.path(&settings.layer_outline, segs, true);
     }
     for via in board.vias.values() {
         let radius = via.drill.get() / 2;

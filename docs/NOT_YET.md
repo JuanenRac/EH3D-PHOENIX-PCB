@@ -6,7 +6,7 @@ Good ideas that are not in the first version. Writing them here avoids implement
 
 The table below is in the order the ideas were written down. This is the order to take them in when real projects are the aim, from what stops a real board from going through the suite to what only makes it nicer:
 
-1. The arcs of the cutouts, which are still cut into straight pieces, and an editor that makes an arc of the outline (the slots of the pads are in the model, and the cutouts and the arcs of the outline are kept, `docs/OUTLINE_ARCS.md`).
+1. An editor that makes an arc of the outline or of an opening (the slots of the pads are in the model, and the arcs of the outline and of the openings are kept, `docs/OUTLINE_ARCS.md`).
 2. Chamfered, trapezoidal, octagonal and custom pads, and pads whose copper is offset from the hole, in the model (the roundness, the plating and the slot of a pad are in the model now): the Gerber and Excellon files cannot say what the model cannot hold.
 3. The join of the other pads of its own net in a pour made by the export itself, and the removal of the islands that the clearing cuts off inside one zone (the cutouts, the keep-away around other nets, the reliefs of round pads with two or four spokes and those of rectangular, rounded-corner and oblong pads are cleared with clear polarity now, and a zone or a group of zones smaller than a minimum is left out).
 4. Back drilling (the drill files of blind and buried vias are written, one for each pair of layers).

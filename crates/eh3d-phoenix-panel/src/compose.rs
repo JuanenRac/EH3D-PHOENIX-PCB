@@ -386,7 +386,8 @@ pub fn panel_openings(boards: &[Board], plan: &PanelPlan) -> Result<Vec<Vec<Pt>>
             mirror: copy.mirror,
             dest: copy.origin,
         };
-        for ring in xf.rings(&source.outline_cutouts)? {
+        let openings = source.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
+        for ring in xf.rings(&openings)? {
             out.push(
                 ring.iter()
                     .map(|p| Pt {
@@ -634,8 +635,27 @@ pub fn compose(
             );
             out.set_zone_priority(id, source.zone_priority(*source_zone));
         }
+        let before = out.outline_cutouts.len();
         out.outline_cutouts
             .extend(xf.rings(&source.outline_cutouts)?);
+        for arc in &source.cutout_arcs {
+            if arc.cutout as usize >= source.outline_cutouts.len() {
+                continue;
+            }
+            let cutout = u32::try_from(before + arc.cutout as usize)
+                .map_err(|_| too_large("there are too many cutouts"))?;
+            // a mirrored copy turns the other way
+            let sweep = if copy.mirror {
+                Udeg::new(-arc.sweep.get()).map_err(|_| too_large("a sweep leaves the range"))?
+            } else {
+                arc.sweep
+            };
+            out.cutout_arcs.push(eh3d_phoenix_board::CutoutArc {
+                cutout,
+                edge: arc.edge,
+                sweep,
+            });
+        }
         for item in source.silkscreen.values() {
             let moved = match item {
                 SilkItem::Text {

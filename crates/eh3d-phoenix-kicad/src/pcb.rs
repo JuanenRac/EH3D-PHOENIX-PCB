@@ -131,6 +131,42 @@ pub(crate) enum Shape {
     Line(Point, Point),
     Arc(ArcGeom, Point, Point),
     Ring(Vec<Point>),
+    /// A circle as the ring it is cut into: four times the same number of points, the first on
+    /// its right, counter-clockwise.
+    Circle(Vec<Point>),
+}
+
+/// A drawn shape as the pieces of a silkscreen stroke, with its arcs kept as arcs.
+pub(crate) fn shape_path(shape: Shape) -> Vec<Segment> {
+    let closed = |points: &[Point]| -> Vec<Segment> {
+        (0..points.len())
+            .map(|i| Segment::Line {
+                start: points[i],
+                end: points[(i + 1) % points.len()],
+            })
+            .collect()
+    };
+    match shape {
+        Shape::Line(start, end) => vec![Segment::Line { start, end }],
+        Shape::Arc(geometry, start, end) => match geometry.sweep_udeg() {
+            Some(sweep) => vec![Segment::Arc { start, end, sweep }],
+            None => vec![Segment::Line { start, end }],
+        },
+        Shape::Ring(points) => closed(&points),
+        Shape::Circle(points) => {
+            let quarter = points.len() / 4;
+            match Udeg::new(90_000_000) {
+                Ok(sweep) if quarter > 0 && points.len() % 4 == 0 => (0..4)
+                    .map(|i| Segment::Arc {
+                        start: points[i * quarter],
+                        end: points[(i + 1) % 4 * quarter],
+                        sweep,
+                    })
+                    .collect(),
+                _ => closed(&points),
+            }
+        }
+    }
 }
 
 struct Pending {
@@ -670,7 +706,7 @@ impl Reader {
         }
     }
 
-    /// Reads the silkscreen lines, arcs and texts of one placed footprint as silkscreen of the
+    /// Reads the silkscreen drawings and texts of one placed footprint as silkscreen of the
     /// board, and says how many of the items counted as extras of the footprint were read. The
     /// positions of a footprint in a board file are relative to it and not turned; the angles of
     /// its texts are the ones on the board.
@@ -696,39 +732,39 @@ impl Reader {
                 break;
             }
             match head {
-                "fp_line" | "fp_arc" => {
-                    let gr = if head == "fp_line" {
-                        "gr_line"
-                    } else {
-                        "gr_arc"
+                "fp_line" | "fp_arc" | "fp_circle" | "fp_rect" | "fp_poly" => {
+                    let gr = match head {
+                        "fp_line" => "gr_line",
+                        "fp_arc" => "gr_arc",
+                        "fp_circle" => "gr_circle",
+                        "fp_rect" => "gr_rect",
+                        _ => "gr_poly",
                     };
                     let width = stroke_width(child)
                         .and_then(|w| Nm::new(w).ok())
                         .filter(|w| w.get() > 0);
-                    let segment = match (self.shape(child, gr, ctx), width) {
-                        (Some(Shape::Line(a, b)), Some(width)) => place(a)
-                            .zip(place(b))
-                            .map(|(start, end)| (width, Segment::Line { start, end })),
-                        (Some(Shape::Arc(geometry, a, b)), Some(width)) => {
-                            place(a).zip(place(b)).zip(geometry.sweep_udeg()).map(
-                                |((start, end), sweep)| (width, Segment::Arc { start, end, sweep }),
-                            )
-                        }
-                        _ => None,
+                    let (Some(shape), Some(width)) = (self.shape(child, gr, ctx), width) else {
+                        continue;
                     };
-                    let Some((width, segment)) = segment else {
+                    let path: Option<Vec<Segment>> = shape_path(shape)
+                        .into_iter()
+                        .map(|piece| match piece {
+                            Segment::Line { start, end } => place(start)
+                                .zip(place(end))
+                                .map(|(start, end)| Segment::Line { start, end }),
+                            Segment::Arc { start, end, sweep } => place(start)
+                                .zip(place(end))
+                                .map(|(start, end)| Segment::Arc { start, end, sweep }),
+                        })
+                        .collect();
+                    let Some(path) = path.filter(|p| !p.is_empty()) else {
                         continue;
                     };
                     let layer = self.layers.intern(layer_name, ctx);
                     let id = ctx.id();
-                    self.board.silkscreen.insert(
-                        id,
-                        SilkItem::Stroke {
-                            layer,
-                            width,
-                            path: vec![segment],
-                        },
-                    );
+                    self.board
+                        .silkscreen
+                        .insert(id, SilkItem::Stroke { layer, width, path });
                     read += 1;
                 }
                 "fp_text" | "property" => {
@@ -821,7 +857,7 @@ impl Reader {
                     let points: Vec<Point> = (0..n)
                         .filter_map(|k| arc.point_at(k as f64 / n as f64))
                         .collect();
-                    (points.len() == n).then_some(Shape::Ring(points))
+                    (points.len() == n).then_some(Shape::Circle(points))
                 })
             }
             "gr_poly" => ring_points(node, steps)
@@ -1012,19 +1048,7 @@ impl Reader {
             ctx.invalid(node, head, "its line width is missing or not above zero");
             return;
         };
-        let path: Vec<Segment> = match shape {
-            Shape::Line(start, end) => vec![Segment::Line { start, end }],
-            Shape::Arc(geometry, start, end) => match geometry.sweep_udeg() {
-                Some(sweep) => vec![Segment::Arc { start, end, sweep }],
-                None => vec![Segment::Line { start, end }],
-            },
-            Shape::Ring(points) => (0..points.len())
-                .map(|i| Segment::Line {
-                    start: points[i],
-                    end: points[(i + 1) % points.len()],
-                })
-                .collect(),
-        };
+        let path = shape_path(shape);
         let id = ctx.id();
         self.board
             .silkscreen
@@ -1084,9 +1108,14 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
     let mut rings: Vec<Vec<Point>> = Vec::new();
     let mut segments: Vec<(Point, Point)> = Vec::new();
     let mut arcs: Vec<KeptArc> = Vec::new();
+    let mut circles: Vec<Vec<Point>> = Vec::new();
     for shape in pieces {
         match shape {
             Shape::Ring(points) => rings.push(points),
+            Shape::Circle(points) => {
+                circles.push(points.clone());
+                rings.push(points);
+            }
             Shape::Line(a, b) => segments.push((a, b)),
             Shape::Arc(geometry, a, b) => {
                 let alone = joins.get(&pair_key(&a, &b)) == Some(&1);
@@ -1098,7 +1127,6 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
                     arcs.push(KeptArc {
                         from: a,
                         to: b,
-                        geometry,
                         sweep,
                     });
                     continue;
@@ -1161,19 +1189,17 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
             // of corners times the number of arcs
             let by_pair = index_arcs(&arcs);
             let outline_arcs = outline_arcs_of(&ring, &arcs, &by_pair);
-            // the arcs of the openings are cut into straight pieces
-            let mut cut_arcs = 0usize;
-            let cutouts: Vec<Vec<Point>> = cutouts
+            // the arcs of the openings are kept as arcs too, and a circle as four quarters
+            let cutouts: Vec<(Vec<Point>, Vec<OutlineArc>)> = cutouts
                 .into_iter()
-                .map(|opening| {
-                    let (points, cut) = cut_arcs_of(&opening, &arcs, &by_pair, steps);
-                    cut_arcs += cut;
-                    points
+                .map(|opening| match quarters_of(&opening, &circles) {
+                    Some(quarters) => quarters,
+                    None => {
+                        let kept = outline_arcs_of(&opening, &arcs, &by_pair);
+                        (opening, kept)
+                    }
                 })
                 .collect();
-            if cut_arcs > 0 {
-                ctx.transform("arcs of the outline (cut into straight pieces)", cut_arcs);
-            }
             ctx.keep("outline points", ring.len());
             if !outline_arcs.is_empty() {
                 ctx.keep("outline arcs", outline_arcs.len());
@@ -1183,7 +1209,11 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
             }
             board.outline = ring;
             board.outline_arcs = outline_arcs;
-            board.outline_cutouts = cutouts;
+            board.outline_cutouts = Vec::new();
+            board.cutout_arcs = Vec::new();
+            for (points, kept) in cutouts {
+                board.push_cutout(points, &kept);
+            }
         }
         None => {
             if total > 0 {
@@ -1274,7 +1304,6 @@ fn pair_key(a: &Point, b: &Point) -> PointPair {
 struct KeptArc {
     from: Point,
     to: Point,
-    geometry: ArcGeom,
     sweep: Udeg,
 }
 
@@ -1308,20 +1337,6 @@ fn index_arcs(arcs: &[KeptArc]) -> ArcIndex {
     by_pair
 }
 
-/// The first arc that joins `p` and `q`, in either direction.
-fn arc_between<'a>(
-    arcs: &'a [KeptArc],
-    by_pair: &ArcIndex,
-    p: Point,
-    q: Point,
-) -> Option<&'a KeptArc> {
-    by_pair
-        .get(&pair_key(&p, &q))?
-        .iter()
-        .map(|i| &arcs[*i])
-        .find(|arc| (arc.from == p && arc.to == q) || (arc.from == q && arc.to == p))
-}
-
 /// The edges of a ring that are arcs, each with the sweep as it is traced from the corner where the
 /// edge starts.
 fn outline_arcs_of(ring: &[Point], arcs: &[KeptArc], by_pair: &ArcIndex) -> Vec<OutlineArc> {
@@ -1343,30 +1358,17 @@ fn outline_arcs_of(ring: &[Point], arcs: &[KeptArc], by_pair: &ArcIndex) -> Vec<
     out
 }
 
-/// The corners of a ring with the arcs between them cut into straight pieces, and how many arcs
-/// were cut.
-fn cut_arcs_of(
-    ring: &[Point],
-    arcs: &[KeptArc],
-    by_pair: &ArcIndex,
-    steps: usize,
-) -> (Vec<Point>, usize) {
-    let n = ring.len();
-    let mut out: Vec<Point> = Vec::with_capacity(n);
-    let mut cut = 0usize;
-    for i in 0..n {
-        let (p, q) = (ring[i], ring[(i + 1) % n]);
-        out.push(p);
-        if let Some(arc) = arc_between(arcs, by_pair, p, q) {
-            let mut inner = arc.geometry.inner_points(steps);
-            if arc.from != p {
-                inner.reverse();
-            }
-            out.extend(inner);
-            cut += 1;
-        }
+/// The four corners and quarter arcs of an opening that is one of the circles.
+fn quarters_of(opening: &[Point], circles: &[Vec<Point>]) -> Option<(Vec<Point>, Vec<OutlineArc>)> {
+    let circle = circles.iter().find(|c| c.as_slice() == opening)?;
+    let quarter = circle.len() / 4;
+    if quarter == 0 || circle.len() % 4 != 0 {
+        return None;
     }
-    (out, cut)
+    let sweep = Udeg::new(90_000_000).ok()?;
+    let corners = (0..4).map(|i| circle[i * quarter]).collect();
+    let arcs = (0..4).map(|edge| OutlineArc { edge, sweep }).collect();
+    Some((corners, arcs))
 }
 
 /// Every closed ring that the segments make when joined end to end, and the number of groups of segments that do not close.
@@ -2385,34 +2387,11 @@ pub(crate) mod tests {
         out
     }
 
-    fn linear_cut(ring: &[Point], arcs: &[KeptArc], steps: usize) -> (Vec<Point>, usize) {
-        let n = ring.len();
-        let mut out: Vec<Point> = Vec::with_capacity(n);
-        let mut cut = 0usize;
-        for i in 0..n {
-            let (p, q) = (ring[i], ring[(i + 1) % n]);
-            out.push(p);
-            if let Some(arc) = arcs
-                .iter()
-                .find(|arc| (arc.from == p && arc.to == q) || (arc.from == q && arc.to == p))
-            {
-                let mut inner = arc.geometry.inner_points(steps);
-                if arc.from != p {
-                    inner.reverse();
-                }
-                out.extend(inner);
-                cut += 1;
-            }
-        }
-        (out, cut)
-    }
-
     #[test]
     fn the_index_of_the_arcs_gives_what_the_search_of_every_arc_gave() {
         const MM: i64 = 1_000_000;
         let pt = |i: i64| Point::from_nm(i * MM, ((i * i) % 23) * MM).unwrap();
         let ring: Vec<Point> = (0..120).map(pt).collect();
-        let geometry = ArcGeom::from_centre((0, 0), (10 * MM, 0), 90_000_000).unwrap();
         let mut arcs: Vec<KeptArc> = Vec::new();
         for i in (0..120i64).step_by(3) {
             let (a, b) = (pt(i), pt((i + 1) % 120));
@@ -2421,28 +2400,24 @@ pub(crate) mod tests {
             arcs.push(KeptArc {
                 from,
                 to,
-                geometry,
-                sweep: Udeg::new((i + 1) * 1_000).unwrap(),
+                    sweep: Udeg::new((i + 1) * 1_000).unwrap(),
             });
         }
         // a second arc between the same points: the first one is the one that counts
         arcs.push(KeptArc {
             from: pt(0),
             to: pt(1),
-            geometry,
             sweep: Udeg::new(7_000_000).unwrap(),
         });
         // arcs between points that are not neighbours in the ring, and one that joins a point to itself
         arcs.push(KeptArc {
             from: pt(5),
             to: pt(50),
-            geometry,
             sweep: Udeg::new(9_000_000).unwrap(),
         });
         arcs.push(KeptArc {
             from: pt(9),
             to: pt(9),
-            geometry,
             sweep: Udeg::new(9_000_000).unwrap(),
         });
         let by_pair = index_arcs(&arcs);
@@ -2454,18 +2429,10 @@ pub(crate) mod tests {
         // an arc drawn from the far corner has the opposite sweep
         let odd = found.iter().find(|a| a.edge == 3).unwrap();
         assert_eq!(odd.sweep.get(), -4_000);
-        for steps in [1usize, 4, 16] {
-            assert_eq!(
-                cut_arcs_of(&ring, &arcs, &by_pair, steps),
-                linear_cut(&ring, &arcs, steps),
-                "{steps}"
-            );
-        }
         // a ring that no arc joins, and no arcs at all
         let other: Vec<Point> = (200..210).map(pt).collect();
         assert!(outline_arcs_of(&other, &arcs, &by_pair).is_empty());
         let none = index_arcs(&[]);
         assert!(outline_arcs_of(&ring, &[], &none).is_empty());
-        assert_eq!(cut_arcs_of(&ring, &[], &none, 4), (ring.clone(), 0));
     }
 }
