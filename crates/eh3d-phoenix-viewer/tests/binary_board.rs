@@ -22,7 +22,8 @@ fn a_binary_board_opens_with_its_report_and_its_original_is_kept_in_a_project() 
 
     let loaded = read_document(&binary, &settings).unwrap();
     match &loaded.document {
-        Document::Board(board) => assert_eq!(board.components.len(), 2),
+        // two resistors and the hole of the board, which is a part of its own
+        Document::Board(board) => assert_eq!(board.components.len(), 3),
         other => panic!("{other:?}"),
     }
     let report = loaded.binary.as_deref().unwrap();

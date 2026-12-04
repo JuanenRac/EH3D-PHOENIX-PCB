@@ -708,9 +708,10 @@ impl Reader {
                             .child("angle")
                             .and_then(|a| a.arg_text(0))
                             .and_then(udeg_text);
-                        // the older form: the start is the centre, the end the start of the arc
+                        // the older form: the start is the centre, the end the start of the arc,
+                        // and a positive angle turns clockwise as seen
                         start.zip(end).zip(angle).and_then(|((c, s), a)| {
-                            let g = ArcGeom::from_centre(c, s, a)?;
+                            let g = ArcGeom::from_centre(c, s, a.checked_neg()?)?;
                             Some(Shape::Arc(g, g.point_at(0.0)?, g.point_at(1.0)?))
                         })
                     }
@@ -2044,6 +2045,55 @@ pub(crate) mod tests {
             assert!((d - 2_000_000.0).abs() <= 20.0, "{d}");
         }
         assert_eq!(flat.len(), 8 + 4 * 24);
+    }
+
+    #[test]
+    fn a_positive_angle_of_the_older_arc_turns_clockwise_as_seen() {
+        // the same board of 40 by 20 mm with corners of radius 2 mm, written with the centre, the
+        // first point and the angle of each arc; the last corner is written from its other end,
+        // with a negative angle. With the other direction the outline would not close.
+        let text = r#"(kicad_pcb (version 3) (host pcbnew "test")
+  (layers (0 F.Cu signal) (28 Edge.Cuts user) (21 F.SilkS user))
+  (gr_line (start 2 0) (end 38 0) (layer Edge.Cuts) (width 0.1))
+  (gr_arc (start 38 2) (end 38 0) (angle 90) (layer Edge.Cuts) (width 0.1))
+  (gr_line (start 40 2) (end 40 18) (layer Edge.Cuts) (width 0.1))
+  (gr_arc (start 38 18) (end 40 18) (angle 90) (layer Edge.Cuts) (width 0.1))
+  (gr_line (start 38 20) (end 2 20) (layer Edge.Cuts) (width 0.1))
+  (gr_arc (start 2 18) (end 2 20) (angle 90) (layer Edge.Cuts) (width 0.1))
+  (gr_line (start 0 18) (end 0 2) (layer Edge.Cuts) (width 0.1))
+  (gr_arc (start 2 2) (end 2 0) (angle -90) (layer Edge.Cuts) (width 0.1))
+  (gr_arc (start 10 10) (end 15 10) (angle 90) (layer F.SilkS) (width 0.2))
+)"#;
+        let r = read(text);
+        let b = &r.board;
+        assert_eq!(b.outline.len(), 8);
+        assert_eq!(b.outline_arcs.len(), 4);
+        for arc in &b.outline_arcs {
+            assert!(
+                (arc.sweep.get() + 90_000_000).abs() < 1_000,
+                "{}",
+                arc.sweep.get()
+            );
+        }
+        assert!(b.outline_arc_problems().is_empty());
+        // on the silkscreen: from the right of the centre a quarter turn down the screen
+        let path = b
+            .silkscreen
+            .values()
+            .find_map(|item| match item {
+                SilkItem::Stroke { path, .. } => Some(path),
+                _ => None,
+            })
+            .unwrap();
+        let [Segment::Arc { start, end, sweep }] = path.as_slice() else {
+            panic!("{path:?}");
+        };
+        assert_eq!(
+            (start.x_nm.get(), start.y_nm.get()),
+            (15_000_000, -10_000_000)
+        );
+        assert_eq!((end.x_nm.get(), end.y_nm.get()), (10_000_000, -15_000_000));
+        assert_eq!(sweep.get(), -90_000_000);
     }
 
     #[test]
