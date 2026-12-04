@@ -209,10 +209,18 @@ fn a_closed_ring_of_wires_on_the_dimension_layer_is_the_outline() {
 #[test]
 fn wires_that_follow_each_other_on_a_silkscreen_layer_are_one_stroke() {
     let board = read(FILE).board;
-    assert_eq!(board.silkscreen.len(), 1);
-    let SilkItem::Stroke { width, path, .. } = board.silkscreen.values().next().unwrap() else {
-        panic!("a stroke");
-    };
+    // the stroke and the plain text of the file
+    assert_eq!(board.silkscreen.len(), 2);
+    let strokes: Vec<_> = board
+        .silkscreen
+        .values()
+        .filter_map(|item| match item {
+            SilkItem::Stroke { width, path, .. } => Some((width, path)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(strokes.len(), 1);
+    let (width, path) = strokes[0];
     assert_eq!(width.get(), mm(0.2));
     assert_eq!(path.len(), 2);
     assert_eq!(path[0].end(), path[1].start());
@@ -351,7 +359,6 @@ fn what_is_not_read_is_counted_by_name_in_order() {
             "1 element element(s)",
             "1 layer element(s)",
             "1 rectangle element(s)",
-            "1 text element(s)",
             "1 wire element(s)"
         ]
     );

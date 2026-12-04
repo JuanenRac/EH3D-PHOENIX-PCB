@@ -320,6 +320,7 @@ fn the_layers_have_their_function_and_side() {
             ("Top", "CONDUCTOR", "TOP"),
             ("Bottom", "CONDUCTOR", "BOTTOM"),
             ("Silk", "SILKSCREEN", "TOP"),
+            ("Drill_NPTH", "DRILL", "ALL"),
         ]
     );
 }
@@ -472,7 +473,8 @@ fn the_nets_list_their_pins() {
 fn the_copper_layers_hold_pads_vias_tracks_and_zones_grouped_by_net() {
     let (out, root) = file(&Ipc2581Settings::default());
     let features: Vec<&Element> = step(&root).children_named("LayerFeature").collect();
-    assert_eq!(features.len(), 2);
+    // the two copper layers and the holes that are not plated
+    assert_eq!(features.len(), 3);
     let top = features[0];
     assert_eq!(top.attr("layerRef"), Some("Top"));
     let sets: Vec<&str> = top
@@ -639,8 +641,8 @@ fn a_board_without_the_order_of_its_layers_still_gives_a_file() {
     let out = export(&b, &Ipc2581Settings::default()).unwrap();
     let root = parse(&out.xml, &Limits::default()).unwrap();
     assert_eq!(out.summary.copper_layers, 2);
-    // the via joins the two layers it starts and ends on
-    assert_eq!(step(&root).children_named("LayerFeature").count(), 2);
+    // the via joins the two layers it starts and ends on; the third holds the holes not plated
+    assert_eq!(step(&root).children_named("LayerFeature").count(), 3);
 }
 
 #[test]
@@ -963,7 +965,7 @@ fn layers_of_one_name_are_told_apart() {
         .children_named("LayerFeature")
         .filter_map(|f| f.attr("layerRef"))
         .collect();
-    assert_eq!(features, ["Top", "Top_2"]);
+    assert_eq!(features, ["Top", "Top_2", "Drill_NPTH"]);
 }
 
 #[test]
