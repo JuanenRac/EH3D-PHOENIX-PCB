@@ -78,6 +78,7 @@ const BOARD_KEPT: &[&str] = &[
     "signals",
     "signal",
     "contactref",
+    "hole",
 ];
 
 const SCHEMATIC_KEPT: &[&str] = &[

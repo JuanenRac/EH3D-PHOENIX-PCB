@@ -76,7 +76,8 @@ impl ArcGeom {
     }
 
     /// The arc round `centre` that starts at `start` and turns by `sweep_udeg` micro-degrees
-    /// (positive is counter-clockwise), as the older `gr_arc` says it.
+    /// (positive is counter-clockwise). The older `gr_arc` and the drawn arc of a `.brd` file
+    /// count a positive angle clockwise, so their readers negate it.
     pub fn from_centre(centre: P, start: P, sweep_udeg: i64) -> Option<ArcGeom> {
         let (cx, cy) = turned(centre);
         let (sx, sy) = turned(start);
@@ -165,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn the_older_arc_turns_counter_clockwise_for_a_positive_angle() {
+    fn an_arc_from_its_centre_turns_counter_clockwise_for_a_positive_sweep() {
         // centre at the origin, start on the right, a quarter turn: the end is at the top of the
         // model (the bottom of the file's y axis is not involved)
         let arc = ArcGeom::from_centre((0, 0), (10 * MM, 0), 90_000_000).unwrap();

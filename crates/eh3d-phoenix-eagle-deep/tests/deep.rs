@@ -399,7 +399,8 @@ fn the_loss_report_of_a_board_names_what_the_model_would_lose() {
         vec!["1 element(s): class not kept"]
     );
     assert_eq!(find(LEFT_OUT_BY_MODEL, "dimension").len(), 1);
-    assert_eq!(find(LEFT_OUT_BY_MODEL, "hole").len(), 1);
+    // the holes of a board are read into the design model
+    assert_eq!(find(LEFT_OUT_BY_MODEL, "hole").len(), 0);
     let rules = check_eagle(RULES_BOARD, &LayerMap::default()).unwrap();
     for name in ["classes", "designrules", "autorouter"] {
         assert!(rules
