@@ -50,7 +50,9 @@ fn a_binary_board_becomes_an_xml_board_that_is_read_as_one() {
         assert_eq!(report.losses(), 0, "{:?}", report.notes);
 
         let board = board_of(&read.xml);
-        assert_eq!(board.components.len(), 2);
+        // two resistors and the hole of the board, which is a part of its own
+        assert_eq!(board.components.len(), 3);
+        component(&board, "EAGLEH1");
         let r1 = component(&board, "R1");
         assert_eq!((r1.value.as_str(), r1.at.x_nm.get()), ("10k", 5_000_000));
         let r2 = component(&board, "R2");
