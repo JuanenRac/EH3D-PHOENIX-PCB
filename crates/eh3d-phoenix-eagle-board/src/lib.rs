@@ -27,6 +27,7 @@ mod design;
 mod layers;
 mod library;
 mod limits;
+mod outline;
 mod reader;
 mod restring;
 mod sch;

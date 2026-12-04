@@ -21,6 +21,7 @@ use crate::codes::{self, ITEM_SIMPLIFIED, NOT_READ, UNREADABLE};
 use crate::design::{DesignRules, Form};
 use crate::layers::meaning;
 use crate::limits::EagleLimits;
+use crate::outline;
 use crate::restring::{long_elongation, Restring};
 use crate::writer::LIBRARY;
 use crate::{parse_nm, parse_udeg};
@@ -129,6 +130,9 @@ const POURS_JOINED: &str =
     "pair(s) of pours of different signals with the same rank lie over each other: EAGLE takes \
      one out of the other, the files do not and their copper would be joined, so the export of \
      the copper layer stops until the ranks differ";
+const CURVED_OPENING: &str = "curved opening(s) of the board cut into chords";
+const BOARD_HOLE: &str = "hole(s) of the board read as parts EAGLEH<n> with one hole that is not \
+     plated: leave them out of the bill of materials and the placement";
 const POUR_AT_EDGE: &str = "pour(s) reach nearer the board edge than the design rules \
      (mdCopperDimension) say: set gerber.zone_edge_clearance_nm in the export profile";
 
@@ -610,11 +614,26 @@ pub fn read_board_with_limits(
     let copper_ids = board.copper_stack.clone();
 
     // how each package is used: as in its library, mirrored, or both
+    // managed libraries can repeat a name: their urn then tells them apart
+    let mut names = std::collections::BTreeSet::new();
+    let mut repeated = std::collections::BTreeSet::new();
+    if let Some(libraries) = board_element.child("libraries") {
+        for library in libraries.children_named("library") {
+            let name = library.attr("name").unwrap_or("");
+            if !names.insert(name) {
+                repeated.insert(name);
+            }
+        }
+    }
+    let library_key = |name: &str, urn: Option<&str>| match urn {
+        Some(urn) if repeated.contains(name) => format!("{name}\n{urn}"),
+        _ => name.to_owned(),
+    };
     let mut used: BTreeMap<(String, String), (bool, bool)> = BTreeMap::new();
     if let Some(elements) = board_element.child("elements") {
         for e in elements.children_named("element") {
             let key = (
-                e.attr("library").unwrap_or(LIBRARY).to_owned(),
+                library_key(e.attr("library").unwrap_or(LIBRARY), e.attr("library_urn")),
                 e.attr("package").unwrap_or("").to_owned(),
             );
             let entry = used.entry(key).or_default();
@@ -640,7 +659,7 @@ pub fn read_board_with_limits(
     let mut mirrored_footprints: BTreeMap<(String, String), Id> = BTreeMap::new();
     if let Some(libraries) = board_element.child("libraries") {
         for library in libraries.children_named("library") {
-            let lib_name = library.attr("name").unwrap_or("").to_owned();
+            let lib_name = library_key(library.attr("name").unwrap_or(""), library.attr("urn"));
             let Some(packages) = library.child("packages") else {
                 continue;
             };
@@ -805,7 +824,7 @@ pub fn read_board_with_limits(
     if let Some(elements) = board_element.child("elements") {
         for e in elements.children_named("element") {
             let key = (
-                e.attr("library").unwrap_or(LIBRARY).to_owned(),
+                library_key(e.attr("library").unwrap_or(LIBRARY), e.attr("library_urn")),
                 e.attr("package").unwrap_or("").to_owned(),
             );
             let (Some(footprint), Some(at), Some(refdes)) =
@@ -1009,7 +1028,26 @@ pub fn read_board_with_limits(
         let mut outline_wires = Vec::new();
         let mut silk_wires = Vec::new();
         let mut restricts: Vec<(u32, Vec<Point>)> = Vec::new();
+        let mut circles: Vec<outline::Ring> = Vec::new();
+        let mut holes: Vec<(Point, Nm)> = Vec::new();
         for item in &plain.children {
+            if item.name == "hole" {
+                match (point(item, "x", "y"), nm(item, "drill")) {
+                    (Some(at), Some(drill)) if drill.get() > 0 => holes.push((at, drill)),
+                    _ => note("hole", &mut notes),
+                }
+                continue;
+            }
+            if item.name == "circle" && item.attr("layer").map(str::trim) == Some("20") {
+                let ring = point(item, "x", "y")
+                    .zip(nm(item, "radius"))
+                    .and_then(|(at, r)| outline::circle(at, r));
+                match ring {
+                    Some(ring) => circles.push(ring),
+                    None => note("circle", &mut notes),
+                }
+                continue;
+            }
             let restrict = item
                 .attr("layer")
                 .and_then(|n| n.trim().parse::<u32>().ok())
@@ -1045,7 +1083,6 @@ pub fn read_board_with_limits(
                 continue;
             }
             if item.name != "wire" {
-                // a hole of the plain drawing is on no layer
                 count_drawing(item, &mut tally);
                 note(&item.name, &mut notes);
                 continue;
@@ -1088,44 +1125,16 @@ pub fn read_board_with_limits(
                 note("polygon", &mut notes);
             }
         }
-        // the wires of the outline layer that follow each other and close are one ring; the
-        // largest ring is the outline and the rings inside it are openings of the board
-        let mut groups: Vec<Vec<usize>> = Vec::new();
-        let mut current: Vec<usize> = Vec::new();
-        for (i, wire) in outline_wires.iter().enumerate() {
-            if let Some(&last) = current.last() {
-                if outline_wires[last].segment.end() != wire.segment.start() {
-                    groups.push(std::mem::take(&mut current));
-                }
-            }
-            current.push(i);
-            if wire.segment.end() == outline_wires[current[0]].segment.start() {
-                groups.push(std::mem::take(&mut current));
-            }
+        // the wires of the outline layer that share their ends close into rings, in whatever
+        // order and direction they were drawn; a circle is a ring of its own. The largest ring is
+        // the outline and the rings inside it are openings of the board
+        let pieces: Vec<Segment> = outline_wires.iter().map(|w| w.segment).collect();
+        let (mut closed, open) = outline::rings(&pieces);
+        for _ in 0..open {
+            note("wire", &mut notes);
         }
-        if !current.is_empty() {
-            groups.push(current);
-        }
-        let mut rings: Vec<Vec<Point>> = Vec::new();
-        for group in &groups {
-            let closed = group
-                .iter()
-                .all(|&i| matches!(outline_wires[i].segment, Segment::Line { .. }))
-                && outline_wires[group[group.len() - 1]].segment.end()
-                    == outline_wires[group[0]].segment.start();
-            if closed {
-                rings.push(
-                    group
-                        .iter()
-                        .map(|&i| outline_wires[i].segment.start())
-                        .collect(),
-                );
-            } else {
-                for _ in group {
-                    note("wire", &mut notes);
-                }
-            }
-        }
+        closed.extend(circles);
+        let rings: Vec<Vec<Point>> = closed.iter().map(|r| outline::flattened(r)).collect();
         let doubled_area = |ring: &[Point]| -> i128 {
             let mut sum: i128 = 0;
             for (i, a) in ring.iter().enumerate() {
@@ -1138,23 +1147,92 @@ pub fn read_board_with_limits(
         if let Some(largest) =
             (0..rings.len()).max_by_key(|&i| (doubled_area(&rings[i]), usize::MAX - i))
         {
-            let outline = rings.remove(largest);
             let mut tested = 1usize;
-            for ring in rings {
+            let mut curved_openings = 0;
+            for (i, ring) in rings.iter().enumerate() {
+                if i == largest {
+                    continue;
+                }
                 if tested >= limits.max_outline_rings {
                     note("outline ring (over max_outline_rings)", &mut notes);
                     continue;
                 }
                 tested += 1;
-                if ring.len() >= 3 && ring.iter().all(|p| point_in_polygon(*p, &outline)) {
-                    board.outline_cutouts.push(ring);
+                if ring.len() >= 3 && ring.iter().all(|p| point_in_polygon(*p, &rings[largest])) {
+                    curved_openings +=
+                        usize::from(closed[i].iter().any(|s| matches!(s, Segment::Arc { .. })));
+                    board.outline_cutouts.push(ring.clone());
                 } else {
-                    for _ in &ring {
+                    for _ in &closed[i] {
                         note("wire", &mut notes);
                     }
                 }
             }
-            board.outline = outline;
+            for _ in 0..curved_openings {
+                inform(&mut tally, CURVED_OPENING);
+            }
+            match outline::outline_of(&closed[largest]) {
+                Some((corners, arcs)) => {
+                    board.outline = corners;
+                    board.outline_arcs = arcs;
+                }
+                None => {
+                    for _ in &closed[largest] {
+                        note("wire", &mut notes);
+                    }
+                }
+            }
+        }
+        // a hole of the board is a part with one hole that is not plated, as in the other imports
+        let mut number = 0usize;
+        let mut by_drill: BTreeMap<i64, Id> = BTreeMap::new();
+        for (at, drill) in holes {
+            let footprint = *by_drill.entry(drill.get()).or_insert_with(|| {
+                let id = new_id();
+                let pad = Pad {
+                    number: String::new(),
+                    shape: PadShape::Circle { diameter: drill },
+                    at: Point {
+                        x_nm: Nm::ZERO,
+                        y_nm: Nm::ZERO,
+                    },
+                    rotation: Udeg::ZERO,
+                    drill: Some(drill),
+                    layers: Vec::new(),
+                    roundness: 0,
+                    plated: false,
+                    slot: None,
+                    margins: Default::default(),
+                };
+                board.footprints.insert(
+                    id,
+                    Footprint {
+                        name: format!("EAGLE-HOLE-{}", crate::decimal(drill.get())),
+                        pads: std::iter::once((new_id(), pad)).collect(),
+                    },
+                );
+                id
+            });
+            let refdes = loop {
+                number += 1;
+                let name = format!("EAGLEH{number}");
+                if !components.contains_key(&name) {
+                    break name;
+                }
+            };
+            board.components.insert(
+                new_id(),
+                Component {
+                    refdes,
+                    value: String::new(),
+                    symbol: None,
+                    footprint,
+                    at,
+                    rotation: Udeg::ZERO,
+                    side: Side::Top,
+                },
+            );
+            inform(&mut tally, BOARD_HOLE);
         }
         for (layer, width, path) in runs(silk_wires) {
             if let Some(layer) = layer_ids.get(&layer) {

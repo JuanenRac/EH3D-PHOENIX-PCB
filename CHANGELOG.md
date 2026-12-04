@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Reading an EAGLE board keeps its curved and round outlines, its holes and the right packages:** the wires of layer 20 close into rings in any order and direction, arcs of the outline stay arcs and a circle makes an outline or an opening (until now such a ring was lost); each hole of the board is read as a part `EAGLEH<n>` with one hole that is not plated, so the drill file has it; two libraries of one name are told apart by their urn.
+
 - **Arcs of older `.kicad_pcb` files turned the wrong way:** a `gr_arc` written with a centre, a first point and an `(angle ...)` was read as counter-clockwise for a positive angle; it turns clockwise as seen, as in the `.brd` reader. Outlines with such arcs now close and silkscreen arcs are on the right side. Files that write an arc with a middle point were not affected.
 
 - **A netlist, footprint assignments or a schematic of KiCad 5 and before make a board:** `kicad-legacy-import --to-board` also takes a `.net`, `.cmp` or `.sch` file and writes the components (reference, value, footprint) on a grid; `--footprints FILE.mod` gives the pads, `--cmp FILE` the assignments, and a netlist gives the nets. These files hold no outline and no copper, and a footprint that is in no library is an empty one: both are counted and give exit code 1.
