@@ -542,9 +542,7 @@ fn outside_outline(ctx: &Ctx<'_>, out: &mut Report) {
             .filter(|p| {
                 // outside the outline, or inside an opening of the board
                 !inside_polygon(**p, &outline)
-                    || cutouts
-                        .iter()
-                        .any(|cutout| inside_polygon(**p, cutout))
+                    || cutouts.iter().any(|cutout| inside_polygon(**p, cutout))
             })
             .collect();
         if let Some(first) = outside.first() {

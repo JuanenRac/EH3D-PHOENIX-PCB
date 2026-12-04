@@ -465,10 +465,7 @@ impl Make<'_> {
     }
 
     /// The corners of a ring of the profile and its arcs, with the arcs kept as arcs.
-    fn ring(
-        &mut self,
-        steps: &[PolyPoint],
-    ) -> Result<(Vec<Point>, Vec<OutlineArc>), Ipc2581Error> {
+    fn ring(&mut self, steps: &[PolyPoint]) -> Result<(Vec<Point>, Vec<OutlineArc>), Ipc2581Error> {
         let mut corners: Vec<Point> = Vec::new();
         let mut arcs = Vec::new();
         let mut from = (0, 0);

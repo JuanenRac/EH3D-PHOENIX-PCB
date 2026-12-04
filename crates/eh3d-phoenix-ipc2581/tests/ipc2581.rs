@@ -1004,7 +1004,10 @@ fn the_turn_of_a_bottom_pad_is_taken_off_the_turn_of_its_part() {
 #[test]
 fn a_mounting_hole_is_written_in_a_drill_layer_and_comes_back_on_reading() {
     let (out, root) = file(&Ipc2581Settings::default());
-    assert!(out.xml.contains("layerFunction=\"DRILL\""), "no drill layer");
+    assert!(
+        out.xml.contains("layerFunction=\"DRILL\""),
+        "no drill layer"
+    );
     assert!(root.child("Ecad").is_some());
     let read = eh3d_phoenix_ipc2581::read_str(&out.xml, &Default::default()).unwrap();
     let made = eh3d_phoenix_ipc2581::to_board(&read, &Default::default()).unwrap();

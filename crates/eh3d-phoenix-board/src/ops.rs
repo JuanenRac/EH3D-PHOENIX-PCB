@@ -495,7 +495,7 @@ impl Board {
                 let before = std::mem::replace(&mut self.outline, outline.clone());
                 Ok(Operation::SetOutline { outline: before })
             }
-                        Operation::SetOutlineCutouts { cutouts, arcs } => {
+            Operation::SetOutlineCutouts { cutouts, arcs } => {
                 let before = std::mem::replace(&mut self.outline_cutouts, cutouts.clone());
                 let before_arcs = std::mem::replace(&mut self.cutout_arcs, arcs.clone());
                 Ok(Operation::SetOutlineCutouts {

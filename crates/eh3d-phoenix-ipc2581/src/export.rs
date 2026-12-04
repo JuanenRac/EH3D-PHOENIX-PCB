@@ -1188,11 +1188,7 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             );
         }
         if !holes.is_empty() {
-            step = step.push(
-                el("LayerFeature")
-                    .with("layerRef", name.clone())
-                    .push(set),
-            );
+            step = step.push(el("LayerFeature").with("layerRef", name.clone()).push(set));
         }
     }
 
@@ -1412,9 +1408,8 @@ fn edge_pull_back_set(board: &Board, clearance: i64) -> Element {
     for (k, cutout) in board.outline_cutouts.iter().enumerate() {
         if cutout.len() >= 3 {
             let arcs = openings.get(&k).unwrap_or(&no_arcs);
-            set = set.push(
-                el("Features").push(ring_path(el("Polyline"), cutout, arcs).push(line())),
-            );
+            set =
+                set.push(el("Features").push(ring_path(el("Polyline"), cutout, arcs).push(line())));
         }
     }
     set

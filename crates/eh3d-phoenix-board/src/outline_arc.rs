@@ -629,7 +629,10 @@ mod tests {
         assert_eq!(board.usable_cutout_arcs()[&0].len(), 3);
         // without arcs the polygons are the corners
         board.cutout_arcs.clear();
-        assert_eq!(board.cutout_polygons(&ArcSettings::default()), vec![corners]);
+        assert_eq!(
+            board.cutout_polygons(&ArcSettings::default()),
+            vec![corners]
+        );
     }
 
     #[test]

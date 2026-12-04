@@ -2400,7 +2400,7 @@ pub(crate) mod tests {
             arcs.push(KeptArc {
                 from,
                 to,
-                    sweep: Udeg::new((i + 1) * 1_000).unwrap(),
+                sweep: Udeg::new((i + 1) * 1_000).unwrap(),
             });
         }
         // a second arc between the same points: the first one is the one that counts

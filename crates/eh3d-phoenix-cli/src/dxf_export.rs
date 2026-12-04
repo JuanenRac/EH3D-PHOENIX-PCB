@@ -270,6 +270,12 @@ pub(crate) fn board_drawing(
     dimensions: bool,
 ) -> Drawing {
     let mut d = Drawing::new();
+    // the outline as straight pieces, to place the text under the board
+    let outline: Vec<P> = board
+        .outline_polygon(&eh3d_phoenix_board::ArcSettings::current())
+        .iter()
+        .map(|p| (p.x_nm.get(), p.y_nm.get()))
+        .collect();
     // an edge that is an arc is the bulge of its vertex
     let mut openings = board.usable_cutout_arcs();
     for (r, ring) in std::iter::once(&board.outline)

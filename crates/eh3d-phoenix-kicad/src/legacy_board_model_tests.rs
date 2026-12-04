@@ -301,5 +301,8 @@ $EndMODULE M\n$EndBOARD\n";
         })
         .count();
     assert_eq!(round, 2);
-    assert_eq!(dropped(&made, "footprint graphics, texts and 3D models"), None);
+    assert_eq!(
+        dropped(&made, "footprint graphics, texts and 3D models"),
+        None
+    );
 }
