@@ -23,6 +23,8 @@ pub struct Ipc2581Settings {
     /// setting of the same name of the manufacturing profile). Zero writes the zones up to the
     /// edge.
     pub zone_edge_clearance_nm: i64,
+    /// Write the silkscreen, as the lines it prints, on the silkscreen layers.
+    pub include_silkscreen: bool,
     /// Write the lines of the dimensions on a layer of the function DOCUMENT.
     pub include_dimensions: bool,
     /// Write the texts of the dimensions (their measures) on that layer too; with
@@ -107,6 +109,7 @@ impl Default for Ipc2581Settings {
             include_bom: true,
             include_tracks: true,
             include_zones: true,
+            include_silkscreen: true,
             zone_edge_clearance_nm: 0,
             include_dimensions: true,
             include_dimension_texts: true,
@@ -178,6 +181,9 @@ impl Ipc2581Settings {
                 "include_zones" => s.include_zones = parse_bool(value).ok_or_else(bad)?,
                 "zone_edge_clearance_nm" => {
                     s.zone_edge_clearance_nm = value.parse().map_err(|_| bad())?;
+                }
+                "include_silkscreen" => {
+                    s.include_silkscreen = parse_bool(value).ok_or_else(bad)?;
                 }
                 "include_dimensions" => s.include_dimensions = parse_bool(value).ok_or_else(bad)?,
                 "include_dimension_texts" => {
@@ -357,12 +363,13 @@ mod tests {
     #[test]
     fn lines_change_the_values() {
         let s = Ipc2581Settings::parse(
-            "origination = 2000-02-03T04:05:06\ninclude_bom = false\ninclude_tracks = false\ninclude_zones = false\ninclude_dimensions = false\ninclude_dimension_texts = false\ndimension_text_height_nm = 1500000\nmax_items = 9\n",
+            "origination = 2000-02-03T04:05:06\ninclude_bom = false\ninclude_tracks = false\ninclude_zones = false\ninclude_silkscreen = false\ninclude_dimensions = false\ninclude_dimension_texts = false\ndimension_text_height_nm = 1500000\nmax_items = 9\n",
         )
         .unwrap();
         assert_eq!(s.origination, "2000-02-03T04:05:06");
         assert!(!s.include_bom && !s.include_tracks && !s.include_zones && !s.include_dimensions);
         assert!(!s.include_dimension_texts);
+        assert!(!s.include_silkscreen);
         assert_eq!(s.dimension_text_height_nm, 1_500_000);
         assert_eq!(s.max_items, 9);
         let s = Ipc2581Settings::parse("d356_include_smd = false\nd356_unconnected_name = NONET\n")
