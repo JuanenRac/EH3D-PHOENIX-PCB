@@ -31,7 +31,7 @@ Esta página coloca as ideias e os comandos do EAGLE e do KiCad ao lado dos dest
 | EAGLE `.scr` | `script run`, `script report` | - |
 | EAGLE ULP | não | - |
 | KiCad 6 - 9 `.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod` | `kicad-read`, `kicad-import`; `.kicad_pcb` e `.kicad_sch` também nos comandos que recebem uma placa ou um esquema | KiCad 8: `kicad-export` |
-| KiCad 4 e 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (relatório; `--to-board` lê um `.brd` para uma placa nova) | não |
+| KiCad 4 e 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (relatório; `--to-board` cria uma placa nova a partir de `.brd`, `.net`, `.cmp` ou `.sch`) | não |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
 | DXF R12 | `dxf-import` | `dxf-export` |

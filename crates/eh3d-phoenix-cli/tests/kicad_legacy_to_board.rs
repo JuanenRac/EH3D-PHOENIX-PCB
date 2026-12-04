@@ -87,8 +87,8 @@ fn unusable_inputs_write_nothing() {
     let mut utf16 = vec![0xFF, 0xFE];
     utf16.extend(WHOLE.encode_utf16().flat_map(u16::to_le_bytes));
     let cut = &WHOLE.as_bytes()[..WHOLE.len() / 2];
-    let other: &[u8] = b"Cmp-Mod V01\n\nEndListe\n";
-    for (name, bytes) in [("u.brd", &utf16[..]), ("c.brd", cut), ("o.cmp", other)] {
+    let other: &[u8] = b"update=Mon 01 Jan 2000\nversion=1\nlast_client=kicad\n";
+    for (name, bytes) in [("u.brd", &utf16[..]), ("c.brd", cut), ("o.pro", other)] {
         let input = path_in(dir.path(), name);
         fs::write(&input, bytes).unwrap();
         let (code, _, err) = command(&["kicad-legacy-import", "--to-board", &target, &input]);
@@ -97,6 +97,56 @@ fn unusable_inputs_write_nothing() {
     }
     let (code, _, _) = command(&["kicad-legacy-import", "--to-board"]);
     assert_eq!(code, 2);
+}
+
+const NET: &str = "(export (version D)\n  (components\n    (comp (ref R1) (value 10k) (footprint Lib:OLD))\n    (comp (ref R2) (value 1k) (footprint Lib:NONE)))\n  (nets\n    (net (code 1) (name \"/IN\") (node (ref R1) (pin 1)) (node (ref R2) (pin 1)))))\n";
+
+const CMP: &str = "Cmp-Mod V01 Created by CvPcb\n\nBeginCmp\nTimeStamp = /1;\nReference = R1;\nValeurCmp = 10k;\nIdModule  = Lib:R_0603;\nEndCmp\n\nEndListe\n";
+
+const MOD: &str = "PCBNEW-LibModule-V1  Mon 01 Jan 2000\n$INDEX\nR_0603\n$EndINDEX\n$MODULE R_0603\nPo 0 0 0 15 00000000 00000000 ~~\nLi R_0603\nT0 0 0 600 600 0 120 N V 21 N \"R**\"\nT1 0 0 600 600 0 120 N V 21 N \"V\"\n$PAD\nSh \"1\" R 300 300 0 0 0\nDr 0 0 0\nAt SMD N 00888000\nNe 0 \"\"\nPo -300 0\n$EndPAD\n$EndMODULE R_0603\n$EndLIBRARY\n";
+
+#[test]
+fn a_netlist_gives_components_pads_and_nets_and_says_what_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let [net, cmp, library, target] =
+        ["a.net", "a.cmp", "a.mod", "board.json"].map(|n| path_in(dir.path(), n));
+    fs::write(&net, NET).unwrap();
+    fs::write(&cmp, CMP).unwrap();
+    fs::write(&library, MOD).unwrap();
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--json",
+        "--cmp",
+        &cmp,
+        "--footprints",
+        &library,
+        "--to-board",
+        &target,
+        &net,
+    ]);
+    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["board"]["kept"]["components"], 2);
+    assert_eq!(value["board"]["kept"]["pad nets"], 1);
+    assert_eq!(value["board"]["dropped"]["pins with no pad"], 1);
+    assert!(Path::new(&target).is_file());
+
+    // the companions are only for --to-board, and a .brd holds its own footprints
+    let (code, _, _) = command(&["kicad-legacy-import", "--cmp", &cmp, &net]);
+    assert_eq!(code, 2);
+    let brd = path_in(dir.path(), "a.brd");
+    fs::write(&brd, WHOLE).unwrap();
+    let other = path_in(dir.path(), "other.json");
+    let (code, _, _) = command(&[
+        "kicad-legacy-import",
+        "--footprints",
+        &library,
+        "--to-board",
+        &other,
+        &brd,
+    ]);
+    assert_eq!(code, 2);
+    assert!(!Path::new(&other).exists());
 }
 
 /// The `.brd` files of a folder and of the folders inside it.
