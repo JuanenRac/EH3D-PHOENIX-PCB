@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A board of the design model made from what a netlist (`.net`), the footprint assignments
 //! (`.cmp`) or a schematic (`.sch`) of KiCad 5 and before say: the components, their values and
-//! footprints and, from a netlist, the nets. These files hold no place and no copper, so the
+//! footprints and the nets: those of a netlist, or those computed from a schematic
+//! (`legacy_sch_nets`). These files hold no place and no copper, so the
 //! components are set on a grid, there is no outline and nothing is routed. The pads come from
 //! footprint libraries (`.mod`) that the caller read; a footprint that is in none of them is an
 //! empty one, and the pins on it are counted as not connected. Nothing is guessed.
@@ -18,6 +19,7 @@ use crate::footprint::ReadFootprint;
 use crate::layers::LayerMap;
 use crate::legacy_board_model::LegacyBoardRead;
 use crate::legacy_info::LegacyInfo;
+use crate::legacy_sch_nets::{reference_in, LegacySchematicNets};
 use crate::settings::KicadSettings;
 
 /// The distance between two components of the grid, in nanometres.
@@ -55,9 +57,9 @@ fn parts_of(info: &LegacyInfo) -> Option<Vec<Part>> {
             let mut seen = BTreeSet::new();
             s.sheets
                 .iter()
-                .flat_map(|sheet| &sheet.components)
-                .filter(|c| !c.is_power() && seen.insert(c.reference.clone()))
-                .map(|c| part(&c.reference, c.value(), c.footprint()))
+                .flat_map(|sheet| sheet.components.iter().map(move |c| (sheet, c)))
+                .filter(|(sheet, c)| !c.is_power() && seen.insert(reference_in(sheet, c)))
+                .map(|(sheet, c)| part(&reference_in(sheet, c), c.value(), c.footprint()))
                 .collect()
         }
         _ => return None,
@@ -66,21 +68,63 @@ fn parts_of(info: &LegacyInfo) -> Option<Vec<Part>> {
 
 /// Makes a board from a netlist, the footprint assignments or a schematic that was read.
 /// `assignments` (a `.cmp`) says the footprint of a reference in place of what the file says, and
-/// `libraries` are the footprints that may be placed. `None` when `info` is of another kind.
+/// `libraries` are the footprints that may be placed. `computed` are the nets of a schematic.
+/// `None` when `info` is of another kind.
 pub fn legacy_parts_to_board(
     info: &LegacyInfo,
     assignments: Option<&LegacyInfo>,
     libraries: &[ReadFootprint],
+    computed: Option<&LegacySchematicNets>,
     settings: &KicadSettings,
     new_id: &mut dyn FnMut() -> Id,
 ) -> Option<Result<LegacyBoardRead, Diagnostic>> {
     let parts = parts_of(info)?;
-    Some(make(info, parts, assignments, libraries, settings, new_id))
+    // the name and the pins (reference, number) of each net
+    let wanted: Option<Vec<WantedNet>> = match (info, computed) {
+        (LegacyInfo::Netlist(n), _) => Some(
+            n.nets
+                .iter()
+                .map(|net| {
+                    let pins = net
+                        .nodes
+                        .iter()
+                        .map(|p| (p.reference.as_str(), p.pin.as_str()))
+                        .collect();
+                    (net.name.as_str(), pins)
+                })
+                .collect(),
+        ),
+        (LegacyInfo::Schematic(_), Some(c)) => Some(
+            c.nets
+                .iter()
+                .map(|net| {
+                    let pins = net
+                        .pins
+                        .iter()
+                        .map(|(r, p)| (r.as_str(), p.as_str()))
+                        .collect();
+                    (net.name.as_str(), pins)
+                })
+                .collect(),
+        ),
+        _ => None,
+    };
+    Some(make(
+        parts,
+        wanted,
+        assignments,
+        libraries,
+        settings,
+        new_id,
+    ))
 }
 
+/// The name of a net and its pins as (reference, number).
+type WantedNet<'a> = (&'a str, Vec<(&'a str, &'a str)>);
+
 fn make(
-    info: &LegacyInfo,
     parts: Vec<Part>,
+    wanted_nets: Option<Vec<WantedNet>>,
     assignments: Option<&LegacyInfo>,
     libraries: &[ReadFootprint],
     settings: &KicadSettings,
@@ -188,30 +232,30 @@ fn make(
         );
         placed.insert(part.reference, (component, footprint));
     }
-    if let LegacyInfo::Netlist(netlist) = info {
+    if let Some(wanted_nets) = wanted_nets {
         let mut nets: BTreeMap<&str, Id> = BTreeMap::new();
         let mut connected = BTreeSet::new();
         let mut nodes = 0usize;
-        for net in &netlist.nets {
-            if net.name.is_empty() {
+        for (net_name, net_pins) in &wanted_nets {
+            if net_name.is_empty() {
                 ctx.lose("nets without a name", 1);
                 continue;
             }
-            let id = match nets.get(net.name.as_str()) {
+            let id = match nets.get(net_name) {
                 Some(id) => *id,
                 None => {
                     let id = ctx.id();
                     board.nets.insert(
                         id,
                         Net {
-                            name: net.name.clone(),
+                            name: (*net_name).to_owned(),
                         },
                     );
-                    nets.insert(net.name.as_str(), id);
+                    nets.insert(*net_name, id);
                     id
                 }
             };
-            for node in &net.nodes {
+            for (reference, number) in net_pins {
                 nodes += 1;
                 if nodes > settings.max_items {
                     return Err(KicadError::Limit {
@@ -223,7 +267,7 @@ fn make(
                     }
                     .diagnostic());
                 }
-                let Some((component, footprint)) = placed.get(&node.reference).copied() else {
+                let Some((component, footprint)) = placed.get(*reference).copied() else {
                     ctx.lose("pins of components that are not listed", 1);
                     continue;
                 };
@@ -231,7 +275,7 @@ fn make(
                 let pads: Vec<Id> = board.footprints[&footprint]
                     .pads
                     .iter()
-                    .filter(|(_, p)| p.number == node.pin)
+                    .filter(|(_, p)| p.number == *number)
                     .map(|(id, _)| *id)
                     .collect();
                 if pads.is_empty() {
@@ -251,7 +295,10 @@ fn make(
             }
         }
     } else {
-        ctx.lose("nets (only a netlist gives them)", 1);
+        ctx.lose(
+            "nets (a netlist gives them, and a schematic with its symbol libraries)",
+            1,
+        );
     }
     if !board.components.is_empty() {
         ctx.transform(

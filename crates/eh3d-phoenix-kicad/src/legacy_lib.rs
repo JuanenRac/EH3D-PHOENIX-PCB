@@ -180,6 +180,17 @@ fn parse_def(
     defs
 }
 
+/// The definitions of a `.lib` library with the places and the types of their pins, for the nets
+/// of a schematic. The caller asks for them, so the setting `legacy_formats` is not looked at.
+pub(crate) fn legacy_symbol_defs(
+    bytes: &[u8],
+    settings: &KicadSettings,
+    new_id: &mut dyn FnMut() -> Id,
+) -> Result<(Vec<SymbolDef>, Vec<Diagnostic>), Diagnostic> {
+    let (defs, _, ctx) = parse_library(bytes, settings, new_id)?;
+    Ok((defs, ctx.finish().0))
+}
+
 /// Reads a `.lib` symbol library. Ids for the new objects come from `new_id`. The library is
 /// refused with `PHOENIX-KICAD-018` unless the setting `legacy_formats` is on.
 pub fn read_legacy_symbols(
@@ -192,6 +203,34 @@ pub fn read_legacy_symbols(
         let kind = detect_legacy(bytes).unwrap_or(LegacyKind::SymbolLibrary);
         return Err(fail(refusal(kind, settings)));
     }
+    let (defs, version, mut ctx) = parse_library(bytes, settings, new_id)?;
+    let mut symbols = std::collections::BTreeMap::new();
+    let mut pin_count = 0usize;
+    for def in &defs {
+        let (symbol, _) = build_symbol(def, &def.name, None, (false, false), &mut ctx);
+        pin_count += symbol.pins.len();
+        ctx.lose("symbol graphics", def.graphics);
+        let id = ctx.id();
+        symbols.insert(id, symbol);
+    }
+    ctx.keep("symbols", symbols.len());
+    ctx.keep("pins", pin_count);
+    let (diagnostics, quality) = ctx.finish();
+    Ok(ReadSymbols {
+        symbols,
+        version,
+        generator: String::new(),
+        quality,
+        diagnostics,
+    })
+}
+
+fn parse_library<'a>(
+    bytes: &[u8],
+    settings: &'a KicadSettings,
+    new_id: &'a mut dyn FnMut() -> Id,
+) -> Result<(Vec<SymbolDef>, String, Ctx<'a>), Diagnostic> {
+    let fail = |e: KicadError| e.diagnostic();
     if detect_legacy(bytes) != Some(LegacyKind::SymbolLibrary) {
         return Err(fail(KicadError::NotKicad {
             expected: "a symbol library of KiCad 5 or older (EESchema-LIBRARY)".to_owned(),
@@ -257,25 +296,7 @@ pub fn read_legacy_symbols(
         }
         i += 1;
     }
-    let mut symbols = std::collections::BTreeMap::new();
-    let mut pin_count = 0usize;
-    for def in &defs {
-        let (symbol, _) = build_symbol(def, &def.name, None, (false, false), &mut ctx);
-        pin_count += symbol.pins.len();
-        ctx.lose("symbol graphics", def.graphics);
-        let id = ctx.id();
-        symbols.insert(id, symbol);
-    }
-    ctx.keep("symbols", symbols.len());
-    ctx.keep("pins", pin_count);
-    let (diagnostics, quality) = ctx.finish();
-    Ok(ReadSymbols {
-        symbols,
-        version,
-        generator: String::new(),
-        quality,
-        diagnostics,
-    })
+    Ok((defs, version, ctx))
 }
 
 /// The description of one symbol from a `.dcm` file.
