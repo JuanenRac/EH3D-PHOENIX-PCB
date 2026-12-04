@@ -33,6 +33,7 @@ mod restring;
 mod sch;
 mod sch_read;
 mod signature;
+mod silk_text;
 mod writer;
 
 pub use codes::{

@@ -23,6 +23,7 @@ use crate::layers::meaning;
 use crate::limits::EagleLimits;
 use crate::outline;
 use crate::restring::{long_elongation, Restring};
+use crate::silk_text;
 use crate::writer::LIBRARY;
 use crate::{parse_nm, parse_udeg};
 
@@ -130,9 +131,10 @@ const POURS_JOINED: &str =
     "pair(s) of pours of different signals with the same rank lie over each other: EAGLE takes \
      one out of the other, the files do not and their copper would be joined, so the export of \
      the copper layer stops until the ranks differ";
+const OUTLINE_JOINED: &str = "end(s) of the outline moved to close it (outline_join_tolerance_nm)";
 const CURVED_OPENING: &str = "curved opening(s) of the board cut into chords";
 const BOARD_HOLE: &str = "hole(s) of the board read as parts EAGLEH<n> with one hole that is not \
-     plated: leave them out of the bill of materials and the placement";
+     plated: the bill of materials and the placement leave them out";
 const POUR_AT_EDGE: &str = "pour(s) reach nearer the board edge than the design rules \
      (mdCopperDimension) say: set gerber.zone_edge_clearance_nm in the export profile";
 
@@ -861,6 +863,10 @@ pub fn read_board_with_limits(
         }
     }
 
+    if limits.package_silk {
+        silk_text::of_parts(board_element, &layer_ids, &library_key, &mut board, new_id);
+    }
+
     // the cutouts drawn as pours, by layer
     let mut cutouts: Vec<(Id, Vec<Point>)> = Vec::new();
     let pour_clearance = rules.pour_clearance();
@@ -1082,6 +1088,23 @@ pub fn read_board_with_limits(
                 }
                 continue;
             }
+            if item.name == "text" {
+                let layer = item
+                    .attr("layer")
+                    .and_then(|n| n.trim().parse::<u32>().ok())
+                    .filter(|n| matches!(n, 21 | 22))
+                    .and_then(|n| layer_ids.get(&n))
+                    .copied();
+                if let Some(layer) = layer {
+                    let texts = silk_text::items(item, &item.text, layer);
+                    if !texts.is_empty() {
+                        for text in texts {
+                            board.silkscreen.insert(new_id(), text);
+                        }
+                        continue;
+                    }
+                }
+            }
             if item.name != "wire" {
                 count_drawing(item, &mut tally);
                 note(&item.name, &mut notes);
@@ -1129,6 +1152,11 @@ pub fn read_board_with_limits(
         // order and direction they were drawn; a circle is a ring of its own. The largest ring is
         // the outline and the rings inside it are openings of the board
         let pieces: Vec<Segment> = outline_wires.iter().map(|w| w.segment).collect();
+        let tolerance = i64::try_from(limits.outline_join_tolerance_nm).unwrap_or(i64::MAX);
+        let (pieces, moved) = outline::joined(&pieces, tolerance);
+        for _ in 0..moved {
+            inform(&mut tally, OUTLINE_JOINED);
+        }
         let (mut closed, open) = outline::rings(&pieces);
         for _ in 0..open {
             note("wire", &mut notes);

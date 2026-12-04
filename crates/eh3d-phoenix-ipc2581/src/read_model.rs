@@ -377,6 +377,8 @@ pub struct IpcPin {
     pub rotation_deg: f64,
     /// The shape.
     pub shape: Option<ShapeRef>,
+    /// Whether the pin goes through the board (`type="THRU"`).
+    pub through: bool,
 }
 
 /// The pad of a padstack definition on one layer.

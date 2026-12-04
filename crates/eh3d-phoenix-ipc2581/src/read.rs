@@ -849,6 +849,9 @@ impl Reader {
                 at_nm,
                 rotation_deg,
                 shape: shape_of(pin, self.units),
+                through: pin
+                    .attr("type")
+                    .is_some_and(|t| t.trim().eq_ignore_ascii_case("THRU")),
             });
         }
         let height = self.len(node.attr("height"), "Package@height");

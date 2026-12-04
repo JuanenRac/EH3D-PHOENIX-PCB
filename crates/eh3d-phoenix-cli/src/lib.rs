@@ -730,7 +730,7 @@ phoenix --limits FILE <command> ...  |  phoenix <command> ... --limits FILE
 ";
 
 /// The options whose value is a path that a command writes to (or a folder it writes in).
-pub const OUTPUT_OPTIONS: [&str; 8] = [
+pub const OUTPUT_OPTIONS: [&str; 10] = [
     "--out",
     "--dir",
     "--into",
@@ -739,6 +739,8 @@ pub const OUTPUT_OPTIONS: [&str; 8] = [
     "--html",
     "--parts-out",
     "--assembler-file",
+    "--to-board",
+    "--stackup-out",
 ];
 
 /// The message for the first value of an output option that is not an acceptable path to write

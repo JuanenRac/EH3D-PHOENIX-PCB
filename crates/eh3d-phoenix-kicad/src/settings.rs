@@ -37,6 +37,13 @@ pub struct KicadSettings {
     /// The most closed rings of the board outline (the outline and its openings) that are kept
     /// and tested for lying inside the largest one.
     pub max_outline_rings: usize,
+    /// How far apart two ends of the pieces of the board outline may be and still be one corner,
+    /// in nanometres: ends worked out from the middle of an arc miss by a hair. 0 asks for ends
+    /// that are exactly the same.
+    pub outline_join_tolerance_nm: i64,
+    /// Whether the silkscreen lines and texts of the footprints are read as silkscreen of the
+    /// board, one copy per placed part. When not, they are counted as left out.
+    pub footprint_silk: bool,
     /// Whether a zone with a hatched fill is read as a solid one. When it is not, it is left out:
     /// the files would hold copper between the lines of the hatch, where the design has none.
     pub hatched_zones_solid: bool,
@@ -69,6 +76,8 @@ impl Default for KicadSettings {
             outline_arc_steps_per_quarter: 8,
             max_keepout_checks: 100_000_000,
             max_outline_rings: 10_000,
+            outline_join_tolerance_nm: 10_000,
+            footprint_silk: false,
             hatched_zones_solid: false,
             legacy_formats: false,
             legacy_max_components: 200_000,
@@ -79,6 +88,9 @@ impl Default for KicadSettings {
 
 /// The most straight pieces per quarter turn that the settings may ask for.
 const MAX_ARC_STEPS: usize = 4096;
+
+/// The widest gap between two ends of the outline that the settings may ask to close.
+const MAX_JOIN_TOLERANCE_NM: i64 = 1_000_000;
 
 fn whole(value: &str, line: usize, key: &str) -> Result<u64, KicadError> {
     let parsed: u64 = value.parse().map_err(|_| KicadError::InvalidSettings {
@@ -143,6 +155,28 @@ impl KicadSettings {
                 }
                 "max_keepout_checks" => s.max_keepout_checks = whole(value, line, key)?,
                 "max_outline_rings" => s.max_outline_rings = count(value, line, key)?,
+                "outline_join_tolerance_nm" => {
+                    s.outline_join_tolerance_nm = value
+                        .parse::<i64>()
+                        .ok()
+                        .filter(|n| (0..=MAX_JOIN_TOLERANCE_NM).contains(n))
+                        .ok_or_else(|| KicadError::InvalidSettings {
+                            line,
+                            reason: format!("{key}: must be from 0 to {MAX_JOIN_TOLERANCE_NM}"),
+                        })?;
+                }
+                "footprint_silk" => {
+                    s.footprint_silk = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => {
+                            return Err(KicadError::InvalidSettings {
+                                line,
+                                reason: format!("{key}: must be 0 or 1"),
+                            })
+                        }
+                    };
+                }
                 "hatched_zones_solid" => {
                     s.hatched_zones_solid = match value {
                         "0" => false,
@@ -229,6 +263,9 @@ mod tests {
             ("max_keepout_checks = 0", 1),
             ("max_outline_rings = x", 1),
             ("hatched_zones_solid = 2", 1),
+            ("outline_join_tolerance_nm = -1", 1),
+            ("outline_join_tolerance_nm = 1000001", 1),
+            ("footprint_silk = 2", 1),
             ("legacy_formats = yes", 1),
             ("legacy_max_components = 0", 1),
             ("legacy_max_line_bytes = x", 1),

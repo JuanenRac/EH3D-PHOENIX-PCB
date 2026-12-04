@@ -464,7 +464,12 @@ pub fn plan(board: &Board, settings: &PnpSettings, not_fitted: &BTreeSet<String>
         PnpOrigin::Aux => settings.aux,
         PnpOrigin::Panel => (min_x - settings.panel.0, min_y - settings.panel.1),
     };
-    let mut parts: Vec<(&Id, &Component)> = board.components.iter().collect();
+    // a mounting hole is not placed
+    let mut parts: Vec<(&Id, &Component)> = board
+        .components
+        .iter()
+        .filter(|(_, c)| !board.is_bare_feature(c))
+        .collect();
     parts.sort_by_cached_key(|(id, c)| (natural_key(&c.refdes), **id));
     let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
     for (_, c) in &parts {

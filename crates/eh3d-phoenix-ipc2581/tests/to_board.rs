@@ -108,3 +108,36 @@ fn damaged_copies_never_panic() {
         }
     }
 }
+
+#[test]
+fn a_hole_that_is_not_plated_stays_a_hole_and_a_through_pin_gets_no_copper_made_up() {
+    let text = FILE
+        .replace(
+            "<LayerFeature layerRef=\"BOT\">",
+            "<LayerFeature layerRef=\"TOP\"><Set><Hole name=\"m\" diameter=\"3\" \
+             platingStatus=\"NONPLATED\" plusTol=\"0\" minusTol=\"0\" x=\"2\" y=\"2\"/></Set>\
+             </LayerFeature><LayerFeature layerRef=\"BOT\">",
+        )
+        .replace(
+            "<Component refDes=\"R1\"",
+            "<Component refDes=\"M1\" packageRef=\"PK\" part=\"\" layerRef=\"TOP\" \
+             mountType=\"THMT\"><Location x=\"8\" y=\"8\"/></Component><Component refDes=\"R1\"",
+        );
+    let made = to_board(&doc(&text), &BoardOptions::default()).unwrap();
+    assert!(made.is_partial());
+    let mut names: Vec<&str> = made
+        .board
+        .components
+        .values()
+        .map(|c| c.refdes.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["HOLE1", "R1"]);
+    let hole = made
+        .board
+        .components
+        .values()
+        .find(|c| c.refdes == "HOLE1")
+        .unwrap();
+    assert!(made.board.is_bare_feature(hole));
+}

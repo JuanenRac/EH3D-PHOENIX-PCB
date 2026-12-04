@@ -22,6 +22,12 @@ pub struct EagleLimits {
     /// A solder mask frame of the design rules smaller than this is given to the pad as its
     /// margin, so that its opening is not made larger than the rules say.
     pub stop_frame_applied_below_nm: u64,
+    /// Two ends of the wires of the outline layer no further apart than this (nanometres) are one
+    /// corner.
+    pub outline_join_tolerance_nm: u64,
+    /// Whether the silkscreen wires and texts of the packages (and the names and values of the
+    /// parts) are read as silkscreen of the board.
+    pub package_silk: bool,
 }
 
 /// The most that a limit may be set to.
@@ -35,6 +41,8 @@ impl Default for EagleLimits {
             max_bus_checks: 100_000_000,
             hatched_pours_solid: false,
             stop_frame_applied_below_nm: 50_000,
+            outline_join_tolerance_nm: 10_000,
+            package_silk: false,
         }
     }
 }
@@ -80,6 +88,14 @@ impl EagleLimits {
                     };
                 }
                 "stop_frame_applied_below_nm" => limits.stop_frame_applied_below_nm = number()?,
+                "outline_join_tolerance_nm" => limits.outline_join_tolerance_nm = number()?,
+                "package_silk" => {
+                    limits.package_silk = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => return Err(format!("line {line}: {key} must be 0 or 1")),
+                    };
+                }
                 _ => return Err(format!("line {line}: unknown key {key}")),
             }
         }
@@ -121,6 +137,8 @@ mod tests {
             ("max_outline_rings", 1),
             ("\n\nwhat = 3", 3),
             ("hatched_pours_solid = 2", 1),
+            ("outline_join_tolerance_nm = 0", 1),
+            ("package_silk = 2", 1),
         ] {
             let e = EagleLimits::parse(text).unwrap_err();
             assert!(e.starts_with(&format!("line {line}:")), "{text}: {e}");

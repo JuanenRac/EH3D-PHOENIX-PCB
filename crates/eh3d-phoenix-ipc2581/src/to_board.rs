@@ -21,9 +21,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
+use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{
     Board, Component, Footprint, Id, Layer, LayerKind, Net, OutlineArc, Pad, PadMargins, PadNet,
-    PadShape, Segment, Side as BoardSide, SilkItem, Track, Via, Zone,
+    PadRef, PadShape, Segment, Side as BoardSide, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use serde::Serialize;
@@ -824,6 +825,12 @@ impl Make<'_> {
                     }
                     .copied();
                     for pin in package.iter().flat_map(|k| k.pin_items.iter()) {
+                        // a through pin with no pad on any layer can be a mounting hole: copper
+                        // made up for it would be copper that the design does not have
+                        if pin.through {
+                            self.leave("a through pin with no pad on any layer", 1);
+                            continue;
+                        }
                         let shape = self.shape_for(pin.shape.as_ref(), None, "");
                         let (Some((shape, roundness)), Some(layer)) = (shape, layer) else {
                             self.leave("a pin with a shape that the board does not have", 1);
@@ -954,14 +961,56 @@ impl Make<'_> {
         Ok(())
     }
 
-    /// The via holes of the drill layers that no pad made a via of.
+    /// The holes of the drill layers that no pad made a via of: a via hole becomes a via, a hole
+    /// that is not plated and that no pad drills a part with that hole, and any other one is said.
     fn drill_holes(&mut self, step: &IpcStep) -> Result<(), Ipc2581Error> {
+        let drilled: BTreeSet<(i64, i64)> = self.drilled_places();
+        let mut number = 0usize;
         for hole in &step.holes {
             let at = (hole.x_nm, hole.y_nm);
             if self.via_places.contains(&at) {
                 continue;
             }
             if hole.plating != Plating::Via {
+                if drilled.contains(&at) {
+                    continue;
+                }
+                if hole.plating != Plating::NonPlated || !self.opt.free_pads_as_parts {
+                    self.leave("a hole of a drill layer that no pad uses", 1);
+                    continue;
+                }
+                let Some(drill) = self.drill(hole) else {
+                    self.leave("a hole with a size out of range", 1);
+                    continue;
+                };
+                number += 1;
+                let mut refdes = format!("HOLE{number}");
+                while !self.refdes.insert(refdes.clone()) {
+                    number += 1;
+                    refdes = format!("HOLE{number}");
+                }
+                let pad = Pad {
+                    number: String::new(),
+                    shape: PadShape::Circle { diameter: drill },
+                    at: self.pt((0, 0))?,
+                    rotation: Udeg::ZERO,
+                    drill: Some(drill),
+                    layers: Vec::new(),
+                    roundness: 0,
+                    plated: false,
+                    slot: None,
+                    margins: PadMargins::default(),
+                };
+                let component = Component {
+                    refdes,
+                    value: String::new(),
+                    symbol: None,
+                    footprint: self.id()?,
+                    at: self.pt(at)?,
+                    rotation: Udeg::ZERO,
+                    side: BoardSide::Top,
+                };
+                self.place("HOLE", vec![(pad, String::new())], component)?;
                 continue;
             }
             let Some(drill) = self.drill(hole) else {
@@ -988,6 +1037,26 @@ impl Make<'_> {
             self.add_via(at, drill, diameter, from, to, "")?;
         }
         Ok(())
+    }
+
+    /// Where the pads of the parts placed so far have their holes, in nanometres.
+    fn drilled_places(&self) -> BTreeSet<(i64, i64)> {
+        let mut out = BTreeSet::new();
+        for (cid, component) in &self.board.components {
+            let Some(footprint) = self.board.footprints.get(&component.footprint) else {
+                continue;
+            };
+            for (pid, pad) in &footprint.pads {
+                let place = PadRef {
+                    component: *cid,
+                    pad: *pid,
+                };
+                if let Some(at) = pad.drill.and_then(|_| pad_position(&self.board, place)) {
+                    out.insert((at.x_nm.get(), at.y_nm.get()));
+                }
+            }
+        }
+        out
     }
 
     /// One piece of a line: a track on copper, a stroke on the legend.

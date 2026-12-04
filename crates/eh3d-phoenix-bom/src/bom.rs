@@ -151,6 +151,10 @@ fn collect(inputs: &BomInputs, findings: &mut Vec<Finding>) -> Vec<Entry> {
     let mut placed: BTreeSet<&str> = BTreeSet::new();
     for component in board.components.values() {
         placed.insert(component.refdes.as_str());
+        // a mounting hole is not bought
+        if board.is_bare_feature(component) {
+            continue;
+        }
         let footprint = match footprint_name(board, component.footprint) {
             Some(name) => name,
             None => {
