@@ -5,7 +5,7 @@
 //! KiCad, so that footprints of both programs share them.
 
 use eh3d_phoenix_board::Id;
-use eh3d_phoenix_eagle::{parse, write_document, Element, Limits};
+use eh3d_phoenix_eagle::xml::{parse, write_document, Element, Limits};
 use eh3d_phoenix_eagle_board::{read_board_with_limits, Diagnostic, Severity};
 use eh3d_phoenix_kicad::ReadFootprint;
 use eh3d_phoenix_libedit::LibSettings;
