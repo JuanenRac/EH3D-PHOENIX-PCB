@@ -351,7 +351,7 @@ fn the_profile_is_the_outline_and_its_cutouts() {
 #[test]
 fn the_padstacks_hold_the_shape_the_drill_the_plating_and_the_layers() {
     let (out, root) = file(&Ipc2581Settings::default());
-    let stacks: Vec<&Element> = step(&root).children_named("PadStack").collect();
+    let stacks: Vec<&Element> = step(&root).children_named("PadStackDef").collect();
     assert_eq!(stacks.len(), 4);
     assert_eq!(out.summary.padstacks, 4);
     // by shape: the via (0.6), the header pad (1.6), the mounting hole (3) and the resistor pad
@@ -541,7 +541,7 @@ fn the_bill_of_materials_groups_the_parts_by_value_and_footprint() {
             )
         })
         .collect();
-    assert_eq!(items, vec![("HDR", "1", "2"), ("10k_R_0603", "2", "2")]);
+    assert_eq!(items, vec![("HDR", "1", "2"), ("10k", "2", "2")]);
     let resistors = bom.children_named("BomItem").nth(1).unwrap();
     let refs: Vec<(&str, &str)> = resistors
         .children_named("RefDes")
@@ -617,8 +617,9 @@ fn a_board_with_too_many_objects_is_refused() {
 fn names_with_marks_of_xml_are_escaped_and_read_back_the_same() {
     let mut b = board();
     b.name = "a&b <\"c\">".into();
+    // a net with pins: one with none is not listed
     b.nets.insert(
-        id(7),
+        id(5),
         Net {
             name: "N<1>&\"x\"".into(),
         },
@@ -686,8 +687,8 @@ fn the_texts_of_the_dimensions_are_written_with_their_height_and_their_turn() {
         .map(|f| {
             let text = f.child("UserSpecial").unwrap().child("Text").unwrap();
             (
-                text.attr("text"),
-                text.attr("textHeight"),
+                text.attr("textString"),
+                text.child("BoundingBox").unwrap().attr("upperRightY"),
                 f.child("Xform").is_some(),
             )
         })
@@ -708,8 +709,8 @@ fn the_texts_of_the_dimensions_are_written_with_their_height_and_their_turn() {
         ..Ipc2581Settings::default()
     };
     let out = export(&b, &tall).unwrap();
-    assert!(out.xml.contains("textHeight=\"2.5\""));
-    assert!(!out.xml.contains("textHeight=\"1\""));
+    assert!(out.xml.contains("upperRightY=\"2.5\""));
+    assert!(!out.xml.contains("upperRightY=\"1\""));
 }
 
 #[test]
