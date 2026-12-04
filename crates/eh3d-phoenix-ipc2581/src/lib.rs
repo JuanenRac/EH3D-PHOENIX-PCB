@@ -20,7 +20,7 @@
 //! **State: prototype.** The file the writer makes has been read back only by the XML reader of
 //! this repository, never checked against the schema of the standard and never opened in a viewer
 //! or by a maker. The reader has been run on sample files of several tools in all three revisions.
-//! What it leaves out is reported with the file: the silkscreen items, the thermal reliefs, the
+//! What it leaves out is reported with the file: the thermal reliefs, the
 //! pull-back from the board edge and the islands of the zones, the holes that are not plated (they
 //! are in the padstacks only) and the stack-up. The zones carry the keep-away around the copper of
 //! other nets as sets of negative polarity; no viewer of the format has opened such a file.

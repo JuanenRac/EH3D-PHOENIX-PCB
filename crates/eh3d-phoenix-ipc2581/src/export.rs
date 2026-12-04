@@ -16,8 +16,8 @@
 //! After each zone come the keep-aways of the clearance around the copper of other nets, as a set
 //! of negative polarity (see the module `isolation`), so that a program that reads a zone as filled
 //! copper does not cover the pads, tracks and vias of other nets.
-//! **What is left out** is reported (`PHOENIX-IPC2581-006`): the silkscreen items, the thermal
-//! reliefs, the pull-back from the board edge (unless `zone_edge_clearance_nm` is set) and the
+//! The silkscreen is written as the lines it prints (the module `legend`).
+//! **What is left out** is reported (`PHOENIX-IPC2581-006`): the thermal reliefs, the pull-back from the board edge (unless `zone_edge_clearance_nm` is set) and the
 //! islands of the zones, the texts of the
 //! dimensions when the settings say so, the other documentation layers and the stack-up.
 
@@ -41,6 +41,7 @@ use crate::codes::{
 use crate::settings::Ipc2581Settings;
 
 mod isolation;
+mod legend;
 
 /// The name of the format of the JSON summary.
 pub const SUMMARY_FORMAT: &str = "phoenix-ipc2581/1";
@@ -258,6 +259,67 @@ struct StackKey {
     drill_nm: Option<i64>,
     plated: bool,
     layers: Vec<String>,
+}
+
+/// The definition of a padstack: its hole and its pad on each layer.
+fn pad_stack_def(key: &StackKey, id: &str) -> Element {
+    let mut stack = el("PadStackDef").with("name", id.to_owned());
+    if let Some(drill) = key.drill_nm {
+        stack = stack.push(
+            el("PadstackHoleDef")
+                .with("name", format!("H_{}", mm(drill)))
+                .with("diameter", mm(drill))
+                .with(
+                    "platingStatus",
+                    if key.plated { "PLATED" } else { "NONPLATED" },
+                )
+                .with("plusTol", "0")
+                .with("minusTol", "0")
+                .with("x", "0")
+                .with("y", "0"),
+        );
+    }
+    for layer in &key.layers {
+        stack = stack.push(
+            el("PadstackPadDef")
+                .with("layerRef", layer.clone())
+                .with("padUse", "REGULAR")
+                .push(el("Location").with("x", "0").with("y", "0"))
+                .push(el("StandardPrimitiveRef").with("id", key.shape.id())),
+        );
+    }
+    stack
+}
+
+/// The number of each line of the bill (by value and footprint): the value alone when no other
+/// line has it, so that a reader that takes the number for the value gets it back; otherwise the
+/// value with the footprint. A line with no value is named by its footprint. No two are alike.
+fn part_numbers<'a>(
+    keys: impl Iterator<Item = &'a (String, String)>,
+) -> BTreeMap<(String, String), String> {
+    let keys: Vec<&(String, String)> = keys.collect();
+    let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
+    for (value, _) in &keys {
+        *uses.entry(value.as_str()).or_default() += 1;
+    }
+    let wanted: Vec<String> = keys
+        .iter()
+        .map(
+            |(value, footprint)| match (value.is_empty(), footprint.is_empty()) {
+                (true, true) => "NONE".to_owned(),
+                (true, false) => footprint.clone(),
+                (false, true) => value.clone(),
+                (false, false) if uses[value.as_str()] == 1 => value.clone(),
+                (false, false) => format!("{value}_{footprint}"),
+            },
+        )
+        .collect();
+    let all: BTreeSet<String> = wanted.iter().cloned().collect();
+    let mut taken = BTreeSet::new();
+    keys.into_iter()
+        .zip(wanted)
+        .map(|(key, name)| (key.clone(), unused(&name, &mut taken, &all)))
+        .collect()
 }
 
 /// The parts of one group of the bill of materials: reference, pin count and side.
@@ -560,7 +622,13 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 .with("id", "Owner")
                 .with("roleFunction", "SENDER"),
         )
-        .push(el("Enterprise").with("id", "EH3D").with("code", "NONE"));
+        .push(el("Enterprise").with("id", "EH3D").with("code", "NONE"))
+        .push(
+            el("Person")
+                .with("name", "EH3D-PHOENIX-PCB")
+                .with("enterpriseRef", "EH3D")
+                .with("roleRef", "Owner"),
+        );
     let history = el("HistoryRecord")
         .with("number", "1")
         .with("origination", settings.origination.clone())
@@ -575,7 +643,8 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     el("SoftwarePackage")
                         .with("name", "phoenix")
                         .with("vendor", "EH3D")
-                        .with("revision", option_env!("CARGO_PKG_VERSION").unwrap_or("0")),
+                        .with("revision", option_env!("CARGO_PKG_VERSION").unwrap_or("0"))
+                        .push(el("Certification").with("certificationStatus", "ALPHA")),
                 ),
         );
 
@@ -583,18 +652,20 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     let package_name = |id: Id| package_of.get(&id).cloned().unwrap_or_default();
 
     // ---- the bill of materials
+    // every placed part names its line of the bill, so the numbers are made even without one
+    let mut groups: BTreeMap<(String, String), Members> = BTreeMap::new();
+    for (_, c) in &parts {
+        let fp = board.footprints.get(&c.footprint);
+        let key = (c.value.clone(), package_name(c.footprint));
+        groups.entry(key).or_default().push((
+            c.refdes.as_str(),
+            fp.map_or(0, |f| f.pads.len()),
+            c.side,
+        ));
+    }
+    let numbers = part_numbers(groups.keys());
     let mut bom_lines = 0;
     let bom = if settings.include_bom {
-        let mut groups: BTreeMap<(String, String), Members> = BTreeMap::new();
-        for (_, c) in &parts {
-            let fp = board.footprints.get(&c.footprint);
-            let key = (c.value.clone(), package_name(c.footprint));
-            groups.entry(key).or_default().push((
-                c.refdes.as_str(),
-                fp.map_or(0, |f| f.pads.len()),
-                c.side,
-            ));
-        }
         bom_lines = groups.len();
         let mut bom = el("Bom").with("name", "Bom").push(
             el("BomHeader")
@@ -602,15 +673,10 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                 .with("revision", "1")
                 .push(el("StepRef").with("name", board.name.clone())),
         );
-        for ((value, footprint), members) in &groups {
-            let number = match (value.is_empty(), footprint.is_empty()) {
-                (true, true) => "NONE".to_owned(),
-                (true, false) => footprint.clone(),
-                (false, true) => value.clone(),
-                (false, false) => format!("{value}_{footprint}"),
-            };
+        for (key, members) in &groups {
+            let (value, footprint) = key;
             let mut item = el("BomItem")
-                .with("OEMDesignNumberRef", number)
+                .with("OEMDesignNumberRef", numbers[key].clone())
                 .with("quantity", members.len().to_string())
                 .with("pinCount", members[0].1.to_string())
                 .with("category", "ELECTRICAL");
@@ -624,7 +690,16 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                         .with("layerRef", layer),
                 );
             }
-            bom = bom.push(item);
+            let mut characteristics = el("Characteristics").with("category", "ELECTRICAL");
+            if !value.is_empty() {
+                characteristics = characteristics.push(
+                    el("Textual")
+                        .with("definitionSource", "EH3D")
+                        .with("textualCharacteristicName", "VALUE")
+                        .with("textualCharacteristicValue", value.clone()),
+                );
+            }
+            bom = bom.push(item.push(characteristics));
         }
         Some(bom)
     } else {
@@ -632,9 +707,11 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     };
 
     // ---- the step
-    let mut step = el("Step")
-        .with("name", board.name.clone())
-        .push(el("Datum").with("x", "0").with("y", "0"));
+    let mut step = el("Step").with("name", board.name.clone());
+    for (key, id) in &stack_ids {
+        step = step.push(pad_stack_def(key, id));
+    }
+    step = step.push(el("Datum").with("x", "0").with("y", "0"));
     if board.outline.len() >= 3 {
         let mut profile = el("Profile").push(outline_steps(board));
         for cutout in &board.outline_cutouts {
@@ -646,34 +723,6 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     } else {
         findings.push(Finding::new(NO_OUTLINE, Severity::Warning, None, ""));
     }
-    for (key, id) in &stack_ids {
-        let mut stack = el("PadStack").with("name", id.clone());
-        if let Some(drill) = key.drill_nm {
-            stack = stack.push(
-                el("PadstackHoleDef")
-                    .with("name", format!("H_{}", mm(drill)))
-                    .with("diameter", mm(drill))
-                    .with(
-                        "platingStatus",
-                        if key.plated { "PLATED" } else { "NONPLATED" },
-                    )
-                    .with("plusTol", "0")
-                    .with("minusTol", "0")
-                    .with("x", "0")
-                    .with("y", "0"),
-            );
-        }
-        for layer in &key.layers {
-            stack = stack.push(
-                el("PadstackPadDef")
-                    .with("layerRef", layer.clone())
-                    .with("padUse", "REGULAR")
-                    .push(el("StandardPrimitiveRef").with("id", key.shape.id())),
-            );
-        }
-        step = step.push(stack);
-    }
-
     // the packages: the footprints in use, by name
     let mut packages: Vec<(&str, Id)> = package_of
         .iter()
@@ -701,9 +750,23 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         let mut package = el("Package")
             .with("name", (*name).to_owned())
             .with("type", "OTHER")
-            .push(el("Outline").push(outline));
+            .with("pinOneOrientation", "OTHER")
+            .push(
+                el("Outline").push(outline).push(
+                    el("LineDesc")
+                        .with("lineEnd", "ROUND")
+                        .with("lineWidth", "0"),
+                ),
+            );
         for pad in pads {
-            let mut pin = el("Pin").with("number", pad.number.clone());
+            let kind = if pad.drill.is_some() {
+                "THRU"
+            } else {
+                "SURFACE"
+            };
+            let mut pin = el("Pin")
+                .with("number", pad.number.clone())
+                .with("type", kind);
             let turn = pad.rotation.normalised().get();
             if turn != 0 {
                 pin = pin.push(el("Xform").with("rotation", degrees(turn)));
@@ -723,10 +786,15 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         };
         let layer = side_layer(&layers, c.side).map_or_else(String::new, |l| l.name.clone());
         let through = footprint.pads.values().any(|p| p.drill.is_some());
+        let number = numbers
+            .get(&(c.value.clone(), package_name(c.footprint)))
+            .cloned()
+            .unwrap_or_default();
         step = step.push(
             el("Component")
                 .with("refDes", c.refdes.clone())
                 .with("packageRef", package_name(c.footprint))
+                .with("part", number)
                 .with("layerRef", layer)
                 .with("mountType", if through { "THMT" } else { "SMT" })
                 .push(
@@ -761,6 +829,7 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             .or_default()
             .push((component.refdes.clone(), pad.number.clone()));
     }
+    pins.retain(|_, list| !list.is_empty());
     for (name, list) in &mut pins {
         list.sort();
         let mut net = el("LogicalNet").with("name", name.clone());
@@ -998,7 +1067,8 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         }
     }
     for ((layer, by_net), cut) in layers.iter().zip(sets).zip(ordered) {
-        if !layer.copper {
+        // a layer feature holds at least one set
+        if !layer.copper || (cut.is_empty() && by_net.is_empty()) {
             continue;
         }
         let mut feature = el("LayerFeature").with("layerRef", layer.name.clone());
@@ -1013,6 +1083,18 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
             feature = feature.push(set);
         }
         step = step.push(feature);
+    }
+
+    // the silkscreen, on its layers
+    let mut silk_left = board.silkscreen.len();
+    if settings.include_silkscreen {
+        for layer in layers.iter().filter(|l| l.function == "SILKSCREEN") {
+            let (feature, written) = legend::layer_feature(board, layer.id, &layer.name);
+            silk_left = silk_left.saturating_sub(written);
+            if let Some(feature) = feature {
+                step = step.push(feature);
+            }
+        }
     }
 
     // the lines of the dimensions, on the layers of the function DOCUMENT
@@ -1104,8 +1186,8 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
 
     // ---- what was left out
     let mut left = Vec::new();
-    if !board.silkscreen.is_empty() {
-        left.push(format!("{} silkscreen items", board.silkscreen.len()));
+    if silk_left > 0 {
+        left.push(format!("{silk_left} silkscreen items"));
     }
     if unplated > 0 {
         left.push(format!(
@@ -1167,19 +1249,31 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     })
 }
 
-/// A text as a feature: where it starts (its lower left corner), its turn when it has one, and the
-/// characters with their height.
+/// A text as a feature: where it starts (its lower left corner), its turn when it has one, the
+/// characters, the size of the font in points and the box they take (that of the stroke font).
 fn text_feature(at: Point, text: &str, height_nm: i64, rotation_udeg: i64) -> Element {
     let mut features = el("Features");
     let turn = rotation_udeg.rem_euclid(360_000_000);
     if turn != 0 {
         features = features.push(el("Xform").with("rotation", degrees(turn)));
     }
+    // a point is 25.4 / 72 mm; the size is a whole number of at least one
+    let points = (height_nm.saturating_mul(72).saturating_add(12_700_000) / 25_400_000).max(1);
+    // each character of the stroke font advances five sixths of the height
+    let letters = i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
+    let width = letters.saturating_mul(height_nm).saturating_mul(5) / 6;
     features.push(point_attrs("Location", at)).push(
         el("UserSpecial").push(
             el("Text")
-                .with("text", text)
-                .with("textHeight", mm(height_nm)),
+                .with("textString", text)
+                .with("fontSize", points.to_string())
+                .push(
+                    el("BoundingBox")
+                        .with("lowerLeftX", "0")
+                        .with("lowerLeftY", "0")
+                        .with("upperRightX", mm(width))
+                        .with("upperRightY", mm(height_nm)),
+                ),
         ),
     )
 }
