@@ -8,7 +8,7 @@
 |---|---|
 | The files that are read (boards, schematics, libraries, Gerber and Excellon, DXF, netlists, scripts, parts tables, settings) | not trusted: they may be damaged, huge, deeply nested or made on purpose to make a reader fail |
 | The person who runs the program | the user of the computer: they choose the files to read and the places to write; the program must not write anywhere else, over a file that exists or to a place that is not a file |
-| The network | not used: the program opens no connection and starts no other program, except the optional adapter of an external autorouter that is off until it is turned on in the settings and named on the command line, and the server mode (`phoenix server`), which sends a request to EH3D-SERVER only when `allow_network = true` is in the settings and `--send` is on the command line |
+| The network | not used: the program opens no connection and starts no other program (the window of all the commands runs `phoenix` itself again, for its help and for the command the person runs), except the optional adapter of an external autorouter that is off until it is turned on in the settings and named on the command line, and the server mode (`phoenix server`), which sends a request to EH3D-SERVER only when `allow_network = true` is in the settings and `--send` is on the command line |
 
 ## What was looked at
 

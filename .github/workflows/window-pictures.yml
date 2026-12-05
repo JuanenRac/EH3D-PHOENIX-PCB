@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # The tags of the sibling repositories the window is built against.
-  COMMON_REF: "v0.3.7"
+  COMMON_REF: "71a770f1b5a3c61732e2849a18ba73da261ab3c9"
   CORE_LIBS_REF: "v0.1.2"
 
 jobs:
@@ -35,7 +35,9 @@ jobs:
       - name: The sibling repositories the window is built against
         shell: bash
         run: |
-          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${COMMON_REF}" "https://github.com/${GITHUB_REPOSITORY_OWNER}/EH3D-COMMON.git" EH3D-COMMON
+          git init --quiet EH3D-COMMON
+          git -C EH3D-COMMON fetch --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY_OWNER}/EH3D-COMMON.git" "${COMMON_REF}"
+          git -C EH3D-COMMON -c advice.detachedHead=false checkout --quiet FETCH_HEAD
           git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${CORE_LIBS_REF}" "https://github.com/${GITHUB_REPOSITORY_OWNER}/EH3D-CORE-LIBS.git" EH3D-CORE-LIBS
       - name: Libraries of the window and a virtual screen
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev libxkbcommon-x11-0 libgl1-mesa-dri xvfb fonts-noto-cjk
@@ -59,6 +61,36 @@ jobs:
             if [ "$lang" != "en" ]; then only="start,document,measures"; fi
             LC_ALL="$lang" xvfb-run -a -s "-screen 0 1920x1080x24" python -I tools/make_shots.py --exe target/release/phoenix --root /tmp/pcb --max-kb 900 --out "window-pictures/$lang" --only "$only"
           done
+      - name: Take the pictures of the ribbon
+        # what the ribbon shows and what it opens, in every language and, in Spanish, the lists and the windows
+        working-directory: EH3D-PHOENIX-PCB
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="$GITHUB_WORKSPACE/EH3D-PHOENIX-PCB/target/release/phoenix"
+          out="$GITHUB_WORKSPACE/EH3D-PHOENIX-PCB/window-pictures/ribbon"
+          export HOME="$RUNNER_TEMP/home" XDG_CONFIG_HOME="$RUNNER_TEMP/home/config"
+          mkdir -p "$XDG_CONFIG_HOME"
+          cp examples/tutorials/tut.sch /tmp/pcb/examples/tutorials/
+          board=/tmp/pcb/examples/tutorials/led_board.brd
+          sheet=/tmp/pcb/examples/tutorials/tut.sch
+          shot() { LC_ALL="$1" xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" --lang "$1" --shot "$out/$1/$2.png" --size "$3" --theme "$4" --wait 12 --window "$5" "${@:6}"; }
+          for lang in en es de fr it ja zh pt; do
+            mkdir -p "$out/$lang"
+            shot "$lang" ribbon-01-board 1920x1000 dark document --open "$board"
+            shot "$lang" ribbon-02-editor 1920x1000 dark editor --open "$board"
+          done
+          shot es ribbon-03-schematic 1920x1000 dark document --open "$sheet"
+          shot es ribbon-04-schematic-editor 1920x1000 dark editor --open "$sheet"
+          shot es ribbon-05-start 1920x1000 dark start
+          shot es ribbon-06-export-list 1920x1000 dark export-list --open "$board"
+          shot es ribbon-07-commands 1920x1000 dark commands --open "$board"
+          shot es ribbon-08-not-yet 1920x1000 dark not-yet --open "$board"
+          shot es ribbon-09-settings 1920x1000 dark rules --open "$board"
+          shot es ribbon-10-light 1920x1000 light editor --open "$board"
+          shot es ribbon-11-narrow 1100x720 dark document --open "$board"
+          shot es ribbon-12-contrast 1920x1000 contrast document --open "$board"
+          ls -lR "$out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: window-pictures

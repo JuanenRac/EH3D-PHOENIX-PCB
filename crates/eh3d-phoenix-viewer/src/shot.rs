@@ -49,11 +49,21 @@ pub enum ShotWindow {
     Shortcuts,
     /// The help.
     Help,
+    /// The document given with `--open`, with its editor.
+    Editor,
+    /// The window of all the commands.
+    Commands,
+    /// What does not exist yet.
+    NotYet,
+    /// The window of the settings files.
+    Rules,
+    /// The list of the export button, unfolded.
+    ExportList,
 }
 
 impl ShotWindow {
     /// Every window that can be asked for.
-    pub const ALL: [ShotWindow; 12] = [
+    pub const ALL: [ShotWindow; 17] = [
         ShotWindow::Start,
         ShotWindow::Document,
         ShotWindow::View3d,
@@ -66,6 +76,11 @@ impl ShotWindow {
         ShotWindow::Appearance,
         ShotWindow::Shortcuts,
         ShotWindow::Help,
+        ShotWindow::Editor,
+        ShotWindow::Commands,
+        ShotWindow::NotYet,
+        ShotWindow::Rules,
+        ShotWindow::ExportList,
     ];
 
     /// The word that names the window on the command line.
@@ -83,6 +98,11 @@ impl ShotWindow {
             ShotWindow::Appearance => "appearance",
             ShotWindow::Shortcuts => "shortcuts",
             ShotWindow::Help => "help",
+            ShotWindow::Editor => "editor",
+            ShotWindow::Commands => "commands",
+            ShotWindow::NotYet => "not-yet",
+            ShotWindow::Rules => "rules",
+            ShotWindow::ExportList => "export-list",
         }
     }
 
@@ -100,7 +120,11 @@ impl ShotWindow {
     pub fn needs_file(self) -> bool {
         matches!(
             self,
-            ShotWindow::Document | ShotWindow::View3d | ShotWindow::Panel | ShotWindow::Gerber
+            ShotWindow::Document
+                | ShotWindow::View3d
+                | ShotWindow::Panel
+                | ShotWindow::Gerber
+                | ShotWindow::Editor
         )
     }
 }
@@ -163,7 +187,7 @@ mod tests {
                 window.name()
             );
         }
-        assert_eq!(names.len(), 12);
+        assert_eq!(names.len(), 17);
         assert_eq!(ShotWindow::parse(" 3D "), Some(ShotWindow::View3d));
         assert_eq!(ShotWindow::parse("Board"), Some(ShotWindow::Document));
         assert_eq!(ShotWindow::parse("library"), Some(ShotWindow::Document));
@@ -177,6 +201,6 @@ mod tests {
             .filter(|w| w.needs_file())
             .map(ShotWindow::name)
             .collect();
-        assert_eq!(needing, ["document", "3d", "panel", "gerber"]);
+        assert_eq!(needing, ["document", "3d", "panel", "gerber", "editor"]);
     }
 }

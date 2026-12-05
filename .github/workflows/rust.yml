@@ -21,7 +21,7 @@ concurrency:
 
 env:
   # The tag of each sibling repository this one is built against (name=tag, separated by spaces); a sibling that is not listed is taken at main.
-  SIBLING_REFS: "EH3D-COMMON=v0.3.7 EH3D-CORE-LIBS=v0.1.2"
+  SIBLING_REFS: "EH3D-COMMON=71a770f1b5a3c61732e2849a18ba73da261ab3c9 EH3D-CORE-LIBS=v0.1.2"
 
 jobs:
   rust:
@@ -59,8 +59,14 @@ jobs:
                       continue
                   seen.add(dep)
                   ref = refs.get(dep)
-                  command = ["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1"] + (["--branch", ref] if ref else [])
-                  subprocess.run(command + [f"https://github.com/{owner}/{dep}.git", dep], check=True)
+                  url = f"https://github.com/{owner}/{dep}.git"
+                  if ref:
+                      # a fetch takes a tag, a branch or a full commit id
+                      subprocess.run(["git", "init", "--quiet", dep], check=True)
+                      subprocess.run(["git", "-C", dep, "fetch", "--quiet", "--depth", "1", url, ref], check=True)
+                      subprocess.run(["git", "-C", dep, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"], check=True)
+                  else:
+                      subprocess.run(["git", "clone", "--quiet", "--depth", "1", url, dep], check=True)
                   print(f"{dep} at {ref or 'main'}")
                   pending.append(dep)
           PY
@@ -142,8 +148,14 @@ jobs:
                       continue
                   seen.add(dep)
                   ref = refs.get(dep)
-                  command = ["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1"] + (["--branch", ref] if ref else [])
-                  subprocess.run(command + [f"https://github.com/{owner}/{dep}.git", dep], check=True)
+                  url = f"https://github.com/{owner}/{dep}.git"
+                  if ref:
+                      # a fetch takes a tag, a branch or a full commit id
+                      subprocess.run(["git", "init", "--quiet", dep], check=True)
+                      subprocess.run(["git", "-C", dep, "fetch", "--quiet", "--depth", "1", url, ref], check=True)
+                      subprocess.run(["git", "-C", dep, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"], check=True)
+                  else:
+                      subprocess.run(["git", "clone", "--quiet", "--depth", "1", url, dep], check=True)
                   print(f"{dep} at {ref or 'main'}")
                   pending.append(dep)
           PY
