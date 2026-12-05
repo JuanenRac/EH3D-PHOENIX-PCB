@@ -95,15 +95,22 @@ pub fn mutate(base: &[u8], variant: Variant) -> Vec<u8> {
             }
             out
         }
+        // the mark and the line ends are changed on the bytes, so that a sample that is not UTF-8 is not recoded
         Variant::BomUtf8 => {
             let mut out = vec![0xEF, 0xBB, 0xBF];
-            out.extend_from_slice(as_text(base).as_bytes());
+            out.extend_from_slice(base);
             out
         }
-        Variant::Crlf => as_text(base)
-            .replace("\r\n", "\n")
-            .replace('\n', "\r\n")
-            .into_bytes(),
+        Variant::Crlf => {
+            let mut out = Vec::with_capacity(base.len());
+            for &byte in base {
+                if byte == b'\n' && out.last() != Some(&b'\r') {
+                    out.push(b'\r');
+                }
+                out.push(byte);
+            }
+            out
+        }
         Variant::Utf16Le => {
             let mut out = vec![0xFF, 0xFE];
             for unit in as_text(base).encode_utf16() {
@@ -132,6 +139,12 @@ pub fn mutate(base: &[u8], variant: Variant) -> Vec<u8> {
                 .collect()
         }
     }
+}
+
+/// Whether the bytes are a file of the binary form of EAGLE (it starts with `0x10` and holds NUL bytes). A byte order mark or other line ends are not a change of text in such a file:
+/// they damage it, so its copies cannot be held to what the sample got.
+pub fn is_binary_eagle(bytes: &[u8]) -> bool {
+    bytes.first() == Some(&0x10) && bytes.contains(&0)
 }
 
 /// A short stable hash of some bytes (FNV-1a, eight hex digits) to name a sample in a message without naming its file.
