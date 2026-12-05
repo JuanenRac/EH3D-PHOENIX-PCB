@@ -16,7 +16,7 @@ use eh3d_phoenix_schedit::{SchEdit, SchEditSettings, Tool};
 use eh3d_phoenix_schematic::{Id, Item, Schematic};
 
 use crate::editmsg::EditMsg;
-use crate::gui::ribbon::{big, width_of};
+use crate::gui::ribbon::{big, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::schematic_bus::{BusMode, BusUi};
 use crate::schematic_bus_gui;
@@ -675,7 +675,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) {
     }
     controls::tall_group(
         ui,
-        SchMsg::SelectedCount.tr(lang),
+        SELECTION.get(crate::panels::view_lang(lang)),
         width_of(ui, &[], 3),
         |ui| {
             ui.vertical(|ui| {

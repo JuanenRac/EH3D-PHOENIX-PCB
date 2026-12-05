@@ -230,7 +230,7 @@ impl App {
         }
         let mut open = true;
         egui::Window::new(TITLE.get(words))
-            .id(egui::Id::new("all_tools"))
+            .id(egui::Id::unique("all_tools"))
             .open(&mut open)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)

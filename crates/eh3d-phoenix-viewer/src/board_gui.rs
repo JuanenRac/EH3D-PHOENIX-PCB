@@ -31,7 +31,7 @@ use crate::board_text::BoardMsg;
 use crate::board_zone::ZoneTool;
 use crate::edit_assist::{self, AssistMsg, DragCheck, DragVerdict, MeasureTool, RoutePreview};
 use crate::editmsg::EditMsg;
-use crate::gui::ribbon::{big, width_of};
+use crate::gui::ribbon::{big, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::measure_set::Unit;
 use crate::workspace::Workspace;
@@ -411,6 +411,7 @@ fn select_net_at(st: &mut BoardEditUi, pointer: Option<Point>) {
 /// The groups of the ribbon while the board is edited: the tools, what is done with the selection
 /// and the options of the drawing.
 pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
+    let words = crate::panels::view_lang(lang);
     let now = st.state.tool;
     let mut tool = now;
     let big_tools = [
@@ -475,59 +476,54 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
         st.state.set_tool(tool);
     }
     let available = st.state.available_actions();
-    controls::tall_group(
-        ui,
-        BoardMsg::SelectedCount.tr(lang),
-        width_of(ui, &[], 6),
-        |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
-                ui.horizontal(|ui| {
-                    let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
-                        controls::tinted_tool(ui, icon, tip, tint, false, true)
-                    };
-                    if tinted(ui, Icon::Reset, BoardMsg::Rotate.tr(lang), Tint::Violet) {
-                        st.state.rotate_selection(1);
-                    }
-                    if tinted(ui, Icon::Mirror, BoardMsg::Mirror.tr(lang), Tint::Violet) {
-                        st.state.mirror_selection();
-                    }
-                    if tinted(ui, Icon::Fixed, BoardMsg::LockToggle.tr(lang), Tint::Amber) {
-                        st.state.toggle_lock_selection();
-                    }
-                    let test = BoardMsg::TestPointToggle.tr(lang);
-                    if tinted(ui, Icon::Midpoint, test, Tint::Green) {
-                        st.state.toggle_test_points_selection();
-                    }
-                    if tinted(ui, Icon::Delete, BoardMsg::Delete.tr(lang), Tint::Red) {
-                        delete_group(st);
-                    }
-                    ui.checkbox(&mut st.measure.on, AssistMsg::Measure.tr(lang));
-                    if !st.measure.on {
-                        st.measure.measure.clear();
-                    }
-                });
-                ui.horizontal(|ui| {
-                    for action in EditAction::ALL {
-                        let icon = match action {
-                            EditAction::TidyTracks => Icon::Offset,
-                            EditAction::JoinTracks => Icon::Segment,
-                            EditAction::SnapToGrid => Icon::Grid,
-                            EditAction::WidenTracks => Icon::DimY,
-                            EditAction::NarrowTracks => Icon::DimX,
-                            // the swap is a tool of the group before
-                            EditAction::SwapPads => continue,
-                        };
-                        let tip = ActionMsg::of(action).tr(lang);
-                        let enabled = available.contains(&action);
-                        if controls::tinted_tool(ui, icon, tip, Tint::Blue, false, enabled) {
-                            st.state.run_action(action);
-                        }
-                    }
-                });
+    controls::tall_group(ui, SELECTION.get(words), width_of(ui, &[], 6), |ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
+            ui.horizontal(|ui| {
+                let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
+                    controls::tinted_tool(ui, icon, tip, tint, false, true)
+                };
+                if tinted(ui, Icon::Reset, BoardMsg::Rotate.tr(lang), Tint::Violet) {
+                    st.state.rotate_selection(1);
+                }
+                if tinted(ui, Icon::Mirror, BoardMsg::Mirror.tr(lang), Tint::Violet) {
+                    st.state.mirror_selection();
+                }
+                if tinted(ui, Icon::Fixed, BoardMsg::LockToggle.tr(lang), Tint::Amber) {
+                    st.state.toggle_lock_selection();
+                }
+                let test = BoardMsg::TestPointToggle.tr(lang);
+                if tinted(ui, Icon::Midpoint, test, Tint::Green) {
+                    st.state.toggle_test_points_selection();
+                }
+                if tinted(ui, Icon::Delete, BoardMsg::Delete.tr(lang), Tint::Red) {
+                    delete_group(st);
+                }
+                ui.checkbox(&mut st.measure.on, AssistMsg::Measure.tr(lang));
+                if !st.measure.on {
+                    st.measure.measure.clear();
+                }
             });
-        },
-    );
+            ui.horizontal(|ui| {
+                for action in EditAction::ALL {
+                    let icon = match action {
+                        EditAction::TidyTracks => Icon::Offset,
+                        EditAction::JoinTracks => Icon::Segment,
+                        EditAction::SnapToGrid => Icon::Grid,
+                        EditAction::WidenTracks => Icon::DimY,
+                        EditAction::NarrowTracks => Icon::DimX,
+                        // the swap is a tool of the group before
+                        EditAction::SwapPads => continue,
+                    };
+                    let tip = ActionMsg::of(action).tr(lang);
+                    let enabled = available.contains(&action);
+                    if controls::tinted_tool(ui, icon, tip, Tint::Blue, false, enabled) {
+                        st.state.run_action(action);
+                    }
+                }
+            });
+        });
+    });
     let layers: Vec<(Id, String)> = copper_layers(st.state.board())
         .into_iter()
         .map(|id| {
@@ -1460,10 +1456,6 @@ pub fn tools_panel(
             edit_assist::go(&mut st.state, movement);
         }
     });
-    ui.checkbox(&mut st.measure.on, AssistMsg::Measure.tr(lang));
-    if !st.measure.on {
-        st.measure.measure.clear();
-    }
     if let Some(outcome) = &st.state.last {
         let live = crate::drc_live::summarise(&outcome.drc);
         let colour = match live.tone {

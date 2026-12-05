@@ -37,11 +37,11 @@ use crate::window_text::WinText;
 /// A text of the ribbon or of the window of the tools in the eight languages, in the order of the
 /// languages of the program: English, Spanish, German, French, Italian, Japanese, Chinese and
 /// Portuguese of Portugal.
-pub(super) struct Words(pub [&'static str; 8]);
+pub(crate) struct Words(pub [&'static str; 8]);
 
 impl Words {
     /// The text in a language.
-    pub(super) fn get(&self, lang: ViewLang) -> &'static str {
+    pub(crate) fn get(&self, lang: ViewLang) -> &'static str {
         let [en, es, de, fr, it, ja, zh, pt] = self.0;
         match lang {
             ViewLang::En => en,
@@ -57,6 +57,16 @@ impl Words {
 }
 
 // the words of the ribbon
+pub(crate) const SELECTION: Words = Words([
+    "Selection",
+    "Selección",
+    "Auswahl",
+    "Sélection",
+    "Selezione",
+    "選択範囲",
+    "所选对象",
+    "Seleção",
+]);
 const FILE: Words = Words([
     "File",
     "Archivo",
