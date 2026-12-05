@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Tests over folders of samples say what failed:** each failure is printed with the kind of copy, a stable code and a short hash; the copies of a binary EAGLE file are no longer held to the result of the original, the byte order mark and CR LF copies no longer recode a file that is not UTF-8, and a KiCad 4 or 5 schematic without its last line may be refused as truncated.
+
 ## [0.2.3] - Curved openings kept from import to export and on screen, footprint silk, and safer reading of outside files
 
 - **The window draws the curves of the openings:** the openings inside the board outline are drawn with their arcs, as the outline is, and no longer by their corners only.

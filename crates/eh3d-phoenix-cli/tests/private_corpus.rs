@@ -13,8 +13,8 @@ mod corpus_helper;
 use std::path::{Path, PathBuf};
 
 use corpus_helper::{
-    corpus_root, files_in, judge, label, mutate, outcome_of_bytes, quiet_panics, routes, Outcome,
-    Policy, Variant, ALL,
+    corpus_root, files_in, is_binary_eagle, judge, label, mutate, outcome_of_bytes, quiet_panics,
+    routes, short_hash, Cmd, Outcome, Policy, Variant, ALL,
 };
 
 /// The folders of the private folder that hold samples.
@@ -79,12 +79,42 @@ fn root_or_skip(test: &str) -> Option<PathBuf> {
 }
 
 /// The policy to judge the copies of a sample with: the strict ones only hold for a file that the strict reader reads as it is (a file of another kind that has the same extension is
-/// held to what every reader is held to).
-fn policy_for(policy: Policy, base: &Outcome) -> Policy {
+/// held to what every reader is held to). The copies of a binary file are only held to no panic, no slow reading and an empty file refused.
+fn policy_for(policy: Policy, bytes: &[u8], base: &Outcome) -> Policy {
+    if is_binary_eagle(bytes) {
+        return Policy::Archive;
+    }
     match (policy, base) {
         (Policy::Legacy | Policy::OdbMatrix, Outcome::Refused(_)) => Policy::Lossy,
         (other, _) => other,
     }
+}
+
+/// Prints each failure and then fails. The panics are silent here (see `quiet_panics`), the one of an assertion too, so the lines are printed before it; they hold only the variant, the
+/// command, stable codes and the short hash of the sample.
+fn report(failed: &[String]) {
+    for line in failed {
+        eprintln!("failure: {line}");
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn the_copies_of_a_binary_file_are_not_held_to_what_the_sample_got() {
+    let mut bytes = vec![0x10, 0x80];
+    bytes.resize(96, 0);
+    let base = outcome_of_bytes(Cmd::EagleCheck, "lbr", &bytes);
+    let policy = policy_for(Policy::Lossy, &bytes, &base);
+    for variant in ALL {
+        let got = outcome_of_bytes(Cmd::EagleCheck, "lbr", &mutate(&bytes, variant));
+        assert_eq!(judge(policy, variant, Some(&base), &got), None);
+    }
+}
+
+#[test]
+fn a_mark_and_other_line_ends_do_not_recode_a_sample_that_is_not_utf8() {
+    assert_eq!(mutate(b"a\xe9\nb\r\n", Variant::Crlf), b"a\xe9\r\nb\r\n");
+    assert_eq!(mutate(b"\xe9", Variant::BomUtf8), b"\xef\xbb\xbf\xe9");
 }
 
 #[test]
@@ -118,13 +148,13 @@ fn the_samples_of_the_private_folders_get_the_ten_copies() {
                 for (cmd, policy) in &commands {
                     let base = outcome_of_bytes(*cmd, ext, &bytes);
                     if matches!(base, Outcome::Panic | Outcome::Slow) {
-                        failed.push(label(
-                            Variant::Crlf,
-                            &format!("sample, {cmd:?}: {}", base.shown()),
-                            &bytes,
+                        failed.push(format!(
+                            "sample: {cmd:?}: {} ({})",
+                            base.shown(),
+                            short_hash(&bytes)
                         ));
                     }
-                    let policy = policy_for(*policy, &base);
+                    let policy = policy_for(*policy, &bytes, &base);
                     for variant in ALL {
                         let got = outcome_of_bytes(*cmd, ext, &mutate(&bytes, variant));
                         if let Some(why) = judge(policy, variant, Some(&base), &got) {
@@ -136,7 +166,7 @@ fn the_samples_of_the_private_folders_get_the_ten_copies() {
         }
     }
     eprintln!("{samples} samples, {} failures", failed.len());
-    assert!(failed.is_empty(), "{failed:#?}");
+    report(&failed);
 }
 
 /// The variant that the name of a damaged file made beforehand says: the word after the last `__` of its stem.
@@ -194,5 +224,5 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
         "{files} damaged files made beforehand, {} failures",
         failed.len()
     );
-    assert!(failed.is_empty(), "{failed:#?}");
+    report(&failed);
 }

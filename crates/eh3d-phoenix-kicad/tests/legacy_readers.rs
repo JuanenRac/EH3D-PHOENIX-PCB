@@ -236,6 +236,24 @@ fn short_hash(bytes: &[u8]) -> String {
     format!("{:08x}", h >> 32)
 }
 
+/// A schematic that stops before its last line, `$EndSCHEMATC`: refusing it as truncated is right.
+fn is_cut_schematic(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"EESchema Schematic File Version")
+        && !bytes
+            .split(|b| *b == b'\n')
+            .any(|line| line.trim_ascii_end() == b"$EndSCHEMATC")
+}
+
+#[test]
+fn a_schematic_that_holds_only_its_first_line_is_truncated() {
+    let text = "EESchema Schematic File Version 4\n";
+    let e = read(text).unwrap_err();
+    assert_eq!(e.code(), "PHOENIX-KICAD-004");
+    assert!(is_cut_schematic(text.as_bytes()));
+    assert!(!is_cut_schematic(POWER.as_bytes()));
+    assert!(!is_cut_schematic(POWER.replace('\n', "\r\n").as_bytes()));
+}
+
 fn collect(folder: &std::path::Path, depth: usize, out: &mut Vec<std::path::PathBuf>) {
     let Ok(read) = std::fs::read_dir(folder) else {
         return;
@@ -311,9 +329,10 @@ fn the_private_collection_is_read_without_a_panic_and_with_known_refusals_only()
             }
         }
         // refusals that are expected: another program's file with the same extension, text in
-        // Latin-1 or UTF-16, which the owner decided to refuse
+        // Latin-1 or UTF-16, which the owner decided to refuse, and a schematic that really is cut
         if let Err(e) = &result {
-            if !matches!(e.code(), "PHOENIX-KICAD-003" | "PHOENIX-KICAD-012") {
+            let cut = e.code() == "PHOENIX-KICAD-004" && is_cut_schematic(&bytes);
+            if !cut && !matches!(e.code(), "PHOENIX-KICAD-003" | "PHOENIX-KICAD-012") {
                 unexpected.push(format!("{} {}", e.code(), short_hash(&bytes)));
             }
         }
