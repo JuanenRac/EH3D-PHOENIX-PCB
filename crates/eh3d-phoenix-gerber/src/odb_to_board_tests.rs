@@ -114,6 +114,14 @@ pub(crate) fn convert(job: &OdbJobData) -> crate::odb_to_board::OdbBoard {
 }
 
 #[test]
+fn a_segment_of_length_zero_in_the_profile_adds_no_corner() {
+    let profile = "UNITS=MM\nS P 0\nOB 0 0 I\nOS 0 0\nOS 40 0\nOS 40 0\nOS 40 20\nOS 0 20\nOS 0 0\nOS 0 0\nOE\nSE\n";
+    let made = convert(&job_of(&replaced(files(), "pcb/profile", profile)));
+    assert_eq!(made.board.outline.len(), 4);
+    assert_eq!(errors(&made.board), 0);
+}
+
+#[test]
 fn a_job_with_two_copper_layers_becomes_a_board() {
     let made = convert(&job_of(&files()));
     let board = &made.board;

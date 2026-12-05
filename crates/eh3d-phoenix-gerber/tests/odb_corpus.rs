@@ -3,11 +3,18 @@
 //! of the board agree with those of the job. The corpus is not in the repository; the folder
 //! comes from `EH3D_CORPUS` and the test does nothing without it. A message names a package only
 //! by a short hash of its bytes and says nothing of its name, its path or its content.
+//!
+//! The corpus holds archives that are no ODB++ job (they have no `matrix/matrix`) and, in the
+//! folder `rechazo_generados`, files damaged on purpose. Both are read, to see that nothing
+//! panics, and are counted apart. When there is anything else, at least one board must be made.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_gerber::{odb_job_to_board, read_odb_job, OdbBoardLimits, OdbJobLimits};
+
+/// The folder of the files damaged on purpose.
+const DAMAGED: &str = "rechazo_generados";
 
 /// A short hash of bytes (FNV-1a, 32 bits), in hexadecimal.
 fn short_hash(bytes: &[u8]) -> String {
@@ -59,13 +66,25 @@ fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic()
         eprintln!("SALTADO: no package in the corpus");
         return;
     }
-    let (mut read, mut made, mut refused) = (0usize, 0usize, 0usize);
+    // jobs that were read, boards made, packages refused, archives that are no job, damaged files
+    let (mut read, mut made, mut refused, mut other, mut damaged) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
     for path in &files {
         let Ok(bytes) = fs::read(path) else {
             continue;
         };
         let id = short_hash(&bytes);
-        match read_odb_job(&bytes, None, &OdbJobLimits::default()) {
+        let on_purpose = path.components().any(|c| c.as_os_str() == DAMAGED);
+        let result = read_odb_job(&bytes, None, &OdbJobLimits::default());
+        if on_purpose {
+            damaged += 1;
+            if let Ok(job) = result {
+                let _ = odb_job_to_board(&job, &OdbBoardLimits::default());
+            }
+            continue;
+        }
+        match result {
+            Err(e) if e.detail.contains("there is no matrix/matrix") => other += 1,
             Err(e) => {
                 eprintln!("ODB {id}: not read {}", e.code);
                 refused += 1;
@@ -116,7 +135,12 @@ fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic()
         }
     }
     eprintln!(
-        "ODB corpus: {} packages, {read} read, {made} boards, {refused} refused",
+        "ODB corpus: {} archives, {read} jobs read, {made} boards, {refused} refused, {other} no ODB++ job, {damaged} damaged on purpose",
         files.len()
     );
+    if read + refused == 0 {
+        eprintln!("SALTADO: no ODB++ job in the corpus");
+        return;
+    }
+    assert!(made > 0, "no board was made from the jobs of the corpus");
 }

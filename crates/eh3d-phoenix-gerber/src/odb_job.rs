@@ -12,6 +12,10 @@
 //! (`features.Z`) is unpacked in memory and read under its name without `.Z` (see `odb_lzw`);
 //! one that cannot be unpacked is a finding with its path and its error.
 //!
+//! A file that says no units takes those of the step or of the job; when none of them says
+//! units, inches are taken, as the format says, and the job says that it was so
+//! (`units_assumed`).
+//!
 //! One step is read: the one asked for, or the first step of the matrix that has a folder in the
 //! archive. The number of records of all the layers together is limited.
 
@@ -120,6 +124,20 @@ pub struct OdbJobData {
     pub unpacked: Vec<String>,
     /// The files that were refused.
     pub findings: Vec<OdbFinding>,
+    /// True when neither the job, the step nor a file of features says the units, so that
+    /// inches, the units of the format when none are said, were taken.
+    pub units_assumed: bool,
+}
+
+/// True when a text file says its units (`UNITS=...`, or the old `U ...`).
+fn declares_units(bytes: &[u8]) -> bool {
+    bytes.split(|b| *b == b'\n').any(|line| {
+        let line = line.trim_ascii();
+        let line = line.strip_prefix(&[0xef, 0xbb, 0xbf][..]).unwrap_or(line);
+        line.get(..5)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"UNITS"))
+            || line.starts_with(b"U ")
+    })
 }
 
 fn units_of(keys: &Option<OdbKeys>) -> Option<OdbUnits> {
@@ -205,6 +223,17 @@ pub fn read_odb_job(
         }),
     );
     let units = units_of(&header).or(job_units);
+    // the units of the files that say none: those of the step or the job, else inches
+    let read_units = units.or(Some(OdbUnits::Inch));
+    let silent = |path: &str| package.file(path).is_some_and(|b| !declares_units(b));
+    let units_assumed = units.is_none()
+        && (silent(&format!("{base}/profile"))
+            || matrix.layers.iter().any(|l| {
+                silent(&format!(
+                    "{base}/layers/{}/features",
+                    l.name.to_ascii_lowercase()
+                ))
+            }));
     let mut total = 0usize;
     let mut count = |f: &OdbFeatures| -> Result<(), GbrError> {
         total = total.saturating_add(f.features.len());
@@ -223,7 +252,7 @@ pub fn read_odb_job(
         &mut findings,
         &format!("{base}/profile"),
         read_file(&package, &format!("{base}/profile"), |b| {
-            parse_features(b, units, &limits.features)
+            parse_features(b, read_units, &limits.features)
         }),
     );
     if let Some(p) = &profile {
@@ -237,7 +266,7 @@ pub fn read_odb_job(
             &mut findings,
             &features_path,
             read_file(&package, &features_path, |b| {
-                parse_features(b, units, &limits.features)
+                parse_features(b, read_units, &limits.features)
             }),
         );
         if let Some(f) = &features {
@@ -248,7 +277,9 @@ pub fn read_odb_job(
             take(
                 &mut findings,
                 &path,
-                read_file(&package, &path, |b| parse_tools(b, units, &limits.tools)),
+                read_file(&package, &path, |b| {
+                    parse_tools(b, read_units, &limits.tools)
+                }),
             )
         } else {
             None
@@ -259,7 +290,7 @@ pub fn read_odb_job(
                 &mut findings,
                 &path,
                 read_file(&package, &path, |b| {
-                    parse_components(b, units, &limits.text)
+                    parse_components(b, read_units, &limits.text)
                 }),
             )
         } else {
@@ -284,7 +315,7 @@ pub fn read_odb_job(
         &mut findings,
         &format!("{base}/eda/data"),
         read_file(&package, &format!("{base}/eda/data"), |b| {
-            parse_eda(b, units, &limits.text)
+            parse_eda(b, read_units, &limits.text)
         }),
     );
     let netlist_path = format!("{base}/netlists/cadnet/netlist");
@@ -292,14 +323,14 @@ pub fn read_odb_job(
         &mut findings,
         &netlist_path,
         read_file(&package, &netlist_path, |b| {
-            parse_netlist(b, units, &limits.text)
+            parse_netlist(b, read_units, &limits.text)
         }),
     );
     let zones = take(
         &mut findings,
         &format!("{base}/zones"),
         read_file(&package, &format!("{base}/zones"), |b| {
-            parse_zones(b, units, &limits.text, &limits.features)
+            parse_zones(b, read_units, &limits.text, &limits.features)
         }),
     )
     .map(|z| z.zones)
@@ -322,6 +353,7 @@ pub fn read_odb_job(
         },
         unpacked: package.unpacked.clone(),
         findings,
+        units_assumed,
     })
 }
 
@@ -467,6 +499,31 @@ mod tests {
         assert_eq!(job.findings[0].error.code, ODB_UNSUPPORTED);
         assert!(job.step.layers[4].features.is_none());
         assert_eq!(job.step.layers.len(), 5);
+    }
+
+    #[test]
+    fn a_job_that_says_no_units_is_read_in_inches_and_says_so() {
+        let list = [
+            ("job/matrix/matrix", MATRIX),
+            (
+                "job/steps/pcb/profile",
+                "S P 0\nOB 0 0 I\nOS 1 0\nOS 1 1\nOS 0 0\nOE\nSE\n",
+            ),
+            (
+                "job/steps/pcb/layers/top/features",
+                "$0 r10\nP 2 1 0 P 0 0\n",
+            ),
+        ];
+        let job = read_odb_job(&tar(&list), None, &OdbJobLimits::default()).unwrap();
+        assert!(job.findings.is_empty(), "{:?}", job.findings);
+        assert!(job.units_assumed);
+        assert_eq!(job.step.units, None);
+        let top = job.step.layers[0].features.as_ref().unwrap();
+        assert_eq!(top.units, Some(OdbUnits::Inch));
+        assert_eq!(top.holes()[0].at.x, 50_800_000);
+        assert_eq!(top.holes()[0].diameter, 254_000);
+        let said = read_odb_job(&tar(&files()), None, &OdbJobLimits::default()).unwrap();
+        assert!(!said.units_assumed);
     }
 
     #[test]

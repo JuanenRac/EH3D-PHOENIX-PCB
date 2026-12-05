@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **More ODB++ jobs are read and turned into boards:** archives written by GNU tar with long file names are read, a job that says no units is read in inches (the units of the format when none are said) and the board warns about it, and a segment of length zero in the profile no longer makes the board be refused.
+
 ## [0.2.3] - Curved openings kept from import to export and on screen, footprint silk, and safer reading of outside files
 
 - **The window draws the curves of the openings:** the openings inside the board outline are drawn with their arcs, as the outline is, and no longer by their corners only.

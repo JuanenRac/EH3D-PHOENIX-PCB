@@ -615,7 +615,13 @@ impl<'a> Converter<'a> {
         let mut arcs = Vec::new();
         for segment in &c.segments {
             match segment {
-                OdbSegment::Line { to } => points.push(self.pt(to)?),
+                // some programs write a segment of length zero: it adds no corner
+                OdbSegment::Line { to } => {
+                    let to = self.pt(to)?;
+                    if points.last() != Some(&to) {
+                        points.push(to);
+                    }
+                }
                 OdbSegment::Arc {
                     to,
                     center,
@@ -1222,6 +1228,14 @@ impl<'a> Converter<'a> {
                 Severity::Warning,
                 f.error.line,
                 format!("{}: {}", f.path, f.error.detail),
+            ));
+        }
+        if job.units_assumed {
+            notes.push(Finding::new(
+                ODB_BOARD_SKIPPED,
+                Severity::Warning,
+                0,
+                "no units are said by the job: inches were taken".to_owned(),
             ));
         }
         notes.append(&mut self.net_notes);
