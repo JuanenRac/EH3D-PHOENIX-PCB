@@ -42,6 +42,23 @@ const FULL_TURN: i64 = 360_000_000;
 
 type Key = (i64, i64);
 
+/// How far apart, in x and in y, two places of the files of a job may be and still be one place:
+/// the components are written with fewer decimals than the features by some programs.
+const SNAP_NM: i64 = 1_000;
+
+/// The place of the map that is the nearest to `key`, no further than [`SNAP_NM`].
+pub(super) fn near<V>(map: &BTreeMap<Key, V>, key: Key) -> Option<(Key, &V)> {
+    if let Some(value) = map.get(&key) {
+        return Some((key, value));
+    }
+    let from = (key.0.saturating_sub(SNAP_NM), i64::MIN);
+    let to = (key.0.saturating_add(SNAP_NM), i64::MAX);
+    map.range(from..=to)
+        .filter(|(k, _)| k.1.abs_diff(key.1) <= SNAP_NM.unsigned_abs())
+        .min_by_key(|(k, _)| k.0.abs_diff(key.0) + k.1.abs_diff(key.1))
+        .map(|(k, v)| (*k, v))
+}
+
 /// A symbol with no shape in the board: the size of a diamond, when it is one.
 #[derive(Clone, Copy)]
 struct Unread {
@@ -147,7 +164,7 @@ fn tool_kind(data: &OdbLayerData, diameter: i64) -> Option<&OdbToolKind> {
 
 impl Converter<'_> {
     /// The pad records of every copper layer, by place, in the order of the stack.
-    fn flashes(&self) -> Vec<HashMap<Key, Flash>> {
+    fn flashes(&self) -> Vec<BTreeMap<Key, Flash>> {
         let job = self.job;
         let mut out = Vec::new();
         for &index in &self.copper_order {
@@ -155,7 +172,7 @@ impl Converter<'_> {
             else {
                 continue;
             };
-            let mut map: HashMap<Key, Flash> = HashMap::new();
+            let mut map: BTreeMap<Key, Flash> = BTreeMap::new();
             if let (true, Some(f)) = (plan.positive, &data.features) {
                 let unit = f
                     .units
@@ -461,26 +478,37 @@ impl Converter<'_> {
                 tables
                     .flashes
                     .get(i)
-                    .and_then(|m| m.get(&key))
-                    .map(|f| (i, f))
+                    .and_then(|m| near(m, key))
+                    .map(|(at, f)| (i, at, f))
             });
-            let Some((layer, flash)) = found else {
+            let Some((layer, at, flash)) = found else {
                 self.skip("a toeprint with no pad on the copper layers");
                 continue;
             };
-            let hole = tables.holes.get(&key).copied();
+            let drilled = near(tables.holes, key).map(|(k, h)| (k, *h));
+            let hole = drilled.map(|(_, h)| h);
             let fitted = self.flash_shape(flash, hole)?;
             let layers: Vec<Id> = if hole.is_some() {
                 stack
                     .iter()
                     .enumerate()
-                    .filter(|(i, _)| tables.flashes.get(*i).is_some_and(|m| m.contains_key(&key)))
+                    .filter(|(i, _)| {
+                        tables
+                            .flashes
+                            .get(*i)
+                            .is_some_and(|m| near(m, at).is_some())
+                    })
                     .map(|(_, id)| *id)
                     .collect()
             } else {
                 vec![stack[layer]]
             };
-            state.used.insert(key);
+            // every record of this place is used, on every layer and in the drill layers
+            state.used.insert(at, ());
+            state.used.insert(key, ());
+            if let Some((place, _)) = drilled {
+                state.used.insert(place, ());
+            }
             let number = if tp.name.is_empty() {
                 tp.pin.to_string()
             } else {
@@ -628,7 +656,7 @@ impl Converter<'_> {
                 .board
                 .vias
                 .values()
-                .map(|v| (v.at.x_nm.get(), v.at.y_nm.get()))
+                .map(|v| ((v.at.x_nm.get(), v.at.y_nm.get()), ()))
                 .collect(),
             nets: HashMap::new(),
             footprints: HashMap::new(),
@@ -673,7 +701,7 @@ impl Converter<'_> {
         let mut free: BTreeMap<Key, Vec<usize>> = BTreeMap::new();
         for (i, map) in flashes.iter().enumerate() {
             for key in map.keys() {
-                if !state.used.contains(key) {
+                if near(&state.used, *key).is_none() {
                     free.entry(*key).or_default().push(i);
                 }
             }
@@ -683,13 +711,17 @@ impl Converter<'_> {
             self.skip_n("a pad that belongs to no component", free.len());
             let loose = holes
                 .keys()
-                .filter(|k| !state.used.contains(*k) && !free.contains_key(*k))
+                .filter(|k| near(&state.used, **k).is_none() && near(&free, **k).is_none())
                 .count();
             self.skip_n("a hole that belongs to no pad", loose);
             return Ok(());
         }
         let mut n = 0usize;
         for (key, layers) in free {
+            // the same place written a little apart on another layer is already a part
+            if near(&state.used, key).is_some() {
+                continue;
+            }
             let Some(flash) = layers
                 .first()
                 .and_then(|i| flashes.get(*i))
@@ -697,11 +729,14 @@ impl Converter<'_> {
             else {
                 continue;
             };
-            let hole = holes.get(&key).copied();
+            let drilled = near(&holes, key).map(|(k, h)| (k, *h));
+            let hole = drilled.map(|(_, h)| h);
             let fitted = self.flash_shape(flash, hole)?;
-            let ids: Vec<Id> = layers
+            let ids: Vec<Id> = flashes
                 .iter()
-                .filter_map(|i| stack.get(*i).copied())
+                .enumerate()
+                .filter(|(_, m)| near(m, key).is_some())
+                .filter_map(|(i, _)| stack.get(i).copied())
                 .collect();
             let at = Point {
                 x_nm: self.nm(key.0)?,
@@ -725,11 +760,14 @@ impl Converter<'_> {
                     shape,
                 });
             }
-            state.used.insert(key);
+            state.used.insert(key, ());
+            if let Some((place, _)) = drilled {
+                state.used.insert(place, ());
+            }
         }
         let mut m = 0usize;
         for (key, hole) in &holes {
-            if state.used.contains(key) {
+            if near(&state.used, *key).is_some() {
                 continue;
             }
             let size = if hole.plated {
@@ -769,13 +807,13 @@ impl Converter<'_> {
 
 /// The tables that the parts are made from.
 struct Tables<'a> {
-    flashes: &'a [HashMap<Key, Flash>],
+    flashes: &'a [BTreeMap<Key, Flash>],
     holes: &'a BTreeMap<Key, Hole>,
 }
 
 /// What the parts share while they are made.
 struct State {
-    used: HashSet<Key>,
+    used: BTreeMap<Key, ()>,
     nets: HashMap<String, Id>,
     footprints: Footprints,
     refs: HashSet<String>,

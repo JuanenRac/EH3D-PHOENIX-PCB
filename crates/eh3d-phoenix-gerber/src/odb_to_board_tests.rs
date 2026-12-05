@@ -1172,6 +1172,30 @@ fn a_component_of_the_bottom_is_turned_as_its_pins_say() {
 }
 
 #[test]
+fn a_toeprint_written_a_few_nanometres_off_its_pad_takes_it() {
+    let comp = "UNITS=MM\nCMP 0 11 10 0 N R1 10k\nTOP 0 10.000002 9.999999 0 N 0 0 1\nTOP 1 12 10.0000013 0 N 1 0 2\nCMP 1 20 10 0 N J1 Conn\nTOP 0 20.000001 10 0 N 0 0 1\n";
+    let made = convert(&job_of(&replaced(
+        parts_files(),
+        "comp_top/components",
+        comp,
+    )));
+    assert_eq!(errors(&made.board), 0);
+    // no pad is left over as a part of its own, and the hole is found
+    assert_eq!(made.board.components.len(), 3, "{:?}", made.notes);
+    assert_eq!(pad_at(&made.board, "R1", "1"), (10_000_002, 9_999_999));
+    let j1 = made
+        .board
+        .components
+        .values()
+        .find(|c| c.refdes == "J1")
+        .unwrap();
+    assert!(made.board.footprints[&j1.footprint]
+        .pads
+        .values()
+        .all(|p| p.drill.is_some()));
+}
+
+#[test]
 fn the_net_of_the_unconnected_pins_is_no_net() {
     let eda =
         "UNITS=MM\nLYR top bottom\nNET $NONE$\nNET VCC\nPKG R0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\n";

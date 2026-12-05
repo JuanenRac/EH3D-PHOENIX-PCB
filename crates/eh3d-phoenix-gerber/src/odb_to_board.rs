@@ -50,7 +50,7 @@
 //! the setting skips it), layers that do not match `PHOENIX-GBR-022`, a profile with no outline
 //! `PHOENIX-GBR-023` and a board that the checks of the model refuse `PHOENIX-GBR-025`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use eh3d_phoenix_board::{
@@ -459,6 +459,13 @@ fn copper_order(layers: &[OdbLayer], rows: &[usize]) -> (Vec<usize>, usize) {
                 )
         })
     };
+    // when a mask, a paste or a legend follows the last copper layer, that layer is the bottom
+    if rows
+        .last()
+        .is_some_and(|&last| (last + 1..layers.len()).any(outer))
+    {
+        return (rows.to_vec(), 0);
+    }
     let split = (2..rows.len()).find(|&k| (rows[k - 1] + 1..rows[k]).any(outer));
     match split {
         Some(k) => {
@@ -608,7 +615,11 @@ impl<'a> Converter<'a> {
             .filter(|(_, l)| l.context == OdbContext::Board && l.kind.is_copper())
             .map(|(i, _)| i)
             .collect();
-        let (order, moved) = copper_order(&job.matrix.layers, &copper_rows);
+        let (order, moved) = if job.matrix.is_rigid_flex() {
+            (copper_rows.clone(), 0)
+        } else {
+            copper_order(&job.matrix.layers, &copper_rows)
+        };
         if moved > 0 {
             self.skip_n(
                 "inner copper layers listed after the bottom layer were put before it, in the order of the matrix, which may not be their order in the stack",
@@ -1230,7 +1241,7 @@ impl<'a> Converter<'a> {
             (Some(&top), Some(&bottom)) if top != bottom => Some((top, bottom)),
             _ => None,
         };
-        let mut rings: HashMap<(i64, i64), i64> = HashMap::new();
+        let mut rings: BTreeMap<(i64, i64), i64> = BTreeMap::new();
         if let Some(index) = self.first_copper {
             if let Some(f) = &job.step.layers[index].features {
                 for feature in &f.features {
@@ -1285,9 +1296,8 @@ impl<'a> Converter<'a> {
                     continue;
                 };
                 let drill = self.nm(hole.diameter)?;
-                let ring = rings
-                    .get(&(hole.at.x, hole.at.y))
-                    .copied()
+                let ring = parts::near(&rings, (hole.at.x, hole.at.y))
+                    .map(|(_, d)| *d)
                     .filter(|d| *d > hole.diameter)
                     .unwrap_or_else(|| {
                         hole.diameter
