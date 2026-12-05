@@ -122,6 +122,47 @@ fn a_segment_of_length_zero_in_the_profile_adds_no_corner() {
 }
 
 #[test]
+fn a_pad_of_a_user_symbol_is_the_rectangle_that_holds_it() {
+    // the symbol reaches from -0.1 to 0.3 mm in x and from -0.1 to 0.1 mm in y
+    let symbol = "UNITS=MM\nS P 0\nOB -0.1 -0.1 I\nOS -0.1 0.1\nOS 0.3 0.1\nOS 0.3 -0.1\nOS -0.1 -0.1\nOE\nSE\n";
+    let top = "UNITS=MM\n$0 my_pad\nP 10 10 0 P 0 0\n";
+    let mut list = replaced(files(), "top/features", top);
+    list.push(("job/symbols/my_pad/features", symbol.to_owned()));
+    let job = job_of(&list);
+    assert!(job.symbols.contains_key("my_pad"));
+    let made = convert(&job);
+    assert_eq!(errors(&made.board), 0);
+    let pad = made
+        .board
+        .footprints
+        .values()
+        .flat_map(|f| f.pads.values())
+        .find(|p| matches!(p.shape, PadShape::Rect { .. }))
+        .unwrap();
+    assert_eq!(
+        pad.shape,
+        PadShape::Rect {
+            width: Nm::new(400_000).unwrap(),
+            height: Nm::new(200_000).unwrap(),
+        }
+    );
+    // the middle of the symbol is 0.1 mm right of the place of the record
+    assert_eq!((pad.at.x_nm.get(), pad.at.y_nm.get()), (100_000, 0));
+}
+
+#[test]
+fn a_surface_that_joins_its_hole_with_a_cut_is_a_zone_with_a_cutout() {
+    let top = "UNITS=MM\nS P 0\nOB 0 0 I\nOS 10 0\nOS 10 10\nOS 0 10\nOS 0 0\nOS 2 2\nOS 2 4\nOS 4 4\nOS 4 2\nOS 2 2\nOS 0 0\nOE\nSE\n";
+    let made = convert(&job_of(&replaced(files(), "top/features", top)));
+    assert_eq!(errors(&made.board), 0);
+    assert_eq!(made.board.zones.len(), 1);
+    let zone = made.board.zones.values().next().unwrap();
+    assert_eq!(zone.outline.len(), 4);
+    assert_eq!(zone.cutouts.len(), 1);
+    assert_eq!(zone.cutouts[0].len(), 4);
+}
+
+#[test]
 fn a_job_with_two_copper_layers_becomes_a_board() {
     let made = convert(&job_of(&files()));
     let board = &made.board;

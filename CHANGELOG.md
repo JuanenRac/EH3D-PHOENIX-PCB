@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-- **More ODB++ jobs are read and turned into boards:** archives written by GNU tar with long file names are read, a job that says no units is read in inches (the units of the format when none are said) and the board warns about it, and a segment of length zero in the profile no longer makes the board be refused.
+- **More ODB++ jobs are read and turned into boards:** archives written by GNU tar with long file names are read, a job that says no units is read in inches (the units of the format when none are said) and the board warns about it, and a segment of length zero in the profile no longer makes the board be refused. A pad of a user symbol of the job is now the rectangle that holds the symbol (noted as an approximation), and a surface that joins its holes to its outline with a cut becomes a zone with cutouts.
 
 ## [0.2.3] - Curved openings kept from import to export and on screen, footprint silk, and safer reading of outside files
 

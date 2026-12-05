@@ -32,7 +32,7 @@ use crate::odb_features::{OdbFeature, OdbPoint};
 use crate::odb_job::OdbLayerData;
 use crate::odb_tools::OdbToolKind;
 
-use super::{pad_symbol, Converter, PadSymbol};
+use super::{pad_symbol, shapes, Converter, PadSymbol};
 
 const FULL_TURN: i64 = 360_000_000;
 
@@ -44,6 +44,42 @@ type Key = (i64, i64);
 struct Flash {
     shape: Result<PadSymbol, String>,
     turn_udeg: i64,
+    /// The box of a user symbol about the place of the record, as it lies on the board before
+    /// the turn; mirrored when the record says so.
+    user_box: Option<[i64; 4]>,
+}
+
+impl Flash {
+    /// The shape of the pad and how far its middle is from the place of the record. Only a user
+    /// symbol is off its place; one with a hole is made large enough to stay on the hole.
+    fn fit(&self, shape: PadShape, hole: bool) -> (PadShape, (i64, i64)) {
+        let Some([x0, y0, x1, y1]) = self.user_box else {
+            return (shape, (0, 0));
+        };
+        let centred = (x0.saturating_add(x1) / 2, y0.saturating_add(y1) / 2);
+        let (w, h) = if hole {
+            (
+                x0.saturating_abs()
+                    .max(x1.saturating_abs())
+                    .saturating_mul(2),
+                y0.saturating_abs()
+                    .max(y1.saturating_abs())
+                    .saturating_mul(2),
+            )
+        } else {
+            (x1.saturating_sub(x0), y1.saturating_sub(y0))
+        };
+        let shape = match (Nm::new(w), Nm::new(h)) {
+            (Ok(width), Ok(height)) => PadShape::Rect { width, height },
+            _ => shape,
+        };
+        let offset = if hole {
+            (0, 0)
+        } else {
+            rotate_nm(centred.0, centred.1, -self.turn_udeg)
+        };
+        (shape, offset)
+    }
 }
 
 /// A hole of a drill layer that is not a via.
@@ -112,16 +148,37 @@ impl Converter<'_> {
                         symbol,
                         positive: true,
                         rotation_millideg,
-                        ..
+                        mirrored,
                     } = feature
                     {
+                        let mut user_box = None;
                         let shape = match f.symbol(*symbol) {
-                            Some(s) => pad_symbol(&s.shape, unit).ok_or_else(|| s.name.clone()),
+                            Some(s) => pad_symbol(&s.shape, unit)
+                                .or_else(|| {
+                                    let own = job.symbols.get(&s.name.to_ascii_lowercase())?;
+                                    let [x0, y0, x1, y1] = shapes::symbol_box(own)?;
+                                    user_box = Some(if *mirrored {
+                                        [-x1, y0, -x0, y1]
+                                    } else {
+                                        [x0, y0, x1, y1]
+                                    });
+                                    Some(PadSymbol {
+                                        shape: PadShape::Rect {
+                                            width: Nm::new(x1.saturating_sub(x0)).ok()?,
+                                            height: Nm::new(y1.saturating_sub(y0)).ok()?,
+                                        },
+                                        approximation: Some(
+                                            "a user symbol is a pad of the rectangle that holds it",
+                                        ),
+                                    })
+                                })
+                                .ok_or_else(|| s.name.clone()),
                             None => Err("(none)".to_owned()),
                         };
                         map.entry((at.x, at.y)).or_insert(Flash {
                             shape,
                             turn_udeg: rotation_millideg.saturating_mul(1_000),
+                            user_box,
                         });
                     }
                 }
@@ -361,10 +418,11 @@ impl Converter<'_> {
             } else {
                 tp.name.clone()
             };
+            let (shape, off) = flash.fit(shape, hole.is_some());
             let pad = self.pad_of(
                 flash,
                 shape,
-                key,
+                (key.0.saturating_add(off.0), key.1.saturating_add(off.1)),
                 hole,
                 layers,
                 number,
@@ -516,7 +574,9 @@ impl Converter<'_> {
                 y_nm: self.nm(key.1)?,
             };
             let origin = (OdbPoint { x: key.0, y: key.1 }, 0, Side::Top);
-            let pad = self.pad_of(flash, shape, key, hole, ids, "1".to_owned(), origin)?;
+            let (shape, off) = flash.fit(shape, hole.is_some());
+            let middle = (key.0.saturating_add(off.0), key.1.saturating_add(off.1));
+            let pad = self.pad_of(flash, shape, middle, hole, ids, "1".to_owned(), origin)?;
             n += 1;
             self.lone_part(format!("ODBP{n}"), pad, at, &mut state)?;
             state.used.insert(key);

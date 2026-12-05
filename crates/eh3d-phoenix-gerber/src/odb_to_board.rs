@@ -17,6 +17,9 @@
 //!   as wide as its side) is a piece of a track; the consecutive pieces that meet and have the same
 //!   width are one track. A positive surface is a zone: each island with the holes that follow it.
 //!   A legend line or arc is a stroke of the legend layer.
+//!   A surface that joins its holes to its outline with a cut is split into a zone with
+//!   cutouts. A pad of a user symbol (`symbols/<name>/features` of the job) is the rectangle
+//!   that holds the positive records of the symbol, noted as an approximation.
 //! * **Vias.** A hole of a drill layer whose tool is a via is a via; it spans the copper layers that
 //!   its drill layer starts and ends on (`START_NAME` and `END_NAME` of the matrix: a blind or a
 //!   buried via), or the whole stack when the matrix says nothing; its pad is the round pad of the
@@ -38,7 +41,7 @@
 //! the setting skips it), layers that do not match `PHOENIX-GBR-022`, a profile with no outline
 //! `PHOENIX-GBR-023` and a board that the checks of the model refuse `PHOENIX-GBR-025`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use eh3d_phoenix_board::{
@@ -62,6 +65,7 @@ use crate::units::decimal_to_nm;
 
 mod nets;
 mod parts;
+mod shapes;
 
 /// The name of the net that the tracks, vias and zones of a converted job are given.
 pub const NO_NET: &str = "ODB-NO-NET";
@@ -1017,8 +1021,44 @@ impl<'a> Converter<'a> {
         Ok(())
     }
 
+    /// A zone of a surface, split first when its outline comes back to a point of its own (the
+    /// holes joined to it by a cut).
     fn zone(&mut self, layer: Id, zone: ZoneParts) -> Result<(), GbrError> {
-        let (outline, cutouts) = zone;
+        let (outline, mut cutouts) = zone;
+        let mut seen = HashSet::new();
+        if outline
+            .iter()
+            .all(|p| seen.insert((p.x_nm.get(), p.y_nm.get())))
+        {
+            return self.plain_zone(layer, outline, cutouts);
+        }
+        self.approximate("a surface that joins its holes to its outline with a cut was split");
+        let mut rings = shapes::split_cuts(&outline).into_iter();
+        let Some((main, _)) = rings.next() else {
+            self.skip("an island of a surface with no area");
+            return Ok(());
+        };
+        let mut others = Vec::new();
+        for (ring, hole) in rings {
+            if hole {
+                cutouts.push(ring);
+            } else {
+                others.push(ring);
+            }
+        }
+        self.plain_zone(layer, main, cutouts)?;
+        for ring in others {
+            self.plain_zone(layer, ring, Vec::new())?;
+        }
+        Ok(())
+    }
+
+    fn plain_zone(
+        &mut self,
+        layer: Id,
+        outline: Polygon,
+        cutouts: Vec<Polygon>,
+    ) -> Result<(), GbrError> {
         if outline.len() < 3 {
             self.skip("an island of a surface with fewer than three corners");
             return Ok(());

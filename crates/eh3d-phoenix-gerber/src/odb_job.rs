@@ -19,12 +19,16 @@
 //! One step is read: the one asked for, or the first step of the matrix that has a folder in the
 //! archive. The number of records of all the layers together is limited.
 
+use std::collections::BTreeMap;
+
 use crate::codes::{GbrError, LIMIT_EXCEEDED, ODB_UNSUPPORTED};
 use crate::odb::{OdbLayerKind, OdbMatrix};
 use crate::odb_archive::{read_odb_package, ArchiveLimits, OdbPackage};
 use crate::odb_components::{parse_components, OdbComponents};
 use crate::odb_eda::{parse_eda, OdbEda};
-use crate::odb_features::{parse_features, OdbFeatureLimits, OdbFeatures, OdbUnits};
+use crate::odb_features::{
+    parse_features, OdbFeatureLimits, OdbFeatures, OdbSymbolShape, OdbUnits,
+};
 use crate::odb_keys::{parse_keys, OdbKeys};
 use crate::odb_netlist::{parse_netlist, OdbNetlist};
 use crate::odb_text::OdbTextLimits;
@@ -127,6 +131,8 @@ pub struct OdbJobData {
     /// True when neither the job, the step nor a file of features says the units, so that
     /// inches, the units of the format when none are said, were taken.
     pub units_assumed: bool,
+    /// The features of the user symbols that the layers of the step name, by name in lower case.
+    pub symbols: BTreeMap<String, OdbFeatures>,
 }
 
 /// True when a text file says its units (`UNITS=...`, or the old `U ...`).
@@ -311,6 +317,31 @@ pub fn read_odb_job(
             attributes,
         });
     }
+    // the user symbols that the layers name, from the folder `symbols` of the job
+    let mut symbols = BTreeMap::new();
+    for layer in &layers {
+        for symbol in layer.features.iter().flat_map(|f| &f.symbols) {
+            if !matches!(symbol.shape, OdbSymbolShape::Other(_)) {
+                continue;
+            }
+            let name = symbol.name.to_ascii_lowercase();
+            if symbols.contains_key(&name) {
+                continue;
+            }
+            let path = format!("symbols/{name}/features");
+            let read = take(
+                &mut findings,
+                &path,
+                read_file(&package, &path, |b| {
+                    parse_features(b, read_units, &limits.features)
+                }),
+            );
+            if let Some(f) = read {
+                count(&f)?;
+                symbols.insert(name, f);
+            }
+        }
+    }
     let eda = take(
         &mut findings,
         &format!("{base}/eda/data"),
@@ -354,6 +385,7 @@ pub fn read_odb_job(
         unpacked: package.unpacked.clone(),
         findings,
         units_assumed,
+        symbols,
     })
 }
 
