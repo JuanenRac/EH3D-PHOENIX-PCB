@@ -832,7 +832,15 @@ impl<'a> Converter<'a> {
             if contour.island {
                 islands += 1;
                 if islands == 1 {
-                    let (points, arcs) = self.corners(contour)?;
+                    let (mut points, mut arcs) = self.corners(contour)?;
+                    // some programs write loops of a few nanometres by their rounding
+                    if arcs.is_empty() && shapes::crosses_itself(&points) {
+                        points = shapes::merge_close(&points);
+                        arcs.clear();
+                        self.approximate(
+                            "points of the outline closer than a micrometre were merged",
+                        );
+                    }
                     if points.len() < 3 {
                         return Err(no("the outline has fewer than three corners"));
                     }
@@ -1094,7 +1102,14 @@ impl<'a> Converter<'a> {
     /// A zone of a surface, split first when its outline comes back to a point of its own (the
     /// holes joined to it by a cut).
     fn zone(&mut self, layer: Id, zone: ZoneParts) -> Result<(), GbrError> {
-        let (outline, mut cutouts) = zone;
+        let (mut outline, mut cutouts) = zone;
+        if shapes::crosses_itself(&outline) {
+            let merged = shapes::merge_close(&outline);
+            if merged.len() < outline.len() {
+                self.approximate("points of a surface closer than a micrometre were merged");
+                outline = merged;
+            }
+        }
         let mut seen = HashSet::new();
         if outline
             .iter()
@@ -1362,6 +1377,14 @@ impl<'a> Converter<'a> {
                     "pads with an approximated shape: {} (see the list of approximated pads)",
                     self.approximated_pads.len()
                 ),
+            ));
+        }
+        for path in &job.latin1 {
+            notes.push(Finding::new(
+                ODB_BOARD_SKIPPED,
+                Severity::Warning,
+                0,
+                format!("{path}: not UTF-8, read as Latin-1"),
             ));
         }
         notes.append(&mut self.net_notes);

@@ -1193,6 +1193,15 @@ fn a_surface_that_crosses_itself_is_left_out_with_a_note() {
 }
 
 #[test]
+fn a_loop_of_a_few_nanometres_in_the_outline_is_merged() {
+    // the third and fourth points step back by 200 nm and cross the edge before them
+    let profile = "UNITS=MM\nS P 0\nOB 0 0 I\nOS 40 0\nOS 40.0004 0\nOS 40.0002 0.0001\nOS 40.0002 -0.0001\nOS 40 20\nOS 0 20\nOS 0 0\nOE\nSE\n";
+    let made = convert(&job_of(&replaced(files(), "pcb/profile", profile)));
+    assert_eq!(errors(&made.board), 0);
+    assert_eq!(made.board.outline.len(), 4);
+}
+
+#[test]
 fn inner_copper_listed_after_the_bottom_is_put_before_it() {
     let matrix = "STEP {\n COL=1\n NAME=pcb\n}\n\
 LAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n}\n\

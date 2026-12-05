@@ -19,6 +19,7 @@
 //! One step is read: the one asked for, or the first step of the matrix that has a folder in the
 //! archive. The number of records of all the layers together is limited.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::codes::{GbrError, LIMIT_EXCEEDED, ODB_UNSUPPORTED};
@@ -131,6 +132,9 @@ pub struct OdbJobData {
     /// True when neither the job, the step nor a file of features says the units, so that
     /// inches, the units of the format when none are said, were taken.
     pub units_assumed: bool,
+    /// The files of components and EDA data that were not UTF-8 and were read as Latin-1, by
+    /// their path below the folder of the job.
+    pub latin1: Vec<String>,
     /// The features of the user symbols that the layers of the step name, by name in lower case.
     pub symbols: BTreeMap<String, OdbFeatures>,
 }
@@ -168,6 +172,22 @@ fn take<T>(
             None
         }
     }
+}
+
+/// The bytes as UTF-8: a file that is not is taken as Latin-1 (some programs write the values of
+/// the parts so, a micro or an ohm sign) and its path is kept. A byte order mark of UTF-16 and
+/// compressed data are left as they are, to be refused.
+fn as_utf8<'a>(bytes: &'a [u8], path: &str, latin1: &mut Vec<String>) -> Cow<'a, [u8]> {
+    let binary = bytes.contains(&0)
+        || bytes.starts_with(&[0xff, 0xfe])
+        || bytes.starts_with(&[0xfe, 0xff])
+        || bytes.starts_with(&[0x1f]);
+    if binary || std::str::from_utf8(bytes).is_ok() {
+        return Cow::Borrowed(bytes);
+    }
+    latin1.push(path.to_owned());
+    let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+    Cow::Owned(text.into_bytes())
 }
 
 fn read_file<T>(
@@ -264,6 +284,7 @@ pub fn read_odb_job(
     if let Some(p) = &profile {
         count(p)?;
     }
+    let mut latin1 = Vec::new();
     let mut layers = Vec::with_capacity(matrix.layers.len());
     for layer in &matrix.layers {
         let dir = format!("{base}/layers/{}", layer.name.to_ascii_lowercase());
@@ -296,7 +317,8 @@ pub fn read_odb_job(
                 &mut findings,
                 &path,
                 read_file(&package, &path, |b| {
-                    parse_components(b, read_units, &limits.text)
+                    let b = as_utf8(b, &path, &mut latin1);
+                    parse_components(&b, read_units, &limits.text)
                 }),
             )
         } else {
@@ -342,11 +364,13 @@ pub fn read_odb_job(
             }
         }
     }
+    let eda_path = format!("{base}/eda/data");
     let eda = take(
         &mut findings,
-        &format!("{base}/eda/data"),
-        read_file(&package, &format!("{base}/eda/data"), |b| {
-            parse_eda(b, read_units, &limits.text)
+        &eda_path,
+        read_file(&package, &eda_path, |b| {
+            let b = as_utf8(b, &eda_path, &mut latin1);
+            parse_eda(&b, read_units, &limits.text)
         }),
     );
     let netlist_path = format!("{base}/netlists/cadnet/netlist");
@@ -385,6 +409,7 @@ pub fn read_odb_job(
         unpacked: package.unpacked.clone(),
         findings,
         units_assumed,
+        latin1,
         symbols,
     })
 }
@@ -531,6 +556,23 @@ mod tests {
         assert_eq!(job.findings[0].error.code, ODB_UNSUPPORTED);
         assert!(job.step.layers[4].features.is_none());
         assert_eq!(job.step.layers.len(), 5);
+    }
+
+    #[test]
+    fn components_written_in_latin1_are_read_and_said_so() {
+        let mut list: Vec<(&str, Vec<u8>)> = files()
+            .into_iter()
+            .map(|(p, t)| (p, t.as_bytes().to_vec()))
+            .collect();
+        for (path, data) in &mut list {
+            if path.ends_with("comp_top/components") {
+                data.extend(b"PRP Value '4.7\xb5F'\n");
+            }
+        }
+        let job = read_odb_job(&tar_bytes(&list), None, &OdbJobLimits::default()).unwrap();
+        assert_eq!(job.latin1, ["steps/pcb/layers/comp_top/components"]);
+        let comps = job.step.layers[3].components.as_ref().unwrap();
+        assert_eq!(comps.components[0].properties[0].1, "4.7\u{b5}F");
     }
 
     #[test]
