@@ -71,6 +71,15 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "the number of the process in the name of a temporary folder of a test",
         ),
     ];
+    // the window of all the commands runs this same program, and no other, when the person opens
+    // it or asks to run a command
+    for word in [concat!("std", "::process"), concat!("Command", "::new")] {
+        list.push((
+            "crates/eh3d-phoenix-viewer/src/gui/toolbox.rs".to_owned(),
+            word.to_owned(),
+            "the window of all the commands starts the program that is running, only when its name is phoenix, for its help and for the command the person runs",
+        ));
+    }
     // the tests of the server mode talk to a small server on the loopback address of this
     // computer; the program itself reaches the network only through the client of the suite,
     // which is not in this workspace, and only when the settings and the command both ask
