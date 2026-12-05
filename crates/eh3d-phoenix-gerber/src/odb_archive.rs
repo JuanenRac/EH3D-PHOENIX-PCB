@@ -10,12 +10,17 @@
 //! must be right; and these are refused by name, none of them skipped: a path that is empty,
 //! absolute, with a drive letter, with a backslash, with `..` or `.` parts, with control
 //! characters or a NUL; the same path twice (in any case); a link of any kind (symbolic or hard),
-//! a device, a pipe and every entry type but files and folders; the extension headers of PAX and
-//! the long link names of GNU (the long names of files of GNU are read, with the same rules as
-//! any path); a header whose checksum is wrong; a size
+//! a device, a pipe and every entry type but files and folders; the long link names of GNU (the
+//! long names of files of GNU and the `path` of a PAX extension header are read, with the same
+//! rules as any path; a PAX header that changes a size, or a global one that changes a path, is
+//! refused); a header whose checksum is wrong; a size
 //! that is not plain octal; and an archive that is cut. The refusals use the code `PHOENIX-GBR-020`
 //! (the format is not valid or not supported); a limit that is reached uses the codes of the limits
 //! and of the size of the input that the other readers of this crate use.
+//!
+//! A ZIP archive with no job of its own that holds one tar archive of a job (`.tgz`, `.tar.gz`
+//! or `.tar`) is read as that archive, one level deep and with the same limits; two or more such
+//! jobs are refused.
 //!
 //! [`read_odb_package`] keeps the archive in memory so that the files of the job can be read one by one
 //! (see `odb_job`); the entries of a ZIP archive follow the same rules for the paths and the limits.
@@ -202,6 +207,39 @@ fn check_path(path: &str, limits: &ArchiveLimits) -> Result<(), String> {
     Ok(())
 }
 
+/// The most bytes of the data of a PAX extension header.
+const MAX_PAX_BYTES: u64 = 65_536;
+
+/// The `path` that the records (`<length> <key>=<value>\n`) of a PAX extension header give, if
+/// any. A header that changes the size of an entry is refused.
+fn pax_path(data: &[u8]) -> Result<Option<String>, GbrError> {
+    let bad = || refuse("the extension headers of PAX are not valid");
+    let mut rest = data;
+    let mut path = None;
+    while !rest.is_empty() {
+        let space = rest.iter().position(|b| *b == b' ').ok_or_else(bad)?;
+        let length: usize = std::str::from_utf8(&rest[..space])
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .ok_or_else(bad)?;
+        if length <= space + 1 || length > rest.len() || rest[length - 1] != b'\n' {
+            return Err(bad());
+        }
+        let record = &rest[space + 1..length - 1];
+        let equals = record.iter().position(|b| *b == b'=').ok_or_else(bad)?;
+        let value = &record[equals + 1..];
+        match &record[..equals] {
+            b"path" => {
+                path = Some(String::from_utf8(value.to_vec()).map_err(|_| bad())?);
+            }
+            b"size" => return Err(refuse("a PAX header that changes a size is not read")),
+            _ => {}
+        }
+        rest = &rest[length..];
+    }
+    Ok(path)
+}
+
 /// Read the tar entries of `data`: the list and the byte range of each file.
 fn read_tar(
     data: &[u8],
@@ -253,6 +291,26 @@ fn read_tar(
             at += 512 + size.div_ceil(512) * 512;
             continue;
         }
+        if header[156] == b'x' || header[156] == b'g' {
+            let size = octal(&header[124..136])
+                .filter(|s| *s <= MAX_PAX_BYTES)
+                .ok_or_else(|| refuse("the extension headers of PAX are too long"))?
+                as usize;
+            let records = data
+                .get(at + 512..at + 512 + size)
+                .ok_or_else(|| refuse("the archive is cut inside a PAX header"))?;
+            if let Some(name) = pax_path(records)? {
+                if header[156] == b'g' {
+                    return Err(refuse("a global PAX header with a path is not read"));
+                }
+                if long_name.is_some() {
+                    return Err(refuse("two long names for one entry"));
+                }
+                long_name = Some(name);
+            }
+            at += 512 + size.div_ceil(512) * 512;
+            continue;
+        }
         // the header of a long name entry holds only the start of its path
         let path = match long_name.take() {
             Some(path) => path,
@@ -274,7 +332,7 @@ fn read_tar(
             b'0' | 0 => false,
             b'5' => true,
             b'1' | b'2' => return Err(refuse(format!("{path} is a link"))),
-            b'x' | b'g' | b'K' => {
+            b'K' => {
                 return Err(refuse(format!(
                     "{path}: the extension headers are not read"
                 )))
@@ -396,6 +454,48 @@ fn read_zip(bytes: &[u8], limits: &ArchiveLimits) -> Result<Opened, GbrError> {
     Ok((data, entries))
 }
 
+fn is_matrix(entry: &ArchiveEntry) -> bool {
+    !entry.folder && (entry.path == "matrix/matrix" || entry.path.ends_with("/matrix/matrix"))
+}
+
+/// The tar archive of a job inside a ZIP archive that holds no job of its own. A tar that cannot
+/// be read, or that holds no job, is not one.
+fn inner_job(
+    data: &[u8],
+    entries: &[(ArchiveEntry, std::ops::Range<usize>)],
+    limits: &ArchiveLimits,
+) -> Result<Option<Opened>, GbrError> {
+    if entries.iter().any(|(e, _)| is_matrix(e)) {
+        return Ok(None);
+    }
+    let mut found = None;
+    for (entry, range) in entries.iter().filter(|(e, _)| !e.folder) {
+        let name = entry.path.to_ascii_lowercase();
+        if !(name.ends_with(".tgz") || name.ends_with(".tar.gz") || name.ends_with(".tar")) {
+            continue;
+        }
+        let bytes = &data[range.clone()];
+        let opened = if bytes.starts_with(&[0x1f, 0x8b]) {
+            gunzip(bytes, limits)
+        } else {
+            Ok(bytes.to_vec())
+        };
+        let Ok(tar) = opened else {
+            continue;
+        };
+        let Ok(list) = read_tar(&tar, limits) else {
+            continue;
+        };
+        if list.iter().any(|(e, _)| is_matrix(e)) {
+            if found.is_some() {
+                return Err(refuse("the ZIP archive holds more than one job"));
+            }
+            found = Some((tar, list));
+        }
+    }
+    Ok(found)
+}
+
 /// Unpacks the archive in memory: a `.tgz`/`.tar.gz` (told by its first two bytes), a ZIP archive
 /// (told by `PK`) or a plain tar.
 fn open_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<Opened, GbrError> {
@@ -414,7 +514,11 @@ fn open_archive(bytes: &[u8], limits: &ArchiveLimits) -> Result<Opened, GbrError
         let entries = read_tar(&unpacked, limits)?;
         Ok((unpacked, entries))
     } else if bytes.starts_with(b"PK") {
-        read_zip(bytes, limits)
+        let (data, entries) = read_zip(bytes, limits)?;
+        match inner_job(&data, &entries, limits)? {
+            Some(inner) => Ok(inner),
+            None => Ok((data, entries)),
+        }
     } else {
         let entries = read_tar(bytes, limits)?;
         Ok((bytes.to_vec(), entries))
@@ -651,6 +755,19 @@ mod tests {
     }
 
     #[test]
+    fn the_path_of_a_pax_header_names_the_entry_that_follows() {
+        let all: [(&str, &[u8], u8); 4] = [
+            ("job/matrix/matrix", MATRIX.as_bytes(), b'0'),
+            ("pax", b"16 mtime=1.5000\n", b'g'),
+            ("pax", b"24 path=job/misc/a-long\n", b'x'),
+            ("job/short", b"x", b'0'),
+        ];
+        let job = read_odb_archive(&tar(&all), &ArchiveLimits::default()).unwrap();
+        assert!(job.entries.iter().any(|e| e.path == "job/misc/a-long"));
+        assert!(!job.entries.iter().any(|e| e.path == "job/short"));
+    }
+
+    #[test]
     fn dangerous_paths_and_entry_types_are_refused_by_name() {
         assert!(refused(&[("../evil", b"x", b'0')]).contains(".."));
         assert!(refused(&[("job/../evil", b"x", b'0')]).contains(".."));
@@ -662,6 +779,11 @@ mod tests {
         assert!(refused(&[("job/hard", b"", b'1')]).contains("link"));
         assert!(refused(&[("job/dev", b"", b'3')]).contains("not a file or a folder"));
         assert!(refused(&[("job/pax", b"x", b'x')]).contains("extension headers"));
+        assert!(refused(&[("job/pax", b"11 size=12\n", b'x')]).contains("size"));
+        assert!(refused(&[("job/pax", b"11 path=ab\n", b'g')]).contains("global"));
+        assert!(
+            refused(&[("job/pax", b"14 path=../ab\n", b'x'), ("job/y", b"", b'0')]).contains("..")
+        );
         assert!(refused(&[("JOB/MATRIX/MATRIX", b"x", b'0')]).contains("twice"));
         let deep = format!("job/{}", vec!["a"; 20].join("/"));
         assert!(refused(&[(deep.as_str(), b"x", b'0')]).contains("deep"));

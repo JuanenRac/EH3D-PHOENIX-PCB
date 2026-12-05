@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-use eh3d_phoenix_model::Point;
+use eh3d_phoenix_model::{segments_intersect, Point};
 
 use crate::odb_features::{
     OdbContour, OdbFeature, OdbFeatures, OdbPoint, OdbSegment, OdbSymbolShape,
@@ -153,6 +153,42 @@ pub(super) fn symbol_box(f: &OdbFeatures) -> Option<[i64; 4]> {
         }
     }
     b.0.filter(|b| b[2] > b[0] && b[3] > b[1])
+}
+
+/// The ring without the points that are less than a micrometre from the one kept before them.
+pub(super) fn merge_close(ring: &[Point]) -> Vec<Point> {
+    let near = |a: &Point, b: &Point| {
+        a.x_nm.get().abs_diff(b.x_nm.get()) < 1_000 && a.y_nm.get().abs_diff(b.y_nm.get()) < 1_000
+    };
+    let mut out: Vec<Point> = Vec::with_capacity(ring.len());
+    for p in ring {
+        if out.last().is_none_or(|q| !near(p, q)) {
+            out.push(*p);
+        }
+    }
+    while out.len() > 1 && near(&out[0], &out[out.len() - 1]) {
+        out.pop();
+    }
+    out
+}
+
+/// The most points of a ring that is tested for crossing (as many as the checks of the model).
+const MAX_CROSS_POINTS: usize = 10_000;
+
+/// True when the checks of the model would say that the ring crosses itself or repeats a point.
+pub(super) fn crosses_itself(ring: &[Point]) -> bool {
+    let n = ring.len();
+    if (0..n).any(|i| ring[i] == ring[(i + 1) % n]) {
+        return true;
+    }
+    if n > MAX_CROSS_POINTS {
+        return false;
+    }
+    (0..n).any(|i| {
+        (i + 2..n)
+            .filter(|&j| !(i == 0 && j == n - 1))
+            .any(|j| segments_intersect(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]))
+    })
 }
 
 /// Twice the area of a ring, positive when it turns counter-clockwise.

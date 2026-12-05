@@ -110,7 +110,8 @@ pub use odb_lzw::decompress_z;
 pub use odb_netlist::{parse_netlist, OdbNetPoint, OdbNetSide, OdbNetlist};
 pub use odb_text::OdbTextLimits;
 pub use odb_to_board::{
-    odb_job_to_board, pad_symbol, OdbBoard, OdbBoardCounts, OdbBoardLimits, PadSymbol, NO_NET,
+    odb_job_to_board, pad_symbol, ApproximatedPad, OdbBoard, OdbBoardCounts, OdbBoardLimits,
+    PadSymbol, NO_NET,
 };
 pub use odb_tools::{parse_tools, OdbTool, OdbToolKind, OdbToolLimits, OdbTools};
 pub use odb_zones::{parse_zones, OdbZone, OdbZoneKind, OdbZones};
