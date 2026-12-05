@@ -9,7 +9,6 @@ use eh3d_dock::icons::Icon;
 use eh3d_dock::menu::StdAction;
 use eh3d_dock::sectors::titles;
 use eh3d_dock::style;
-use eh3d_dock::texts::Text8;
 use eh3d_dock::tokens::{ThemeMode, SMALL, TOOL};
 use eh3d_phoenix_route::Mode;
 use eh3d_view::texts::Lang as ViewLang;
@@ -35,258 +34,280 @@ use crate::view3d_text::View3dText;
 use crate::viewer::Tool;
 use crate::window_text::WinText;
 
-// the words of the ribbon, in the order English, Spanish, Italian, German, French, Portuguese, Chinese, Japanese
-const FILE: Text8 = Text8([
+/// A text of the ribbon or of the window of the tools in the eight languages, in the order of the
+/// languages of the program: English, Spanish, German, French, Italian, Japanese, Chinese and
+/// Portuguese of Portugal.
+pub(super) struct Words(pub [&'static str; 8]);
+
+impl Words {
+    /// The text in a language.
+    pub(super) fn get(&self, lang: ViewLang) -> &'static str {
+        let [en, es, de, fr, it, ja, zh, pt] = self.0;
+        match lang {
+            ViewLang::En => en,
+            ViewLang::Es => es,
+            ViewLang::De => de,
+            ViewLang::Fr => fr,
+            ViewLang::It => it,
+            ViewLang::Ja => ja,
+            ViewLang::Zh => zh,
+            ViewLang::Pt => pt,
+        }
+    }
+}
+
+// the words of the ribbon
+const FILE: Words = Words([
     "File",
     "Archivo",
-    "File",
     "Datei",
     "Fichier",
-    "Ficheiro",
-    "文件",
+    "File",
     "ファイル",
+    "文件",
+    "Ficheiro",
 ]);
-const MODE: Text8 = Text8([
+const MODE: Words = Words([
     "Mode",
-    "Modo",
     "Modo",
     "Modus",
     "Mode",
     "Modo",
-    "模式",
     "モード",
+    "模式",
+    "Modo",
 ]);
-const TOOLS: Text8 = Text8([
+const TOOLS: Words = Words([
     "Tools",
     "Herramientas",
-    "Strumenti",
     "Werkzeuge",
     "Outils",
-    "Ferramentas",
-    "工具",
+    "Strumenti",
     "ツール",
+    "工具",
+    "Ferramentas",
 ]);
-const INSPECT: Text8 = Text8([
+const INSPECT: Words = Words([
     "Inspect",
     "Revisar",
-    "Controlla",
     "Prüfen",
     "Contrôler",
-    "Verificar",
-    "检查",
+    "Controlla",
     "確認",
+    "检查",
+    "Verificar",
 ]);
-const FAB: Text8 = Text8([
+const FAB: Words = Words([
     "Manufacture",
     "Fabricación",
-    "Produzione",
     "Fertigung",
     "Fabrication",
-    "Fabrico",
-    "制造",
+    "Produzione",
     "製造",
+    "制造",
+    "Fabrico",
 ]);
-const ALL_TOOLS: Text8 = Text8([
+const ALL_TOOLS: Words = Words([
     "All tools",
     "Todo",
-    "Tutto",
     "Alles",
     "Tout",
-    "Tudo",
-    "全部工具",
+    "Tutto",
     "全ツール",
+    "全部工具",
+    "Tudo",
 ]);
-const VIEW: Text8 = Text8([
+const VIEW: Words = Words([
     "View",
-    "Vista",
     "Vista",
     "Ansicht",
     "Affichage",
     "Vista",
-    "视图",
     "表示",
+    "视图",
+    "Vista",
 ]);
-const OPEN_W: Text8 = Text8([
-    "Open", "Abrir", "Apri", "Öffnen", "Ouvrir", "Abrir", "打开", "開く",
+const OPEN_W: Words = Words([
+    "Open", "Abrir", "Öffnen", "Ouvrir", "Apri", "開く", "打开", "Abrir",
 ]);
-const SAVE_W: Text8 = Text8([
+const SAVE_W: Words = Words([
     "Save",
     "Guardar",
-    "Salva",
     "Speichern",
     "Enreg.",
+    "Salva",
+    "保存",
+    "保存",
     "Guardar",
-    "保存",
-    "保存",
 ]);
-const EXPORT_W: Text8 = Text8([
-    "Export", "Exportar", "Esporta", "Ausgeben", "Exporter", "Exportar", "导出", "出力",
+const EXPORT_W: Words = Words([
+    "Export", "Exportar", "Ausgeben", "Exporter", "Esporta", "出力", "导出", "Exportar",
 ]);
-const IMPORT_W: Text8 = Text8([
-    "Import", "Importar", "Importa", "Einlesen", "Importer", "Importar", "导入", "取込",
+const IMPORT_W: Words = Words([
+    "Import", "Importar", "Einlesen", "Importer", "Importa", "取込", "导入", "Importar",
 ]);
-const LOOK_W: Text8 = Text8([
-    "View", "Ver", "Vedi", "Ansehen", "Voir", "Ver", "查看", "閲覧",
+const LOOK_W: Words = Words([
+    "View", "Ver", "Ansehen", "Voir", "Vedi", "閲覧", "查看", "Ver",
 ]);
-const EDIT_W: Text8 = Text8([
-    "Edit", "Editar", "Modifica", "Ändern", "Modifier", "Editar", "编辑", "編集",
+const EDIT_W: Words = Words([
+    "Edit", "Editar", "Ändern", "Modifier", "Modifica", "編集", "编辑", "Editar",
 ]);
-const SELECT_W: Text8 = Text8([
-    "Select", "Elegir", "Scegli", "Wählen", "Choisir", "Escolher", "选择", "選択",
+const SELECT_W: Words = Words([
+    "Select", "Elegir", "Wählen", "Choisir", "Scegli", "選択", "选择", "Escolher",
 ]);
-const MEASURE_W: Text8 = Text8([
-    "Measure", "Medir", "Misura", "Messen", "Mesurer", "Medir", "测量", "測定",
+const MEASURE_W: Words = Words([
+    "Measure", "Medir", "Messen", "Mesurer", "Misura", "測定", "测量", "Medir",
 ]);
-const MOVE_W: Text8 = Text8([
+const MOVE_W: Words = Words([
     "Move",
     "Mover",
-    "Sposta",
     "Schieben",
     "Déplacer",
-    "Mover",
-    "移动",
+    "Sposta",
     "移動",
+    "移动",
+    "Mover",
 ]);
-const ROUTE_W: Text8 = Text8([
-    "Route", "Pista", "Pista", "Route", "Piste", "Pista", "布线", "配線",
+const ROUTE_W: Words = Words([
+    "Route", "Pista", "Route", "Piste", "Pista", "配線", "布线", "Pista",
 ]);
-const VIA_W: Text8 = Text8(["Via", "Vía", "Via", "Via", "Via", "Via", "过孔", "ビア"]);
-const CHECK_W: Text8 = Text8([
+const VIA_W: Words = Words(["Via", "Vía", "Via", "Via", "Via", "ビア", "过孔", "Via"]);
+const CHECK_W: Words = Words([
     "Check",
     "Revisar",
-    "Verifica",
     "Prüfen",
     "Vérifier",
-    "Verificar",
-    "检查",
+    "Verifica",
     "検査",
+    "检查",
+    "Verificar",
 ]);
-const PANEL_W: Text8 = Text8([
+const PANEL_W: Words = Words([
     "Panel",
     "Panel",
-    "Pannello",
     "Nutzen",
     "Flan",
-    "Painel",
-    "拼板",
+    "Pannello",
     "面付け",
+    "拼板",
+    "Painel",
 ]);
-const CHECKS_W: Text8 = Text8([
+const CHECKS_W: Words = Words([
     "Checks",
     "Controles",
-    "Controlli",
     "Prüfungen",
     "Contrôles",
-    "Controlos",
-    "检验",
+    "Controlli",
     "点検",
+    "检验",
+    "Controlos",
 ]);
-const CALC_W: Text8 = Text8([
+const CALC_W: Words = Words([
     "Calculate",
     "Calcular",
-    "Calcola",
     "Rechnen",
     "Calculer",
-    "Calcular",
-    "计算",
+    "Calcola",
     "計算",
+    "计算",
+    "Calcular",
 ]);
-const COMMANDS_W: Text8 = Text8([
+const COMMANDS_W: Words = Words([
     "Commands",
     "Órdenes",
-    "Comandi",
     "Befehle",
     "Commandes",
-    "Comandos",
-    "命令",
+    "Comandi",
     "コマンド",
+    "命令",
+    "Comandos",
 ]);
-const SETTINGS_W: Text8 = Text8([
+const SETTINGS_W: Words = Words([
     "Settings",
     "Ajustes",
-    "Opzioni",
     "Optionen",
     "Réglages",
-    "Definições",
-    "设置",
+    "Opzioni",
     "設定",
+    "设置",
+    "Definições",
 ]);
-const VIEWER_TOOLS: Text8 = Text8([
+const VIEWER_TOOLS: Words = Words([
     "Width (mm)",
     "Ancho (mm)",
-    "Larghezza (mm)",
     "Breite (mm)",
     "Largeur (mm)",
-    "Largura (mm)",
-    "线宽 (mm)",
+    "Larghezza (mm)",
     "幅 (mm)",
+    "线宽 (mm)",
+    "Largura (mm)",
 ]);
 
 /// What does not exist yet in the window, each with its drawing.
-pub(super) const NOT_YET: [(Icon, Text8); 5] = [
+pub(super) const NOT_YET: [(Icon, Words); 5] = [
     (
         Icon::Part,
-        Text8([
+        Words([
             "Draw sheet symbols",
             "Dibujar símbolos de hoja",
-            "Disegnare simboli di foglio",
             "Blattsymbole zeichnen",
             "Dessiner des symboles de feuille",
-            "Desenhar símbolos de folha",
-            "绘制图纸符号",
+            "Disegnare simboli di foglio",
             "シート記号を描く",
+            "绘制图纸符号",
+            "Desenhar símbolos de folha",
         ]),
     ),
     (
         Icon::Offset,
-        Text8([
+        Words([
             "Drag a part with its tracks",
             "Arrastrar un componente con sus pistas",
-            "Trascinare un componente con le piste",
             "Bauteil mit Leiterbahnen ziehen",
             "Déplacer un composant avec ses pistes",
-            "Arrastar um componente com as pistas",
-            "带走线拖动元件",
+            "Trascinare un componente con le piste",
             "配線ごと部品を移動",
+            "带走线拖动元件",
+            "Arrastar um componente com as pistas",
         ]),
     ),
     (
         Icon::Layers,
-        Text8([
+        Words([
             "Gerber layers over the board",
             "Capas Gerber sobre la placa",
-            "Strati Gerber sopra la scheda",
             "Gerber-Lagen über der Platine",
             "Couches Gerber sur la carte",
-            "Camadas Gerber sobre a placa",
-            "在电路板上叠加 Gerber 层",
+            "Strati Gerber sopra la scheda",
             "基板に Gerber 層を重ねる",
+            "在电路板上叠加 Gerber 层",
+            "Camadas Gerber sobre a placa",
         ]),
     ),
     (
         Icon::Export,
-        Text8([
+        Words([
             "Write the panel files from the window",
             "Escribir los ficheros del panel desde la ventana",
-            "Scrivere i file del pannello dalla finestra",
             "Nutzendateien aus dem Fenster schreiben",
             "Écrire les fichiers du flan depuis la fenêtre",
-            "Escrever os ficheiros do painel pela janela",
-            "在窗口中写出拼板文件",
+            "Scrivere i file del pannello dalla finestra",
             "画面から面付けファイルを書き出す",
+            "在窗口中写出拼板文件",
+            "Escrever os ficheiros do painel pela janela",
         ]),
     ),
     (
         Icon::Settings,
-        Text8([
+        Words([
             "Change the shortcuts",
             "Cambiar los atajos",
-            "Cambiare le scorciatoie",
             "Tastenkürzel ändern",
             "Modifier les raccourcis",
-            "Alterar os atalhos",
-            "更改快捷键",
+            "Cambiare le scorciatoie",
             "ショートカットを変更",
+            "更改快捷键",
+            "Alterar os atalhos",
         ]),
     ),
 ];

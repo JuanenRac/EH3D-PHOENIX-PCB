@@ -9,112 +9,111 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use eframe::egui;
 use eh3d_dock::controls::NOT_AVAILABLE;
 use eh3d_dock::style;
-use eh3d_dock::texts::Text8;
 
-use super::ribbon::NOT_YET;
+use super::ribbon::{Words, NOT_YET};
 use super::{dim, App};
 use crate::commandlist::{parse_listing, split_arguments, Entry};
 use crate::panels;
 
-const TITLE: Text8 = Text8([
+const TITLE: Words = Words([
     "All tools",
     "Todas las herramientas",
-    "Tutti gli strumenti",
     "Alle Werkzeuge",
     "Tous les outils",
-    "Todas as ferramentas",
-    "全部工具",
+    "Tutti gli strumenti",
     "すべてのツール",
+    "全部工具",
+    "Todas as ferramentas",
 ]);
-const COMMANDS: Text8 = Text8([
+const COMMANDS: Words = Words([
     "Commands",
     "Órdenes",
-    "Comandi",
     "Befehle",
     "Commandes",
-    "Comandos",
-    "命令",
+    "Comandi",
     "コマンド",
+    "命令",
+    "Comandos",
 ]);
-const ARGUMENTS: Text8 = Text8([
+const ARGUMENTS: Words = Words([
     "Arguments (as in the usage; quotes keep spaces)",
     "Argumentos (como en el uso; las comillas conservan los espacios)",
-    "Argomenti (come nell'uso; le virgolette tengono gli spazi)",
     "Argumente (wie im Aufruf; Anführungszeichen halten Leerzeichen)",
     "Arguments (comme dans l'usage ; les guillemets gardent les espaces)",
-    "Argumentos (como na utilização; as aspas mantêm os espaços)",
-    "参数（按用法填写；引号保留空格）",
+    "Argomenti (come nell'uso; le virgolette tengono gli spazi)",
     "引数（使い方のとおり。引用符で空白を保持）",
+    "参数（按用法填写；引号保留空格）",
+    "Argumentos (como na utilização; as aspas mantêm os espaços)",
 ]);
-const RUN: Text8 = Text8([
+const RUN: Words = Words([
     "Run",
     "Ejecutar",
-    "Esegui",
     "Ausführen",
     "Exécuter",
-    "Executar",
-    "运行",
+    "Esegui",
     "実行",
+    "运行",
+    "Executar",
 ]);
-const RUNNING: Text8 = Text8([
+const RUNNING: Words = Words([
     "Running...",
     "Ejecutando...",
-    "In esecuzione...",
     "Läuft...",
     "En cours...",
-    "A executar...",
-    "运行中...",
+    "In esecuzione...",
     "実行中...",
+    "运行中...",
+    "A executar...",
 ]);
-const COPY: Text8 = Text8([
+const COPY: Words = Words([
     "Copy the answer",
     "Copiar la respuesta",
-    "Copia la risposta",
     "Antwort kopieren",
     "Copier la réponse",
-    "Copiar a resposta",
-    "复制结果",
+    "Copia la risposta",
     "結果をコピー",
+    "复制结果",
+    "Copiar a resposta",
 ]);
-const EXIT: Text8 = Text8([
+const EXIT: Words = Words([
     "Exit code",
     "Código de salida",
-    "Codice di uscita",
     "Rückgabewert",
     "Code de sortie",
-    "Código de saída",
-    "退出码",
+    "Codice di uscita",
     "終了コード",
+    "退出码",
+    "Código de saída",
 ]);
-const QUOTE: Text8 = Text8([
+const QUOTE: Words = Words([
     "A quote is not closed",
     "Falta cerrar una comilla",
-    "Una virgoletta non è chiusa",
     "Ein Anführungszeichen fehlt",
     "Un guillemet n'est pas fermé",
-    "Falta fechar uma aspa",
-    "引号未闭合",
+    "Una virgoletta non è chiusa",
     "引用符が閉じていません",
+    "引号未闭合",
+    "Falta fechar uma aspa",
 ]);
-const UNSAVED: Text8 = Text8([
+const UNSAVED: Words = Words([
     "Changes not saved are not seen by the command",
     "La orden no ve los cambios sin guardar",
-    "Il comando non vede le modifiche non salvate",
     "Ungespeichertes sieht der Befehl nicht",
     "La commande ne voit pas les changements non enregistrés",
-    "O comando não vê as alterações não guardadas",
-    "命令看不到未保存的更改",
+    "Il comando non vede le modifiche non salvate",
     "未保存の変更は反映されません",
+    "命令看不到未保存的更改",
+    "O comando não vê as alterações não guardadas",
 ]);
-const NO_PROGRAM: Text8 = Text8([
+const NO_PROGRAM: Words = Words([
     "The commands are listed when the window is run by the program phoenix",
     "Las órdenes se listan cuando la ventana la abre el programa phoenix",
-    "I comandi sono elencati quando la finestra è aperta dal programma phoenix",
     "Die Befehle erscheinen, wenn das Programm phoenix das Fenster öffnet",
     "Les commandes sont listées quand le programme phoenix ouvre la fenêtre",
-    "Os comandos são listados quando a janela é aberta pelo programa phoenix",
-    "由 phoenix 程序打开窗口时才列出命令",
+    "I comandi sono elencati quando la finestra è aperta dal programma phoenix",
     "phoenix プログラムが開いたウィンドウでコマンドが表示されます",
+    "由 phoenix 程序打开窗口时才列出命令",
+    "Os comandos são listados quando a janela é aberta pelo programa phoenix",
 ]);
 
 /// The most characters of an answer that are shown.
