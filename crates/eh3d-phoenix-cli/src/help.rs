@@ -252,6 +252,30 @@ mod tests {
     }
 
     #[test]
+    fn the_window_reads_every_command_of_the_listing_and_offers_only_commands() {
+        use eh3d_phoenix_viewer::commandlist as list;
+        for lang in ["en", "es", "de", "fr", "it", "ja", "zh", "pt"] {
+            let (_, text, _) = run_help(&["--lang", lang]);
+            let found: Vec<String> = list::parse_listing(&text)
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect();
+            for c in COMMANDS.iter().filter(|c| c.name != "view") {
+                assert!(found.iter().any(|n| n == c.name), "{lang}: {}", c.name);
+            }
+            assert_eq!(found.len(), COMMANDS.len() - 1, "{lang}: {found:?}");
+        }
+        let listed = list::EXPORT_COMMANDS
+            .iter()
+            .chain(&list::IMPORT_COMMANDS)
+            .chain(&list::FAB_COMMANDS)
+            .chain(&list::ANALYSIS_COMMANDS);
+        for name in listed {
+            assert!(command(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
     fn only_the_words_that_run_handles_have_no_function() {
         let mut without: Vec<&str> = COMMANDS
             .iter()

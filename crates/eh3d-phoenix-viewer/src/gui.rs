@@ -19,7 +19,6 @@ use eh3d_phoenix_rules::Lang;
 
 use crate::appearance;
 use crate::board_gui::{self, BoardEditUi};
-use crate::board_text::BoardMsg;
 use crate::canvas_engine::{self, Engine, FrameLog};
 use crate::cfg_edit::CfgEditor;
 use crate::cfg_gui;
@@ -50,14 +49,12 @@ use crate::print_gui::PrintUi;
 use crate::report_panel::Report;
 use crate::scene::SceneKind;
 use crate::schematic_gui::{self, SchematicEditUi};
-use crate::schematic_text::SchMsg;
 use crate::settings::ViewerSettings;
 use crate::shot::{ShotRequest, ShotWindow};
 use crate::suite_menu::SuiteState;
 use crate::suite_text::SuiteMsg;
 use crate::view3d_gui::View3dUi;
 use crate::view3d_text::View3dText;
-use crate::viewer::Tool;
 use crate::window_gui::{self, FrameContext, WindowUi};
 use crate::workspace::{erc_line, finding_line, suggested_save_path, Workspace};
 
@@ -99,9 +96,12 @@ trait CanvasEngine {
 }
 
 /// The painter of egui: it tessellates the primitives on the processor at every frame.
+pub(crate) mod ribbon;
 mod suite;
+mod toolbox;
 
 use suite::{Purpose, SuiteChooser, SuiteList};
+use toolbox::Toolbox;
 
 struct PainterEngine;
 
@@ -214,6 +214,10 @@ struct App {
     suite_chooser: Option<SuiteChooser>,
     /// The list of the branches or of the files of the suite, while it is open.
     suite_list: Option<SuiteList>,
+    /// The window of all the commands, while it is open.
+    toolbox: Option<Toolbox>,
+    /// The list of the export button stays unfolded, for a picture.
+    hold_export_list: bool,
 }
 
 /// How the picture mode ended: nothing yet, the file was written, or the reason it was not.
@@ -275,6 +279,8 @@ impl App {
             )),
             suite_chooser: None,
             suite_list: None,
+            toolbox: None,
+            hold_export_list: false,
         };
         if fell_back {
             app.console
@@ -373,7 +379,11 @@ impl App {
             (ShotWindow::Gerber, Some(path)) => {
                 self.launch(Launch::OpenGerber(path.to_path_buf()));
             }
-            _ => self.win.show_window(request.window),
+            _ => {
+                if !self.show_for_picture(request.window) {
+                    self.win.show_window(request.window);
+                }
+            }
         }
         self.shot = Some(ShotState {
             request,
@@ -637,38 +647,6 @@ impl App {
                 });
             }
             ui.separator();
-            let mut tool = workspace.viewer.tool;
-            ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut tool, Tool::Select, Msg::ToolSelect.tr(lang));
-                ui.selectable_value(&mut tool, Tool::Measure, Msg::ToolMeasure.tr(lang));
-            });
-            if board {
-                ui.label(heading(EditMsg::EditTitle.tr(lang)));
-                ui.horizontal_wrapped(|ui| {
-                    for (value, text) in [
-                        (Tool::MoveComponent, EditMsg::ToolMove),
-                        (Tool::RotateComponent, EditMsg::ToolRotate),
-                        (Tool::DeleteTrack, EditMsg::ToolDeleteTrack),
-                        (Tool::MoveVertex, EditMsg::ToolMoveVertex),
-                        (Tool::SetWidth, EditMsg::ToolWidth),
-                        (Tool::AddVia, EditMsg::ToolVia),
-                        (Tool::Route, EditMsg::ToolRoute),
-                    ] {
-                        ui.selectable_value(&mut tool, value, text.tr(lang));
-                    }
-                });
-            }
-            if tool != workspace.viewer.tool {
-                workspace.set_tool(tool);
-            }
-            if !board && ui.button(SchMsg::EditSchematic.tr(lang)).clicked() {
-                self.sch = schematic_gui::start(workspace);
-                self.fit_pending = true;
-            }
-            if board && ui.button(BoardMsg::EditBoard.tr(lang)).clicked() {
-                self.brd = board_gui::start(workspace);
-                self.fit_pending = true;
-            }
             if board {
                 ui.horizontal(|ui| {
                     ui.label(dim(EditMsg::ActiveWidth.tr(lang)));
@@ -1879,6 +1857,8 @@ impl Shell {
         egui::Panel::top("menu").show(ui, |ui| {
             chosen = self.dock.menu_bar(ui, &self.bar);
         });
+        let tool = self.app.borrow_mut().ribbon(ui);
+        let chosen = chosen.or(tool.map(Chosen::App));
         self.app.borrow_mut().status_bar(ui);
         self.app.borrow_mut().suite_bar(ui);
         egui::CentralPanel::default()
@@ -1889,6 +1869,7 @@ impl Shell {
         let mut app = self.app.borrow_mut();
         app.common(&ctx);
         app.suite_windows(&ctx);
+        app.toolbox_window(&ctx);
         let lang = app.lang;
         if let Some(editor) = app.rules.as_mut() {
             if !cfg_gui::window(&ctx, editor, lang) {
@@ -2296,6 +2277,32 @@ mod tests {
                 lang.tag()
             );
             assert!(h.shell.app.borrow().suite.changed.is_some());
+        }
+    }
+
+    #[test]
+    fn the_ribbon_and_what_it_opens_draw_for_a_board_and_a_schematic() {
+        for board in [true, false] {
+            for window in [
+                ShotWindow::Editor,
+                ShotWindow::Commands,
+                ShotWindow::NotYet,
+                ShotWindow::Rules,
+                ShotWindow::ExportList,
+            ] {
+                let mut app = app();
+                if board {
+                    with_board(&mut app);
+                } else {
+                    with_schematic(&mut app);
+                }
+                assert!(app.show_for_picture(window), "{window:?}");
+                assert_eq!(
+                    app.brd.is_some() || app.sch.is_some(),
+                    window == ShotWindow::Editor
+                );
+                Harness::new(app).frames(4);
+            }
         }
     }
 

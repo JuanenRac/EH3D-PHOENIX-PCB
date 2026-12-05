@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The window of all the tools: every command of the program with its usage, a line for its
+//! arguments and what it answers, and the list of what does not exist yet, shown off. A command runs
+//! the program itself, apart from the window. This file has not been seen on a screen.
+
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+
+use eframe::egui;
+use eh3d_dock::controls::NOT_AVAILABLE;
+use eh3d_dock::style;
+use eh3d_dock::texts::Text8;
+
+use super::ribbon::NOT_YET;
+use super::{dim, App};
+use crate::commandlist::{parse_listing, split_arguments, Entry};
+use crate::panels;
+
+const TITLE: Text8 = Text8([
+    "All tools",
+    "Todas las herramientas",
+    "Tutti gli strumenti",
+    "Alle Werkzeuge",
+    "Tous les outils",
+    "Todas as ferramentas",
+    "全部工具",
+    "すべてのツール",
+]);
+const COMMANDS: Text8 = Text8([
+    "Commands",
+    "Órdenes",
+    "Comandi",
+    "Befehle",
+    "Commandes",
+    "Comandos",
+    "命令",
+    "コマンド",
+]);
+const ARGUMENTS: Text8 = Text8([
+    "Arguments (as in the usage; quotes keep spaces)",
+    "Argumentos (como en el uso; las comillas conservan los espacios)",
+    "Argomenti (come nell'uso; le virgolette tengono gli spazi)",
+    "Argumente (wie im Aufruf; Anführungszeichen halten Leerzeichen)",
+    "Arguments (comme dans l'usage ; les guillemets gardent les espaces)",
+    "Argumentos (como na utilização; as aspas mantêm os espaços)",
+    "参数（按用法填写；引号保留空格）",
+    "引数（使い方のとおり。引用符で空白を保持）",
+]);
+const RUN: Text8 = Text8([
+    "Run",
+    "Ejecutar",
+    "Esegui",
+    "Ausführen",
+    "Exécuter",
+    "Executar",
+    "运行",
+    "実行",
+]);
+const RUNNING: Text8 = Text8([
+    "Running...",
+    "Ejecutando...",
+    "In esecuzione...",
+    "Läuft...",
+    "En cours...",
+    "A executar...",
+    "运行中...",
+    "実行中...",
+]);
+const COPY: Text8 = Text8([
+    "Copy the answer",
+    "Copiar la respuesta",
+    "Copia la risposta",
+    "Antwort kopieren",
+    "Copier la réponse",
+    "Copiar a resposta",
+    "复制结果",
+    "結果をコピー",
+]);
+const EXIT: Text8 = Text8([
+    "Exit code",
+    "Código de salida",
+    "Codice di uscita",
+    "Rückgabewert",
+    "Code de sortie",
+    "Código de saída",
+    "退出码",
+    "終了コード",
+]);
+const QUOTE: Text8 = Text8([
+    "A quote is not closed",
+    "Falta cerrar una comilla",
+    "Una virgoletta non è chiusa",
+    "Ein Anführungszeichen fehlt",
+    "Un guillemet n'est pas fermé",
+    "Falta fechar uma aspa",
+    "引号未闭合",
+    "引用符が閉じていません",
+]);
+const UNSAVED: Text8 = Text8([
+    "Changes not saved are not seen by the command",
+    "La orden no ve los cambios sin guardar",
+    "Il comando non vede le modifiche non salvate",
+    "Ungespeichertes sieht der Befehl nicht",
+    "La commande ne voit pas les changements non enregistrés",
+    "O comando não vê as alterações não guardadas",
+    "命令看不到未保存的更改",
+    "未保存の変更は反映されません",
+]);
+const NO_PROGRAM: Text8 = Text8([
+    "The commands are listed when the window is run by the program phoenix",
+    "Las órdenes se listan cuando la ventana la abre el programa phoenix",
+    "I comandi sono elencati quando la finestra è aperta dal programma phoenix",
+    "Die Befehle erscheinen, wenn das Programm phoenix das Fenster öffnet",
+    "Les commandes sont listées quand le programme phoenix ouvre la fenêtre",
+    "Os comandos são listados quando a janela é aberta pelo programa phoenix",
+    "由 phoenix 程序打开窗口时才列出命令",
+    "phoenix プログラムが開いたウィンドウでコマンドが表示されます",
+]);
+
+/// The most characters of an answer that are shown.
+const MAX_ANSWER: usize = 200_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    Commands,
+    NotYet,
+}
+
+/// What the window of the tools holds.
+pub(super) struct Toolbox {
+    tab: Tab,
+    commands: Vec<Entry>,
+    chosen: Option<String>,
+    usage: String,
+    arguments: String,
+    running: Option<Receiver<String>>,
+    answer: String,
+}
+
+/// The program that is running, when it is `phoenix` (a test or another host is never started).
+fn program() -> Option<Command> {
+    let exe = std::env::current_exe().ok()?;
+    if exe.file_stem()?.to_str()? != "phoenix" {
+        return None;
+    }
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // no console window of its own
+        command.creation_flags(0x0800_0000);
+    }
+    Some(command)
+}
+
+/// The exit code and what was written, cut to what is shown.
+fn answer_of(mut command: Command) -> (String, String) {
+    match command.stdin(Stdio::null()).output() {
+        Ok(output) => {
+            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            text.push_str(&String::from_utf8_lossy(&output.stderr));
+            if text.chars().count() > MAX_ANSWER {
+                text = text.chars().take(MAX_ANSWER).collect();
+                text.push_str("\n...");
+            }
+            let code = output
+                .status
+                .code()
+                .map_or_else(|| "-".to_string(), |c| c.to_string());
+            (code, text)
+        }
+        Err(e) => ("-".to_string(), e.to_string()),
+    }
+}
+
+fn help(words: &[&str], lang: &str) -> Option<String> {
+    let mut command = program()?;
+    command.arg("help").args(words).args(["--lang", lang]);
+    Some(answer_of(command).1)
+}
+
+impl Toolbox {
+    fn choose(&mut self, name: &str, lang: &str) {
+        self.chosen = Some(name.to_string());
+        self.usage = help(&[name], lang).unwrap_or_default();
+        self.arguments.clear();
+        self.answer.clear();
+        self.running = None;
+        self.tab = Tab::Commands;
+    }
+}
+
+impl App {
+    /// Opens the window of the tools at a command, or at the list of what does not exist yet.
+    pub(super) fn open_toolbox(&mut self, command: Option<&str>, tab: Tab) {
+        let lang = panels::view_lang(self.lang).code();
+        let listing = help(&[], lang).unwrap_or_default();
+        let mut toolbox = Toolbox {
+            tab,
+            commands: parse_listing(&listing),
+            chosen: None,
+            usage: String::new(),
+            arguments: String::new(),
+            running: None,
+            answer: String::new(),
+        };
+        if let Some(name) = command {
+            toolbox.choose(name, lang);
+        }
+        self.toolbox = Some(toolbox);
+    }
+
+    pub(super) fn toolbox_window(&mut self, ctx: &egui::Context) {
+        let Some(mut form) = self.toolbox.take() else {
+            return;
+        };
+        let words = panels::view_lang(self.lang);
+        let unsaved = self.workspace.as_ref().is_some_and(|w| w.dirty());
+        if let Some(receive) = &form.running {
+            match receive.try_recv() {
+                Ok(text) => {
+                    form.answer = text;
+                    form.running = None;
+                }
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                }
+                Err(TryRecvError::Disconnected) => form.running = None,
+            }
+        }
+        let mut open = true;
+        egui::Window::new(TITLE.get(words))
+            .id(egui::Id::new("all_tools"))
+            .open(&mut open)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .fixed_size([920.0, 560.0])
+            .show(ctx, |ui| {
+                let not_yet = NOT_AVAILABLE.get(words);
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut form.tab, Tab::Commands, COMMANDS.get(words));
+                    ui.selectable_value(&mut form.tab, Tab::NotYet, not_yet);
+                });
+                ui.separator();
+                match form.tab {
+                    Tab::NotYet => {
+                        ui.horizontal_wrapped(|ui| {
+                            for (_, name) in NOT_YET {
+                                ui.add_enabled(false, egui::Button::new(name.get(words)))
+                                    .on_disabled_hover_text(not_yet);
+                            }
+                        });
+                        ui.allocate_space(ui.available_size());
+                    }
+                    Tab::Commands => commands_tab(ui, &mut form, words, unsaved),
+                }
+            });
+        if open {
+            self.toolbox = Some(form);
+        }
+    }
+}
+
+fn commands_tab(
+    ui: &mut egui::Ui,
+    form: &mut Toolbox,
+    words: eh3d_view::texts::Lang,
+    unsaved: bool,
+) {
+    if form.commands.is_empty() {
+        ui.label(dim(NO_PROGRAM.get(words)));
+    }
+    ui.horizontal_top(|ui| {
+        let mut chosen = None;
+        ui.vertical(|ui| {
+            ui.set_width(210.0);
+            egui::ScrollArea::vertical()
+                .id_salt("all_tools_list")
+                .max_height(500.0)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for entry in &form.commands {
+                        let on = form.chosen.as_deref() == Some(entry.name.as_str());
+                        if ui
+                            .selectable_label(on, &entry.name)
+                            .on_hover_text(&entry.summary)
+                            .clicked()
+                        {
+                            chosen = Some(entry.name.clone());
+                        }
+                    }
+                });
+        });
+        if let Some(name) = chosen {
+            form.choose(&name, words.code());
+        }
+        ui.separator();
+        ui.vertical(|ui| {
+            ui.set_width(670.0);
+            let Some(name) = form.chosen.clone() else {
+                return;
+            };
+            style::section(ui, &name);
+            if let Some(entry) = form.commands.iter().find(|e| e.name == name) {
+                ui.add(egui::Label::new(&entry.summary).wrap());
+            }
+            egui::ScrollArea::both()
+                .id_salt("all_tools_usage")
+                .max_height(190.0)
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(&form.usage).monospace()).extend());
+                });
+            ui.label(dim(ARGUMENTS.get(words)));
+            ui.add(egui::TextEdit::singleline(&mut form.arguments).desired_width(660.0));
+            if unsaved {
+                ui.colored_label(ui.visuals().warn_fg_color, UNSAVED.get(words));
+            }
+            let arguments = split_arguments(&form.arguments);
+            ui.horizontal(|ui| {
+                let ready = arguments.is_some() && form.running.is_none();
+                if ui
+                    .add_enabled(ready, egui::Button::new(RUN.get(words)))
+                    .clicked()
+                {
+                    if let (Some(arguments), Some(mut command)) = (&arguments, program()) {
+                        command.arg(&name).args(arguments);
+                        let (send, receive) = channel();
+                        let exit = EXIT.get(words);
+                        std::thread::spawn(move || {
+                            let (code, text) = answer_of(command);
+                            // the window may be gone: then nobody waits
+                            drop(send.send(format!("{exit}: {code}\n{text}")));
+                        });
+                        form.answer.clear();
+                        form.running = Some(receive);
+                    }
+                }
+                if arguments.is_none() {
+                    ui.label(dim(QUOTE.get(words)));
+                }
+                if form.running.is_some() {
+                    ui.spinner();
+                    ui.label(RUNNING.get(words));
+                }
+                if !form.answer.is_empty() && ui.button(COPY.get(words)).clicked() {
+                    ui.ctx().copy_text(form.answer.clone());
+                }
+            });
+            egui::ScrollArea::both()
+                .id_salt("all_tools_answer")
+                .auto_shrink([false, false])
+                .max_height(150.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&form.answer).monospace()).extend(),
+                    );
+                });
+        });
+    });
+}

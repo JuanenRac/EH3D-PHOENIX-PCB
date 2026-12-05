@@ -8,12 +8,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use eh3d_dock::controls::{self, Big, Tint};
+use eh3d_dock::icons::Icon;
 use eh3d_phoenix_model::Point;
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_schedit::{SchEdit, SchEditSettings, Tool};
 use eh3d_phoenix_schematic::{Id, Item, Schematic};
 
 use crate::editmsg::EditMsg;
+use crate::gui::ribbon::{big, width_of};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::schematic_bus::{BusMode, BusUi};
 use crate::schematic_bus_gui;
@@ -643,6 +646,95 @@ fn draw_schematic(
     }
 }
 
+/// The groups of the ribbon while the schematic is edited: the tools, what is done with the
+/// selection and the options of the drawing.
+pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) {
+    let now = st.edit.tool;
+    let mut tool = now;
+    let big_tools = [
+        (Tool::Select, Icon::Select, SchMsg::ToolSelect, Tint::Plain),
+        (Tool::Wire, Icon::Segment, SchMsg::ToolWire, Tint::Green),
+        (Tool::Label, Icon::Report, SchMsg::ToolLabel, Tint::Blue),
+        (Tool::PowerPort, Icon::Fixed, SchMsg::ToolPower, Tint::Red),
+        (Tool::Bus, Icon::Parallel, SchMsg::ToolBus, Tint::Blue),
+        (Tool::Place, Icon::Part, SchMsg::ToolPlace, Tint::Violet),
+    ];
+    let names: Vec<&str> = big_tools.iter().map(|t| t.2.tr(lang)).collect();
+    let width = width_of(ui, &names, 0);
+    controls::tall_group(ui, SchMsg::EditingTitle.tr(lang), width, |ui| {
+        for (value, icon, msg, tint) in big_tools {
+            let mut button = Big::new(icon, msg.tr(lang), tint);
+            button.on = now == value;
+            if big(ui, button, msg.tr(lang)) {
+                tool = value;
+            }
+        }
+    });
+    if tool != now {
+        st.edit.set_tool(tool);
+    }
+    controls::tall_group(
+        ui,
+        SchMsg::SelectedCount.tr(lang),
+        width_of(ui, &[], 3),
+        |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
+                ui.horizontal(|ui| {
+                    let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
+                        controls::tinted_tool(ui, icon, tip, tint, false, true)
+                    };
+                    if tinted(ui, Icon::Reset, SchMsg::Rotate.tr(lang), Tint::Violet) {
+                        let _ = st.edit.rotate_selection(1);
+                    }
+                    if tinted(ui, Icon::Mirror, SchMsg::Mirror.tr(lang), Tint::Violet) {
+                        let _ = st.edit.mirror_selection();
+                    }
+                    if tinted(ui, Icon::Delete, SchMsg::Delete.tr(lang), Tint::Red) {
+                        let _ = st.edit.delete_selection();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str| {
+                        controls::tinted_tool(ui, icon, tip, Tint::Blue, false, true)
+                    };
+                    if tinted(ui, Icon::Duplicate, SchMsg::Copy.tr(lang)) {
+                        st.edit.copy_selection();
+                    }
+                    if tinted(ui, Icon::Trim, SchMsg::Cut.tr(lang)) {
+                        let _ = st.edit.cut_selection();
+                    }
+                    if tinted(ui, Icon::Add, SchMsg::Paste.tr(lang)) {
+                        let _ = st.edit.paste(None);
+                    }
+                });
+            });
+        },
+    );
+    controls::tall_group(ui, SchMsg::GridLabel.tr(lang), 280.0, |ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
+            let mut grid_mm = mm(st.edit.settings.grid_nm);
+            if ui
+                .add(
+                    egui::DragValue::new(&mut grid_mm)
+                        .speed(0.01)
+                        .range(0.01..=25.4)
+                        .fixed_decimals(3),
+                )
+                .changed()
+            {
+                st.edit.settings.grid_nm = (grid_mm * 1_000_000.0).round() as i64;
+            }
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.checkbox(&mut st.edit.settings.snap, SchMsg::SnapToGrid.tr(lang));
+                ui.checkbox(&mut st.edit.settings.live_erc, SchMsg::LiveErc.tr(lang));
+            });
+        });
+    });
+}
+
 /// The panel of the tools. Returns true when the person asked to stop editing.
 pub fn tools_panel(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) -> bool {
     let mut leave = false;
@@ -670,22 +762,7 @@ pub fn tools_panel(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) -> b
             leave = true;
         }
     });
-    let mut tool = st.edit.tool;
-    ui.horizontal_wrapped(|ui| {
-        for (value, text) in [
-            (Tool::Select, SchMsg::ToolSelect),
-            (Tool::Wire, SchMsg::ToolWire),
-            (Tool::Label, SchMsg::ToolLabel),
-            (Tool::PowerPort, SchMsg::ToolPower),
-            (Tool::Bus, SchMsg::ToolBus),
-            (Tool::Place, SchMsg::ToolPlace),
-        ] {
-            ui.selectable_value(&mut tool, value, text.tr(lang));
-        }
-    });
-    if tool != st.edit.tool {
-        st.edit.set_tool(tool);
-    }
+    let tool = st.edit.tool;
     if matches!(tool, Tool::Label | Tool::PowerPort | Tool::Bus) {
         ui.horizontal(|ui| {
             ui.label(dim(SchMsg::NameLabel.tr(lang)));
@@ -711,26 +788,6 @@ pub fn tools_panel(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) -> b
         st.edit.selection.len(),
         SchMsg::SelectedCount.tr(lang)
     )));
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(SchMsg::Rotate.tr(lang)).clicked() {
-            let _ = st.edit.rotate_selection(1);
-        }
-        if ui.button(SchMsg::Mirror.tr(lang)).clicked() {
-            let _ = st.edit.mirror_selection();
-        }
-        if ui.button(SchMsg::Delete.tr(lang)).clicked() {
-            let _ = st.edit.delete_selection();
-        }
-        if ui.button(SchMsg::Copy.tr(lang)).clicked() {
-            st.edit.copy_selection();
-        }
-        if ui.button(SchMsg::Cut.tr(lang)).clicked() {
-            let _ = st.edit.cut_selection();
-        }
-        if ui.button(SchMsg::Paste.tr(lang)).clicked() {
-            let _ = st.edit.paste(None);
-        }
-    });
     let parts = st.edit.selected_parts();
     if let [part] = parts.as_slice() {
         if st.shown_part != Some(*part) {
@@ -816,23 +873,6 @@ pub fn tools_panel(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) -> b
     }
 
     ui.separator();
-    ui.horizontal(|ui| {
-        ui.label(dim(SchMsg::GridLabel.tr(lang)));
-        let mut grid_mm = mm(st.edit.settings.grid_nm);
-        if ui
-            .add(
-                egui::DragValue::new(&mut grid_mm)
-                    .speed(0.01)
-                    .range(0.01..=25.4)
-                    .fixed_decimals(3),
-            )
-            .changed()
-        {
-            st.edit.settings.grid_nm = (grid_mm * 1_000_000.0).round() as i64;
-        }
-    });
-    ui.checkbox(&mut st.edit.settings.snap, SchMsg::SnapToGrid.tr(lang));
-    ui.checkbox(&mut st.edit.settings.live_erc, SchMsg::LiveErc.tr(lang));
     let sheets: Vec<(Id, String)> = st
         .edit
         .schematic()

@@ -30,6 +30,9 @@ use crate::view3d_gui::View3dUi;
 use crate::viewer::Viewer;
 use crate::window_text::WinText;
 use crate::workspace::Workspace;
+use eh3d_dock::about::Phoenix;
+use eh3d_dock::style;
+use eh3d_dock::tokens::ThemeMode;
 
 fn rgba(c: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
@@ -165,6 +168,14 @@ fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> Color32 {
 /// panels, which read them when they draw.
 pub fn apply_look(ctx: &egui::Context, settings: &ViewerSettings) {
     let palette = appearance::ui_palette(settings);
+    let mut factory = ViewerSettings::default();
+    factory.set_theme(settings.theme);
+    // the dark and the light theme with the colours they come with take the look the programs of
+    // the suite share; the high contrast theme and colours chosen by hand are drawn as they say
+    if settings.theme != Theme::Contrast && palette == appearance::ui_palette(&factory) {
+        apply_shared_look(ctx, settings);
+        return;
+    }
     appearance::set_current(palette);
     ctx.set_zoom_factor(appearance::zoom_factor(settings.ui_scale_percent));
     let factor = appearance::font_factor(settings.font_size_pt) as f32;
@@ -214,6 +225,36 @@ pub fn apply_look(ctx: &egui::Context, settings: &ViewerSettings) {
     v.widgets.hovered.corner_radius = 6.0.into();
     v.widgets.active.corner_radius = 6.0.into();
     ctx.set_visuals(v);
+}
+
+/// The look of the suite with the colour of this program, with the scale and the size of the
+/// letters of the settings.
+fn apply_shared_look(ctx: &egui::Context, settings: &ViewerSettings) {
+    let mode = if settings.theme == Theme::Light {
+        ThemeMode::Light
+    } else {
+        ThemeMode::Dark
+    };
+    style::apply(ctx, Phoenix::Pcb, mode);
+    let t = mode.tokens();
+    let opaque = |[r, g, b]: [u8; 3]| [r, g, b, 0xff];
+    let accent = style::visuals(Phoenix::Pcb, mode).hyperlink_color;
+    appearance::set_current(appearance::UiPalette {
+        panel: opaque(t.panel),
+        raised: opaque(t.window),
+        text: opaque(t.text),
+        dim: opaque(t.dim),
+        accent: [accent.r(), accent.g(), accent.b(), 0xff],
+        ok: opaque(t.good),
+        danger: opaque(t.bad),
+    });
+    ctx.set_zoom_factor(appearance::zoom_factor(settings.ui_scale_percent));
+    let factor = appearance::font_factor(settings.font_size_pt) as f32;
+    ctx.global_style_mut(|style| {
+        for font in style.text_styles.values_mut() {
+            font.size *= factor;
+        }
+    });
 }
 
 /// Draws the measures: the ones that were kept and the one in progress, each with its reading in
@@ -326,11 +367,17 @@ impl WindowUi {
             ShotWindow::Appearance => self.appearance_open = true,
             ShotWindow::Shortcuts => self.shortcuts_open = true,
             ShotWindow::Help => self.help_open = true,
+            // what the window itself opens
             ShotWindow::Start
             | ShotWindow::Document
             | ShotWindow::View3d
             | ShotWindow::Panel
-            | ShotWindow::Gerber => {}
+            | ShotWindow::Gerber
+            | ShotWindow::Editor
+            | ShotWindow::Commands
+            | ShotWindow::NotYet
+            | ShotWindow::Rules
+            | ShotWindow::ExportList => {}
         }
     }
 
@@ -410,6 +457,24 @@ impl WindowUi {
             self.order = applied.order;
         }
         self.restore_zoom = self.prefs.zoom.get(key).copied();
+    }
+
+    /// Takes a theme chosen outside the window of the appearance, and keeps it.
+    pub fn choose_theme(
+        &mut self,
+        ctx: &egui::Context,
+        settings: &mut ViewerSettings,
+        theme: Theme,
+        workspace: Option<&mut Workspace>,
+    ) {
+        settings.set_theme(theme);
+        self.prefs.theme = Some(theme);
+        self.saver.mark();
+        apply_look(ctx, settings);
+        if let Some(w) = workspace {
+            w.viewer.settings = settings.clone();
+            appearance::recolour(&mut w.viewer.scene, settings);
+        }
     }
 
     /// The bar with the buttons that show and hide the windows, drawn above everything else.

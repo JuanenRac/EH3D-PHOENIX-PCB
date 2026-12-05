@@ -6,6 +6,8 @@
 //! on what was edited. This file has not been seen on a screen and has not been used with a mouse.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use eh3d_dock::controls::{self, Big, Tint};
+use eh3d_dock::icons::Icon;
 use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{Board, DimensionKind, Id, PadRef, PadShape, StackFunction};
 use eh3d_phoenix_boardedit::selection::all_items;
@@ -29,6 +31,7 @@ use crate::board_text::BoardMsg;
 use crate::board_zone::ZoneTool;
 use crate::edit_assist::{self, AssistMsg, DragCheck, DragVerdict, MeasureTool, RoutePreview};
 use crate::editmsg::EditMsg;
+use crate::gui::ribbon::{big, width_of};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::measure_set::Unit;
 use crate::workspace::Workspace;
@@ -405,6 +408,192 @@ fn select_net_at(st: &mut BoardEditUi, pointer: Option<Point>) {
 }
 
 /// A point in nanometres.
+/// The groups of the ribbon while the board is edited: the tools, what is done with the selection
+/// and the options of the drawing.
+pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
+    let now = st.state.tool;
+    let mut tool = now;
+    let big_tools = [
+        (
+            Tool::Select,
+            Icon::Select,
+            BoardMsg::ToolSelect,
+            Tint::Plain,
+        ),
+        (Tool::Place, Icon::Part, BoardMsg::ToolPlace, Tint::Violet),
+        (
+            Tool::Route,
+            Icon::Polyline,
+            BoardMsg::ToolRoute,
+            Tint::Green,
+        ),
+        (Tool::Via, Icon::Concentric, BoardMsg::ToolVia, Tint::Green),
+        (Tool::Delete, Icon::Delete, BoardMsg::ToolDelete, Tint::Red),
+    ];
+    let names: Vec<&str> = big_tools.iter().map(|t| t.2.tr(lang)).collect();
+    let width = width_of(ui, &names, 2);
+    controls::tall_group(ui, BoardMsg::EditingTitle.tr(lang), width, |ui| {
+        for (value, icon, msg, tint) in big_tools {
+            let mut button = Big::new(icon, msg.tr(lang), tint);
+            button.on = now == value;
+            if big(ui, button, msg.tr(lang)) {
+                tool = value;
+            }
+        }
+        let small = |ui: &mut egui::Ui, tool: &mut Tool, value: Tool, icon: Icon, tip: &str| {
+            if controls::tinted_tool(ui, icon, tip, Tint::Blue, now == value, true) {
+                *tool = value;
+            }
+        };
+        let mut below = now;
+        controls::two_rows(
+            ui,
+            |ui| {
+                let tune = BoardMsg::ToolTune.tr(lang);
+                small(ui, &mut tool, Tool::Tune, Icon::Spline, tune);
+                let test = BoardMsg::ToolTestPad.tr(lang);
+                small(ui, &mut tool, Tool::TestPad, Icon::Point, test);
+            },
+            |ui| {
+                let dimension = BoardMsg::ToolDimension.tr(lang);
+                small(
+                    ui,
+                    &mut below,
+                    Tool::Dimension,
+                    Icon::DimDistance,
+                    dimension,
+                );
+                let swap = ActionMsg::Swap.tr(lang);
+                small(ui, &mut below, Tool::SwapPads, Icon::Symmetric, swap);
+            },
+        );
+        if below != now {
+            tool = below;
+        }
+    });
+    if tool != now {
+        st.state.set_tool(tool);
+    }
+    let available = st.state.available_actions();
+    controls::tall_group(
+        ui,
+        BoardMsg::SelectedCount.tr(lang),
+        width_of(ui, &[], 6),
+        |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
+                ui.horizontal(|ui| {
+                    let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
+                        controls::tinted_tool(ui, icon, tip, tint, false, true)
+                    };
+                    if tinted(ui, Icon::Reset, BoardMsg::Rotate.tr(lang), Tint::Violet) {
+                        st.state.rotate_selection(1);
+                    }
+                    if tinted(ui, Icon::Mirror, BoardMsg::Mirror.tr(lang), Tint::Violet) {
+                        st.state.mirror_selection();
+                    }
+                    if tinted(ui, Icon::Fixed, BoardMsg::LockToggle.tr(lang), Tint::Amber) {
+                        st.state.toggle_lock_selection();
+                    }
+                    let test = BoardMsg::TestPointToggle.tr(lang);
+                    if tinted(ui, Icon::Midpoint, test, Tint::Green) {
+                        st.state.toggle_test_points_selection();
+                    }
+                    if tinted(ui, Icon::Delete, BoardMsg::Delete.tr(lang), Tint::Red) {
+                        delete_group(st);
+                    }
+                    ui.checkbox(&mut st.measure.on, AssistMsg::Measure.tr(lang));
+                    if !st.measure.on {
+                        st.measure.measure.clear();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    for action in EditAction::ALL {
+                        let icon = match action {
+                            EditAction::TidyTracks => Icon::Offset,
+                            EditAction::JoinTracks => Icon::Segment,
+                            EditAction::SnapToGrid => Icon::Grid,
+                            EditAction::WidenTracks => Icon::DimY,
+                            EditAction::NarrowTracks => Icon::DimX,
+                            // the swap is a tool of the group before
+                            EditAction::SwapPads => continue,
+                        };
+                        let tip = ActionMsg::of(action).tr(lang);
+                        let enabled = available.contains(&action);
+                        if controls::tinted_tool(ui, icon, tip, Tint::Blue, false, enabled) {
+                            st.state.run_action(action);
+                        }
+                    }
+                });
+            });
+        },
+    );
+    let layers: Vec<(Id, String)> = copper_layers(st.state.board())
+        .into_iter()
+        .map(|id| {
+            let name = st
+                .state
+                .board()
+                .layers
+                .get(&id)
+                .map(|l| l.name.clone())
+                .unwrap_or_default();
+            (id, name)
+        })
+        .collect();
+    let mut layer = st.state.active_layer;
+    controls::tall_group(ui, BoardMsg::LayerLabel.tr(lang), 330.0, |ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let name = layers
+                    .iter()
+                    .find(|(id, _)| Some(*id) == layer)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_default();
+                egui::ComboBox::from_id_salt("board-layer")
+                    .width(110.0)
+                    .selected_text(name)
+                    .show_ui(ui, |ui| {
+                        for (id, name) in &layers {
+                            ui.selectable_value(&mut layer, Some(*id), name.as_str());
+                        }
+                    });
+                ui.label(BoardMsg::GridLabel.tr(lang));
+                let mut grid_mm = mm(st.state.edit.settings.grid_nm);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut grid_mm)
+                            .speed(0.01)
+                            .range(0.01..=25.4)
+                            .fixed_decimals(3),
+                    )
+                    .changed()
+                {
+                    st.state.edit.settings.grid_nm = (grid_mm * 1_000_000.0).round() as i64;
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.checkbox(
+                    &mut st.state.edit.settings.snap,
+                    BoardMsg::SnapToGrid.tr(lang),
+                );
+                ui.checkbox(
+                    &mut st.state.edit.settings.live_drc,
+                    BoardMsg::LiveDrc.tr(lang),
+                );
+            });
+        });
+    });
+    if layer != st.state.active_layer {
+        if let Some(id) = layer {
+            st.state.set_active_layer(id);
+        }
+    }
+}
+
 /// The actions of the Edit menu that can be chosen now, as the bits of their places in
 /// `EditAction::ALL`.
 pub fn actions_mask(st: &BoardEditUi) -> u16 {
@@ -1275,25 +1464,6 @@ pub fn tools_panel(
     if !st.measure.on {
         st.measure.measure.clear();
     }
-    let mut tool = st.state.tool;
-    ui.horizontal_wrapped(|ui| {
-        for (value, text) in [
-            (Tool::Select, BoardMsg::ToolSelect),
-            (Tool::Place, BoardMsg::ToolPlace),
-            (Tool::Route, BoardMsg::ToolRoute),
-            (Tool::Via, BoardMsg::ToolVia),
-            (Tool::Delete, BoardMsg::ToolDelete),
-            (Tool::Tune, BoardMsg::ToolTune),
-            (Tool::TestPad, BoardMsg::ToolTestPad),
-            (Tool::Dimension, BoardMsg::ToolDimension),
-        ] {
-            ui.selectable_value(&mut tool, value, text.tr(lang));
-        }
-        ui.selectable_value(&mut tool, Tool::SwapPads, ActionMsg::Swap.tr(lang));
-    });
-    if tool != st.state.tool {
-        st.state.set_tool(tool);
-    }
     if let Some(outcome) = &st.state.last {
         let live = crate::drc_live::summarise(&outcome.drc);
         let colour = match live.tone {
@@ -1303,57 +1473,6 @@ pub fn tools_panel(
         };
         ui.label(egui::RichText::new(live.line(lang)).color(colour));
     }
-    let available = st.state.available_actions();
-    ui.horizontal_wrapped(|ui| {
-        for action in EditAction::ALL {
-            if action == EditAction::SwapPads {
-                continue;
-            }
-            let button = egui::Button::new(ActionMsg::of(action).tr(lang));
-            if ui
-                .add_enabled(available.contains(&action), button)
-                .clicked()
-            {
-                st.state.run_action(action);
-            }
-        }
-    });
-
-    let layers: Vec<(Id, String)> = copper_layers(st.state.board())
-        .into_iter()
-        .map(|id| {
-            let name = st
-                .state
-                .board()
-                .layers
-                .get(&id)
-                .map(|l| l.name.clone())
-                .unwrap_or_default();
-            (id, name)
-        })
-        .collect();
-    let mut layer = st.state.active_layer;
-    let layer_name = layers
-        .iter()
-        .find(|(id, _)| Some(*id) == layer)
-        .map(|(_, name)| name.clone())
-        .unwrap_or_default();
-    ui.horizontal(|ui| {
-        ui.label(dim(BoardMsg::LayerLabel.tr(lang)));
-        egui::ComboBox::from_id_salt("board-layer")
-            .selected_text(layer_name)
-            .show_ui(ui, |ui| {
-                for (id, name) in &layers {
-                    ui.selectable_value(&mut layer, Some(*id), name.as_str());
-                }
-            });
-    });
-    if layer != st.state.active_layer {
-        if let Some(id) = layer {
-            st.state.set_active_layer(id);
-        }
-    }
-
     match st.state.tool {
         Tool::Place => {
             let footprints: Vec<(Id, String)> = st
@@ -1475,23 +1594,6 @@ pub fn tools_panel(
         st.state.edit.locked().len(),
         BoardMsg::LockedCount.tr(lang)
     )));
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(BoardMsg::Rotate.tr(lang)).clicked() {
-            st.state.rotate_selection(1);
-        }
-        if ui.button(BoardMsg::Mirror.tr(lang)).clicked() {
-            st.state.mirror_selection();
-        }
-        if ui.button(BoardMsg::LockToggle.tr(lang)).clicked() {
-            st.state.toggle_lock_selection();
-        }
-        if ui.button(BoardMsg::TestPointToggle.tr(lang)).clicked() {
-            st.state.toggle_test_points_selection();
-        }
-        if ui.button(BoardMsg::Delete.tr(lang)).clicked() {
-            delete_group(st);
-        }
-    });
     selection_panel(ui, st, lang);
     let errors = st
         .state
@@ -1518,29 +1620,5 @@ pub fn tools_panel(
     crate::board_zone_gui::panel(ui, &mut st.zone, &mut st.state, lang);
     crate::board_analysis_gui::panel(ui, &mut st.analysis, st.state.edit.board(), lang);
 
-    ui.separator();
-    ui.horizontal(|ui| {
-        ui.label(dim(BoardMsg::GridLabel.tr(lang)));
-        let mut grid_mm = mm(st.state.edit.settings.grid_nm);
-        if ui
-            .add(
-                egui::DragValue::new(&mut grid_mm)
-                    .speed(0.01)
-                    .range(0.01..=25.4)
-                    .fixed_decimals(3),
-            )
-            .changed()
-        {
-            st.state.edit.settings.grid_nm = (grid_mm * 1_000_000.0).round() as i64;
-        }
-    });
-    ui.checkbox(
-        &mut st.state.edit.settings.snap,
-        BoardMsg::SnapToGrid.tr(lang),
-    );
-    ui.checkbox(
-        &mut st.state.edit.settings.live_drc,
-        BoardMsg::LiveDrc.tr(lang),
-    );
     leave
 }
