@@ -131,7 +131,8 @@ impl OdbLayerKind {
             "DOCUMENT" => OdbLayerKind::Document,
             "COMPONENT" => OdbLayerKind::Component,
             "DIELECTRIC" => OdbLayerKind::Dielectric,
-            "MASK" => OdbLayerKind::Mask,
+            // conductive paste is a mask of another kind: it is not copper of the board
+            "MASK" | "CONDUCTIVE_PASTE" => OdbLayerKind::Mask,
             _ => return None,
         })
     }

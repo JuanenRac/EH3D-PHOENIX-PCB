@@ -120,6 +120,10 @@ fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic()
                             c.tracks_on_nets, c.vias_on_nets, c.zones_on_nets, c.net_conflicts
                         );
                         eprintln!(
+                            "ODB {id}: approximated pads {}",
+                            board.approximated_pads.len()
+                        );
+                        eprintln!(
                             "ODB {id}: board layers {} tracks {} zones {} vias {} components {} pads {} notes {}",
                             c.layers,
                             c.tracks,

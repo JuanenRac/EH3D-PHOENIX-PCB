@@ -67,6 +67,8 @@ pub struct ImportSettings {
     /// Whether a pad or a hole that belongs to no component becomes a part of its own, instead of
     /// being left out.
     pub odb_board_free_pads_as_parts: bool,
+    /// The diameter of a pad of an ODB++ job whose shape cannot be read, in nanometres.
+    pub odb_board_fallback_pad_nm: i64,
     /// Whether the tracks, vias and zones of an ODB++ job that is turned into a board are given
     /// the net of the pad that they touch (false leaves them all on the net `ODB-NO-NET`).
     pub odb_board_infer_nets: bool,
@@ -116,6 +118,7 @@ impl Default for ImportSettings {
             odb_board_via_ring_nm: 150_000,
             odb_board_zone_clearance_nm: 200_000,
             odb_board_skip_unknown_symbols: false,
+            odb_board_fallback_pad_nm: 100_000,
             odb_board_free_pads_as_parts: true,
             odb_board_infer_nets: true,
             odb_board_net_tolerance_nm: 1_000,
@@ -205,6 +208,9 @@ impl ImportSettings {
                 }
                 "odb_board_skip_unknown_symbols" => {
                     s.odb_board_skip_unknown_symbols = flag(value).ok_or_else(bad)?
+                }
+                "odb_board_fallback_pad_nm" => {
+                    s.odb_board_fallback_pad_nm = value.parse().map_err(|_| bad())?
                 }
                 "odb_board_free_pads_as_parts" => {
                     s.odb_board_free_pads_as_parts = flag(value).ok_or_else(bad)?
@@ -312,6 +318,9 @@ impl ImportSettings {
         }
         if !(1..=10_000_000).contains(&self.odb_board_via_ring_nm) {
             return fail("odb_board_via_ring_nm must be between 1 and 10000000");
+        }
+        if !(1..=10_000_000).contains(&self.odb_board_fallback_pad_nm) {
+            return fail("odb_board_fallback_pad_nm must be between 1 and 10000000");
         }
         if !(0..=100_000_000).contains(&self.odb_board_zone_clearance_nm) {
             return fail("odb_board_zone_clearance_nm must be between 0 and 100000000");

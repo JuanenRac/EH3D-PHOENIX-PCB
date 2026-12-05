@@ -20,6 +20,15 @@
 //!   A surface that joins its holes to its outline with a cut is split into a zone with
 //!   cutouts. A pad of a user symbol (`symbols/<name>/features` of the job) is the rectangle
 //!   that holds the positive records of the symbol, noted as an approximation.
+//! * **Pads with no readable shape.** A pad whose symbol cannot be told (a diamond, a symbol of a
+//!   name that is not read, a user symbol with a text) does not refuse the board: it is a small pad
+//!   (a hole keeps its size, a diamond is the rectangle that fits inside it, any other pad a circle
+//!   of `odb_board_fallback_pad_nm`), never larger than the copper of the job. Every such pad, and
+//!   every pad of a user symbol, is listed in [`OdbBoard::approximated_pads`] with a warning; the
+//!   contact of a pad of a user symbol is judged at its centre only, so that the rectangle cannot
+//!   join two nets.
+//! * **Order of the copper.** Copper layers that the matrix lists after the mask, paste or legend
+//!   of the bottom are inner layers: they are put before the bottom layer.
 //! * **Vias.** A hole of a drill layer whose tool is a via is a via; it spans the copper layers that
 //!   its drill layer starts and ends on (`START_NAME` and `END_NAME` of the matrix: a blind or a
 //!   buried via), or the whole stack when the matrix says nothing; its pad is the round pad of the
@@ -37,11 +46,11 @@
 //!
 //! The limits are in [`OdbBoardLimits`] (from `config/gerber_import.cfg`): the most records, symbols
 //! and components, and the range of the coordinates. A coordinate that is outside the range of the
-//! model is `PHOENIX-GBR-011`, a symbol that has no shape in the board `PHOENIX-GBR-021` (unless
+//! model is `PHOENIX-GBR-011`, a line or arc whose symbol has no shape `PHOENIX-GBR-021` (unless
 //! the setting skips it), layers that do not match `PHOENIX-GBR-022`, a profile with no outline
 //! `PHOENIX-GBR-023` and a board that the checks of the model refuse `PHOENIX-GBR-025`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use eh3d_phoenix_board::{
@@ -54,7 +63,7 @@ use crate::codes::{
     Finding, GbrError, Severity, COORDINATE_RANGE, LIMIT_EXCEEDED, ODB_BOARD_INVALID,
     ODB_BOARD_LAYER, ODB_BOARD_OUTLINE, ODB_BOARD_SKIPPED, ODB_BOARD_SYMBOL,
 };
-use crate::odb::{OdbContext, OdbLayerKind};
+use crate::odb::{OdbContext, OdbLayer, OdbLayerKind};
 use crate::odb_features::{
     OdbContour, OdbFeature, OdbFeatures, OdbPoint, OdbSegment, OdbSymbolShape,
 };
@@ -97,6 +106,8 @@ pub struct OdbBoardLimits {
     pub skip_unknown_symbols: bool,
     /// Whether a pad or a hole that belongs to no component becomes a part of its own.
     pub free_pads_as_parts: bool,
+    /// The diameter of a pad whose shape cannot be read and that has no hole.
+    pub fallback_pad_nm: i64,
     /// Whether the tracks, vias and zones are given the net of the pad that they touch.
     pub infer_nets: bool,
     /// How far two pieces of copper may be apart and still touch, in nanometres.
@@ -123,6 +134,7 @@ impl OdbBoardLimits {
             zone_clearance_nm: s.odb_board_zone_clearance_nm,
             skip_unknown_symbols: s.odb_board_skip_unknown_symbols,
             free_pads_as_parts: s.odb_board_free_pads_as_parts,
+            fallback_pad_nm: s.odb_board_fallback_pad_nm,
             infer_nets: s.odb_board_infer_nets,
             net_tolerance_nm: s.odb_board_net_tolerance_nm,
             net_max_objects: s.odb_board_net_max_objects,
@@ -181,6 +193,19 @@ pub struct OdbBoardCounts {
     pub records: usize,
 }
 
+/// A pad of the board whose shape is not the one of the job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApproximatedPad {
+    /// The reference of the part.
+    pub reference: String,
+    /// The number of the pad.
+    pub pad: String,
+    /// The name of the symbol of the job.
+    pub symbol: String,
+    /// What the pad of the board is instead.
+    pub shape: &'static str,
+}
+
 /// A board made from an ODB++ job, with what was not carried into it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OdbBoard {
@@ -190,6 +215,9 @@ pub struct OdbBoard {
     pub notes: Vec<Finding>,
     /// How many things of each kind the board has.
     pub counts: OdbBoardCounts,
+    /// The pads whose shape is approximated: those of user symbols and those that could not be
+    /// read.
+    pub approximated_pads: Vec<ApproximatedPad>,
 }
 
 impl OdbBoard {
@@ -418,6 +446,38 @@ struct Plan {
     positive: bool,
 }
 
+/// The rows of the copper layers from the top to the bottom, and how many were moved. Some
+/// programs list inner layers after the bottom layer and its mask, paste and legend: a mask, a
+/// paste or a legend never lies between two copper layers, so the copper after one is inner.
+fn copper_order(layers: &[OdbLayer], rows: &[usize]) -> (Vec<usize>, usize) {
+    let outer = |i: usize| {
+        layers.get(i).is_some_and(|l| {
+            l.context == OdbContext::Board
+                && matches!(
+                    l.kind,
+                    OdbLayerKind::SolderMask | OdbLayerKind::SolderPaste | OdbLayerKind::SilkScreen
+                )
+        })
+    };
+    // when a mask, a paste or a legend follows the last copper layer, that layer is the bottom
+    if rows
+        .last()
+        .is_some_and(|&last| (last + 1..layers.len()).any(outer))
+    {
+        return (rows.to_vec(), 0);
+    }
+    let split = (2..rows.len()).find(|&k| (rows[k - 1] + 1..rows[k]).any(outer));
+    match split {
+        Some(k) => {
+            let mut order = rows[..k - 1].to_vec();
+            order.extend_from_slice(&rows[k..]);
+            order.push(rows[k - 1]);
+            (order, rows.len() - k)
+        }
+        None => (rows.to_vec(), 0),
+    }
+}
+
 /// The kind that a layer of the matrix has in the board, when it has one.
 fn board_kind(kind: OdbLayerKind) -> Option<LayerKind> {
     match kind {
@@ -439,7 +499,12 @@ struct Converter<'a> {
     board: Board,
     plans: Vec<Plan>,
     copper_ids: Vec<Id>,
+    /// The rows of the matrix of the copper layers, from the top to the bottom.
+    copper_order: Vec<usize>,
     first_copper: Option<usize>,
+    approximated_pads: Vec<ApproximatedPad>,
+    /// The pads (component and pad) whose shape may be larger than their copper.
+    enlarged: HashSet<(Id, Id)>,
     net: Option<Id>,
     skips: BTreeMap<&'static str, usize>,
     approximations: BTreeMap<&'static str, usize>,
@@ -457,7 +522,10 @@ impl<'a> Converter<'a> {
             board: Board::default(),
             plans: Vec::new(),
             copper_ids: Vec::new(),
+            copper_order: Vec::new(),
             first_copper: None,
+            approximated_pads: Vec::new(),
+            enlarged: HashSet::new(),
             net: None,
             skips: BTreeMap::new(),
             approximations: BTreeMap::new(),
@@ -547,8 +615,19 @@ impl<'a> Converter<'a> {
             .filter(|(_, l)| l.context == OdbContext::Board && l.kind.is_copper())
             .map(|(i, _)| i)
             .collect();
-        let first = copper_rows.first().copied();
-        let last = copper_rows.last().copied();
+        let (order, moved) = if job.matrix.is_rigid_flex() {
+            (copper_rows.clone(), 0)
+        } else {
+            copper_order(&job.matrix.layers, &copper_rows)
+        };
+        if moved > 0 {
+            self.skip_n(
+                "inner copper layers listed after the bottom layer were put before it, in the order of the matrix, which may not be their order in the stack",
+                moved,
+            );
+        }
+        let first = order.first().copied();
+        let last = order.last().copied();
         for (i, layer) in job.matrix.layers.iter().enumerate() {
             if job.step.layers[i].name != layer.name {
                 return Err(GbrError::new(
@@ -597,9 +676,6 @@ impl<'a> Converter<'a> {
                 None => None,
             };
             let copper = kind == Some(LayerKind::Copper);
-            if let (true, Some(id)) = (copper, id) {
-                self.copper_ids.push(id);
-            }
             self.plans.push(Plan {
                 id,
                 kind: layer.kind,
@@ -608,6 +684,11 @@ impl<'a> Converter<'a> {
                 positive: layer.positive,
             });
         }
+        self.copper_ids = order
+            .iter()
+            .filter_map(|&i| self.plans.get(i).and_then(|p| p.id))
+            .collect();
+        self.copper_order = order;
         self.board.copper_stack = self.copper_ids.clone();
         self.first_copper = first;
         Ok(())
@@ -762,7 +843,15 @@ impl<'a> Converter<'a> {
             if contour.island {
                 islands += 1;
                 if islands == 1 {
-                    let (points, arcs) = self.corners(contour)?;
+                    let (mut points, mut arcs) = self.corners(contour)?;
+                    // some programs write loops of a few nanometres by their rounding
+                    if arcs.is_empty() && shapes::crosses_itself(&points) {
+                        points = shapes::merge_close(&points);
+                        arcs.clear();
+                        self.approximate(
+                            "points of the outline closer than a micrometre were merged",
+                        );
+                    }
                     if points.len() < 3 {
                         return Err(no("the outline has fewer than three corners"));
                     }
@@ -1024,7 +1113,14 @@ impl<'a> Converter<'a> {
     /// A zone of a surface, split first when its outline comes back to a point of its own (the
     /// holes joined to it by a cut).
     fn zone(&mut self, layer: Id, zone: ZoneParts) -> Result<(), GbrError> {
-        let (outline, mut cutouts) = zone;
+        let (mut outline, mut cutouts) = zone;
+        if shapes::crosses_itself(&outline) {
+            let merged = shapes::merge_close(&outline);
+            if merged.len() < outline.len() {
+                self.approximate("points of a surface closer than a micrometre were merged");
+                outline = merged;
+            }
+        }
         let mut seen = HashSet::new();
         if outline
             .iter()
@@ -1061,6 +1157,11 @@ impl<'a> Converter<'a> {
     ) -> Result<(), GbrError> {
         if outline.len() < 3 {
             self.skip("an island of a surface with fewer than three corners");
+            return Ok(());
+        }
+        // a zone that the checks of the model would refuse is left out (it only takes copper away)
+        if shapes::crosses_itself(&outline) || cutouts.iter().any(|c| shapes::crosses_itself(c)) {
+            self.skip("a surface whose outline or cutout crosses itself");
             return Ok(());
         }
         let net = self.no_net()?;
@@ -1140,7 +1241,7 @@ impl<'a> Converter<'a> {
             (Some(&top), Some(&bottom)) if top != bottom => Some((top, bottom)),
             _ => None,
         };
-        let mut rings: HashMap<(i64, i64), i64> = HashMap::new();
+        let mut rings: BTreeMap<(i64, i64), i64> = BTreeMap::new();
         if let Some(index) = self.first_copper {
             if let Some(f) = &job.step.layers[index].features {
                 for feature in &f.features {
@@ -1195,9 +1296,8 @@ impl<'a> Converter<'a> {
                     continue;
                 };
                 let drill = self.nm(hole.diameter)?;
-                let ring = rings
-                    .get(&(hole.at.x, hole.at.y))
-                    .copied()
+                let ring = parts::near(&rings, (hole.at.x, hole.at.y))
+                    .map(|(_, d)| *d)
                     .filter(|d| *d > hole.diameter)
                     .unwrap_or_else(|| {
                         hole.diameter
@@ -1278,6 +1378,25 @@ impl<'a> Converter<'a> {
                 "no units are said by the job: inches were taken".to_owned(),
             ));
         }
+        if !self.approximated_pads.is_empty() {
+            notes.push(Finding::new(
+                ODB_BOARD_SYMBOL,
+                Severity::Warning,
+                0,
+                format!(
+                    "pads with an approximated shape: {} (see the list of approximated pads)",
+                    self.approximated_pads.len()
+                ),
+            ));
+        }
+        for path in &job.latin1 {
+            notes.push(Finding::new(
+                ODB_BOARD_SKIPPED,
+                Severity::Warning,
+                0,
+                format!("{path}: not UTF-8, read as Latin-1"),
+            ));
+        }
         notes.append(&mut self.net_notes);
         for (why, n) in &self.skips {
             notes.push(Finding::new(
@@ -1328,6 +1447,7 @@ impl<'a> Converter<'a> {
             board: self.board,
             notes,
             counts,
+            approximated_pads: self.approximated_pads,
         })
     }
 }
