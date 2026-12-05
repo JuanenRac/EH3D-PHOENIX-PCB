@@ -8,12 +8,16 @@
 //!   named after its package in the EDA data (`PKG<n>` when the job has no such package).
 //! * **Pads.** Each toeprint is a pad of the footprint, told from the copper: the flash (a pad
 //!   record) of a copper layer at the same place gives its shape (through `pad_symbol`) and its
-//!   turn, a hole of a drill layer at the same place gives its drill and whether it is plated, and
-//!   the layers of a pad with a hole are the copper layers that have a flash there. A toeprint
+//!   turn (a mirrored record is turned first and mirrored then, as the format says), a hole of a
+//!   drill layer at the same place gives its drill and whether it is plated, and the layers of a
+//!   pad with a hole are the copper layers that have a flash there. A toeprint
 //!   with no flash is left out and counted. The place of a pad in its footprint is the inverse of
 //!   the placement of the component (the model mirrors a component on the bottom before it
 //!   turns it), so the pad lies on the toeprint, to a nanometre, whatever turn the component has.
 //!   Components with the same footprint share it.
+//! * **The bottom.** The side is told by the name of the layer of components (`comp_+_bot`). A
+//!   component of the bottom is turned and then mirrored; some programs store the package already
+//!   mirrored instead, which the places of the pins of the packages tell for the whole job.
 //! * **Nets.** The net of a toeprint is the net of that number in the list of the EDA data (or the
 //!   table of the netlist when the job has no EDA nets); the pad is given to it.
 //! * **Free pads and holes.** A flash that no toeprint and no via uses becomes a part of its own
@@ -28,22 +32,30 @@ use eh3d_phoenix_model::{Nm, Point, Udeg};
 use crate::codes::{GbrError, LIMIT_EXCEEDED};
 use crate::odb::OdbLayerKind;
 use crate::odb_components::OdbComponent;
-use crate::odb_features::{OdbFeature, OdbPoint};
+use crate::odb_features::{OdbFeature, OdbPoint, OdbSymbolShape};
 use crate::odb_job::OdbLayerData;
 use crate::odb_tools::OdbToolKind;
 
-use super::{pad_symbol, shapes, Converter, PadSymbol};
+use super::{pad_symbol, shapes, ApproximatedPad, Converter, PadSymbol};
 
 const FULL_TURN: i64 = 360_000_000;
 
 type Key = (i64, i64);
 
-/// A pad record of a copper layer: its shape, or the name of its symbol when it has none, and its
-/// turn in micro-degrees.
+/// A symbol with no shape in the board: the size of a diamond, when it is one.
+#[derive(Clone, Copy)]
+struct Unread {
+    diamond: Option<(i64, i64)>,
+}
+
+/// A pad record of a copper layer: its shape, when it has one, and its turn.
 #[derive(Clone)]
 struct Flash {
-    shape: Result<PadSymbol, String>,
-    turn_udeg: i64,
+    shape: Result<PadSymbol, Unread>,
+    /// The name of the symbol.
+    symbol: String,
+    /// The turn of the pad on the board, counter-clockwise.
+    angle_udeg: i64,
     /// The box of a user symbol about the place of the record, as it lies on the board before
     /// the turn; mirrored when the record says so.
     user_box: Option<[i64; 4]>,
@@ -76,7 +88,7 @@ impl Flash {
         let offset = if hole {
             (0, 0)
         } else {
-            rotate_nm(centred.0, centred.1, -self.turn_udeg)
+            rotate_nm(centred.0, centred.1, self.angle_udeg)
         };
         (shape, offset)
     }
@@ -87,6 +99,14 @@ impl Flash {
 struct Hole {
     diameter: i64,
     plated: bool,
+}
+
+/// What a pad of a flash is: its shape and, when it is not the one of the job, what it is instead.
+struct Fitted {
+    shape: PadShape,
+    note: Option<&'static str>,
+    /// True when the shape may be larger than the copper of the job.
+    enlarged: bool,
 }
 
 /// The footprints already made, by what they hold: the footprint and its pads in order.
@@ -130,11 +150,11 @@ impl Converter<'_> {
     fn flashes(&self) -> Vec<HashMap<Key, Flash>> {
         let job = self.job;
         let mut out = Vec::new();
-        for (index, data) in job.step.layers.iter().enumerate() {
-            let plan = &self.plans[index];
-            if !(plan.board && plan.copper) {
+        for &index in &self.copper_order {
+            let (Some(data), Some(plan)) = (job.step.layers.get(index), self.plans.get(index))
+            else {
                 continue;
-            }
+            };
             let mut map: HashMap<Key, Flash> = HashMap::new();
             if let (true, Some(f)) = (plan.positive, &data.features) {
                 let unit = f
@@ -152,7 +172,14 @@ impl Converter<'_> {
                     } = feature
                     {
                         let mut user_box = None;
-                        let shape = match f.symbol(*symbol) {
+                        let found = f.symbol(*symbol);
+                        let diamond = match found.map(|s| &s.shape) {
+                            Some(OdbSymbolShape::Diamond { width, height }) => {
+                                Some((*width, *height))
+                            }
+                            _ => None,
+                        };
+                        let shape = match found {
                             Some(s) => pad_symbol(&s.shape, unit)
                                 .or_else(|| {
                                     let own = job.symbols.get(&s.name.to_ascii_lowercase())?;
@@ -172,12 +199,16 @@ impl Converter<'_> {
                                         ),
                                     })
                                 })
-                                .ok_or_else(|| s.name.clone()),
-                            None => Err("(none)".to_owned()),
+                                .ok_or(Unread { diamond }),
+                            None => Err(Unread { diamond }),
                         };
+                        // a record is turned clockwise and then mirrored left to right, which is
+                        // the mirrored symbol turned counter-clockwise
+                        let turn = rotation_millideg.saturating_mul(1_000);
                         map.entry((at.x, at.y)).or_insert(Flash {
                             shape,
-                            turn_udeg: rotation_millideg.saturating_mul(1_000),
+                            symbol: found.map_or_else(|| "(none)".to_owned(), |s| s.name.clone()),
+                            angle_udeg: if *mirrored { turn } else { -turn },
                             user_box,
                         });
                     }
@@ -228,7 +259,8 @@ impl Converter<'_> {
             .and_then(|e| e.nets.get(number as usize))
             .map(|n| n.name.as_str())
             .or_else(|| job.step.netlist.as_ref().and_then(|n| n.net_name(number)))
-            .filter(|n| !n.is_empty());
+            // the net of the pins that are connected to nothing is no net
+            .filter(|n| !n.is_empty() && *n != "$NONE$");
         let Some(name) = name else {
             return Ok(None);
         };
@@ -289,18 +321,48 @@ impl Converter<'_> {
         Ok((id, ids))
     }
 
-    /// A pad shape of a flash, or what to do with a symbol that has none.
-    fn flash_shape(&mut self, flash: &Flash, what: &str) -> Result<Option<PadShape>, GbrError> {
+    /// The shape of the pad of a flash. A symbol with no shape gives a pad that is never larger
+    /// than the copper of the job: the hole, the rectangle inside a diamond, or a small circle.
+    fn flash_shape(&mut self, flash: &Flash, hole: Option<Hole>) -> Result<Fitted, GbrError> {
         match &flash.shape {
             Ok(s) => {
                 if let Some(note) = s.approximation {
                     self.approximate(note);
                 }
-                Ok(Some(s.shape))
+                let user = flash.user_box.is_some();
+                Ok(Fitted {
+                    shape: s.shape,
+                    note: user.then_some("the rectangle that holds the symbol"),
+                    enlarged: user,
+                })
             }
-            Err(name) => {
-                self.unsupported(what, name)?;
-                Ok(None)
+            Err(unread) => {
+                let (shape, note) = match (hole, unread.diamond) {
+                    (Some(h), _) => (
+                        PadShape::Circle {
+                            diameter: self.nm(h.diameter)?,
+                        },
+                        "a circle of the size of its hole",
+                    ),
+                    (None, Some((w, h))) if w >= 2 && h >= 2 => (
+                        PadShape::Rect {
+                            width: self.nm(w / 2)?,
+                            height: self.nm(h / 2)?,
+                        },
+                        "the rectangle inside the diamond",
+                    ),
+                    _ => (
+                        PadShape::Circle {
+                            diameter: self.nm(self.lim.fallback_pad_nm)?,
+                        },
+                        "a small circle",
+                    ),
+                };
+                Ok(Fitted {
+                    shape,
+                    note: Some(note),
+                    enlarged: false,
+                })
             }
         }
     }
@@ -336,8 +398,8 @@ impl Converter<'_> {
         let (dx, dy) = (key.0 - centre.x, key.1 - centre.y);
         let (x, y) = rotate_nm(dx, dy, -turn_udeg);
         let x = if side == Side::Bottom { -x } else { x };
-        // the pad is turned on the board as its flash is (the record turns clockwise)
-        let on_board = (-flash.turn_udeg).rem_euclid(FULL_TURN);
+        // the pad is turned on the board as its flash is
+        let on_board = flash.angle_udeg.rem_euclid(FULL_TURN);
         let relative = (on_board - turn_udeg).rem_euclid(FULL_TURN);
         let own = if side == Side::Bottom {
             (-relative).rem_euclid(FULL_TURN)
@@ -381,8 +443,16 @@ impl Converter<'_> {
         } else {
             0
         };
-        // the model turns the other way round
-        let turn = (-comp.rotation_millideg.saturating_mul(1_000)).rem_euclid(FULL_TURN);
+        // the model turns the other way round, and mirrors a part of the bottom before it turns it
+        let record = comp.rotation_millideg.saturating_mul(1_000);
+        let turn = if side == Side::Bottom && !state.packages_mirrored {
+            record.rem_euclid(FULL_TURN)
+        } else {
+            (-record).rem_euclid(FULL_TURN)
+        };
+        // the number, the symbol and what it became, of the approximated pads; their places
+        let mut approximated: Vec<(String, String, &'static str)> = Vec::new();
+        let mut enlarged: Vec<usize> = Vec::new();
         let mut pads: Vec<Pad> = Vec::new();
         let mut nets: Vec<Option<Id>> = Vec::new();
         for tp in &comp.toeprints {
@@ -398,10 +468,8 @@ impl Converter<'_> {
                 self.skip("a toeprint with no pad on the copper layers");
                 continue;
             };
-            let Some(shape) = self.flash_shape(flash, "a pad of a component")? else {
-                continue;
-            };
             let hole = tables.holes.get(&key).copied();
+            let fitted = self.flash_shape(flash, hole)?;
             let layers: Vec<Id> = if hole.is_some() {
                 stack
                     .iter()
@@ -418,7 +486,13 @@ impl Converter<'_> {
             } else {
                 tp.name.clone()
             };
-            let (shape, off) = flash.fit(shape, hole.is_some());
+            if let Some(note) = fitted.note {
+                approximated.push((number.clone(), flash.symbol.clone(), note));
+            }
+            if fitted.enlarged {
+                enlarged.push(pads.len());
+            }
+            let (shape, off) = flash.fit(fitted.shape, hole.is_some());
             let pad = self.pad_of(
                 flash,
                 shape,
@@ -440,6 +514,19 @@ impl Converter<'_> {
         let (footprint, pad_ids) = self.footprint(&package, pads, &mut state.footprints)?;
         let id = self.ids.next()?;
         let refdes = self.reference(&comp.reference, &mut state.refs);
+        for place in enlarged {
+            if let Some(pad) = pad_ids.get(place) {
+                self.enlarged.insert((id, *pad));
+            }
+        }
+        for (pad, symbol, shape) in approximated {
+            self.approximated_pads.push(ApproximatedPad {
+                reference: refdes.clone(),
+                pad,
+                symbol,
+                shape,
+            });
+        }
         let at = self.pt(&comp.at)?;
         self.board.components.insert(
             id,
@@ -472,9 +559,9 @@ impl Converter<'_> {
         pad: Pad,
         at: Point,
         state: &mut State,
-    ) -> Result<(), GbrError> {
+    ) -> Result<(Id, Id), GbrError> {
         self.room()?;
-        let (footprint, _) = self.footprint("ODB-FREE", vec![pad], &mut state.footprints)?;
+        let (footprint, pads) = self.footprint("ODB-FREE", vec![pad], &mut state.footprints)?;
         let id = self.ids.next()?;
         self.board.components.insert(
             id,
@@ -488,7 +575,43 @@ impl Converter<'_> {
                 side: Side::Top,
             },
         );
-        Ok(())
+        let first = pads.first().copied().unwrap_or(id);
+        Ok((id, first))
+    }
+
+    /// True when the packages of the job are stored as they are seen from the top once they are on
+    /// the bottom: the places of the pins then agree with a turn alone, and not with a turn and a
+    /// mirror.
+    fn packages_mirrored(&self, bottom: &[&OdbComponent]) -> bool {
+        let Some(eda) = self.job.step.eda.as_ref() else {
+            return false;
+        };
+        let (mut turned, mut mirrored) = (0usize, 0usize);
+        let near = |a: (i64, i64), b: (i64, i64)| {
+            a.0.abs_diff(b.0) <= 10_000 && a.1.abs_diff(b.1) <= 10_000
+        };
+        for comp in bottom {
+            let Some(package) = eda.packages.get(comp.package as usize) else {
+                continue;
+            };
+            let angle = comp.rotation_millideg.saturating_mul(1_000);
+            for tp in &comp.toeprints {
+                let Some(pin) = package.pins.get(tp.pin as usize) else {
+                    continue;
+                };
+                let got = (
+                    tp.at.x.saturating_sub(comp.at.x),
+                    tp.at.y.saturating_sub(comp.at.y),
+                );
+                if near(got, rotate_nm(pin.at.x, pin.at.y, -angle)) {
+                    turned += 1;
+                }
+                if near(got, rotate_nm(-pin.at.x, pin.at.y, angle)) {
+                    mirrored += 1;
+                }
+            }
+        }
+        turned > mirrored
     }
 
     /// The components, their pads and nets, and the free pads and holes.
@@ -510,13 +633,11 @@ impl Converter<'_> {
             nets: HashMap::new(),
             footprints: HashMap::new(),
             refs: HashSet::new(),
+            packages_mirrored: false,
         };
         let first = self.first_copper;
-        let last = self
-            .plans
-            .iter()
-            .rposition(|p| p.board && p.copper)
-            .or(first);
+        let last = self.copper_order.last().copied().or(first);
+        let mut sides: Vec<(Side, &OdbComponent)> = Vec::new();
         for (index, data) in job.step.layers.iter().enumerate() {
             let plan = &self.plans[index];
             if !plan.board || plan.kind != OdbLayerKind::Component {
@@ -525,13 +646,28 @@ impl Converter<'_> {
             let Some(components) = &data.components else {
                 continue;
             };
-            let side = match (first, last) {
-                (Some(_), Some(l)) if index > l => Side::Bottom,
-                _ => Side::Top,
+            // the name of the layer says the side; the place in the matrix when it does not
+            let name = data.name.to_ascii_lowercase();
+            let side = if name.ends_with("_bot") {
+                Side::Bottom
+            } else if name.ends_with("_top") {
+                Side::Top
+            } else {
+                match (first, last) {
+                    (Some(_), Some(l)) if index > l => Side::Bottom,
+                    _ => Side::Top,
+                }
             };
-            for comp in &components.components {
-                self.part(comp, side, &tables, &mut state)?;
-            }
+            sides.extend(components.components.iter().map(|c| (side, c)));
+        }
+        let bottom: Vec<&OdbComponent> = sides
+            .iter()
+            .filter(|(side, _)| *side == Side::Bottom)
+            .map(|(_, c)| *c)
+            .collect();
+        state.packages_mirrored = self.packages_mirrored(&bottom);
+        for (side, comp) in sides {
+            self.part(comp, side, &tables, &mut state)?;
         }
         // the pads that no toeprint and no via uses
         let mut free: BTreeMap<Key, Vec<usize>> = BTreeMap::new();
@@ -561,10 +697,8 @@ impl Converter<'_> {
             else {
                 continue;
             };
-            let Some(shape) = self.flash_shape(flash, "a pad that belongs to no component")? else {
-                continue;
-            };
             let hole = holes.get(&key).copied();
+            let fitted = self.flash_shape(flash, hole)?;
             let ids: Vec<Id> = layers
                 .iter()
                 .filter_map(|i| stack.get(*i).copied())
@@ -574,11 +708,23 @@ impl Converter<'_> {
                 y_nm: self.nm(key.1)?,
             };
             let origin = (OdbPoint { x: key.0, y: key.1 }, 0, Side::Top);
-            let (shape, off) = flash.fit(shape, hole.is_some());
+            let (shape, off) = flash.fit(fitted.shape, hole.is_some());
             let middle = (key.0.saturating_add(off.0), key.1.saturating_add(off.1));
             let pad = self.pad_of(flash, shape, middle, hole, ids, "1".to_owned(), origin)?;
             n += 1;
-            self.lone_part(format!("ODBP{n}"), pad, at, &mut state)?;
+            let reference = format!("ODBP{n}");
+            let placed = self.lone_part(reference.clone(), pad, at, &mut state)?;
+            if fitted.enlarged {
+                self.enlarged.insert(placed);
+            }
+            if let Some(shape) = fitted.note {
+                self.approximated_pads.push(ApproximatedPad {
+                    reference,
+                    pad: "1".to_owned(),
+                    symbol: flash.symbol.clone(),
+                    shape,
+                });
+            }
             state.used.insert(key);
         }
         let mut m = 0usize;
@@ -633,4 +779,5 @@ struct State {
     nets: HashMap<String, Id>,
     footprints: Footprints,
     refs: HashSet<String>,
+    packages_mirrored: bool,
 }

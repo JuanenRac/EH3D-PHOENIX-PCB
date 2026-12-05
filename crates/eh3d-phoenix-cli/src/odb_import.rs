@@ -357,6 +357,16 @@ fn board_json(made: &OdbBoard, written: &str, lang: Lang) -> Value {
             "records": c.records,
         },
         "notes": notes,
+        "approximated_pads": made
+            .approximated_pads
+            .iter()
+            .map(|p| json!({
+                "reference": p.reference,
+                "pad": p.pad,
+                "symbol": p.symbol,
+                "shape": p.shape,
+            }))
+            .collect::<Vec<_>>(),
     })
 }
 
@@ -374,6 +384,18 @@ fn board_text(made: &OdbBoard, written: &str, lang: Lang) -> String {
     text.push_str(&format!("board notes {}:\n", made.notes.len()));
     for note in &made.notes {
         text.push_str(&format!("  {}\n", note.message(lang)));
+    }
+    if !made.approximated_pads.is_empty() {
+        text.push_str(&format!(
+            "approximated pads {}:\n",
+            made.approximated_pads.len()
+        ));
+        for p in &made.approximated_pads {
+            text.push_str(&format!(
+                "  {}.{} (symbol {}): {}\n",
+                p.reference, p.pad, p.symbol, p.shape
+            ));
+        }
     }
     text
 }

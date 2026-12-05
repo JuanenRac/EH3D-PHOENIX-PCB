@@ -1074,16 +1074,147 @@ fn a_toeprint_with_no_pad_and_a_pad_with_no_shape_are_noted_or_refused() {
         .find(|c| c.refdes == "R1")
         .unwrap();
     assert_eq!(made.board.footprints[&r1.footprint].pads.len(), 1);
-    // a flash with a symbol that has no shape
+    // a flash with a symbol that has no shape never refuses the board: a small pad, listed
     let top = "UNITS=MM\n$0 hex120\nP 10 10 0 P 0 0\n";
-    let job = job_of(&replaced(parts_files(), "top/features", top));
-    let e = odb_job_to_board(&job, &OdbBoardLimits::default()).unwrap_err();
-    assert_eq!(e.code, ODB_BOARD_SYMBOL);
-    let lenient = OdbBoardLimits {
-        skip_unknown_symbols: true,
-        ..OdbBoardLimits::default()
-    };
-    assert!(odb_job_to_board(&job, &lenient).is_ok());
+    let made = convert(&job_of(&replaced(parts_files(), "top/features", top)));
+    assert!(made.is_partial());
+    assert!(made
+        .notes
+        .iter()
+        .any(|n| n.code == ODB_BOARD_SYMBOL && n.severity == crate::codes::Severity::Warning));
+    let pad = &made.approximated_pads[0];
+    assert_eq!(
+        (
+            pad.reference.as_str(),
+            pad.pad.as_str(),
+            pad.symbol.as_str()
+        ),
+        ("R1", "1", "hex120")
+    );
+    assert_eq!(pad.shape, "a small circle");
+    let r1 = made
+        .board
+        .components
+        .values()
+        .find(|c| c.refdes == "R1")
+        .unwrap();
+    assert_eq!(
+        made.board.footprints[&r1.footprint]
+            .pads
+            .values()
+            .next()
+            .unwrap()
+            .shape,
+        PadShape::Circle {
+            diameter: Nm::new(100_000).unwrap()
+        }
+    );
+}
+
+#[test]
+fn a_mirrored_record_is_turned_first_and_mirrored_then() {
+    // a pad of 1.2 by 0.8 turned 30 degrees clockwise and mirrored lies 30 degrees
+    // counter-clockwise
+    let top = "UNITS=MM\n$0 rect1200x800\nP 10 10 0 P 0 9 30\nP 12 10 0 P 0 8 30\n";
+    let made = convert(&job_of(&replaced(parts_files(), "top/features", top)));
+    let r1 = made
+        .board
+        .components
+        .values()
+        .find(|c| c.refdes == "R1")
+        .unwrap();
+    let mut turns: Vec<i64> = made.board.footprints[&r1.footprint]
+        .pads
+        .values()
+        .map(|p| p.rotation.get())
+        .collect();
+    turns.sort_unstable();
+    assert_eq!(turns, vec![30_000_000, 330_000_000]);
+}
+
+/// The turn of C1, a component of the bottom turned 90 degrees, with two pins at the given places
+/// on the board and the package pins at -1 and 1 mm in y.
+fn bottom_turn(first: &str, second: &str) -> i64 {
+    let comp = format!(
+        "UNITS=MM\nCMP 0 30 10 90 N C1 100n\nTOP 0 {first} 0 N 1 0 1\nTOP 1 {second} 0 N 0 0 2\n"
+    );
+    let eda =
+        "UNITS=MM\nNET GND\nNET VCC\nPKG C 1 0 0 1 1\nPIN 1 S 0 -1 0 E S\nPIN 2 S 0 1 0 E S\n";
+    let bottom = format!("UNITS=MM\n$0 r500\nP {first} 0 P 0 0\nP {second} 0 P 0 0\n");
+    let f = replaced(
+        replaced(
+            replaced(parts_files(), "comp_bot/components", &comp),
+            "eda/data",
+            eda,
+        ),
+        "bottom/features",
+        &bottom,
+    );
+    let made = convert(&job_of(&f));
+    let first: Vec<&str> = first.split(' ').collect();
+    let at = (first[0].parse().unwrap(), first[1].parse().unwrap());
+    assert_eq!(pad_at(&made.board, "C1", "1"), (mm(at.0), mm(at.1)));
+    made.board
+        .components
+        .values()
+        .find(|c| c.refdes == "C1")
+        .unwrap()
+        .rotation
+        .get()
+}
+
+#[test]
+fn a_component_of_the_bottom_is_turned_as_its_pins_say() {
+    // turned clockwise and then mirrored: pin 1 at (0, -1) goes to (-1, 0) and then to (1, 0)
+    assert_eq!(bottom_turn("31 10", "29 10"), 90_000_000);
+    // a package stored already mirrored is only turned
+    assert_eq!(bottom_turn("29 10", "31 10"), 270_000_000);
+}
+
+#[test]
+fn the_net_of_the_unconnected_pins_is_no_net() {
+    let eda =
+        "UNITS=MM\nLYR top bottom\nNET $NONE$\nNET VCC\nPKG R0603 1 0 0 1 1\nPIN 1 S 0 0 0 E S\n";
+    let made = convert(&job_of(&replaced(parts_files(), "eda/data", eda)));
+    assert_eq!(net_name_of(&made.board, "R1", "1"), None);
+    assert!(made.board.nets.values().all(|n| n.name != "$NONE$"));
+}
+
+#[test]
+fn a_surface_that_crosses_itself_is_left_out_with_a_note() {
+    let top = "UNITS=MM\nS P 0\nOB 0 0 I\nOS 10 10\nOS 10 0\nOS 0 8\nOS 0 0\nOE\nSE\n";
+    let made = convert(&job_of(&replaced(files(), "top/features", top)));
+    assert_eq!(errors(&made.board), 0);
+    assert!(made.board.zones.is_empty());
+    assert!(made
+        .notes
+        .iter()
+        .any(|n| n.detail.contains("crosses itself: 1")));
+}
+
+#[test]
+fn inner_copper_listed_after_the_bottom_is_put_before_it() {
+    let matrix = "STEP {\n COL=1\n NAME=pcb\n}\n\
+LAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n}\n\
+LAYER {\n ROW=2\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=bottom\n}\n\
+LAYER {\n ROW=3\n CONTEXT=BOARD\n TYPE=SOLDER_MASK\n NAME=mask_low\n}\n\
+LAYER {\n ROW=4\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=mid1\n}\n\
+LAYER {\n ROW=5\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=mid2\n}\n";
+    let made = convert(&job_of(&replaced(files(), "matrix/matrix", matrix)));
+    let names: Vec<&str> = made
+        .board
+        .copper_stack
+        .iter()
+        .map(|id| made.board.layers[id].name.as_str())
+        .collect();
+    assert_eq!(names, vec!["top", "mid1", "mid2", "bottom"]);
+    let mask = made
+        .board
+        .layers
+        .values()
+        .find(|l| l.name == "mask_low")
+        .unwrap();
+    assert_eq!(mask.side, Some(Side::Bottom));
 }
 
 #[test]

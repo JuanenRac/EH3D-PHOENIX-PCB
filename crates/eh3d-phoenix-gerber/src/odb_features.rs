@@ -12,6 +12,9 @@
 //! units are inch and in microns when they are millimetres. A symbol of another name (a user
 //! symbol, a thermal, a hexagon) is kept by its name as [`OdbSymbolShape::Other`].
 //!
+//! A pad may name its symbol as `-1 <symbol> <resize>`: the symbol enlarged or shrunk by that
+//! many mils or microns. It becomes a symbol of its own in the table, with the new sizes.
+//!
 //! The reader is strict: it refuses with `PHOENIX-GBR-020` and the line a record that it does not
 //! know (a barcode `B` too), a record with too few fields, a number that is not one, a polarity,
 //! an orientation or a flag that is not in its list, a symbol that the header does not define, a
@@ -519,6 +522,73 @@ fn room(count: usize, limits: &OdbFeatureLimits, line: usize) -> Result<(), GbrE
     Ok(())
 }
 
+/// A shape with its sizes changed by `by` nanometres; `None` when it has no sizes to change or a
+/// size would not stay positive.
+fn resize(shape: &OdbSymbolShape, by: i64) -> Option<OdbSymbolShape> {
+    let add = |v: i64| v.checked_add(by).filter(|v| *v > 0);
+    Some(match *shape {
+        OdbSymbolShape::Round { diameter } => OdbSymbolShape::Round {
+            diameter: add(diameter)?,
+        },
+        OdbSymbolShape::Square { side } => OdbSymbolShape::Square { side: add(side)? },
+        OdbSymbolShape::Rect { width, height } => OdbSymbolShape::Rect {
+            width: add(width)?,
+            height: add(height)?,
+        },
+        OdbSymbolShape::Oval { width, height } => OdbSymbolShape::Oval {
+            width: add(width)?,
+            height: add(height)?,
+        },
+        OdbSymbolShape::Diamond { width, height } => OdbSymbolShape::Diamond {
+            width: add(width)?,
+            height: add(height)?,
+        },
+        OdbSymbolShape::Donut { outer, inner } => OdbSymbolShape::Donut {
+            outer: add(outer)?,
+            inner,
+        },
+        OdbSymbolShape::Other(_) => return None,
+    })
+}
+
+/// Gives each resized pad a symbol of its own, after those of the table. One whose size cannot be
+/// changed gets a symbol with no shape, so that it is never taken for the symbol it came from.
+fn add_resized(
+    symbols: &mut Vec<OdbSymbol>,
+    features: &mut [OdbFeature],
+    resized: &[(usize, u32, String)],
+    units: Option<OdbUnits>,
+) -> Result<(), GbrError> {
+    let mut made: std::collections::HashMap<(u32, &str), u32> = Default::default();
+    let mut next = symbols.last().map_or(0, |s| s.index.saturating_add(1));
+    for (place, base, by) in resized {
+        let index = match made.get(&(*base, by.as_str())) {
+            Some(index) => *index,
+            None => {
+                let Some(from) = symbols.iter().find(|s| s.index == *base) else {
+                    continue;
+                };
+                let change = units.and_then(|u| decimal_to_nm(by, u.size_nm()));
+                let name = format!("{}+resize{by}", from.name);
+                let shape = change
+                    .and_then(|c| resize(&from.shape, c))
+                    .unwrap_or_else(|| OdbSymbolShape::Other(name.clone()));
+                let index = next;
+                next = next
+                    .checked_add(1)
+                    .ok_or_else(|| GbrError::new(LIMIT_EXCEEDED, "too many symbols"))?;
+                symbols.push(OdbSymbol { index, name, shape });
+                made.insert((*base, by.as_str()), index);
+                index
+            }
+        };
+        if let Some(OdbFeature::Pad { symbol, .. }) = features.get_mut(*place) {
+            *symbol = index;
+        }
+    }
+    Ok(())
+}
+
 /// Reads the features of a layer, or the profile of a step. `default_units` are the units to use
 /// when the file declares none (the ones of the job or the step).
 pub fn parse_features(
@@ -540,6 +610,8 @@ pub fn parse_features(
     let mut features: Vec<OdbFeature> = Vec::new();
     let mut surface: Option<SurfaceBuilder> = None;
     let mut points = 0usize;
+    // the resized pads: the place of the record, its symbol and the change of size as written
+    let mut resized: Vec<(usize, u32, String)> = Vec::new();
     for (index, raw) in text.lines().enumerate() {
         let no = index + 1;
         if no > limits.max_lines {
@@ -620,13 +692,21 @@ pub fn parse_features(
                 need(&tokens, 7, no)?;
                 let u = need_units()?;
                 room(features.len(), limits, no)?;
-                let code = whole(tokens[6], no)?;
+                // `-1 <symbol> <resize>` stands where the number of the symbol does
+                let shift = if tokens[3] == "-1" { 2 } else { 0 };
+                need(&tokens, 7 + shift, no)?;
+                let symbol = symbol_ref(tokens[if shift == 0 { 3 } else { 4 }], &known, no)?;
+                if shift != 0 {
+                    resized.push((features.len(), symbol, tokens[5].to_owned()));
+                }
+                let code = whole(tokens[6 + shift], no)?;
                 let (rotation_millideg, mirrored) = match code {
                     0..=7 => (i64::from(code & 3) * 90_000, code >= 4),
                     8 | 9 => {
-                        need(&tokens, 8, no)?;
-                        let angle = decimal_to_nm(tokens[7], 1_000)
-                            .ok_or_else(|| refuse(no, format!("{} is not an angle", tokens[7])))?;
+                        need(&tokens, 8 + shift, no)?;
+                        let word = tokens[7 + shift];
+                        let angle = decimal_to_nm(word, 1_000)
+                            .ok_or_else(|| refuse(no, format!("{word} is not an angle")))?;
                         (angle.rem_euclid(360_000), code == 9)
                     }
                     _ => {
@@ -638,8 +718,8 @@ pub fn parse_features(
                 };
                 features.push(OdbFeature::Pad {
                     at: point(u, tokens[1], tokens[2], no)?,
-                    symbol: symbol_ref(tokens[3], &known, no)?,
-                    positive: polarity(tokens[4], no)?,
+                    symbol,
+                    positive: polarity(tokens[4 + shift], no)?,
                     rotation_millideg,
                     mirrored,
                 });
@@ -787,6 +867,7 @@ pub fn parse_features(
         symbols.push(OdbSymbol { index, name, shape });
     }
     symbols.sort_by_key(|s| s.index);
+    add_resized(&mut symbols, &mut features, &resized, units)?;
     Ok(OdbFeatures {
         units,
         symbols,
@@ -864,6 +945,32 @@ mod tests {
                 positive: true
             }
         );
+    }
+
+    #[test]
+    fn a_resized_pad_gets_a_symbol_of_its_own_size() {
+        let f = parse(
+            "UNITS=MM\n$0 r100\nP 1 1 -1 0 20 P 0 8 30\nP 2 2 -1 0 20 P 0 0\nP 3 3 0 P 0 0\n",
+        )
+        .unwrap();
+        assert_eq!(f.symbols.len(), 2);
+        assert_eq!(
+            f.symbol(1).unwrap().shape,
+            OdbSymbolShape::Round { diameter: 120_000 }
+        );
+        let used: Vec<(u32, i64)> = f
+            .features
+            .iter()
+            .filter_map(|x| match x {
+                OdbFeature::Pad {
+                    symbol,
+                    rotation_millideg,
+                    ..
+                } => Some((*symbol, *rotation_millideg)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(used, vec![(1, 30_000), (1, 0), (0, 0)]);
     }
 
     #[test]

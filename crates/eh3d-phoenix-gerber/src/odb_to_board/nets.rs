@@ -23,12 +23,15 @@
 //!   cells, so the work is not the square of their number. When a limit is reached nothing is
 //!   given a net and `PHOENIX-GBR-027` says why.
 //!
+//! A pad of a user symbol touches at its centre only (a circle of `odb_board_fallback_pad_nm`),
+//! as the rectangle that stands for it may be larger than its copper.
+//!
 //! What is not judged: a clear polarity (the clearances of a plane that the job draws apart) is
 //! not applied, so a pour that the job draws over the pads of another net reads as a possible short
 //! circuit; a rectangular pad with rounded corners is a rectangle; the slot of a pad is not
 //! looked at.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
 use eh3d_phoenix_board::{zones_overlap, Board, Id, PadShape, Segment, Zone};
@@ -548,7 +551,7 @@ impl Search<'_> {
 }
 
 /// The nets of the copper of a board, by contact (see the module documentation).
-fn infer(board: &Board, lim: &OdbBoardLimits) -> Outcome {
+fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> Outcome {
     if !lim.infer_nets {
         return Outcome::nothing();
     }
@@ -609,6 +612,12 @@ fn infer(board: &Board, lim: &OdbBoardLimits) -> Outcome {
             .to_radians()
             .sin_cos();
         let shape = match pad.shape {
+            // the rectangle of a user symbol may be larger than its copper: only its centre
+            _ if enlarged.contains(&(pn.component, pn.pad)) => Shape::Capsule {
+                a: c,
+                b: c,
+                r: lim.fallback_pad_nm as f64 / 2.0,
+            },
             PadShape::Circle { diameter } => Shape::Capsule {
                 a: c,
                 b: c,
@@ -919,7 +928,7 @@ impl Converter<'_> {
     /// Gives the tracks, vias and zones the net of the pad that they touch (see the module
     /// documentation); what is not given a net stays on `ODB-NO-NET`.
     pub(super) fn infer_nets(&mut self) {
-        let out = infer(&self.board, self.lim);
+        let out = infer(&self.board, self.lim, &self.enlarged);
         for (kind, net) in out.assign {
             match kind {
                 Kind::Track(id) => {
