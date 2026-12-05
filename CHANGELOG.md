@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **More ODB++ jobs are read and turned into boards:** archives written by GNU tar with long file names are read, a job that says no units is read in inches (the units of the format when none are said) and the board warns about it, and a segment of length zero in the profile no longer makes the board be refused. A pad of a user symbol of the job is now the rectangle that holds the symbol (noted as an approximation), and a surface that joins its holes to its outline with a cut becomes a zone with cutouts.
 - **Tests over folders of samples say what failed:** each failure is printed with the kind of copy, a stable code and a short hash; the copies of a binary EAGLE file are no longer held to the result of the original, the byte order mark and CR LF copies no longer recode a file that is not UTF-8, and a KiCad 4 or 5 schematic without its last line may be refused as truncated.
 
 ## [0.2.3] - Curved openings kept from import to export and on screen, footprint silk, and safer reading of outside files

@@ -11,7 +11,8 @@
 //! absolute, with a drive letter, with a backslash, with `..` or `.` parts, with control
 //! characters or a NUL; the same path twice (in any case); a link of any kind (symbolic or hard),
 //! a device, a pipe and every entry type but files and folders; the extension headers of PAX and
-//! GNU (long names), which the basic subset does not read; a header whose checksum is wrong; a size
+//! the long link names of GNU (the long names of files of GNU are read, with the same rules as
+//! any path); a header whose checksum is wrong; a size
 //! that is not plain octal; and an archive that is cut. The refusals use the code `PHOENIX-GBR-020`
 //! (the format is not valid or not supported); a limit that is reached uses the codes of the limits
 //! and of the size of the input that the other readers of this crate use.
@@ -210,9 +211,14 @@ fn read_tar(
     let mut seen = std::collections::BTreeSet::new();
     let mut total: u64 = 0;
     let mut at = 0usize;
+    // the name that a GNU long name header gives to the entry that follows it
+    let mut long_name: Option<String> = None;
     while at + 512 <= data.len() {
         let header = &data[at..at + 512];
         if header.iter().all(|b| *b == 0) {
+            if long_name.is_some() {
+                return Err(refuse("a long name with no entry after it"));
+            }
             return Ok(out);
         }
         // the checksum counts the field of the checksum as spaces
@@ -232,20 +238,43 @@ fn read_tar(
                 "the checksum of the header at byte {at} is wrong"
             )));
         }
-        let mut path = text_field(&header[0..100])?;
-        if &header[257..262] == b"ustar" {
-            let prefix = text_field(&header[345..500])?;
-            if !prefix.is_empty() {
-                path = format!("{prefix}/{path}");
+        if header[156] == b'L' {
+            // GNU long name: the data of this entry is the path of the next one
+            if long_name.is_some() {
+                return Err(refuse("two long names for one entry"));
             }
+            let size = octal(&header[124..136])
+                .filter(|s| *s <= limits.max_name_bytes as u64 + 1)
+                .ok_or_else(|| refuse("a long name is too long"))? as usize;
+            let name = data
+                .get(at + 512..at + 512 + size)
+                .ok_or_else(|| refuse("the archive is cut inside a long name"))?;
+            long_name = Some(text_field(name)?);
+            at += 512 + size.div_ceil(512) * 512;
+            continue;
         }
+        // the header of a long name entry holds only the start of its path
+        let path = match long_name.take() {
+            Some(path) => path,
+            None => {
+                let mut path = text_field(&header[0..100])?;
+                // only the POSIX form has a prefix: the old GNU form keeps times there
+                if &header[257..263] == b"ustar\0" {
+                    let prefix = text_field(&header[345..500])?;
+                    if !prefix.is_empty() {
+                        path = format!("{prefix}/{path}");
+                    }
+                }
+                path
+            }
+        };
         let size = octal(&header[124..136])
             .ok_or_else(|| refuse(format!("the size of {path} is not plain octal")))?;
         let folder = match header[156] {
             b'0' | 0 => false,
             b'5' => true,
             b'1' | b'2' => return Err(refuse(format!("{path} is a link"))),
-            b'x' | b'g' | b'L' | b'K' => {
+            b'x' | b'g' | b'K' => {
                 return Err(refuse(format!(
                     "{path}: the extension headers are not read"
                 )))
@@ -300,7 +329,7 @@ fn read_tar(
         at = start + (size as usize).div_ceil(512) * 512;
     }
     // no end block: accepted only when the data ended exactly after an entry
-    if at == data.len() {
+    if at == data.len() && long_name.is_none() {
         Ok(out)
     } else {
         Err(refuse("the archive is cut"))
@@ -636,6 +665,32 @@ mod tests {
         assert!(refused(&[("JOB/MATRIX/MATRIX", b"x", b'0')]).contains("twice"));
         let deep = format!("job/{}", vec!["a"; 20].join("/"));
         assert!(refused(&[(deep.as_str(), b"x", b'0')]).contains("deep"));
+    }
+
+    #[test]
+    fn the_long_names_of_gnu_are_the_paths_of_the_entries_that_follow_them() {
+        let long = format!("job/steps/pcb/{}/file", "a".repeat(120));
+        let data = format!("{long}\0");
+        let bytes = tar(&[
+            ("job/matrix/matrix", MATRIX.as_bytes(), b'0'),
+            ("././@LongLink", data.as_bytes(), b'L'),
+            ("job/steps/pcb/cut", b"1", b'0'),
+        ]);
+        let job = read_odb_archive(&bytes, &ArchiveLimits::default()).unwrap();
+        assert_eq!(job.entries.len(), 2);
+        assert_eq!(job.entries[1].path, long);
+        // a long name is held to the rules of any path
+        assert!(
+            refused(&[("././@LongLink", b"../evil\0", b'L'), ("job/x", b"1", b'0')]).contains("..")
+        );
+        let huge = [b'a'; 300];
+        assert!(refused(&[("././@LongLink", &huge[..], b'L')]).contains("too long"));
+        assert!(refused(&[("././@LongLink", b"job/y\0", b'L')]).contains("no entry"));
+        assert!(refused(&[
+            ("././@LongLink", b"job/y\0", b'L'),
+            ("././@LongLink", b"job/z\0", b'L')
+        ])
+        .contains("two long names"));
     }
 
     #[test]
