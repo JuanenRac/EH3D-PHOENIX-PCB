@@ -99,6 +99,10 @@ pub fn tessellate(seg: &Seg, tolerance_nm: i64) -> Vec<P> {
     let Some((centre, radius)) = arc_of(seg) else {
         return vec![seg.b];
     };
+    // a reader refuses such an arc (see `arc_fits`); here it is only kept from making points that are no coordinates
+    if !arc_fits(seg, MAX_COORD_NM) {
+        return vec![seg.b];
+    }
     let tolerance = tolerance_nm.max(1) as f64;
     let step = if tolerance >= radius {
         PI / 2.0
@@ -142,12 +146,33 @@ pub fn circle_points(centre: P, radius: i64, tolerance_nm: i64) -> Vec<P> {
         .collect()
 }
 
-/// Twice the signed area of a polygon, positive when it turns counter-clockwise.
+/// The largest coordinate a reader gives, in nanometres (about a metre).
+pub const MAX_COORD_NM: f64 = 1_073_741_823.0;
+
+/// Whether the whole circle of the arc of a piece lies within `limit` nanometres of the origin, so that every point of it is a coordinate. A line
+/// fits always. A bulge of a polyline that is almost a whole turn on a short chord gives a radius far beyond any board: such an arc does not fit.
+pub fn arc_fits(seg: &Seg, limit: f64) -> bool {
+    match arc_of(seg) {
+        None => true,
+        Some((centre, radius)) => {
+            radius.is_finite()
+                && centre.0.is_finite()
+                && centre.1.is_finite()
+                && centre.0.abs() + radius <= limit
+                && centre.1.abs() + radius <= limit
+        }
+    }
+}
+
+/// Twice the signed area of a polygon, positive when it turns counter-clockwise. The sum saturates instead of wrapping, so points that are no
+/// coordinates never give an area of the wrong sign.
 pub fn twice_area(poly: &[P]) -> i128 {
     let mut sum: i128 = 0;
     for (i, a) in poly.iter().enumerate() {
         let b = poly[(i + 1) % poly.len()];
-        sum += i128::from(a.0) * i128::from(b.1) - i128::from(b.0) * i128::from(a.1);
+        let term =
+            (i128::from(a.0) * i128::from(b.1)).saturating_sub(i128::from(b.0) * i128::from(a.1));
+        sum = sum.saturating_add(term);
     }
     sum
 }
@@ -229,6 +254,31 @@ mod tests {
     use super::*;
 
     const MM: i64 = 1_000_000;
+
+    #[test]
+    fn an_arc_of_almost_a_whole_turn_does_not_fit_and_makes_no_point_beyond_the_range() {
+        let huge = Seg {
+            a: (0, 0),
+            b: (40_000_000, 0),
+            sweep_udeg: bulge_to_sweep(19_999_999_999_999.0),
+        };
+        assert!(!arc_fits(&huge, MAX_COORD_NM));
+        assert_eq!(tessellate(&huge, 1000), vec![(40_000_000, 0)]);
+        let half = Seg {
+            a: (0, 0),
+            b: (40_000_000, 0),
+            sweep_udeg: 180_000_000,
+        };
+        assert!(arc_fits(&half, MAX_COORD_NM));
+        // the area of points at the end of the range saturates instead of panicking or wrapping
+        let far = [
+            (i64::MAX, 0),
+            (i64::MAX, i64::MAX),
+            (0, i64::MAX),
+            (i64::MIN, 0),
+        ];
+        assert!(twice_area(&far) > 0);
+    }
 
     #[test]
     fn a_quarter_circle_has_the_bulge_of_the_tangent_of_an_eighth_of_a_turn() {

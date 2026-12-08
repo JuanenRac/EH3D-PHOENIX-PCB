@@ -12,7 +12,7 @@ use crate::codes::{
     DxfError, Finding, Report, Severity, BLOCK_UNUSABLE, DXF_INVALID, ENTITY_UNSUPPORTED,
     LIMIT_EXCEEDED, SPLINE_APPROXIMATED, UNIT_UNKNOWN,
 };
-use crate::geom::{bulge_to_sweep, Seg, P};
+use crate::geom::{arc_fits, bulge_to_sweep, Seg, MAX_COORD_NM, P};
 use crate::model::{Drawing, Entity, Shape};
 use crate::settings::DxfSettings;
 use crate::spline::{sample, SplineData};
@@ -624,6 +624,11 @@ impl Expander<'_> {
                         sweep_udeg: mapped[i].1,
                     })
                     .collect();
+                // a bulge that is almost a whole turn on a short chord gives a circle far larger than any board
+                if !segs.iter().all(|s| arc_fits(s, MAX_COORD_NM)) {
+                    self.out_of_range(layer);
+                    return Ok(());
+                }
                 self.push(
                     layer,
                     Shape::Path {
@@ -1104,6 +1109,46 @@ mod tests {
         assert_eq!(segs[0].b, (10 * MM, 0));
         assert_eq!(segs[1], Seg::line((10 * MM, 0), (10 * MM, 10 * MM)));
         assert_eq!(segs[2], Seg::line((10 * MM, 10 * MM), (0, 0)));
+    }
+
+    #[test]
+    fn a_bulge_of_almost_a_whole_turn_is_left_out_with_a_finding_and_the_outline_never_panics() {
+        let r = read(&[
+            (0, "LWPOLYLINE"),
+            (8, "EDGE"),
+            (90, "4"),
+            (70, "1"),
+            (10, "0"),
+            (20, "0"),
+            (10, "40"),
+            (20, "0"),
+            (42, "19999999999999"),
+            (10, "40"),
+            (20, "40"),
+            (10, "0"),
+            (20, "40"),
+        ]);
+        assert!(r.drawing.entities.is_empty());
+        assert!(r
+            .report
+            .findings
+            .iter()
+            .any(|f| f.code == ENTITY_UNSUPPORTED && f.detail.contains("out of the range")));
+        // nothing is left for the outline, and looking for it does not panic
+        let _ = crate::extract_outline(&r.drawing, None, 1000, &DxfSettings::default());
+        // a bulge of a real board is kept
+        let fine = read(&[
+            (0, "LWPOLYLINE"),
+            (8, "EDGE"),
+            (90, "2"),
+            (70, "0"),
+            (10, "0"),
+            (20, "0"),
+            (42, "0.5"),
+            (10, "40"),
+            (20, "0"),
+        ]);
+        assert_eq!(fine.drawing.entities.len(), 1);
     }
 
     #[test]

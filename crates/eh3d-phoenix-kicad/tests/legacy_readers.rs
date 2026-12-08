@@ -279,15 +279,22 @@ fn collect(folder: &std::path::Path, depth: usize, out: &mut Vec<std::path::Path
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_private_collection_is_read_without_a_panic_and_with_known_refusals_only() {
+    // the workflow of the private samples sets EH3D_CORPUS_REQUIRED: there a missing folder is a failure
+    let required = std::env::var_os("EH3D_CORPUS_REQUIRED").is_some();
     let Some(root) = std::env::var_os("EH3D_CORPUS") else {
-        println!("SALTADO: EH3D_CORPUS no esta definido");
+        assert!(
+            !required,
+            "EH3D_CORPUS is not set and EH3D_CORPUS_REQUIRED is"
+        );
+        println!("SKIPPED: EH3D_CORPUS is not set");
         return;
     };
     let root = std::path::PathBuf::from(root);
     if !root.is_dir() {
-        println!("SALTADO: EH3D_CORPUS no es una carpeta");
+        assert!(!required, "EH3D_CORPUS does not name a folder");
+        println!("SKIPPED: EH3D_CORPUS does not name a folder");
         return;
     }
     let mut files = Vec::new();
@@ -304,6 +311,8 @@ fn the_private_collection_is_read_without_a_panic_and_with_known_refusals_only()
             continue;
         }
         let Ok(bytes) = std::fs::read(path) else {
+            *counts.entry("could not be read".to_owned()).or_insert(0) += 1;
+            unexpected.push("a file could not be read".to_owned());
             continue;
         };
         let folder = path
@@ -341,6 +350,11 @@ fn the_private_collection_is_read_without_a_panic_and_with_known_refusals_only()
     for (label, n) in &counts {
         println!("  {label}: {n}");
     }
+    // a folder with no file of these kinds proves nothing: the test fails
+    assert!(
+        !files.is_empty(),
+        "no file of the older formats was found in the private folder"
+    );
     assert!(
         unexpected.is_empty(),
         "refused for a reason that is not expected: {}",

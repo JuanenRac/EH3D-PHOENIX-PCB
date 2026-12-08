@@ -230,18 +230,26 @@ fn boards_under(folder: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_old_boards_of_the_private_folder_become_boards_or_are_refused_with_a_code() {
     let Some(root) = std::env::var_os("EH3D_CORPUS").map(PathBuf::from) else {
-        eprintln!("SALTADO: EH3D_CORPUS does not name a folder");
+        // the workflow of the private samples sets EH3D_CORPUS_REQUIRED: there a missing folder is a failure
+        assert!(
+            std::env::var_os("EH3D_CORPUS_REQUIRED").is_none(),
+            "EH3D_CORPUS is not set and EH3D_CORPUS_REQUIRED is"
+        );
+        eprintln!("SKIPPED: EH3D_CORPUS does not name a folder");
         return;
     };
     let mut found = Vec::new();
     boards_under(&root.join("kicad"), 0, &mut found);
     let dir = tempfile::tempdir().unwrap();
-    let (mut tried, mut made, mut refused) = (0usize, 0usize, 0usize);
+    let (mut tried, mut made, mut refused, mut unreadable) = (0usize, 0usize, 0usize, 0usize);
     for (n, path) in found.iter().enumerate() {
-        let Ok(bytes) = fs::read(path) else { continue };
+        let Ok(bytes) = fs::read(path) else {
+            unreadable += 1;
+            continue;
+        };
         if !bytes.starts_with(b"PCBNEW-BOARD") {
             continue;
         }
@@ -257,4 +265,13 @@ fn the_old_boards_of_the_private_folder_become_boards_or_are_refused_with_a_code
         }
     }
     eprintln!("boards of the older format: {tried} tried, {made} made, {refused} refused");
+    // a folder with no board of the older format, or a file that cannot be read, proves nothing: the test fails
+    assert_eq!(
+        unreadable, 0,
+        "{unreadable} files of the private folder could not be read"
+    );
+    assert!(
+        tried > 0,
+        "no board of the older format was read, the folder kicad holds none"
+    );
 }

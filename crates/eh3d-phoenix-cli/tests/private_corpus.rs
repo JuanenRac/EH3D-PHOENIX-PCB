@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The same ten damaged copies, made from files of a private folder of samples, and the damaged files that were made from them beforehand. The folder is named by the environment variable
-//! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SALTADO` and passes. Nothing in the folder is copied into the repository, and a failure says only the
+//! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SKIPPED` and passes
+//! (or fails when `EH3D_CORPUS_REQUIRED` is set). With the folder named, a test that reads no sample, or meets a file it cannot read, fails. Nothing in the folder is copied into the repository, and a failure says only the
 //! variant, a stable code and a short hash of the sample, never the name of a file.
 //!
 //! Run them with `EH3D_CORPUS=<folder> cargo test -p eh3d-phoenix-cli --test private_corpus -- --ignored`. The samples are the files of the folders `kicad` (KiCad 6 to 9 and the older
@@ -10,11 +11,11 @@
 
 mod corpus_helper;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use corpus_helper::{
-    corpus_root, files_in, is_binary_eagle, judge, label, mutate, outcome_of_bytes, quiet_panics,
-    routes, short_hash, Cmd, Outcome, Policy, Variant, ALL,
+    files_in, is_binary_eagle, judge, label, mutate, outcome_of_bytes, quiet_panics,
+    require_samples, root_or_skip, routes, short_hash, Cmd, Outcome, Policy, Variant, ALL,
 };
 
 /// The folders of the private folder that hold samples.
@@ -69,15 +70,6 @@ const MAX_BYTES: usize = 1024 * 1024;
 /// The most damaged files of an extension that are read.
 const GENERATED_PER_EXTENSION: usize = 400;
 
-/// The folder, or `None` after saying that the test is skipped.
-fn root_or_skip(test: &str) -> Option<PathBuf> {
-    let root = corpus_root();
-    if root.is_none() {
-        eprintln!("SALTADO: {test}: EH3D_CORPUS does not name a folder");
-    }
-    root
-}
-
 /// The policy to judge the copies of a sample with: the strict ones only hold for a file that the strict reader reads as it is (a file of another kind that has the same extension is
 /// held to what every reader is held to). The copies of a binary file are only held to no panic, no slow reading and an empty file refused.
 fn policy_for(policy: Policy, bytes: &[u8], base: &Outcome) -> Policy {
@@ -118,7 +110,7 @@ fn a_mark_and_other_line_ends_do_not_recode_a_sample_that_is_not_utf8() {
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_samples_of_the_private_folders_get_the_ten_copies() {
     let Some(root) = root_or_skip("the_samples_of_the_private_folders_get_the_ten_copies") else {
         return;
@@ -126,6 +118,7 @@ fn the_samples_of_the_private_folders_get_the_ten_copies() {
     quiet_panics();
     let mut failed = Vec::new();
     let mut samples = 0usize;
+    let mut unreadable = 0usize;
     for folder in SAMPLE_FOLDERS {
         for ext in SAMPLE_EXTENSIONS {
             let commands = routes(folder, ext);
@@ -138,6 +131,7 @@ fn the_samples_of_the_private_folders_get_the_ten_copies() {
                     break;
                 }
                 let Ok(bytes) = std::fs::read(&path) else {
+                    unreadable += 1;
                     continue;
                 };
                 if bytes.len() > MAX_BYTES {
@@ -167,6 +161,11 @@ fn the_samples_of_the_private_folders_get_the_ten_copies() {
     }
     eprintln!("{samples} samples, {} failures", failed.len());
     report(&failed);
+    require_samples(
+        "the_samples_of_the_private_folders_get_the_ten_copies",
+        samples,
+        unreadable,
+    );
 }
 
 /// The variant that the name of a damaged file made beforehand says: the word after the last `__` of its stem.
@@ -177,7 +176,7 @@ fn variant_of(path: &Path) -> Option<Variant> {
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
     let Some(root) =
         root_or_skip("the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics")
@@ -187,6 +186,7 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
     quiet_panics();
     let mut failed = Vec::new();
     let mut files = 0usize;
+    let mut unreadable = 0usize;
     for ext in GENERATED_EXTENSIONS {
         // the sample a file was made from is not at hand and the folder does not say what kind it was: a `.sch` is one of EAGLE or of KiCad 4 and 5, so both readers are given it
         let mut commands = routes("eagle", ext);
@@ -204,6 +204,7 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
                 continue;
             };
             let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
                 continue;
             };
             if bytes.len() > MAX_BYTES {
@@ -225,4 +226,9 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
         failed.len()
     );
     report(&failed);
+    require_samples(
+        "the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics",
+        files,
+        unreadable,
+    );
 }

@@ -54,23 +54,31 @@ fn archives(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic() {
     let Some(root) = std::env::var_os("EH3D_CORPUS") else {
-        eprintln!("SALTADO: EH3D_CORPUS is not set");
+        // the workflow of the private samples sets EH3D_CORPUS_REQUIRED: there a missing folder is a failure
+        assert!(
+            std::env::var_os("EH3D_CORPUS_REQUIRED").is_none(),
+            "EH3D_CORPUS is not set and EH3D_CORPUS_REQUIRED is"
+        );
+        eprintln!("SKIPPED: EH3D_CORPUS is not set");
         return;
     };
     let mut files = Vec::new();
     archives(Path::new(&root), 0, &mut files);
-    if files.is_empty() {
-        eprintln!("SALTADO: no package in the corpus");
-        return;
-    }
+    // with the folder named, a folder with no package proves nothing: the test fails
+    assert!(
+        !files.is_empty(),
+        "no package was found in the private folder"
+    );
     // jobs that were read, boards made, packages refused, archives that are no job, damaged files
     let (mut read, mut made, mut refused, mut other, mut damaged) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
+    let mut unreadable = 0usize;
     for path in &files {
         let Ok(bytes) = fs::read(path) else {
+            unreadable += 1;
             continue;
         };
         let id = short_hash(&bytes);
@@ -142,9 +150,13 @@ fn every_package_of_the_corpus_is_read_and_turned_into_a_board_without_a_panic()
         "ODB corpus: {} archives, {read} jobs read, {made} boards, {refused} refused, {other} no ODB++ job, {damaged} damaged on purpose",
         files.len()
     );
-    if read + refused == 0 {
-        eprintln!("SALTADO: no ODB++ job in the corpus");
-        return;
-    }
+    assert_eq!(
+        unreadable, 0,
+        "{unreadable} packages of the private folder could not be read"
+    );
+    assert!(
+        read + refused > 0,
+        "no ODB++ job was found in the packages of the private folder"
+    );
     assert!(made > 0, "no board was made from the jobs of the corpus");
 }
