@@ -242,10 +242,10 @@ mod tests {
     #[test]
     fn the_keys_of_the_link_are_read_with_the_ranges_of_the_client() {
         let s = ServerSettings::parse(
-            "server_address = 192.168.0.180:18200\nserver_token = abc\nserver_machine = pcb-1\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\nserver_max_answer_mib = 16\n",
+            "server_address = 10.20.30.40:18200\nserver_token = abc\nserver_machine = pcb-1\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\nserver_max_answer_mib = 16\n",
         )
         .unwrap();
-        assert_eq!(s.link.server_address, "192.168.0.180:18200");
+        assert_eq!(s.link.server_address, "10.20.30.40:18200");
         assert_eq!(s.link.server_token.expose(), "abc");
         assert_eq!(s.link.server_machine, "pcb-1");
         assert_eq!(s.link.server_timeout_s, 30);

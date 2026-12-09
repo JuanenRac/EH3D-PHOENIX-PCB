@@ -708,11 +708,11 @@ mod tests {
     #[test]
     fn a_token_for_an_address_that_is_not_local_is_warned_about() {
         let mut s = settings();
-        s.link.set("server_address", "192.168.0.180:18200").unwrap();
+        s.link.set("server_address", "10.20.30.40:18200").unwrap();
         let notes = check_ready(&s).unwrap();
         assert_eq!(
             notes.len(),
-            usize::from(sc::plain_token_warning("192.168.0.180:18200"))
+            usize::from(sc::plain_token_warning("10.20.30.40:18200"))
         );
         for note in &notes {
             assert_eq!(note.code, PLAIN_TOKEN);
