@@ -21,7 +21,8 @@ eh3d-diagnostic = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/diagnosti
 # the one project file of the suite, with a branch for each program
 eh3d-project = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/project" }
 eh3d-materials = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/materials" }
-eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverclient" }
+# no TLS library: the program keeps to plain HTTP on the local network (an https:// address is refused)
+eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverclient", default-features = false }
 # the frame of the window: panels that dock, float and fold, workspaces, the menu bar and the shortcuts (the model has no window; drawing it is the feature `gui` of the viewer)
 eh3d-dock = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/dock", default-features = false }
 # the panel of the attachments of a project that every program of the suite shows (the model has no window; drawing it is the

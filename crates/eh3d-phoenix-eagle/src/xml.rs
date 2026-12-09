@@ -20,7 +20,8 @@ impl Default for Limits {
         Limits {
             max_bytes: 512 * 1024 * 1024,
             max_depth: 256,
-            max_nodes: 20_000_000,
+            // about 185 bytes of memory a node: 5 million nodes stay under a gigabyte, and a real board has far fewer
+            max_nodes: 5_000_000,
         }
     }
 }

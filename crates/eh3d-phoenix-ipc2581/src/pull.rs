@@ -30,7 +30,7 @@ impl Default for PullLimits {
         PullLimits {
             max_bytes: 128 * 1024 * 1024,
             max_depth: 64,
-            max_elements: 50_000_000,
+            max_elements: 10_000_000,
             max_attrs: 256,
         }
     }

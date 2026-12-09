@@ -547,7 +547,11 @@ pub fn read_board_with_limits(
     limits: &EagleLimits,
 ) -> Result<ReadBoard, Diagnostic> {
     let unreadable = |why: &str| codes::diagnostic(UNREADABLE, Severity::Error, why);
-    let root = parse(text, &Limits::default()).map_err(|e| unreadable(&e.to_string()))?;
+    let xml = Limits {
+        max_nodes: limits.max_xml_nodes,
+        ..Limits::default()
+    };
+    let root = parse(text, &xml).map_err(|e| unreadable(&e.to_string()))?;
     if root.name != "eagle" {
         return Err(unreadable("the root element is not eagle"));
     }

@@ -53,6 +53,7 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | KiCad project | config/kicad.cfg | max_project_bytes | 4194304 |
 | KiCad files | config/kicad.cfg | max_keepout_checks | 100000000 |
 | KiCad files | config/kicad.cfg | max_outline_rings | 10000 |
+| IPC-2581 files | config/ipc2581.cfg | read_max_elements | 10000000 |
 | Gerber and Excellon | config/gerber_import.cfg | max_file_bytes | 67108864 |
 | Gerber and Excellon | config/gerber_import.cfg | max_files | 64 |
 | Gerber and Excellon | config/gerber_import.cfg | max_commands | 5000000 |
@@ -108,6 +109,7 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | EAGLE files | config/eagle_board.cfg | max_outline_rings | 10000 |
 | EAGLE files | config/eagle_board.cfg | max_restrict_checks | 100000000 |
 | EAGLE files | config/eagle_board.cfg | max_bus_checks | 100000000 |
+| EAGLE files | config/eagle_board.cfg | max_xml_nodes | 5000000 |
 <!-- limits:end -->
 
 Two limits are fixed in the code and have no line in the settings; the test `the_limits_fixed_in_the_code_are_the_ones_of_the_document` compares them with the document.
@@ -117,7 +119,7 @@ Two limits are fixed in the code and have no line in the settings; the test `the
 |---|---|---|
 | EAGLE XML (`Limits::default`) | max_bytes | 536870912 |
 | EAGLE XML (`Limits::default`) | max_depth | 256 |
-| EAGLE XML (`Limits::default`) | max_nodes | 20000000 |
+| EAGLE XML (`Limits::default`) | max_nodes | 5000000 |
 | Settings files of the command line | MAX_CONFIG_BYTES | 1048576 |
 <!-- code-limits:end -->
 

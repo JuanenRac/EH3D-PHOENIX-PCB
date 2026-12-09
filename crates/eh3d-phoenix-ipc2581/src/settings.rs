@@ -121,7 +121,7 @@ impl Default for Ipc2581Settings {
             read_max_bytes: 128 * 1024 * 1024,
             profile: "default".to_owned(),
             read_max_depth: 64,
-            read_max_elements: 50_000_000,
+            read_max_elements: 10_000_000,
             read_max_items: 20_000_000,
             read_keep_geometry: true,
             read_max_attrs: 256,

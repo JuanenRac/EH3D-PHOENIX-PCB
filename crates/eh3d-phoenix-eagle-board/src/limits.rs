@@ -28,6 +28,9 @@ pub struct EagleLimits {
     /// Whether the silkscreen wires and texts of the packages (and the names and values of the
     /// parts) are read as silkscreen of the board.
     pub package_silk: bool,
+    /// The most XML nodes (elements, attributes and texts) a board or a schematic may have; a
+    /// file with more is refused before it fills the memory (about 185 bytes a node).
+    pub max_xml_nodes: usize,
 }
 
 /// The most that a limit may be set to.
@@ -43,6 +46,7 @@ impl Default for EagleLimits {
             stop_frame_applied_below_nm: 50_000,
             outline_join_tolerance_nm: 10_000,
             package_silk: false,
+            max_xml_nodes: 5_000_000,
         }
     }
 }
@@ -95,6 +99,10 @@ impl EagleLimits {
                         "1" => true,
                         _ => return Err(format!("line {line}: {key} must be 0 or 1")),
                     };
+                }
+                "max_xml_nodes" => {
+                    limits.max_xml_nodes = usize::try_from(number()?)
+                        .map_err(|_| format!("line {line}: {key} is too large"))?;
                 }
                 _ => return Err(format!("line {line}: unknown key {key}")),
             }

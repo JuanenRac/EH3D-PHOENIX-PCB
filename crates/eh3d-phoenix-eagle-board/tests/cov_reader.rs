@@ -543,3 +543,18 @@ fn a_long_pad_follows_the_elongation_of_the_rules_and_is_written_long_again() {
         .message
         .contains("a drilled oblong pad is written as a round one")));
 }
+
+#[test]
+fn a_file_with_more_xml_nodes_than_the_limit_is_refused_and_the_limit_is_a_setting() {
+    assert_eq!(EagleLimits::default().max_xml_nodes, 5_000_000);
+    let few = EagleLimits {
+        max_xml_nodes: 10,
+        ..EagleLimits::default()
+    };
+    let error = read_board_with_limits(FILE, &mut ids(), &few).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("PHOENIX-EAGLE-023"));
+    assert!(read_board_with_limits(FILE, &mut ids(), &EagleLimits::default()).is_ok());
+    let set = EagleLimits::parse("max_xml_nodes = 1234\n").unwrap();
+    assert_eq!(set.max_xml_nodes, 1234);
+    assert!(EagleLimits::parse("max_xml_nodes = 0\n").is_err());
+}

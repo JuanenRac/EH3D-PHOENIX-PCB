@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-common"
-version = "0.3.7"
+version = "0.4.5"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -806,6 +806,7 @@ name = "eh3d-container"
 version = "0.0.1"
 dependencies = [
  "eh3d-diagnostic",
+ "eh3d-safepath",
  "flate2",
  "serde",
  "serde_json",
@@ -838,10 +839,13 @@ version = "0.0.1"
 [[package]]
 name = "eh3d-filekind"
 version = "0.0.1"
+dependencies = [
+ "eh3d-safepath",
+]
 
 [[package]]
 name = "eh3d-geometry"
-version = "0.1.2"
+version = "0.1.6"
 dependencies = [
  "eh3d-parser-excellon",
  "eh3d-parser-gerber",
@@ -858,18 +862,18 @@ dependencies = [
 
 [[package]]
 name = "eh3d-parser-common"
-version = "0.1.2"
+version = "0.1.6"
 
 [[package]]
 name = "eh3d-parser-excellon"
-version = "0.1.2"
+version = "0.1.6"
 dependencies = [
  "eh3d-parser-common",
 ]
 
 [[package]]
 name = "eh3d-parser-gerber"
-version = "0.1.2"
+version = "0.1.6"
 dependencies = [
  "eh3d-parser-common",
 ]
@@ -1573,6 +1577,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-safepath"
+version = "0.0.1"
+
+[[package]]
 name = "eh3d-serverclient"
 version = "0.0.1"
 
@@ -1602,14 +1610,14 @@ dependencies = [
 
 [[package]]
 name = "eh3d-writer-excellon"
-version = "0.1.2"
+version = "0.1.6"
 dependencies = [
  "eh3d-parser-excellon",
 ]
 
 [[package]]
 name = "eh3d-writer-gerber"
-version = "0.1.2"
+version = "0.1.6"
 dependencies = [
  "eh3d-parser-gerber",
 ]

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The settings of the server mode, read from the plain `key = value` text `config/server.cfg`.
 //! The keys of the link (`server_address`, `server_token`, `server_machine`, `server_timeout_s`,
-//! `server_retries`, `server_mdns` and `server_max_answer_mib`) are the ones of the client that
+//! `server_retries`, `server_mdns`, `server_max_answer_mib`, `server_station_key` and
+//! `server_plain_any_host`) are the ones of the client that
 //! every program of the suite uses, with the same ranges; the rest are the limits of this mode.
 //! A missing line keeps the default; an unknown key or a value out of range is refused with its
 //! line number. Nothing is sent unless `allow_network` is true.
@@ -263,6 +264,22 @@ mod tests {
             assert_eq!(e.code, SETTINGS_INVALID, "{bad}");
             assert!(e.detail.contains("line 1"), "{}", e.detail);
         }
+    }
+
+    #[test]
+    fn the_key_of_the_station_is_read_never_shown_and_an_https_address_is_refused() {
+        let s = ServerSettings::parse(
+            "server_address = https://192.0.2.10:18443\nserver_station_key = eh3dst_bench\nserver_plain_any_host = on\nserver_retries = 0\n",
+        )
+        .unwrap();
+        assert_eq!(s.link.server_station_key.expose(), "eh3dst_bench");
+        assert!(s.link.server_plain_any_host);
+        assert!(!format!("{s:?}").contains("eh3dst_bench"));
+        let e = ServerSettings::parse("server_station_key = no-station\n").unwrap_err();
+        assert_eq!(e.code, SETTINGS_INVALID);
+        // no TLS library in this program: nothing is sent to an https:// address
+        let mut client = sc::Client::connect(s.link.clone());
+        assert!(client.health().is_err());
     }
 
     #[test]
