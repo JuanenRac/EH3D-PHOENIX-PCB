@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-viewer/src/gerber_gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The window of the imported Gerber and Excellon files (built with the `gui` feature): the layers
 //! of a folder drawn as filled shapes, the list of layers with visibility, order and opacity, the

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-libedit/src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! An EAGLE library in memory: footprints (packages), symbols and device sets, with the drawing
 //! items of the first two as plain integers (nanometres, and micro-degrees for the curve of an

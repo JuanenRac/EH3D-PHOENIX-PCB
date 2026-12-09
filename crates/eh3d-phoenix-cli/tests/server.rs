@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/server.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The command `server` on a board written by the test itself: without `--send` it only shows the
 //! request, with `--send` it needs the switch of the settings, and with both it talks to a small

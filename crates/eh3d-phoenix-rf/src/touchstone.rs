@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rf/src/touchstone.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reader and writer of Touchstone files (`.s1p`, `.s2p`, ... `.sNp`), version 1.0 and 1.1.
 //!

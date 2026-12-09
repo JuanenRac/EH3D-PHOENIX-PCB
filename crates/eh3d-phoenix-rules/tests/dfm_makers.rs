@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rules/tests/dfm_makers.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The capability profiles of the makers that come with the program and are made from design rules
 //! (`*-dru`) and from public figures (`ncab`): the numbers of each file, the lines that stay off
 //! and the shape of the files.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-panel/src/compose.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The board of the panel: N copies of the boards of a plan, each moved to its place, turned and
 //! mirrored as the plan says, with new ids for everything, and the marks of the panel (fiducials,

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/fab.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The set of manufacturing files of a board, and where it goes.
 //!
 //! [`build`] makes every file in memory from the board and a [`Profile`]: one Gerber X2 file per

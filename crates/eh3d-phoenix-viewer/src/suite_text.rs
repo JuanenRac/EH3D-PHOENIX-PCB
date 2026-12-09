@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-viewer/src/suite_text.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The texts that this program adds to the ones every program of the suite says about the project
 //! file and its attachments (`eh3d_project::suitetext`, `eh3d-attachpanel`): the data sheets of a

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/fabpack.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The fabrication package: the files a manufacturer asks for (the Gerber and Excellon files of a
 //! profile, the pick and place files, the bills of materials and the stencil) in one deterministic
 //! `.zip` file, or in a new folder, with a manifest `phoenix-fab-package/1`.

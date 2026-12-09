@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/profile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Export profiles: the choices of a manufacturer or of an assembler, read from a JSON file.
 //!
 //! A profile says how many decimals the Gerber coordinates have, how far the solder mask opens past

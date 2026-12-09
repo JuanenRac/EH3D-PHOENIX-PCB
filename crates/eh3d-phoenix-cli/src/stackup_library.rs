@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/stackup_library.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The library of typical stack-ups of `phoenix stackup --library`: the list of the stack-ups by
 //! number of layers, and the impedance of the lines of one of them (a microstrip on each outer

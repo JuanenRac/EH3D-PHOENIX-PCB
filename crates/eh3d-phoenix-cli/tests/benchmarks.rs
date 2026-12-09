@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/benchmarks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Benchmarks of the readers and of the rule check on boards and files made by the test itself
 //! from fixed formulas (nothing large is kept in the repository): the KiCad board and schematic

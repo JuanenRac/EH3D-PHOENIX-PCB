@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/edit.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Editing the drawn schematic with operations that can be undone.
 //!
 //! * an [`EditOp`] is one change the person (or a file of operations) asks for: place a symbol, move,

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sync/src/annot_codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The stable codes `PHOENIX-ANNOT-<NNN>` of the annotation back into the schematic and of the
 //! comparison of the two documents, the kinds of item behind them and their titles in the eight

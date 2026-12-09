@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/tests/fabrication.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The full set of manufacturing files: profiles, Gerber X2 attributes, mask and paste openings,
 //! plated and not plated drill files with slots, the placement file and the bill of materials, the
 //! manifest, the folder, the package and the check that reads the files back.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/src/legacy_mod.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Footprint libraries of KiCad 5 and before: a `.mod` file whose first line is
 //! `PCBNEW-LibModule-V1`, read into the footprints of the board model, the same model that a

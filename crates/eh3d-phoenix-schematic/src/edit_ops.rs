@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/edit_ops.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What each operation of [`crate::edit`] does to a schematic, and the tidying of the drawing that
 //! follows an operation that touches the wiring. Everything here works on a copy: when it returns
 //! an error the caller throws the copy away.

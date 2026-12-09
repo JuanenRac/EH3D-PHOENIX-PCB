@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/ipclib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The commands `ipc` and `libindex`: the own library of footprints by the method of IPC-7351B,
 //! and the bulk import of EAGLE and KiCad libraries into an index. Both are a dry run unless

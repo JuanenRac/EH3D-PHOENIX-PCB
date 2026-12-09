@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-gerber/src/core_adapter.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The first step of moving the Gerber reader to the shared one: an adapter that reads a file
 //! with the reader of EH3D-CORE-LIBS and gives the model of this crate ([`GerberLayer`]), so that

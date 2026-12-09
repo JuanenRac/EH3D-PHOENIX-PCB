@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-board/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A board of the design model as an EAGLE XML file, and back.
 //!
 //! * [`write_board`] writes a [`Board`] as an EAGLE 9 board file: layers, the board outline, one

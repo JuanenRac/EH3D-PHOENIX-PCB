@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/tests/export.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The manufacturing export: Gerber and Excellon files read back by the parsers of EH3D-CORE-LIBS,
 //! the package read back by EH3D-COMMON, and the same bytes for the same board.
 

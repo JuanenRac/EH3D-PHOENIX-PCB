@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/tests/nonlinear.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Non-linear circuits solved with the public interface of the simulator: a diode with a series
 //! resistor against the Lambert W function, an LED, a Zener regulator, a half-wave rectifier, a

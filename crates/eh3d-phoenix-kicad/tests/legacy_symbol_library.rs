@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/tests/legacy_symbol_library.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The symbol libraries of KiCad 5 and before (`.lib`, `EESchema-LIBRARY`) and their descriptions
 //! (`.dcm`, `EESchema-DOCLIB`): read into the symbols of the schematic model when the setting

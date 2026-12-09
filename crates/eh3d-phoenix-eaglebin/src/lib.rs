@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eaglebin/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reader of the binary libraries and boards of EAGLE versions 3, 4 and 5 (the versions before
 //! the XML files). It only reads: a library becomes the library model of the library editor,

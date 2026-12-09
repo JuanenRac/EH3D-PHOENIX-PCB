@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/commands.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The table of the commands of `phoenix`: the one list that the dispatch of `run`, the listing of
 //! `phoenix --help` and `phoenix help` all read. Each row has the name, the topic of the help, the

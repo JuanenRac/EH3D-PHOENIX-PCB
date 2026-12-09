@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-field2d/src/shape.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The description of a cross section as rectangles (dielectric blocks, electrodes, grounded
 //! copper) in a box, and the mesh made from it: a line at every edge, cells that are fine at the

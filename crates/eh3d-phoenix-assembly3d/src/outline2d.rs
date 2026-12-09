@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-assembly3d/src/outline2d.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The artifact `outline2d` (version 1) that this program hands to the programs of enclosures in
 //! the branch `pcb/` of the `.eh3d` project: the outline of the board, its thickness, the unplated

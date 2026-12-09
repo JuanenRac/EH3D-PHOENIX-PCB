@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/eagle_footprints.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The packages of an EAGLE library (`.lbr`, XML or the binary form of versions 3 to 5) as
 //! footprints of the board model, with the same reading of pads as the packages of an EAGLE board:

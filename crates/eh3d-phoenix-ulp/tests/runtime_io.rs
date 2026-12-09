@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ulp/tests/runtime_io.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The files of the one allowed folder, the arguments, the clock and the dialogs of the evaluator,
 //! on programs written for these tests. The folder is a fresh temporary one in every test.

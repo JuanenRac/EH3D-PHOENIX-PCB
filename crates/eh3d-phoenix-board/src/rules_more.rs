@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/src/rules_more.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! More rule checks: pads, the edge of the board, the solder mask, and zones.
 //!
 //! The pads are not points: a pad has a shape. The shapes are bounded by two circles about the

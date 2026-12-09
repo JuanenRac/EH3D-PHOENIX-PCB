@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-autoroute/src/engine/snap_tests.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The vias that are already on the board and are not on a node of the grid: which of them the
 //! search may use (`via_snap_nm`) and the short piece that joins one to its node, with numbers

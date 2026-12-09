@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/src/legacy_cmp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The footprint assignments of KiCad 4 and 5 (`.cmp`, written by CvPcb): a file whose first line
 //! is `Cmp-Mod V01 Created by CvPcb ...`, then one block for each component,

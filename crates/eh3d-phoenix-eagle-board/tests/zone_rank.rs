@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-board/tests/zone_rank.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rank of the pours of an EAGLE board: it is read as the priority of the zone (rank 1 wins),
 //! two pours of different signals with one rank are warned about, and the priority is written back

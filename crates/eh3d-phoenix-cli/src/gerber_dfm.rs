@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/gerber_dfm.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The mode `phoenix check --gerber-dfm FOLDER|ZIP --profile NAME`: read the Gerber and Excellon
 //! files of a folder or of a ZIP archive and check their geometry against a capability profile of a

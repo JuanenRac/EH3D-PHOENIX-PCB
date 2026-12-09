@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-gerber/src/odb_features.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The reader of the features of a layer of an ODB++ job (`steps/<step>/layers/<layer>/features`)
 //! and of the profile of a step (`steps/<step>/profile`, which is written the same way).

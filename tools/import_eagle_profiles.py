@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# EH3D-PHOENIX-PCB - tools/import_eagle_profiles.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """Read the design rules (.dru) and the CAM jobs (.cam) that ship with EAGLE and write the profiles
 of the repository.
 

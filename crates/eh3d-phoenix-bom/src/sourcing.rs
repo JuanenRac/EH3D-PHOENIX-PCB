@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-bom/src/sourcing.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The supplier assistant: where to buy the parts of a bill of materials, worked out from the
 //! local price file and the list of suppliers of `config/costs.cfg` (nothing is fetched from a

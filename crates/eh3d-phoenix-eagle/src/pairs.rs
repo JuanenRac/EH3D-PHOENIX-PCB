@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle/src/pairs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The contract for pairs of an EAGLE binary file and the XML that EAGLE saved from it.
 //!
 //! The reader of the binary files of the old EAGLE versions is not written here and is not guessed

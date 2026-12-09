@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/tests/requirements.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The register of requirements (`docs/REQUIREMENTS.md`) is checked against the code: every
 //! requirement that is not `planned` names a test that exists, and nothing is `validated` on the

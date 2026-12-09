@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/hier_tests.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tests of the sheet symbols, the repeated sheets, the buses and their operations.
 //!
 //! The design most of them use: a divider sheet (R1 of 1k on top of R2 of 3k, the port IN on the

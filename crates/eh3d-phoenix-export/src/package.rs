@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/package.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The manufacturing package: an `.eh3dproj` 1.0.0 project with one Gerber X2 file per layer, the
 //! Excellon drill files, the placement file and the bill of materials.
 //!

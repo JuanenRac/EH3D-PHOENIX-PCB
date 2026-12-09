@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-boardedit/src/ops.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The operations of the board editor, as the file of operations of `phoenix boardedit` writes
 //! them (`{"op": "route", "net": "...", "layer": "...", "points": [...]}`). Each one is turned

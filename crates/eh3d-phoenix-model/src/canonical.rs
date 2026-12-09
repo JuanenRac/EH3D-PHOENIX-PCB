@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/src/canonical.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Canonical JSON as in RFC 8785 (JSON Canonicalization Scheme).
 //!
 //! The writer lives in the shared crate `eh3d-container`, which every container format uses; this

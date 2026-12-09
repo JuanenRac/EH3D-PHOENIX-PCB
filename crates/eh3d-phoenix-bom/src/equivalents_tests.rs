@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-bom/src/equivalents_tests.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Tests of the sets of equivalent lines with a fixed seed: the sets that the function finds are
 //! those of a slow search written apart, they do not depend on the order of the lines, and no

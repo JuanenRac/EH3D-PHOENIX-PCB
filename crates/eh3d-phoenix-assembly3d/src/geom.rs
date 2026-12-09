@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-assembly3d/src/geom.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Integer geometry of the assembly: the rotation of a point, the overlap of two quadrilaterals
 //! on the board plane and the position of a point against an outline. Coordinates are nanometres

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/dxf_export.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The command `dxf-export`: a board or a panel of boards as a DXF drawing (release 12, in ASCII)
 //! with the outline, the drilled holes, the V-score lines, the fiducials and the outlines of the

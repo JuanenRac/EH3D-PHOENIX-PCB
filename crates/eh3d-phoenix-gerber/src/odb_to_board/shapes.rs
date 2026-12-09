@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-gerber/src/odb_to_board/shapes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Two shapes of an ODB++ job that the model of a board has no place for: a user symbol, which
 //! becomes the rectangle that holds its positive records, and a surface that joins its holes to

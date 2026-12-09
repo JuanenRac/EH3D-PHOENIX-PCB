@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-panel/tests/cov_layout.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout of a panel on boards written here: the turn and the mirror of a board, the origins
 //! of the copies, the V-score lines, the tabs and their rows of holes, the marks of the frame and

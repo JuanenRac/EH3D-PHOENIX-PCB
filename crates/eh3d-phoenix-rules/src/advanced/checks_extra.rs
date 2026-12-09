@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rules/src/advanced/checks_extra.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Five advanced checks that read the tracks, the vias, the nets and the outline of the board and
 //! nothing else: short tracks, tracks whose straight pieces are off a grid of angles, the annular

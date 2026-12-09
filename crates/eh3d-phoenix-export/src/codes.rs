@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Stable diagnostic codes of the manufacturing export, `PHOENIX-EXPORT-<NNN>`.
 //!
 //! The table [`REGISTRY`] is the list that `docs/ERROR_CODES.md` repeats; a test keeps them in

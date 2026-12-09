@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-stackup/src/materials_adapter.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! An adapter from the materials database of EH3D-COMMON (`eh3d-materials`) to a
 //! [`MaterialSample`], to the thicknesses of the dielectric and to the copper of a laminate.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-parts/src/read.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reading the base from files of the user: JSON (`phoenix-parts/1`) and CSV. A file that is not
 //! valid is refused as a whole with the line (CSV, JSON syntax) or the number of the part (JSON

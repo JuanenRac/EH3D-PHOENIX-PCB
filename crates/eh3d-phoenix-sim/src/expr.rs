@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/src/expr.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The expressions between braces of a netlist, `{2*r1+1k}`: numbers with suffixes, names of
 //! parameters, `+ - * / ^`, parentheses, the constant `pi` and the functions `sqrt abs exp ln

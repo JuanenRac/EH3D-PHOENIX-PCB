@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-boardedit/tests/shove_props.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Properties of the push on boards made with a fixed seed: whatever it does, it never adds a rule
 //! error, never cuts a connection, keeps the clearance of the net classes, moves only tracks and

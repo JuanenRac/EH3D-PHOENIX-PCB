@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/src/filter.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The coherence check against the RF filters. A ladder filter of `eh3d-phoenix-rf` is turned
 //! into a netlist (a source with the source resistance, the series and shunt branches, the load),

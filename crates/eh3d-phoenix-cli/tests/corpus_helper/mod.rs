@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/corpus_helper/mod.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the tests of damaged files share: the ten damaged copies of a sample (the same ten that every program of the suite is held to), the commands of the program that read a file, what each
 //! of them must make of each copy, and a way to say what went wrong without naming a file.

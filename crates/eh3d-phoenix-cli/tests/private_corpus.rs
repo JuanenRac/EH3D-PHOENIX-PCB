@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/private_corpus.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The same ten damaged copies, made from files of a private folder of samples, and the damaged files that were made from them beforehand. The folder is named by the environment variable
 //! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SKIPPED` and passes

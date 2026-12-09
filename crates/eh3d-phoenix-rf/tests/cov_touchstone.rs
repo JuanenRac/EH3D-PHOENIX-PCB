@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rf/tests/cov_touchstone.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Touchstone reader and writer and the ladder matrices, checked with values worked out by
 //! hand: the conversion from Z and Y parameters, the three formats of a pair, interpolation,

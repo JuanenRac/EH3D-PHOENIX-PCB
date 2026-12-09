@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-panel/src/files.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The files of a panel as text: the outline that is routed and the V-score lines as Gerber X2,
 //! the fiducials (copper and solder mask opening) as Gerber X2 and the holes as Excellon. The

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipclib/src/settings.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The settings of the library of footprints (`config/ipc.cfg`) and of the bulk import
 //! (`config/import_bulk.cfg`). Every limit and tolerance is read from a plain `key = value` text

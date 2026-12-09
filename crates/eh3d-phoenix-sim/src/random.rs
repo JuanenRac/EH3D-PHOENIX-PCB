@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/src/random.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A pseudo-random generator of our own for the Monte Carlo studies. It is SplitMix64 (a 64-bit
 //! state that grows by an odd constant and is scrambled by two multiplications), so a seed always

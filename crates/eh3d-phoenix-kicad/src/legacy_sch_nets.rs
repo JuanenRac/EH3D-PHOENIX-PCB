@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/src/legacy_sch_nets.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The nets of a schematic of KiCad 5 and before. The `.sch` file holds the drawing only, and the
 //! places of the pins are in the symbol libraries (`.lib`, usually the `-cache.lib` of the

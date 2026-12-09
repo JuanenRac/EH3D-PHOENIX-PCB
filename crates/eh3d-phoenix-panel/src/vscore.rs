@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-panel/src/vscore.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The check of the V-score lines of a panel: no line may pass closer than a distance to a pad, a
 //! track, a via or a zone of the boards. A V-score line runs from edge to edge of the panel, so

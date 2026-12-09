@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/tests/maker_profiles.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The export profiles of the manufacturers that come with the program: the names of the layer
 //! files, the formats and the order of the files, checked on the files of a board of four copper
 //! layers that is made here, for every profile.

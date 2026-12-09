@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/src/units.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Numbers with the unit suffixes of SPICE: `f p n u m k meg g t` and `mil`. As in SPICE the
 //! suffix is not case sensitive (`M` is milli, `MEG` is mega, `F` is femto), and letters after the

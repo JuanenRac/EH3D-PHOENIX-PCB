@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rfgen/src/kinds/launch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The edge launch of an SMA connector: the footprint of the connector with its signal pad and two
 //! ground pads, the line that leaves it, the ground strips along the line and the fence of vias

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-si/src/eyenet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The eye diagram of each net: the loss of the line at half the bit rate (the frequency of the
 //! fastest pattern) gives the cutoff of the filter of one or two poles, and `eye` does the rest.

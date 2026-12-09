@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-corpus/src/suite/read.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The readers and writers that run on one piece of the corpus. Each kind gives an [`Outcome`]:
 //! whether the file was read or refused, the diagnostic codes seen and the measures.

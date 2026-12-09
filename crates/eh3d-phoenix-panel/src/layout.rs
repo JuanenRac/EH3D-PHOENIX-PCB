@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-panel/src/layout.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout of a panel: where the boards go, the lines of the outline that is routed, the tabs
 //! with their rows of mouse bite holes or the V-score lines, the fiducials and the tooling holes.

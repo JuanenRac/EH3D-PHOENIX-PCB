@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle/src/document.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Reads an EAGLE XML file into a summary, with the diagnostics of what could not be confirmed.
 //!
 //! The summary is a count and a list of names, not the design model: it is what the model readers

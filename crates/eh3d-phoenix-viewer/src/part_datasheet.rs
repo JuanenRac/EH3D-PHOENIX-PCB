@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-viewer/src/part_datasheet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! From a part of the design (`R5`, `U3`) to its data sheet: which part is chosen in a drawing,
 //! how the shared panel «Attachments» is asked for the files of that part, which of them is shown

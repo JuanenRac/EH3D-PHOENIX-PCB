@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/kicad_legacy_to_board.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `kicad-legacy-import --to-board` on boards of KiCad 4 and 5 written by the test itself: the
 //! board that is written, the exit codes and the refusals. The test of the private folder of

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-project/src/manifest.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! `project.json`: the manifest of a `.phoenixproj`.
 //!
 //! The file is canonical JSON, so the keys appear sorted and the same manifest gives the same

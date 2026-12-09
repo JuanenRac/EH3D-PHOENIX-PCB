@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-bom/src/range.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Ranges of references in the cell of a bill: `R1-R5` is the five parts `R1`, `R2`, `R3`, `R4`
 //! and `R5`, and `R1-5` is the same. A range is made of a prefix of letters, a number, a dash and

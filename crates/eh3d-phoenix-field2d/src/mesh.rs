@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-field2d/src/mesh.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The lines of a non-uniform rectangular mesh. The positions that must be a line (the edges of the
 //! conductors, the limits of the layers, the walls) are given; between two of them the cells grow

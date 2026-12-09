@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-server/src/session.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The conversation with the server: the job is made on the machine of the plugin `pcb`
 //! (`POST /api/v1/work/jobs`), started (`POST .../start`) and asked about (`GET .../{id}`) until

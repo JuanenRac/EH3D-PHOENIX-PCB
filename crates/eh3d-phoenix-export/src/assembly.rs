@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/assembly.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The assembly files: the placement (pick and place) file and the bill of materials, as CSV.
 //!
 //! Both are plain text with one line per part (or per group of parts), written in a fixed order, so

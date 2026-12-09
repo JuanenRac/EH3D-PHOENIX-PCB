@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/excellon.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The holes of the board as Excellon drill files, plated and not plated apart.
 //!
 //! Vias and drilled pads give holes. A hole is plated when it is a via or when its pad is plated and

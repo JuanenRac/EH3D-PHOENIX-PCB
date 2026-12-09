@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/src/geometry.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Points, orientation predicates, boxes and arcs on the integer grid.
 //!
 //! The predicates work on coordinate differences, which the range of [`Nm`] keeps below `2^31`,

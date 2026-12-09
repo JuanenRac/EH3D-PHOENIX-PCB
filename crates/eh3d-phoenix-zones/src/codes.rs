@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-zones/src/codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The diagnostic codes of the filling of zones, `PHOENIX-ZONE-<NNN>`, with their titles in the
 //! eight languages of the suite, the error type that carries one and the finding of a fill or a

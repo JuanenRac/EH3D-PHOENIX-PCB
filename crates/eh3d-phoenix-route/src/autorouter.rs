@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-route/src/autorouter.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The optional adapter that runs an external autorouter on a DSN file and returns the session it
 //! writes. It is off unless the settings (`config/autorouter.cfg`) say `enabled = true`, and the

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-dxf/src/spline.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Splines of a DXF file as straight pieces. A spline is a B-spline (a NURBS when it has weights)
 //! given by its degree, its knots and its control points; it is evaluated by the recurrence of

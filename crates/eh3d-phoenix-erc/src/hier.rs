@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-erc/src/hier.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rule check of a schematic that has sheet symbols: the hierarchy is drawn out first (every
 //! instance of every sheet, with references such as `U1/R1` and nets such as `/U1/VOUT`), and the

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/messages.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The titles of the codes of this crate in the eight languages of the suite: English, Spanish,
 //! German, French, Italian, Japanese, Chinese and European Portuguese.
 //!

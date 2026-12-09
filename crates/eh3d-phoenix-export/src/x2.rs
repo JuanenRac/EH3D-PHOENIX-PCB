@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/x2.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The attributes of Gerber X2 that the export writes: file attributes (`TF`), aperture
 //! attributes (`TA`, `.AperFunction`) and object attributes (`TO`, `TD`), and their twins in the
 //! drill files, which carry them in comments that begin with `#@!`.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/hier.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The hierarchy of sheets: sheet symbols (a block on a sheet that shows another sheet), the pins
 //! of a sheet symbol, the ports of the sheet that is shown, the settings of the expansion, and the
 //! checks of all of it (`PHOENIX-HIER-<NNN>`).

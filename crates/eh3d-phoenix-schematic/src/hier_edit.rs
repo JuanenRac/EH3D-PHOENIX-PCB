@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/hier_edit.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the operations of the hierarchy and of the buses do to a schematic (see [`crate::edit`]).
 //! Everything here works on a copy: when it returns an error the caller throws the copy away.
 

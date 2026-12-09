@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-route/tests/route.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The router, the ratsnest and the editor on boards made by hand: two pads at 45 degrees, an
 //! obstacle in the middle, a way that does not exist, a change of layer, edits that are undone byte

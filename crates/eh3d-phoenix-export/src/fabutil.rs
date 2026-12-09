@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/fabutil.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Small helpers shared by the pick and place file, the stencil and the fabrication package: the
 //! reading of decimals by integer arithmetic, the matching of footprint names against patterns, the
 //! reading of `key = value` settings text and the JSON text of strings.

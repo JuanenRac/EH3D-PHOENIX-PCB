@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/fabcodes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The codes of the pick and place file, the stencil and the fabrication package:
 //! `PHOENIX-PCBPNP-<NNN>`, `PHOENIX-STENCIL-<NNN>` and `PHOENIX-FABPACK-<NNN>`, with their titles in the
 //! eight languages of the suite, the finding of a run and the error that carries a code.

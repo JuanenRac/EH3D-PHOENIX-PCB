@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/tests/model_changes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the export writes for the cutouts of the outline, rounded and not plated pads, the cutouts
 //! and the keep-away of a pour, and blind and buried vias. The numbers are worked out by hand in
 //! the comments.

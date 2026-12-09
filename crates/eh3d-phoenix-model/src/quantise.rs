@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/src/quantise.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Quantisation of exchange values before they are written.
 //!
 //! Lengths in millimetres are quantised to 1 nm (six decimals) and angles in degrees to 1

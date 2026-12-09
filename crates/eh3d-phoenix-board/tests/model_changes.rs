@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/tests/model_changes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The openings inside the outline, the rounded corners and the plating of a pad, and the cutouts
 //! of a zone: they are optional fields, so a board written before them reads as before and a board
 //! that does not use them writes the same bytes as before.

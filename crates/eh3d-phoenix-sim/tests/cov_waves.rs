@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-sim/tests/cov_waves.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The waveforms of the sources, the unwrapping of a phase and the names of ground, checked
 //! with values worked out by hand from their definitions (`SIN`, `PULSE` and `PWL` of the

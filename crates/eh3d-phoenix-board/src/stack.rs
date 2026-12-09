@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/src/stack.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The checks of the ordered stack of copper layers (`Board::copper_stack`).
 //!
 //! The stack says which copper layer is the top one, which are inner and which is the bottom one.

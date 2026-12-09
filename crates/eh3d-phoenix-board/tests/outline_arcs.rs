@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/tests/outline_arcs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The arcs in the outline of a board: a field that is optional, so a board without arcs is
 //! written as before, the polygon the arcs are cut into, and the checks of the arcs.
 

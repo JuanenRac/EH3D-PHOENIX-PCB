@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipc2581/tests/zone_edge.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The pull-back of the pours from the board edge in the IPC-2581 file: with `zone_edge_clearance_nm`
 //! above zero, a set of negative polarity along the outline (its arcs kept) and along each opening,

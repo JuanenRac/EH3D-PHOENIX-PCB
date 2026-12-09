@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rules/src/smd_board.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The spacing of surface-mount parts, judged on a board: the parts and the box of their pads are
 //! taken from the placed pads, and [`crate::smd_spacing`] finds the pairs that are closer than the

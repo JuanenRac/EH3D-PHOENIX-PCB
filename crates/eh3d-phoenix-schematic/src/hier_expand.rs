@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/hier_expand.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Expanding the hierarchy: the same schematic with every instance of every sheet drawn out, as a
 //! flat schematic whose parts have hierarchical references (`U1/R1`) and whose nets have
 //! hierarchical names (`/U1/VOUT`), so that the netlist of the simulator and the rule check can

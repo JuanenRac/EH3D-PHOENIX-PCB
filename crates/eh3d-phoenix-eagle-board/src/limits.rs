@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-board/src/limits.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The limits of the readers of EAGLE board and schematic files, read from `config/eagle_board.cfg`.
 //!
 //! They bound the work that is not bounded by the size of the file alone: the tests of rings

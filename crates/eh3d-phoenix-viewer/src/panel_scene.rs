@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-viewer/src/panel_scene.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The scene of a panel of boards, without a screen: the copies of the boards, the frame, the tabs,
 //! the V-score lines, the fiducials and the holes of a plan of `eh3d-phoenix-panel` as shapes in

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipclib/src/check.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The checker of the library of footprints, with the codes `PHOENIX-IPC-001` to `010`: unique
 //! names that follow the naming, pads that do not overlap, the pitch, the origin at the centre of

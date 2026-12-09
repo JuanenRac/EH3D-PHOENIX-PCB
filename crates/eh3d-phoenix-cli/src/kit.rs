@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/kit.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The command `kit`: the starter kit that comes with the releases. `phoenix kit list` shows the
 //! pieces of its catalogue (`manifest.json`), `phoenix kit info` one piece, and `phoenix kit copy`

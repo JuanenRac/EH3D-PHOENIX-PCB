@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ulp/tests/syntax_gaps.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shapes of the language that real programs write and that the reader once refused: texts one
 //! after the other in `#usage`, `f(void)`, `enum`, `numeric` arrays, `int(x)` as a conversion, a

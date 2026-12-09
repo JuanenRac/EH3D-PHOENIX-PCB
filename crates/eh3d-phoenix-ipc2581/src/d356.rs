@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipc2581/src/d356.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The netlist of a board as an IPC-D-356A test file: one line of 80 columns for each pad of a
 //! part, with the net, the reference designator, the pin, the hole, the side it can be reached

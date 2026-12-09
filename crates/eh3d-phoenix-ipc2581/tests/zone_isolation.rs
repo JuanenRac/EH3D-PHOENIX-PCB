@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipc2581/tests/zone_isolation.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The keep-away of a pour in the IPC-2581 file: after each pour a set of negative polarity takes
 //! the tracks, vias and pads of other nets (grown by the clearance of the pour) and the holes that

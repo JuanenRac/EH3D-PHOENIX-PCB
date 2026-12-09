@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-project/src/project.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A `.phoenixproj` in memory, and reading and writing it on the shared container.
 //!
 //! Opening follows the rules of the format: a project of a newer layout is refused; an older one is

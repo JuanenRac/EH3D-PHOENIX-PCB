@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle/src/xml.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A small, bounded XML parser: elements, attributes, text, comments, CDATA, processing
 //! instructions and a document type (skipped). It builds a tree without recursion, so depth cannot
 //! overflow the stack, and it refuses input over its [`Limits`].

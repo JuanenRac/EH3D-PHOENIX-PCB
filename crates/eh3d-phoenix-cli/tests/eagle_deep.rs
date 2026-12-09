@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/eagle_deep.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The commands `eagle-check` and `eagle-convert`, and `--rules-dru` and `--variant` of `check`,
 //! `bom` and `pnp`, on the small files of `tests/corpus/eagle` and of the deep reading.

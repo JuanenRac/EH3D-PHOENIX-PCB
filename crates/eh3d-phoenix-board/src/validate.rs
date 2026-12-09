@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/src/validate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The consistency checks of a board and its diagnostic codes `PHOENIX-BOARD-<NNN>`.
 //!
 //! A reader never panics and never guesses: whatever is wrong becomes a diagnostic with a stable

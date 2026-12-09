@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-deep/src/cam.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The CAM jobs of EAGLE (`.cam`): the list of layers and the options of each output file, read
 //! from the three forms a job may have (the text with `[Section]` lines of the old versions, an XML

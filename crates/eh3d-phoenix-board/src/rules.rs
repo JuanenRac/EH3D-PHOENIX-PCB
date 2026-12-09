@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-board/src/rules.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rule check: sizes and clearances against a rule set read from a plain text file.
 //!
 //! The rule set is data, not code: a file of `name = value` lines (values in millimetres, `#`

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-oracle/src/calc_field.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The checks on the field solver and on the heating of tracks: a capacitor of parallel plates and
 //! a coaxial line drawn on the mesh, a stripline against the exact formula of zero thickness, and

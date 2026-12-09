@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-board/src/library.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Writing the footprints of a board and the symbols of a schematic as an EAGLE library (`.lbr`).
 //!
 //! * a package for every footprint of the board (the same packages as in a board file);

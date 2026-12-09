@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/relief.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The gaps of a thermal relief around a pad that is not a circle, or with two spokes.
 //!
 //! The relief of a pad is the ring between its edge and `gap` beyond it, less the spokes that

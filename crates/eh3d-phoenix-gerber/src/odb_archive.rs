@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-gerber/src/odb_archive.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A bounded reader of the archive of an ODB++ job (`.tgz`, `.tar.gz`, a plain `.tar` or a `.zip`), for the
 //! basic subset only: it lists the entries, finds the steps and reads the matrix of the job with

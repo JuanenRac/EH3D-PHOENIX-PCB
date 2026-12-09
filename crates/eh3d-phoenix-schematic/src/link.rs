@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/link.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The consistency between a schematic and a board (`PHOENIX-LINK-<NNN>`).
 //!
 //! A component of the board is linked to the part it was made from by `Component::symbol`, which

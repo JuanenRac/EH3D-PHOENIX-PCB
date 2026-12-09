@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-dxf/tests/files.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reader, the chaining and the writer on the small drawings of `tests/dxf`, written by hand
 //! with the results worked out by hand: a plate of four loose lines with a gap of 4 micrometres,
 //! a hole and a text; a plate with four mounting holes made by inserts of one block; and a

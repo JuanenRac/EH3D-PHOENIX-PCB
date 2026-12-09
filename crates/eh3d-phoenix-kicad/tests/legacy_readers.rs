@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/tests/legacy_readers.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The readers of the older text formats of KiCad that only report (`.sch`, `.net`, `.cmp`, `.pro`,
 //! `.brd`), through the single entry point `read_legacy_info`. Every file is written by hand in

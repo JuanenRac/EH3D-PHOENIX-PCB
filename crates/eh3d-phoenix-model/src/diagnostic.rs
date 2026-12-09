@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/src/diagnostic.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Stable codes for the failures of the model foundations: `PHOENIX-<AREA>-<NNN>`.
 //!
 //! Every error of this crate maps to one code and one common diagnostic (`eh3d-diagnostic`). The

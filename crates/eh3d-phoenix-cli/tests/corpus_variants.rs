@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/tests/corpus_variants.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The ten damaged copies of a small file (empty, cut in half, cut at ten bytes, cut and padded with zeros, with garbage at the end, with a UTF-8 byte order mark, with CR LF line ends, in
 //! UTF-16 of both orders and in Latin-1) given to the commands of the program that read a file: Gerber (RS-274X with file attributes, regions and aperture blocks) and Excellon, KiCad 6 to 9

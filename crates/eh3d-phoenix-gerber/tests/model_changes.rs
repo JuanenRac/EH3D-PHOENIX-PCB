@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-gerber/tests/model_changes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The round trip of a board that uses the cutouts of the outline, rounded pads, holes that are not
 //! plated, the cutouts and keep-away of a pour (clear polarity) and blind and buried vias: the files
 //! of the export read back as the board, with the attributes of every level of Gerber X2.

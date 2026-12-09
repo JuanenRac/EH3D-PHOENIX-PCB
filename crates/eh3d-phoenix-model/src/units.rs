@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-model/src/units.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Lengths in nanometres and angles in micro-degrees, both integers with a checked range.
 //!
 //! The limits are named constants. Coordinates stay strictly inside `+-2^30` nm (about 1.07 m):

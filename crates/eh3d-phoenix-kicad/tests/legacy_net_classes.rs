@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/tests/legacy_net_classes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The net classes that the boards of KiCad 4 and 5 hold: read into `ReadPcb::net_classes` when
 //! the setting `legacy_formats` is on, counted as not read when it is off. Every file is written by

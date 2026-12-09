@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Reader of EAGLE XML files (versions 6 to 9). It only reads.
 //!
 //! * [`xml`]: a small XML parser with limits on size, depth and node count, so a hostile or damaged

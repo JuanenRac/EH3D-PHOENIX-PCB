@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/bus.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Buses as objects of the drawing: a bus such as `D[0..7]` or `USB{DP DM}`, the entries that take a
 //! member out of it, the aliases that give a name to a group, and the checks of all three
 //! (`PHOENIX-BUS-<NNN>`).

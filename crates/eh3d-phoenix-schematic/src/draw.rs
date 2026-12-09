@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-schematic/src/draw.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The drawn schematic: sheets, placed parts and wires, and what they say about connections.
 //!
 //! The drawing is an addition to the schematic and changes nothing for one that has none: sheets,

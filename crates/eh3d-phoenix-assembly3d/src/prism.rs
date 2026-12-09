@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-assembly3d/src/prism.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Prisms (a polygon of the board plane taken from one height to another) written as OBJ and as
 //! STEP (ISO 10303-21, a boundary representation with plane faces and straight edges).

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-ipclib/src/bulk.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The bulk import of libraries. It walks a folder for EAGLE libraries (`.lbr`, XML or the
 //! binary form of versions 3 to 5) and KiCad files (`.kicad_mod` footprints and `.kicad_sym`

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-dxf/src/read.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The reader of DXF in ASCII. It understands `LINE`, `ARC`, `CIRCLE`, `POINT`, `LWPOLYLINE`,
 //! `POLYLINE` with `VERTEX` (bulges too), `SPLINE` (cut into straight pieces within a tolerance,

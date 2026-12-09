@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-server/src/request.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The requests that the server mode makes for the plugin `pcb` of EH3D-SERVER: `rules_check`,
 //! `drill_report`, `bom_report` and `inspect`. A board is first reduced to plain facts (the sizes

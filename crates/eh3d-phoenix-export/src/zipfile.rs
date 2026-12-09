@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/zipfile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A minimal `.zip` writer and reader with no dependency: every entry is stored (method 0, no
 //! compression), the CRC-32 is worked out here and the fields that vary between runs are fixed, so
 //! the same files always give the same bytes.

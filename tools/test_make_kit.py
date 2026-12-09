@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# EH3D-PHOENIX-PCB - tools/test_make_kit.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The starter kit is what tools/make_kit.py writes, and its catalogue and geometry are sound. The
 checks of the pieces themselves (rules, round trips, user programs) are in

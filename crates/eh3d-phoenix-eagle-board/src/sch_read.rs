@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-eagle-board/src/sch_read.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Reading an EAGLE schematic file into a schematic, and the signature that proves the round trip.
 //!
 //! Read: the symbols (with their pins and positions) and the device sets of the embedded library,

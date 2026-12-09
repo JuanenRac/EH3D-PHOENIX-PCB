@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-export/src/verify.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The internal check of an export: it reads the written files back with the parsers of
 //! EH3D-CORE-LIBS and compares what it finds with the model of the board, so that a part of the
 //! board lost on the way to a file is found by a test and not by the manufacturer.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-cli/src/ipc2581_read.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The reading mode of the command `ipc2581`: `phoenix ipc2581 --read FILE` reads an IPC-2581 file
 //! (revisions A, B and C, as XML), reports what it holds in the eight languages and can write the

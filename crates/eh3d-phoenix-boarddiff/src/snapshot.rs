@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-boarddiff/src/snapshot.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A board reduced to the plain facts that the comparison looks at: the layers and nets by name,
 //! the parts by reference, the pins by `REF.PAD` with their net, the copper of each net on each

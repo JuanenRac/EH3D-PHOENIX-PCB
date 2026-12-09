@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-kicad/tests/legacy_footprint_library.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The footprint libraries of KiCad 5 and before (`.mod`, `PCBNEW-LibModule-V1`): read into the
 //! footprints of the board model when the setting `legacy_formats` is on, refused with
