@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The validation of the repository refuses the address of a real machine of the workshop:** `tools/ci_validate.py` (the shared copy) fails when a tracked file holds it and asks for an address of the documentation range (192.0.2.0/24).
 - **Addresses of the documentation range in the examples, texts and tests:** the address of a real machine is replaced by `192.0.2.10` in the settings, examples and docs, and by the private `10.20.30.40` where a test needs an address of the local network.
 - **Dependabot watches the actions of the workflows:** `.github/dependabot.yml` asks once a month for the new versions of the GitHub Actions, in one group.
 - **Lower limits of nodes for the EAGLE and IPC-2581 readers (memory):** an EAGLE board or schematic may have at most 5 000 000 XML nodes by default (it was 20 000 000; new key `max_xml_nodes` of `config/eagle_board.cfg`) and an IPC-2581 file at most 10 000 000 elements (it was 50 000 000; `read_max_elements` of `config/ipc2581.cfg`), so a hostile file of a few hundred MB is refused before it takes gigabytes of memory; the KiCad reader already stops at 5 000 000 nodes (`max_nodes` of `config/kicad.cfg`). The limits are settings. 1 new test.
