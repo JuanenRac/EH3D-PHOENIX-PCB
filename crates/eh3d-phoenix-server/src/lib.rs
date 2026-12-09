@@ -36,6 +36,8 @@ pub mod store;
 use eh3d_phoenix_board::Board;
 
 pub use codes::{title, Note, ServerError, Severity};
+/// The keychain of the system for the token of the server, once the program opened it ([`enable_system_keychain`]).
+pub use eh3d_serverclient::{enable_system_keychain, program_vault};
 pub use report::{probe_json, probe_text, report_json, report_text, ServerReport, FORMAT};
 pub use request::{facts_from_board, parse_measurements, Facts, Kind, Measurement};
 pub use session::{

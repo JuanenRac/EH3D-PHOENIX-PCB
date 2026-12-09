@@ -61,7 +61,6 @@ Done from this list: the slots of pads in the model with their Excellon, KiCad a
 | Full parametric mechanical CAD | Belongs to EH3D-PHOENIX-CAD and comes after its first steps | after the first mechanical steps |
 | Electromagnetic co-simulation and dynamic heat maps | Needs the RF tools and the thermal laboratory | after both exist |
 | Plugins loaded at run time | No real third-party need yet; an internal versioned interface comes first | when a third party asks for it |
-| Native TLS on the server link | A documented HTTPS proxy is used first | after the secure configuration is tested |
 | A clearance chosen for one pair of net classes, and rules per layer pair and per area | The rule file of the second format has net classes with a width, via limits and a clearance (between two classes the larger one counts); a value for one pair, a layer pair or an area has no field in the file | when a real rule set needs them |
 | Exact clearance of arcs, round-cornered pads and filled zones | Arcs are judged as chords with the doubt of their sagitta (a distance within a few micrometres of the limit is inconclusive) and pad shapes by two circles; exact curves need the geometry library that is still to be chosen | after the geometry library is chosen
 | Hole-to-copper and hole-to-edge distances and thermal-relief checks | The first set of rules covers sizes, clearances, the edge, drill spacing, mask and silkscreen | when the manufacturing profiles exist

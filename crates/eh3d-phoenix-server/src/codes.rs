@@ -47,6 +47,8 @@ pub const PROJECT_CHANGED: &str = "PHOENIX-SERVER-016";
 pub const PROJECT_NAME_INVALID: &str = "PHOENIX-SERVER-017";
 /// The file to write exists already and is never replaced.
 pub const OUTPUT_EXISTS: &str = "PHOENIX-SERVER-018";
+/// An https:// address with the pinning of the certificate off: any certificate is taken.
+pub const TLS_NOT_PINNED: &str = "PHOENIX-SERVER-019";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -285,6 +287,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "O ficheiro a escrever já existe e nunca é substituído",
         ],
     ),
+    (
+        TLS_NOT_PINNED,
+        [
+            "The certificate of the server is not checked: any server at the address is believed",
+            "El certificado del servidor no se comprueba: se cree a cualquier servidor en esa dirección",
+            "Das Zertifikat des Servers wird nicht geprüft: Jedem Server unter der Adresse wird geglaubt",
+            "Le certificat du serveur n'est pas vérifié : tout serveur à cette adresse est cru",
+            "Il certificato del server non viene verificato: si crede a qualsiasi server a quell'indirizzo",
+            "サーバーの証明書を確認していません。そのアドレスで応答するどのサーバーも信頼されます",
+            "未检查服务器证书：该地址上的任何服务器都会被信任",
+            "O certificado do servidor não é verificado: acredita-se em qualquer servidor nesse endereço",
+        ],
+    ),
 ];
 
 /// The title of a code in a language; empty for a code that is not in the table.
@@ -405,7 +420,7 @@ mod tests {
                 assert!(!text.is_empty(), "{code} column {column}");
             }
         }
-        assert_eq!(TITLES.len(), 18);
+        assert_eq!(TITLES.len(), 19);
     }
 
     #[test]

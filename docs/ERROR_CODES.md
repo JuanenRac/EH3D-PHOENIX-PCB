@@ -1151,6 +1151,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-SERVER-016 | Somebody changed the file in the store: read it again | `--save-project` with a `--tag` that is no longer the current version of the file (the server's `412`); nothing was written, read the file again with `--load-project` and decide |
 | PHOENIX-SERVER-017 | The name of the project or of the file is not valid | a project that is not letters, digits, `_`, `-` and `.` up to 128, or a file name that is not pieces of those joined by single `/` up to 240 (no empty piece, no `.` or `..`) |
 | PHOENIX-SERVER-018 | The file to write already exists and is never replaced | `--load-project` with an `--out` that exists |
+| PHOENIX-SERVER-019 | The certificate of the server is not checked: any server at the address is believed | warning: an `https://` address with `server_tls_pinning = off`, so any certificate is taken (a bench only) |
 
 ## Signal integrity (`eh3d-phoenix-si`, `src/codes.rs`)
 

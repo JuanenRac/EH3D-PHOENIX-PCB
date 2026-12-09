@@ -6,8 +6,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The settings of the server mode, read from the plain `key = value` text `config/server.cfg`.
 //! The keys of the link (`server_address`, `server_token`, `server_machine`, `server_timeout_s`,
-//! `server_retries`, `server_mdns`, `server_max_answer_mib`, `server_station_key` and
-//! `server_plain_any_host`) are the ones of the client that
+//! `server_retries`, `server_mdns`, `server_max_answer_mib`, `server_station_key`,
+//! `server_plain_any_host`, `server_tls_pin`, `server_tls_pinning` and `server_token_keychain`)
+//! are the ones of the client that
 //! every program of the suite uses, with the same ranges; the rest are the limits of this mode.
 //! A missing line keeps the default; an unknown key or a value out of range is refused with its
 //! line number. Nothing is sent unless `allow_network` is true.
@@ -169,6 +170,20 @@ impl ServerSettings {
         Ok(s)
     }
 
+    /// The token of the server taken by the switch `server_token_keychain` of the client (on by
+    /// default): a token still written in the settings file at `path` is moved into the keychain
+    /// `vault` and the line `server_token` of the file is left empty; with the file empty, the
+    /// token is read from the keychain; with no keychain, or the switch off, the token stays in
+    /// the file, which only its owner can read. Gives the warning to show, if any.
+    pub fn with_keychain(
+        mut self,
+        path: &std::path::Path,
+        vault: Option<&dyn sc::Vault>,
+    ) -> (ServerSettings, Option<String>) {
+        let loaded = sc::resolve_settings(vault, crate::session::APP, path, &mut self.link);
+        (self, loaded.warning)
+    }
+
     /// Checks the ranges that the calculations rely on.
     pub fn validate(&self) -> Result<(), ServerError> {
         let fail = |what: &str| Err(ServerError::new(SETTINGS_INVALID, what.to_string()));
@@ -272,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn the_key_of_the_station_is_read_never_shown_and_an_https_address_is_refused() {
+    fn the_key_of_the_station_is_read_never_shown_and_an_https_address_needs_a_pin() {
         let s = ServerSettings::parse(
             "server_address = https://192.0.2.10:18443\nserver_station_key = eh3dst_bench\nserver_plain_any_host = on\nserver_retries = 0\n",
         )
@@ -282,9 +297,65 @@ mod tests {
         assert!(!format!("{s:?}").contains("eh3dst_bench"));
         let e = ServerSettings::parse("server_station_key = no-station\n").unwrap_err();
         assert_eq!(e.code, SETTINGS_INVALID);
-        // no TLS library in this program: nothing is sent to an https:// address
+        // the pinning is on by default and no fingerprint is written: nothing is sent
+        assert!(s.link.server_tls_pinning && s.link.server_tls_pin.is_empty());
         let mut client = sc::Client::connect(s.link.clone());
         assert!(client.health().is_err());
+    }
+
+    #[test]
+    fn the_fingerprints_and_the_switch_of_the_pinning_are_read_with_the_rules_of_the_client() {
+        let pin = "AB:".repeat(31) + "AB";
+        let s = ServerSettings::parse(&format!(
+            "server_address = https://192.0.2.10:18443\nserver_tls_pin = {pin}, {}\nserver_tls_pinning = off\n",
+            "cd".repeat(32)
+        ))
+        .unwrap();
+        assert_eq!(s.link.server_tls_pin, ["ab".repeat(32), "cd".repeat(32)]);
+        assert!(!s.link.server_tls_pinning);
+        for bad in ["server_tls_pin = abc", "server_tls_pinning = maybe"] {
+            let e = ServerSettings::parse(&format!("{bad}\n")).unwrap_err();
+            assert_eq!(e.code, SETTINGS_INVALID, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_token_moves_from_the_settings_file_to_the_keychain_by_the_switch_of_the_client() {
+        let dir = std::env::temp_dir().join(format!("phoenix-pcb-keychain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("server.cfg");
+        let text = "# the link\nserver_address = 10.20.30.40:18200\nserver_token = tok-in-file\nallow_network = true\n";
+        std::fs::write(&file, text).unwrap();
+        let vault = sc::MemoryVault::default();
+        let (s, warning) = ServerSettings::parse(text)
+            .unwrap()
+            .with_keychain(&file, Some(&vault));
+        assert!(warning.is_none());
+        assert!(s.link.server_token_keychain, "on by default");
+        assert_eq!(s.link.server_token.expose(), "tok-in-file");
+        let written = std::fs::read_to_string(&file).unwrap();
+        assert!(!written.contains("tok-in-file"), "{written}");
+        assert!(written.contains("allow_network = true"), "{written}");
+        // read again: the file has no token, the keychain has it
+        let (again, _) = ServerSettings::parse(&written)
+            .unwrap()
+            .with_keychain(&file, Some(&vault));
+        assert_eq!(again.link.server_token.expose(), "tok-in-file");
+        // the switch off: the token stays in the file and the keychain is not asked
+        let off = "server_token = tok-off\nserver_token_keychain = off\n";
+        std::fs::write(&file, off).unwrap();
+        let (kept, _) = ServerSettings::parse(off)
+            .unwrap()
+            .with_keychain(&file, Some(&sc::MemoryVault::default()));
+        assert_eq!(kept.link.server_token.expose(), "tok-off");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("tok-off"));
+        // no keychain: the token stays in the file, with a warning
+        let (plain, warning) = ServerSettings::parse("server_token = tok-plain\n")
+            .unwrap()
+            .with_keychain(&file, None);
+        assert_eq!(plain.link.server_token.expose(), "tok-plain");
+        assert!(warning.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

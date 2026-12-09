@@ -21,7 +21,7 @@ use eh3d_serverclient::Json;
 
 use crate::codes::{
     Note, ServerError, Severity, BAD_ANSWER, JOB_ENDED_BAD, JOB_TIMEOUT, NETWORK_NOT_ALLOWED,
-    NOT_CONFIGURED, OPTION_INVALID, PLAIN_TOKEN, SERVER_FAILED,
+    NOT_CONFIGURED, OPTION_INVALID, PLAIN_TOKEN, SERVER_FAILED, TLS_NOT_PINNED,
 };
 use crate::settings::ServerSettings;
 
@@ -117,7 +117,25 @@ pub fn check_ready(settings: &ServerSettings) -> Result<Vec<Note>, ServerError> 
             "server_token is empty: make a token for this program on the server",
         ));
     }
+    let https = link
+        .server_address
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("https://");
+    if https && link.server_tls_pinning && link.server_tls_pin.is_empty() {
+        return Err(ServerError::new(
+            NOT_CONFIGURED,
+            "server_tls_pin is empty: write the SHA-256 fingerprint of the certificate that GET /api/v1/auth/keys of the server tells",
+        ));
+    }
     let mut notes = Vec::new();
+    if https && !link.server_tls_pinning {
+        notes.push(Note::new(
+            TLS_NOT_PINNED,
+            Severity::Warning,
+            "server_tls_pinning is off: any certificate is taken, so whoever answers at the address is believed (a bench only)",
+        ));
+    }
     if sc::plain_token_warning(&link.server_address) {
         notes.push(Note::new(
             PLAIN_TOKEN,
@@ -722,6 +740,33 @@ mod tests {
         for note in &notes {
             assert_eq!(note.code, PLAIN_TOKEN);
         }
+        s.link.set("server_address", "localhost:18200").unwrap();
+        assert!(check_ready(&s).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_https_address_needs_a_fingerprint_and_the_pinning_off_is_warned_about() {
+        let mut s = settings();
+        s.link
+            .set("server_address", "https://203.0.113.7:18443")
+            .unwrap();
+        // the pinning on and no fingerprint: refused before anything is sent
+        let e = check_ready(&s).unwrap_err();
+        assert_eq!(e.code, NOT_CONFIGURED);
+        assert!(e.detail.contains("server_tls_pin"), "{}", e.detail);
+        // a fingerprint: ready, and the token does not travel as plain text
+        s.link.set("server_tls_pin", &"ab".repeat(32)).unwrap();
+        assert!(check_ready(&s).unwrap().is_empty());
+        // the pinning off: any certificate is taken, with a warning
+        s.link.set("server_tls_pin", "").unwrap();
+        s.link.set("server_tls_pinning", "off").unwrap();
+        let notes = check_ready(&s).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(
+            (notes[0].code, notes[0].severity),
+            (TLS_NOT_PINNED, Severity::Warning)
+        );
+        // plain HTTP is not concerned by the switch
         s.link.set("server_address", "localhost:18200").unwrap();
         assert!(check_ready(&s).unwrap().is_empty());
     }

@@ -7,7 +7,8 @@
 //! The program opens no network connection and starts no other program, except where this file
 //! says so. The test reads the source of every crate of the workspace and fails on a use of the
 //! network or of processes that the list below does not allow, and on an allowance that nothing
-//! uses any more; it also reads `Cargo.lock` and fails on a library of networking.
+//! uses any more; it also reads `Cargo.lock` and fails on a library of networking. The one TLS
+//! library allowed is the one of the client of the suite (rustls with ring, at fixed versions).
 //!
 //! The words are built from pieces so that this file does not contain them.
 
@@ -67,6 +68,11 @@ fn allowed() -> Vec<(String, String, &'static str)> {
         ),
         (
             "crates/eh3d-phoenix-sim/src/output.rs".to_owned(),
+            process.clone(),
+            "the number of the process in the name of a temporary folder of a test",
+        ),
+        (
+            "crates/eh3d-phoenix-server/src/settings.rs".to_owned(),
             process.clone(),
             "the number of the process in the name of a temporary folder of a test",
         ),
@@ -201,7 +207,6 @@ fn the_lock_file_holds_no_library_of_networking() {
         "h2",
         "openssl",
         "openssl-sys",
-        "rustls",
         "native-tls",
         "isahc",
         "attohttpc",
@@ -215,6 +220,45 @@ fn the_lock_file_holds_no_library_of_networking() {
             continue;
         }
         assert!(!names.contains(&banned), "{banned} is in Cargo.lock");
+    }
+}
+
+/// The version of a package in `Cargo.lock`, when it is there once.
+fn locked_versions(lock: &str, package: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut lines = lock.lines();
+    let wanted = format!("name = \"{package}\"");
+    while let Some(line) = lines.next() {
+        if line == wanted {
+            if let Some(v) = lines
+                .next()
+                .and_then(|l| l.strip_prefix("version = \""))
+                .and_then(|l| l.strip_suffix('"'))
+            {
+                found.push(v.to_owned());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn the_only_tls_library_is_the_one_of_the_suite_at_its_fixed_version() {
+    // the client of the suite reaches an https:// address with the certificate of the server
+    // pinned: rustls with the ring backend, at the versions every other program of the suite
+    // uses; no other TLS library and no other version may come in
+    let lock = fs::read_to_string(root().join("Cargo.lock")).unwrap();
+    assert_eq!(
+        locked_versions(&lock, concat!("rust", "ls")),
+        ["0.23.46"],
+        "rustls"
+    );
+    assert_eq!(locked_versions(&lock, "ring"), ["0.17.14"], "ring");
+    let manifest = fs::read_to_string(root().join("../EH3D-COMMON/crates/serverclient/Cargo.toml"));
+    if let Ok(manifest) = manifest {
+        // the client next to this repository fixes the same versions
+        assert!(manifest.contains("version = \"=0.23.46\""), "rustls");
+        assert!(manifest.contains("version = \"=0.17.14\""), "ring");
     }
 }
 

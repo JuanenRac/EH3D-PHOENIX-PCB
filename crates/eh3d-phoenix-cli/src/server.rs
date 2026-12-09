@@ -168,7 +168,12 @@ fn load_settings(path: Option<&str>) -> Result<ServerSettings, ServerError> {
         Some(path) => {
             let text = crate::bounded::read_config_text(path)
                 .map_err(|e| ServerError::new(INPUT_UNREADABLE, format!("{path}: {e}")))?;
-            ServerSettings::parse(&text)
+            // the token of the server lives in the keychain of the system (switch
+            // server_token_keychain); only the program itself opens it, never a test
+            let vault = eh3d_phoenix_server::program_vault();
+            let (settings, _warning) =
+                ServerSettings::parse(&text)?.with_keychain(Path::new(path), vault.as_deref());
+            Ok(settings)
         }
     }
 }

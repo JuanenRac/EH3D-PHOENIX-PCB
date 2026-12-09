@@ -58,7 +58,7 @@ The rules of the station (`min_track_mm`, `min_gap_mm`, `min_drill_mm`, `max_dri
 
 ## The link
 
-The link is the client every program of the suite shares (`eh3d-serverclient` of EH3D-COMMON): the token of a program (made on the server for the scopes `jobs:prepare` and `jobs:start`), retries with growing pauses (a `POST` is never sent again once it may have reached the server), time limits, the state of the connection and the refusals of the server by their code, in the language of the report. The token cannot be printed by mistake: the settings never show it and no report holds it. A token for an address that is not local travels as plain text, which is a warning (`PHOENIX-SERVER-014`): use a tunnel or a network you trust.
+The link is the client every program of the suite shares (`eh3d-serverclient` of EH3D-COMMON): the token of a program (made on the server for the scopes `jobs:prepare` and `jobs:start`), retries with growing pauses (a `POST` is never sent again once it may have reached the server), time limits, the state of the connection and the refusals of the server by their code, in the language of the report. The token cannot be printed by mistake: the settings never show it and no report holds it. A token for an address that is not local travels as plain text, which is a warning (`PHOENIX-SERVER-014`): use a tunnel or a network you trust. An address that starts with `https://` is reached over TLS (`rustls` with the `ring` backend, fixed versions, the same as the other programs of the suite) and only when the certificate shows one of the fingerprints of `server_tls_pin`: the SHA-256 fingerprint of the certificate that `GET /api/v1/auth/keys` of the server tells, up to four for a change of certificate. With `server_tls_pinning` on (the default) and no fingerprint written, the command refuses before anything is sent (`PHOENIX-SERVER-006`); off takes any certificate, still encrypted but not proved, with the warning `PHOENIX-SERVER-019`: a bench only.
 
 The job is made with `POST /api/v1/work/jobs` (`{"machine", "request", "name", "app"}`, the application is `phoenix-pcb`, the name is the name of the board file), started with `POST /api/v1/work/jobs/{id}/start` and asked about with `GET /api/v1/work/jobs/{id}` every `poll_ms` until it ends `done`, `failed` or `cancelled`; the report is in the `view` of the job. A job that does not end within `max_polls` questions is stopped (`POST .../cancel`) and reported as timed out (`PHOENIX-SERVER-009`). With `start_job = false` the job is only made and waits in the queue until a person starts it.
 
@@ -69,12 +69,17 @@ The job is made with `POST /api/v1/work/jobs` (`{"machine", "request", "name", "
 | Key | Default | Meaning |
 |---|---|---|
 | `server_address` | empty | `host:port` of the server; empty means there is none |
-| `server_token` | empty | the token of this program |
+| `server_token` | empty | the token of this program; with `server_token_keychain` on it is moved to the keychain of the system and the line is left empty |
 | `server_machine` | empty | the id of the board station the jobs are for |
 | `server_timeout_s` | 15 | 1 to 120: how long a request may take |
 | `server_retries` | 2 | 0 to 5: how many more times a request that failed on the network is tried |
 | `server_mdns` | off | `on` or `off`: look for the server on the local network (the program has no resolver of its own) |
 | `server_max_answer_mib` | 8 | 1 to 256 |
+| `server_station_key` | empty | the key of this station on the server (`eh3dst_...`), write-only |
+| `server_plain_any_host` | off | `on` or `off`: plain HTTP also to an address outside the local network |
+| `server_tls_pin` | empty | with an `https://` address: the SHA-256 fingerprint of the certificate that `GET /api/v1/auth/keys` tells, up to four, comma-separated |
+| `server_tls_pinning` | on | `on` or `off`: only a pinned certificate is taken; off takes any, with the warning `PHOENIX-SERVER-019` (a bench only) |
+| `server_token_keychain` | on | `on` or `off`: the token is kept in the keychain of the system (Windows Credential Manager, macOS keychain, Secret Service), not in this file; off, or with no keychain, it stays in the file, which only its owner can read |
 | `allow_network` | false | whether anything may be sent |
 | `start_job` | true | whether the job is started after it is made |
 | `poll_ms`, `max_polls` | 300, 400 | 10 to 60000 and 1 to 100000 |
@@ -90,7 +95,7 @@ The text report names the kind, whether the request was sent, the number of item
 
 ## Codes
 
-`PHOENIX-SERVER-001` to `PHOENIX-SERVER-018`, with titles in the eight languages (`src/codes.rs`) and the table in `docs/ERROR_CODES.md`.
+`PHOENIX-SERVER-001` to `PHOENIX-SERVER-019`, with titles in the eight languages (`src/codes.rs`) and the table in `docs/ERROR_CODES.md`.
 
 ## Limits
 

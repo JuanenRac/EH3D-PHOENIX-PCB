@@ -35,6 +35,8 @@ fn run_window(_args: &[String]) -> i32 {
 fn main() {
     // a no-op unless this is a program of the graphical subsystem of Windows that has a parent console
     eh3d_phoenix_console::attach_to_parent();
+    // the token of the server may live in the keychain of the system: only the program opens it
+    eh3d_phoenix_server::enable_system_keychain();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let is_file = |word: &str| std::path::Path::new(word).is_file();
     let code = match choose_mode(&args, cfg!(feature = "gui"), &is_file) {
