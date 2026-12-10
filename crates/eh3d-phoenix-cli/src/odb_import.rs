@@ -362,6 +362,17 @@ fn board_json(made: &OdbBoard, written: &str, lang: Lang) -> Value {
             "records": c.records,
         },
         "notes": notes,
+        "added_rings": made
+            .added_rings
+            .iter()
+            .map(|r| json!({
+                "of": r.of,
+                "x_nm": r.at.x_nm.get(),
+                "y_nm": r.at.y_nm.get(),
+                "drill_nm": r.drill.get(),
+                "diameter_nm": r.diameter.get(),
+            }))
+            .collect::<Vec<_>>(),
         "approximated_pads": made
             .approximated_pads
             .iter()
@@ -389,6 +400,22 @@ fn board_text(made: &OdbBoard, written: &str, lang: Lang) -> String {
     text.push_str(&format!("board notes {}:\n", made.notes.len()));
     for note in &made.notes {
         text.push_str(&format!("  {}\n", note.message(lang)));
+    }
+    if !made.added_rings.is_empty() {
+        text.push_str(&format!(
+            "rings added by the program {}:\n",
+            made.added_rings.len()
+        ));
+        for r in &made.added_rings {
+            text.push_str(&format!(
+                "  {} at {} {} nm: hole {} nm, copper {} nm\n",
+                r.of,
+                r.at.x_nm.get(),
+                r.at.y_nm.get(),
+                r.drill.get(),
+                r.diameter.get()
+            ));
+        }
     }
     if !made.approximated_pads.is_empty() {
         text.push_str(&format!(

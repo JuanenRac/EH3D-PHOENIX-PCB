@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The rings that the ODB++ import adds on its own are listed:** a plated hole with no pad in the job still gets a ring of `odb_board_via_ring_nm` around it, and the import now warns of it and lists each one (`added_rings`, in the text and the JSON of `phoenix odb-import`): that copper is not in the job.
 - **HTTPS to the server with the certificate pinned (security):** `phoenix server` reaches an address that starts with `https://` over TLS, as the other programs of the suite do (`rustls` =0.23.46 with `ring` =0.17.14, no system library), and only when the certificate shows one of the fingerprints of `server_tls_pin` (the SHA-256 fingerprint that `GET /api/v1/auth/keys` of the server tells). With `server_tls_pinning` on (the default) and no fingerprint, the command refuses before anything is sent; off takes any certificate with the new warning `PHOENIX-SERVER-019`. The check of the lock file allows only that TLS library at those versions. 3 new tests.
 - **The token of the server in the keychain of the system (security):** with `server_token_keychain` on (the default, the one switch of the client of the suite), a token written in `config/server.cfg` is moved to the Windows Credential Manager, the macOS keychain or the Secret Service the next time `phoenix server` reads the file, and its line is left empty; off, or with no keychain, it stays in the file, which only its owner can read. Only the program opens the keychain, never a test. 1 new test.
 

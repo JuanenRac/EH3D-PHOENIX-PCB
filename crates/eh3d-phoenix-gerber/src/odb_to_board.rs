@@ -211,6 +211,19 @@ pub struct ApproximatedPad {
     pub shape: &'static str,
 }
 
+/// A ring of copper that the conversion added on its own: the job has a plated hole with no pad.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedRing {
+    /// The reference of the part made for the hole, or `via`.
+    pub of: String,
+    /// Where the hole is.
+    pub at: Point,
+    /// The diameter of the hole.
+    pub drill: Nm,
+    /// The outer diameter of the copper that was added.
+    pub diameter: Nm,
+}
+
 /// A board made from an ODB++ job, with what was not carried into it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OdbBoard {
@@ -223,6 +236,8 @@ pub struct OdbBoard {
     /// The pads whose shape is approximated: those of user symbols and those that could not be
     /// read.
     pub approximated_pads: Vec<ApproximatedPad>,
+    /// The rings that the program added around plated holes with no pad: they are not in the job.
+    pub added_rings: Vec<AddedRing>,
 }
 
 impl OdbBoard {
@@ -508,6 +523,7 @@ struct Converter<'a> {
     copper_order: Vec<usize>,
     first_copper: Option<usize>,
     approximated_pads: Vec<ApproximatedPad>,
+    added_rings: Vec<AddedRing>,
     /// The pads (component and pad) whose shape may be larger than their copper.
     enlarged: HashSet<(Id, Id)>,
     net: Option<Id>,
@@ -530,6 +546,7 @@ impl<'a> Converter<'a> {
             copper_order: Vec::new(),
             first_copper: None,
             approximated_pads: Vec::new(),
+            added_rings: Vec::new(),
             enlarged: HashSet::new(),
             net: None,
             skips: BTreeMap::new(),
@@ -1301,18 +1318,26 @@ impl<'a> Converter<'a> {
                     continue;
                 };
                 let drill = self.nm(hole.diameter)?;
-                let ring = parts::near(&rings, (hole.at.x, hole.at.y))
+                let found = parts::near(&rings, (hole.at.x, hole.at.y))
                     .map(|(_, d)| *d)
-                    .filter(|d| *d > hole.diameter)
-                    .unwrap_or_else(|| {
-                        hole.diameter
-                            .saturating_add(self.lim.via_ring_nm.saturating_mul(2))
-                    });
+                    .filter(|d| *d > hole.diameter);
+                let ring = found.unwrap_or_else(|| {
+                    hole.diameter
+                        .saturating_add(self.lim.via_ring_nm.saturating_mul(2))
+                });
                 let diameter = self.nm(ring)?;
                 let at = self.pt(&hole.at)?;
                 let net = self.no_net()?;
                 let id = self.ids.next()?;
                 let (from_layer, to_layer) = span.unwrap_or((top, bottom));
+                if found.is_none() {
+                    self.added_rings.push(AddedRing {
+                        of: "via".to_owned(),
+                        at,
+                        drill,
+                        diameter,
+                    });
+                }
                 if (from_layer, to_layer) != (top, bottom)
                     && (from_layer, to_layer) != (bottom, top)
                 {
@@ -1394,6 +1419,17 @@ impl<'a> Converter<'a> {
                 ),
             ));
         }
+        if !self.added_rings.is_empty() {
+            notes.push(Finding::new(
+                ODB_BOARD_SKIPPED,
+                Severity::Warning,
+                0,
+                format!(
+                    "copper rings added by the program around plated holes with no pad: {} (see the list of added rings)",
+                    self.added_rings.len()
+                ),
+            ));
+        }
         for path in &job.latin1 {
             notes.push(Finding::new(
                 ODB_BOARD_SKIPPED,
@@ -1453,6 +1489,7 @@ impl<'a> Converter<'a> {
             notes,
             counts,
             approximated_pads: self.approximated_pads,
+            added_rings: self.added_rings,
         })
     }
 }

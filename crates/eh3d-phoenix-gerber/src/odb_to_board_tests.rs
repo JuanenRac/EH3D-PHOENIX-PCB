@@ -629,6 +629,14 @@ fn a_via_without_a_pad_gets_the_ring_of_the_settings() {
     let made = convert(&job_of(&replaced(files(), "top/features", top)));
     let via = made.board.vias.values().next().unwrap();
     assert_eq!(via.diameter.get(), 300_000 + 2 * 150_000);
+    // the copper that is not in the job is listed and warned about
+    let ring = made.added_rings.iter().find(|r| r.of == "via").unwrap();
+    assert_eq!((ring.drill, ring.diameter), (via.drill, via.diameter));
+    assert_eq!(ring.at, via.at);
+    assert!(made.is_partial());
+    assert!(made.notes.iter().any(|n| n
+        .message(eh3d_phoenix_rules::Lang::En)
+        .contains("added by the program")));
     let wide = OdbBoardLimits {
         via_ring_nm: 100_000,
         ..OdbBoardLimits::default()

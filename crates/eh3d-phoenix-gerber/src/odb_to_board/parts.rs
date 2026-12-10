@@ -41,7 +41,7 @@ use crate::odb_features::{OdbFeature, OdbPoint, OdbSymbolShape};
 use crate::odb_job::OdbLayerData;
 use crate::odb_tools::OdbToolKind;
 
-use super::{pad_symbol, shapes, ApproximatedPad, Converter, PadSymbol};
+use super::{pad_symbol, shapes, AddedRing, ApproximatedPad, Converter, PadSymbol};
 
 const FULL_TURN: i64 = 360_000_000;
 
@@ -803,6 +803,14 @@ impl Converter<'_> {
                 y_nm: self.nm(key.1)?,
             };
             m += 1;
+            if hole.plated {
+                self.added_rings.push(AddedRing {
+                    of: format!("ODBH{m}"),
+                    at,
+                    drill: self.nm(hole.diameter)?,
+                    diameter: self.nm(size)?,
+                });
+            }
             self.lone_part(format!("ODBH{m}"), pad, at, &mut state)?;
         }
         self.board.pad_nets.sort_by_key(PadNet::pad_ref);
