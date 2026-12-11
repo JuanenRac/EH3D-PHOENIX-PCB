@@ -883,6 +883,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-phoenix-altium"
+version = "0.2.3"
+dependencies = [
+ "eh3d-diagnostic",
+ "eh3d-phoenix-board",
+ "eh3d-phoenix-model",
+]
+
+[[package]]
 name = "eh3d-phoenix-assembly3d"
 version = "0.2.3"
 dependencies = [
