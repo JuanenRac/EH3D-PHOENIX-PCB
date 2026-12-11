@@ -5,12 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "3D assembly of a board with the models of its components (prototype): a model per footprint from a local table, the least geometry of a STEP file (a box, or the box that encloses the solid with a finding), the scene of the board and its components as data, collisions between boxes, a height limit, and a simplified OBJ and STEP export"
+description = "3D assembly of a board with the models of its components (prototype): a model per footprint from a local table (VRML 2.0 or STEP with assemblies and colours, or a box), the scene of the board and its components as data, collisions between boxes, a height limit, and a simplified OBJ, glTF and STEP export"
 
 [dependencies]
 eh3d-phoenix-board = { path = "../eh3d-phoenix-board" }
 eh3d-phoenix-bom = { path = "../eh3d-phoenix-bom" }
 eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
+# the readers of the model files, shared by the suite
+eh3d-model3d = { version = ">=0.1.6", path = "../../../EH3D-CORE-LIBS/crates/eh3d-model3d" }
 serde_json.workspace = true
 
 [dev-dependencies]

@@ -11,7 +11,8 @@
 //! `eh3d-phoenix-assembly3d`, and the colours.
 //!
 //! The scene is `eh3d_phoenix_assembly3d::Scene3d`: the board as a prism of the thickness of its
-//! stack-up and each component as a box. Lengths are millimetres; the board plane is x and y, the
+//! stack-up and each component as a box, or as the triangles of the shape of its model file.
+//! Lengths are millimetres; the board plane is x and y, the
 //! height is z, and the camera turns around the vertical axis. A face is drawn with the painter
 //! algorithm (far faces first); the faces that look away from the camera are left out, which is
 //! right for closed boxes. A face with a corner behind the camera is left out as well, so the
@@ -19,10 +20,8 @@
 
 use std::path::Path;
 
-use eh3d_phoenix_assembly3d::codes::{
-    FILE_TOO_LARGE, LIMIT_EXCEEDED, MODEL_UNREADABLE, STEP_EMPTY, STEP_INVALID, STEP_UNIT,
-};
-use eh3d_phoenix_assembly3d::{reach_nm, read_step, AssemblyError, StepError, StepSolid};
+use eh3d_phoenix_assembly3d::codes::{FILE_TOO_LARGE, MODEL_UNREADABLE};
+use eh3d_phoenix_assembly3d::{load_model, reach_nm, AssemblyError, PlacedShape, StepSolid};
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_rules::Lang;
 
@@ -267,6 +266,9 @@ pub struct Face {
     pub part: Option<usize>,
     /// True for a face of a component on the bottom side.
     pub bottom: bool,
+    /// `None` for a face of a box or of the board; for a triangle of the shape of a model, the
+    /// colour its file gives it, when it gives one.
+    pub shape: Option<Option<[u8; 3]>>,
 }
 
 /// The faces of the whole assembly.
@@ -335,6 +337,7 @@ fn flat_face(
         kind,
         part,
         bottom,
+        shape: None,
     }
 }
 
@@ -368,7 +371,49 @@ fn side_faces(
             kind,
             part,
             bottom,
+            shape: None,
         });
+    }
+}
+
+/// The triangles of the shape of a component, each as a face. A triangle with no area is left out.
+fn shape_faces(
+    shape: &PlacedShape,
+    height_scale: f64,
+    part: usize,
+    bottom: bool,
+    out: &mut Vec<Face>,
+) {
+    for (colour, triangles) in shape.parts() {
+        for triangle in triangles {
+            let points: Vec<V3> = triangle
+                .iter()
+                .map(|v| [mm(v[0]), mm(v[1]), mm(v[2]) * height_scale])
+                .collect();
+            let normal = cross(sub(points[1], points[0]), sub(points[2], points[0]));
+            if dot(normal, normal) <= 0.0 {
+                continue;
+            }
+            let normal = normalize(normal);
+            let kind = if normal[2] > 0.7 {
+                FaceKind::PartTop
+            } else if normal[2] < -0.7 {
+                FaceKind::PartBottom
+            } else {
+                FaceKind::PartSide
+            };
+            let centre = centre_of(&points);
+            out.push(Face {
+                points,
+                tris: vec![[0, 1, 2]],
+                normal,
+                centre,
+                kind,
+                part: Some(part),
+                bottom,
+                shape: Some(colour),
+            });
+        }
     }
 }
 
@@ -412,6 +457,10 @@ impl Model3d {
             );
         }
         for (index, part) in scene.parts.iter().enumerate() {
+            if let Some(shape) = &part.shape {
+                shape_faces(shape, scale, index, part.bottom, &mut faces);
+                continue;
+            }
             let plane =
                 counter_clockwise(part.corners.iter().map(|c| (mm(c.0), mm(c.1))).collect());
             let (low, high) = (mm(part.z_min) * scale, mm(part.z_max) * scale);
@@ -716,7 +765,8 @@ pub fn shade_colour(colour: [u8; 4], factor: f64) -> [u8; 4] {
 /// The colour of a face: the board has its own, a component has the colour of its side (a little
 /// lighter or darker by its reference), a component with a collision, one that is too tall and
 /// one that is outside the outline have the colours of those marks (in that order of priority),
-/// and what is selected has the colour of the selection. `shade` is the light on the face.
+/// and what is selected has the colour of the selection. A triangle of the shape of a model has the
+/// colour its file gives it, unless it is marked or selected. `shade` is the light on the face.
 pub fn face_colour(
     settings: &ViewerSettings,
     face: &Face,
@@ -735,6 +785,8 @@ pub fn face_colour(
         settings.colour("view3d_too_tall")
     } else if state.outside {
         settings.colour("view3d_outside")
+    } else if let Some(Some([r, g, b])) = face.shape {
+        [r, g, b, 255]
     } else {
         let side = if face.bottom {
             "view3d_bottom_part"
@@ -795,7 +847,7 @@ fn assembly_error(error: &AssemblyError) -> ViewError {
     ViewError::new(FILE_UNUSABLE, error.message(Lang::En))
 }
 
-/// Reads the STEP file that a table names, next to the table.
+/// Reads the model file (STEP or VRML) that a table names, next to the table.
 pub fn read_model(
     folder: &Path,
     name: &str,
@@ -809,17 +861,8 @@ pub fn read_model(
         return Err(AssemblyError::new(FILE_TOO_LARGE, name));
     }
     let bytes = std::fs::read(&path).map_err(unreadable)?;
-    let text = String::from_utf8_lossy(&bytes);
-    read_step(&text, asm.max_step_entities).map_err(|e| match e {
-        StepError::NotStep(d) | StepError::Syntax(d) => AssemblyError::new(STEP_INVALID, d),
-        StepError::Unit(d) => AssemblyError::new(STEP_UNIT, d),
-        StepError::NoGeometry => AssemblyError::new(STEP_EMPTY, ""),
-        StepError::TooMany(n) => {
-            AssemblyError::new(LIMIT_EXCEEDED, format!("more than {n} entities"))
-        }
-    })
+    load_model(name, &bytes, asm)
 }
-
 /// Reads the table of models from a file.
 pub fn load_table(path: &Path, asm: &AssemblySettings) -> Result<ModelTable, ViewError> {
     let unusable =
@@ -839,7 +882,7 @@ pub fn load_table(path: &Path, asm: &AssemblySettings) -> Result<ModelTable, Vie
     ModelTable::parse(&text, asm.max_components).map_err(|e| assembly_error(&e))
 }
 
-/// Builds the assembly of a board with a table of models. `resolve` reads the STEP files that the
+/// Builds the assembly of a board with a table of models. `resolve` reads the model files that the
 /// table names. A component whose footprint has no model is left out and a finding says so.
 pub fn assemble(
     board: &Board,
@@ -876,9 +919,41 @@ pub fn assemble_with_table_file(
 mod tests {
     use super::*;
     use crate::sample;
-    use eh3d_phoenix_assembly3d::{Part3d, PartSource};
+    use eh3d_phoenix_assembly3d::{Part3d, PartSource, Stand};
 
     const MM: i64 = 1_000_000;
+
+    #[test]
+    fn a_component_with_a_shape_is_drawn_by_its_triangles_in_their_colour() {
+        let wrl = b"#VRML V2.0 utf8\nShape { appearance Appearance { material Material \
+            { diffuseColor 1 0 0 } } geometry Box { size 1 1 1 } }\n";
+        let solid = load_model("part.wrl", wrl, &AssemblySettings::default()).unwrap();
+        let table = ModelTable::parse("footprint,model\nFP,part.wrl\n", 10).unwrap();
+        let mut scene = one_part();
+        scene.parts[0].shape = Some(PlacedShape {
+            model: solid.shape.unwrap(),
+            entry: table.entries["FP"].clone(),
+            stand: Stand {
+                bottom: false,
+                at: (0, 0),
+                rotation_udeg: 0,
+                thickness_nm: scene.thickness_nm,
+            },
+        });
+        let model = Model3d::from_scene(&scene, 1.0);
+        let shaped: Vec<&Face> = model.faces.iter().filter(|f| f.shape.is_some()).collect();
+        assert_eq!(shaped.len(), 12);
+        assert!(shaped
+            .iter()
+            .all(|f| f.shape == Some(Some([255, 0, 0])) && f.part == Some(0)));
+        // the board keeps its six faces and the box of the component is not drawn besides
+        assert_eq!(model.faces.len(), 18);
+        let state = PartState::default();
+        let plain = face_colour(&settings(), shaped[0], Some("R1"), state, false, 1.0);
+        assert_eq!(plain, [255, 0, 0, 255]);
+        let selected = face_colour(&settings(), shaped[0], Some("R1"), state, true, 1.0);
+        assert_eq!(selected, settings().colour("view3d_selected"));
+    }
 
     fn near(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
@@ -902,6 +977,7 @@ mod tests {
             z_min: z.0,
             z_max: z.1,
             source: PartSource::Table,
+            shape: None,
         }
     }
 

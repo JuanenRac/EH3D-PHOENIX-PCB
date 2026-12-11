@@ -102,6 +102,8 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | Router | config/route.cfg | max_expansions | 3000000 |
 | 3D assembly | config/assembly3d.cfg | max_file_bytes | 16777216 |
 | 3D assembly | config/assembly3d.cfg | max_step_entities | 2000000 |
+| 3D assembly | config/assembly3d.cfg | max_model_triangles | 100000 |
+| 3D assembly | config/assembly3d.cfg | max_scene_triangles | 600000 |
 | Own corpus | config/corpus.cfg | max_file_bytes | 8388608 |
 | Own corpus | config/corpus.cfg | max_entries | 2000 |
 | Own corpus | config/corpus.cfg | max_depth | 8 |

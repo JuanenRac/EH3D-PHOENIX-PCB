@@ -22,12 +22,13 @@ use std::collections::BTreeMap;
 use eh3d_phoenix_board::{Board, Side};
 
 use crate::codes::{
-    AssemblyError, Finding, Severity, LIMIT_EXCEEDED, MODEL_MISSING, STEP_REPLACED,
-    THICKNESS_DEFAULT,
+    AssemblyError, Finding, Severity, LIMIT_EXCEEDED, MODEL_MISSING, MODEL_PARTIAL,
+    MODEL_UNVERIFIED, STEP_REPLACED, THICKNESS_DEFAULT,
 };
 use crate::geom::{rect_corners, rotate, P};
 use crate::models::{ModelEntry, ModelSource, ModelTable};
 use crate::settings::AssemblySettings;
+use crate::shape::{footprint_bounds, note_details, PlacedShape, Stand};
 use crate::step::{SolidKind, StepSolid};
 
 /// Where the box of a component comes from.
@@ -39,6 +40,10 @@ pub enum PartSource {
     StepBox,
     /// A STEP file replaced by its enclosing box.
     StepEnclosing(SolidKind),
+    /// A STEP file read with its shape.
+    StepShape,
+    /// A VRML file read with its shape.
+    VrmlShape,
 }
 
 /// A component of the scene.
@@ -58,6 +63,8 @@ pub struct Part3d {
     pub z_max: i64,
     /// Where the box comes from.
     pub source: PartSource,
+    /// The real shape, when the model file gave one; the box encloses it.
+    pub shape: Option<PlacedShape>,
 }
 
 impl Part3d {
@@ -94,43 +101,78 @@ pub fn millimetres(nm: i64) -> String {
     format!("{sign}{}.{:06}", a / 1_000_000, a % 1_000_000)
 }
 
-/// The box of a model, least and greatest corner in nanometres, before it is placed.
+/// The box of a model before it is placed, and its shape when the file gave one.
+struct Loaded {
+    min: [i64; 3],
+    max: [i64; 3],
+    source: PartSource,
+    shape: Option<std::sync::Arc<eh3d_model3d::Model>>,
+}
+
+/// What the reading of a model file left out or cannot promise, as findings.
+fn model_findings(name: &str, solid: &StepSolid, findings: &mut Vec<Finding>) {
+    if !matches!(solid.kind, SolidKind::Box | SolidKind::Mesh) {
+        let mut detail = format!("{:?}", solid.kind);
+        if !solid.unknown.is_empty() {
+            detail.push_str(&format!(" ({})", solid.unknown.join(", ")));
+        }
+        if let Some(reason) = &solid.refusal {
+            detail.push_str(&format!(": {reason}"));
+        }
+        findings.push(Finding::new(
+            STEP_REPLACED,
+            Severity::Warning,
+            Some(name),
+            detail,
+        ));
+    }
+    if let Some(model) = &solid.shape {
+        let (left_out, unverified) = note_details(model);
+        if !left_out.is_empty() {
+            findings.push(Finding::new(
+                MODEL_PARTIAL,
+                Severity::Warning,
+                Some(name),
+                left_out.join(", "),
+            ));
+        }
+        if !unverified.is_empty() {
+            findings.push(Finding::new(
+                MODEL_UNVERIFIED,
+                Severity::Info,
+                Some(name),
+                unverified.join(", "),
+            ));
+        }
+    }
+}
+
 fn model_box(
     entry: &ModelEntry,
     cache: &mut BTreeMap<String, Option<StepSolid>>,
     findings: &mut Vec<Finding>,
     resolve: &mut dyn FnMut(&str) -> Result<StepSolid, AssemblyError>,
-) -> Option<([i64; 3], [i64; 3], PartSource)> {
+) -> Option<Loaded> {
     match &entry.source {
         ModelSource::Box {
             length_nm,
             width_nm,
             height_nm,
-        } => {
-            let min = [-(length_nm / 2), -(width_nm / 2), 0];
-            let max = [
+        } => Some(Loaded {
+            min: [-(length_nm / 2), -(width_nm / 2), 0],
+            max: [
                 length_nm - length_nm / 2,
                 width_nm - width_nm / 2,
                 *height_nm,
-            ];
-            Some((min, max, PartSource::Table))
-        }
+            ],
+            source: PartSource::Table,
+            shape: None,
+        }),
         ModelSource::File(name) => {
             if !cache.contains_key(name) {
                 let solid = match resolve(name) {
                     Ok(solid) => {
-                        if solid.kind != SolidKind::Box {
-                            let mut detail = format!("{:?}", solid.kind);
-                            if !solid.unknown.is_empty() {
-                                detail.push_str(&format!(" ({})", solid.unknown.join(", ")));
-                            }
-                            findings.push(Finding::new(
-                                STEP_REPLACED,
-                                Severity::Warning,
-                                Some(name),
-                                detail,
-                            ));
-                        }
+                        model_findings(name, &solid, findings);
                         Some(solid)
                     }
                     Err(error) => {
@@ -146,18 +188,27 @@ fn model_box(
                 cache.insert(name.clone(), solid);
             }
             let solid = cache.get(name)?.as_ref()?;
-            let source = if solid.kind == SolidKind::Box {
-                PartSource::StepBox
-            } else {
-                PartSource::StepEnclosing(solid.kind)
+            let vrml = solid
+                .shape
+                .as_ref()
+                .is_some_and(|m| m.format == eh3d_model3d::Format::Vrml);
+            let source = match solid.kind {
+                SolidKind::Box => PartSource::StepBox,
+                SolidKind::Mesh if vrml => PartSource::VrmlShape,
+                SolidKind::Mesh => PartSource::StepShape,
+                other => PartSource::StepEnclosing(other),
             };
-            Some((solid.min, solid.max, source))
+            Some(Loaded {
+                min: solid.min,
+                max: solid.max,
+                source,
+                shape: solid.shape.clone(),
+            })
         }
     }
 }
-
 /// Builds the scene. `thickness_nm` is the thickness of the stack-up when there is one;
-/// `resolve` reads a STEP file by the name written in the table.
+/// `resolve` reads a model file by the name written in the table.
 pub fn build_scene(
     board: &Board,
     thickness_nm: Option<i64>,
@@ -191,6 +242,7 @@ pub fn build_scene(
     let mut cache: BTreeMap<String, Option<StepSolid>> = BTreeMap::new();
     let mut without_model: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut parts = Vec::new();
+    let (mut triangles, mut over_budget) = (0usize, 0usize);
     for component in board.components.values() {
         let footprint = board
             .footprints
@@ -204,16 +256,13 @@ pub fn build_scene(
                 .push(component.refdes.clone());
             continue;
         };
-        let Some((min, max, source)) = model_box(entry, &mut cache, &mut findings, &mut *resolve)
-        else {
+        let Some(loaded) = model_box(entry, &mut cache, &mut findings, &mut *resolve) else {
             continue;
         };
-        // the box of the model turned by the table and moved by it, on the footprint
-        let turn = i64::from(entry.quarter_turns) * 90_000_000;
-        let c0 = rotate((min[0], min[1]), turn);
-        let c1 = rotate((max[0], max[1]), turn);
-        let mut lo = (c0.0.min(c1.0) + entry.dx_nm, c0.1.min(c1.1) + entry.dy_nm);
-        let mut hi = (c0.0.max(c1.0) + entry.dx_nm, c0.1.max(c1.1) + entry.dy_nm);
+        // the box of the model as the table puts it on the footprint
+        let (min, max) = footprint_bounds(entry, loaded.min, loaded.max, loaded.shape.as_deref());
+        let mut lo = (min[0], min[1]);
+        let mut hi = (max[0], max[1]);
         let bottom = component.side == Side::Bottom;
         if bottom {
             let (a, b) = (-hi.0, -lo.0);
@@ -227,12 +276,30 @@ pub fn build_scene(
             let turned = rotate(*corner, angle);
             *corner = (turned.0 + at.0, turned.1 + at.1);
         }
-        let (z_low, z_high) = (min[2] + entry.dz_nm, max[2] + entry.dz_nm);
+        let (z_low, z_high) = (min[2], max[2]);
         let (z_min, z_max) = if bottom {
             (-z_high, -z_low)
         } else {
             (thickness + z_low, thickness + z_high)
         };
+        let shape = loaded.shape.and_then(|model| {
+            let count = model.triangle_count();
+            if triangles.saturating_add(count) > settings.max_scene_triangles {
+                over_budget += 1;
+                return None;
+            }
+            triangles += count;
+            Some(PlacedShape {
+                model,
+                entry: entry.clone(),
+                stand: Stand {
+                    bottom,
+                    at,
+                    rotation_udeg: angle,
+                    thickness_nm: thickness,
+                },
+            })
+        });
         parts.push(Part3d {
             reference: component.refdes.clone(),
             footprint,
@@ -240,8 +307,20 @@ pub fn build_scene(
             corners,
             z_min,
             z_max,
-            source,
+            source: loaded.source,
+            shape,
         });
+    }
+    if over_budget > 0 {
+        findings.push(Finding::new(
+            LIMIT_EXCEEDED,
+            Severity::Warning,
+            None,
+            format!(
+                "{over_budget} components are shown as boxes: more than {} triangles in the scene",
+                settings.max_scene_triangles
+            ),
+        ));
     }
     for (footprint, mut references) in without_model {
         references.sort();

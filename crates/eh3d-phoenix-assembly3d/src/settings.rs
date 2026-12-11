@@ -34,6 +34,12 @@ pub struct AssemblySettings {
     pub max_file_bytes: u64,
     /// The most entities of a STEP file.
     pub max_step_entities: usize,
+    /// The most triangles of the shape of one model file.
+    pub max_model_triangles: usize,
+    /// The most triangles of the shapes of all the components; the ones past it are boxes.
+    pub max_scene_triangles: usize,
+    /// The nanometres of one unit of a VRML file.
+    pub vrml_unit_nm: i64,
     /// The prefixes of the references of connectors, for the artifact `outline2d`.
     pub connector_prefixes: Vec<String>,
     /// How near the side of the board a connector must come to need an opening, in nanometres.
@@ -51,6 +57,9 @@ impl Default for AssemblySettings {
             max_findings: 1_000,
             max_file_bytes: 16 * 1024 * 1024,
             max_step_entities: 2_000_000,
+            max_model_triangles: 100_000,
+            max_scene_triangles: 600_000,
+            vrml_unit_nm: 2_540_000,
             connector_prefixes: vec!["J".to_owned(), "CN".to_owned(), "X".to_owned()],
             connector_edge_nm: 3_000_000,
         }
@@ -96,6 +105,13 @@ impl AssemblySettings {
                 "max_findings" => s.max_findings = value.parse().map_err(|_| bad())?,
                 "max_file_bytes" => s.max_file_bytes = value.parse().map_err(|_| bad())?,
                 "max_step_entities" => s.max_step_entities = value.parse().map_err(|_| bad())?,
+                "max_model_triangles" => {
+                    s.max_model_triangles = value.parse().map_err(|_| bad())?
+                }
+                "max_scene_triangles" => {
+                    s.max_scene_triangles = value.parse().map_err(|_| bad())?
+                }
+                "vrml_unit_nm" => s.vrml_unit_nm = value.parse().map_err(|_| bad())?,
                 "connector_prefixes" => {
                     let prefixes: Vec<String> = value
                         .split(',')
@@ -145,6 +161,15 @@ impl AssemblySettings {
         }
         if self.max_file_bytes == 0 || self.max_step_entities == 0 {
             return fail("max_file_bytes and max_step_entities must be above 0");
+        }
+        if self.max_model_triangles == 0 || self.max_model_triangles > 5_000_000 {
+            return fail("max_model_triangles must be from 1 to 5000000");
+        }
+        if self.max_scene_triangles > 20_000_000 {
+            return fail("max_scene_triangles must be from 0 to 20000000");
+        }
+        if self.vrml_unit_nm <= 0 || self.vrml_unit_nm > 1_000_000_000 {
+            return fail("vrml_unit_nm must be above 0 and at most 1000000000");
         }
         Ok(())
     }

@@ -196,6 +196,7 @@ mod tests {
             z_min: z.0,
             z_max: z.1,
             source: PartSource::Table,
+            shape: None,
         }
     }
 

@@ -348,7 +348,11 @@ impl View3dUi {
             let edge = Stroke::new(2.0, rgba(settings.colour("view3d_selected")));
             for projected in frame
                 .iter()
-                .filter(|f| model.faces[f.face].part == Some(index))
+                // the triangles of a shape are not outlined one by one: their colour shows them
+                .filter(|f| {
+                    let face = &model.faces[f.face];
+                    face.part == Some(index) && face.shape.is_none()
+                })
             {
                 let line: Vec<Pos2> = projected.points.iter().map(|p| at(*p)).collect();
                 painter.add(egui::Shape::closed_line(line, edge));

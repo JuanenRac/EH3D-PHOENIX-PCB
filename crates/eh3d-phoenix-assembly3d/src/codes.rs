@@ -47,6 +47,12 @@ pub const INPUT_UNREADABLE: &str = "PHOENIX-3D-016";
 pub const LIMIT_EXCEEDED: &str = "PHOENIX-3D-017";
 /// The export is a simplified model.
 pub const EXPORT_SIMPLIFIED: &str = "PHOENIX-3D-018";
+/// A model file (VRML, or the shape of a model) is not valid.
+pub const MODEL_INVALID: &str = "PHOENIX-3D-019";
+/// Part of a model file was not read.
+pub const MODEL_PARTIAL: &str = "PHOENIX-3D-020";
+/// Something of a model has only been checked against files made for the tests.
+pub const MODEL_UNVERIFIED: &str = "PHOENIX-3D-021";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -283,6 +289,45 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "エクスポートは簡略化モデルです",
             "导出的是简化模型",
             "A exportação é um modelo simplificado",
+        ],
+    ),
+    (
+        MODEL_INVALID,
+        [
+            "3D model file is not valid",
+            "El archivo del modelo 3D no es válido",
+            "Die 3D-Modelldatei ist ungültig",
+            "Le fichier du modèle 3D n'est pas valide",
+            "Il file del modello 3D non è valido",
+            "3Dモデルファイルが無効です",
+            "3D模型文件无效",
+            "O ficheiro do modelo 3D não é válido",
+        ],
+    ),
+    (
+        MODEL_PARTIAL,
+        [
+            "Part of the 3D model was not read",
+            "Parte del modelo 3D no se ha leído",
+            "Ein Teil des 3D-Modells wurde nicht gelesen",
+            "Une partie du modèle 3D n'a pas été lue",
+            "Una parte del modello 3D non è stata letta",
+            "3Dモデルの一部を読み込めませんでした",
+            "3D模型的一部分未被读取",
+            "Parte do modelo 3D não foi lida",
+        ],
+    ),
+    (
+        MODEL_UNVERIFIED,
+        [
+            "Read, but only checked against test files",
+            "Leído, pero solo comprobado con archivos de prueba",
+            "Gelesen, aber nur mit Testdateien geprüft",
+            "Lu, mais vérifié seulement avec des fichiers de test",
+            "Letto, ma verificato solo con file di prova",
+            "読み込みましたが、テスト用ファイルでのみ確認済みです",
+            "已读取，但仅用测试文件验证过",
+            "Lido, mas verificado apenas com ficheiros de teste",
         ],
     ),
 ];

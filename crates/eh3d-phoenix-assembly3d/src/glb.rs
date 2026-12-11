@@ -17,6 +17,10 @@
 //! give the same bytes. The faces of the top and the bottom are cut into triangles by ear clipping, so
 //! a prism may be concave; it cannot have holes (the drilled holes are not in the file), and a prism
 //! that crosses itself is refused.
+//!
+//! A component with the shape of its model file is written, after the prisms, as one node whose mesh
+//! has one primitive for each colour of the model ([`ShapeNode`]); its materials are named
+//! `colour_rrggbb`, with the colour of the file turned to the linear values that glTF uses.
 
 use std::collections::BTreeMap;
 
@@ -292,6 +296,122 @@ fn bounds(positions: &[f32]) -> ([f32; 3], [f32; 3]) {
     (lo, hi)
 }
 
+/// The triangles of one colour: the colour (or none) and the corners of each triangle, in nanometres.
+pub type Coloured = (Option<[u8; 3]>, Vec<[[i64; 3]; 3]>);
+
+/// A component with the shape of its model file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapeNode {
+    /// The name of the node.
+    pub name: String,
+    /// Its triangles by colour.
+    pub parts: Vec<Coloured>,
+}
+
+/// The mesh of a list of triangles, each with its own corners and its flat normal.
+fn mesh_of_triangles(triangles: &[[[i64; 3]; 3]]) -> Result<Mesh, GlbError> {
+    let count = u32::try_from(triangles.len().saturating_mul(3)).map_err(|_| GlbError::TooLarge)?;
+    let mut m = Mesh {
+        positions: Vec::with_capacity(count as usize * 3),
+        normals: Vec::with_capacity(count as usize * 3),
+        indices: (0..count).collect(),
+    };
+    for t in triangles {
+        // glTF: x = x, y = height, z = -y of the board
+        let [a, b, c] = t.map(|p| [metres(p[0]), metres(p[2]), -metres(p[1])]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let normal = if length > 0.0 && length.is_finite() {
+            [n[0] / length, n[1] / length, n[2] / length]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        for p in [a, b, c] {
+            m.positions.extend(p);
+            m.normals.extend(normal);
+        }
+    }
+    Ok(m)
+}
+
+/// A value of a colour of a screen as the linear value of glTF.
+fn linear(value: u8) -> f64 {
+    let c = f64::from(value) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn material(name: &str, c: [f64; 4]) -> Value {
+    json!({
+        "name": name,
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [c[0], c[1], c[2], c[3]],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.8
+        },
+        "alphaMode": if c[3] < 1.0 { "BLEND" } else { "OPAQUE" },
+        "doubleSided": false
+    })
+}
+
+/// The binary chunk with its views and accessors.
+#[derive(Default)]
+struct Buffer {
+    bin: Vec<u8>,
+    views: Vec<Value>,
+    accessors: Vec<Value>,
+}
+
+impl Buffer {
+    fn view(&mut self, bytes: Vec<u8>, target: u32) -> usize {
+        pad4(&mut self.bin, 0);
+        let offset = self.bin.len();
+        let length = bytes.len();
+        self.bin.extend(bytes);
+        self.views.push(
+            json!({"buffer": 0, "byteOffset": offset, "byteLength": length, "target": target}),
+        );
+        self.views.len() - 1
+    }
+
+    /// Adds a mesh and gives the primitive that draws it with a material.
+    fn primitive(&mut self, mesh: &Mesh, material: usize) -> Value {
+        let vertex_count = mesh.positions.len() / 3;
+        let (lo, hi) = bounds(&mesh.positions);
+        let pos_bytes: Vec<u8> = mesh
+            .positions
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let nor_bytes: Vec<u8> = mesh.normals.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let idx_bytes: Vec<u8> = mesh.indices.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let pv = self.view(pos_bytes, 34962);
+        let nv = self.view(nor_bytes, 34962);
+        let iv = self.view(idx_bytes, 34963);
+        let base = self.accessors.len();
+        self.accessors.push(json!({"bufferView": pv, "componentType": 5126, "count": vertex_count, "type": "VEC3", "min": lo, "max": hi}));
+        self.accessors.push(
+            json!({"bufferView": nv, "componentType": 5126, "count": vertex_count, "type": "VEC3"}),
+        );
+        self.accessors.push(json!({"bufferView": iv, "componentType": 5125, "count": mesh.indices.len(), "type": "SCALAR"}));
+        json!({
+            "attributes": {"POSITION": base, "NORMAL": base + 1},
+            "indices": base + 2,
+            "material": material,
+            "mode": 4
+        })
+    }
+}
+
 /// Write the prisms as a GLB file with the colours of `profile` (see [`parse_profile`]). `metadata`
 /// is kept in `asset.extras.metadata` (text only, in the order of its keys): the caller decides what
 /// goes there, and a date or a host is the caller's choice.
@@ -300,13 +420,33 @@ pub fn prisms_glb(
     profile: &BTreeMap<String, [f64; 4]>,
     metadata: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>, GlbError> {
+    prisms_and_shapes_glb(prisms, &[], profile, metadata)
+}
+
+/// [`prisms_glb`] with the components that have a shape after the prisms.
+pub fn prisms_and_shapes_glb(
+    prisms: &[Prism],
+    shapes: &[ShapeNode],
+    profile: &BTreeMap<String, [f64; 4]>,
+    metadata: &BTreeMap<String, String>,
+) -> Result<Vec<u8>, GlbError> {
     let mut seen = std::collections::BTreeSet::new();
-    for prism in prisms {
-        if !seen.insert(crate::prism::safe_name(&prism.name)) {
-            return Err(GlbError::DuplicateName(prism.name.clone()));
+    let names = prisms
+        .iter()
+        .map(|p| &p.name)
+        .chain(shapes.iter().map(|s| &s.name));
+    for name in names {
+        if !seen.insert(crate::prism::safe_name(name)) {
+            return Err(GlbError::DuplicateName(name.clone()));
         }
     }
     let mut roles: Vec<&'static str> = prisms.iter().map(|p| role_of(&p.name)).collect();
+    if shapes
+        .iter()
+        .any(|s| s.parts.iter().any(|(colour, _)| colour.is_none()))
+    {
+        roles.push("part");
+    }
     roles.sort_unstable();
     roles.dedup();
     let mut materials = Vec::new();
@@ -315,65 +455,29 @@ pub fn prisms_glb(
             .get(*role)
             .or_else(|| profile.get("part"))
             .ok_or_else(|| GlbError::Profile(0, "the role part is needed".to_owned()))?;
-        materials.push(json!({
-            "name": role,
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [c[0], c[1], c[2], c[3]],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.8
-            },
-            "alphaMode": if c[3] < 1.0 { "BLEND" } else { "OPAQUE" },
-            "doubleSided": false
-        }));
+        materials.push(material(role, *c));
     }
-    let mut bin: Vec<u8> = Vec::new();
-    let mut views = Vec::new();
-    let mut accessors = Vec::new();
+    let mut colours: BTreeMap<[u8; 3], usize> = BTreeMap::new();
+    for colour in shapes.iter().flat_map(|s| &s.parts).filter_map(|p| p.0) {
+        colours.entry(colour).or_insert_with(|| {
+            let [r, g, b] = colour;
+            let name = format!("colour_{r:02x}{g:02x}{b:02x}");
+            materials.push(material(&name, [linear(r), linear(g), linear(b), 1.0]));
+            materials.len() - 1
+        });
+    }
+    let mut buffer = Buffer::default();
     let mut meshes = Vec::new();
     let mut nodes = Vec::new();
     let mut node_ids = Vec::new();
-    for (i, prism) in prisms.iter().enumerate() {
+    for prism in prisms {
         let mesh = mesh_of(prism)?;
-        let vertex_count = mesh.positions.len() / 3;
-        let (lo, hi) = bounds(&mesh.positions);
-        let mut add_view = |bin: &mut Vec<u8>, bytes: Vec<u8>, target: u32| -> usize {
-            pad4(bin, 0);
-            let offset = bin.len();
-            let length = bytes.len();
-            bin.extend(bytes);
-            views.push(
-                json!({"buffer": 0, "byteOffset": offset, "byteLength": length, "target": target}),
-            );
-            views.len() - 1
-        };
-        let pos_bytes: Vec<u8> = mesh
-            .positions
-            .iter()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
-        let nor_bytes: Vec<u8> = mesh.normals.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let idx_bytes: Vec<u8> = mesh.indices.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let pv = add_view(&mut bin, pos_bytes, 34962);
-        let nv = add_view(&mut bin, nor_bytes, 34962);
-        let iv = add_view(&mut bin, idx_bytes, 34963);
-        let base = accessors.len();
-        accessors.push(json!({"bufferView": pv, "componentType": 5126, "count": vertex_count, "type": "VEC3", "min": lo, "max": hi}));
-        accessors.push(
-            json!({"bufferView": nv, "componentType": 5126, "count": vertex_count, "type": "VEC3"}),
-        );
-        accessors.push(json!({"bufferView": iv, "componentType": 5125, "count": mesh.indices.len(), "type": "SCALAR"}));
         let role = role_of(&prism.name);
         let material = roles.iter().position(|r| *r == role).unwrap_or(0);
         let name = crate::prism::safe_name(&prism.name);
-        meshes.push(json!({
-            "name": name,
-            "primitives": [{
-                "attributes": {"POSITION": base, "NORMAL": base + 1},
-                "indices": base + 2,
-                "material": material,
-                "mode": 4
-            }]
-        }));
+        let primitive = buffer.primitive(&mesh, material);
+        let i = meshes.len();
+        meshes.push(json!({"name": name, "primitives": [primitive]}));
         nodes.push(json!({
             "name": name,
             "mesh": i,
@@ -381,6 +485,33 @@ pub fn prisms_glb(
         }));
         node_ids.push(i);
     }
+    for shape in shapes {
+        let mut primitives = Vec::new();
+        for (colour, triangles) in shape.parts.iter().filter(|p| !p.1.is_empty()) {
+            let material = match colour {
+                Some(c) => colours.get(c).copied().unwrap_or(0),
+                None => roles.iter().position(|r| *r == "part").unwrap_or(0),
+            };
+            primitives.push(buffer.primitive(&mesh_of_triangles(triangles)?, material));
+        }
+        let name = crate::prism::safe_name(&shape.name);
+        if primitives.is_empty() {
+            return Err(GlbError::Degenerate(name));
+        }
+        let i = meshes.len();
+        meshes.push(json!({"name": name, "primitives": primitives}));
+        nodes.push(json!({
+            "name": name,
+            "mesh": i,
+            "extras": {"id": format!("phoenix:{name}"), "role": "part"}
+        }));
+        node_ids.push(i);
+    }
+    let Buffer {
+        mut bin,
+        views,
+        accessors,
+    } = buffer;
     pad4(&mut bin, 0);
     let mut extras = Map::new();
     extras.insert("profile".to_owned(), Value::from(PROFILE));

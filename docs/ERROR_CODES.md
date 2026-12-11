@@ -1431,7 +1431,10 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-3D-015 | The output file exists or cannot be written | a file named by `--obj`, `--step` or `--json-file` that exists, is named twice or cannot be created (nothing is written then) |
 | PHOENIX-3D-016 | An input file cannot be read | the board, the table of models, a stack-up or a settings file that cannot be opened or read |
 | PHOENIX-3D-017 | A limit of the assembly was exceeded | more components than `max_components`, more entities in a STEP file than `max_step_entities`, or more findings of one kind than `max_findings` (the rest are counted, not listed) |
-| PHOENIX-3D-018 | The export is a simplified model | information: the OBJ and STEP files hold boxes and the prism of the board, not the copper, the pads, the holes or the real shape of the parts |
+| PHOENIX-3D-018 | The export is a simplified model | information: the files hold the prism of the board and not the copper, the pads or the holes; the STEP file has the components as boxes, the OBJ and glTF files have their shapes when they were read |
+| PHOENIX-3D-019 | 3D model file is not valid | a VRML file that is damaged or has no face to show; its components are left out |
+| PHOENIX-3D-020 | Part of the 3D model was not read | warning: textures, nodes or faces of a VRML file that were left out; the rest is shown |
+| PHOENIX-3D-021 | Read, but only checked against test files | information: parts of a STEP assembly moved to their places, or swept surfaces |
 
 ## DXF (`eh3d-phoenix-dxf`, `src/codes.rs`)
 

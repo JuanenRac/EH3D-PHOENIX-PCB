@@ -5,7 +5,7 @@
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The command `assembly3d`: the board and its components as a 3D scene made of the models of a
-//! table, with the checks of collisions and height, and a simplified OBJ and STEP export.
+//! table, with the checks of collisions and height, and a simplified OBJ, glTF and STEP export.
 //!
 //! Exit codes: 0 done, 1 a check found an error (two components collide or one is too tall), 2
 //! the arguments or the input are unusable. Nothing is written unless `--obj`, `--step` or
@@ -17,12 +17,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_assembly3d::codes::{
-    FILE_TOO_LARGE, INPUT_UNREADABLE, LIMIT_EXCEEDED, MODEL_UNREADABLE, OPTION_INVALID,
-    OUTPUT_FAILED, STEP_EMPTY, STEP_INVALID, STEP_UNIT,
+    FILE_TOO_LARGE, INPUT_UNREADABLE, MODEL_UNREADABLE, OPTION_INVALID, OUTPUT_FAILED,
 };
 use eh3d_phoenix_assembly3d::{
-    build_scene, check_scene, export_note, read_step, scene_glb, scene_json, scene_obj, scene_step,
-    scene_text, AssemblyError, AssemblySettings, ModelTable, Severity, StepError, StepSolid,
+    build_scene, check_scene, export_note, load_model, scene_glb, scene_json, scene_obj,
+    scene_step, scene_text, AssemblyError, AssemblySettings, ModelTable, Severity, StepSolid,
 };
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_stackup::StackupJob;
@@ -36,21 +35,24 @@ pub(crate) const USAGE: &str = "\
 phoenix assembly3d [--config FILE] --models FILE [--stackup FILE] [--obj FILE] [--step FILE] [--glb FILE]
                    [--json-file FILE] [--json] [--lang CODE] <board>
 
-  assembly3d    the board with the thickness of its stack-up and each component as a box, from the
-                model that a table gives to each footprint (a STEP file next to the table, or a
-                box written in the table); a STEP file that is not a plain box is replaced by the
-                box that encloses it with a finding, a footprint without a model is left out with
-                a finding and no model is ever made up. It checks the boxes for collisions, the
-                height of the components and the components that leave the outline. A prototype
-                that has been tried on files made by the tests only. --glb writes a binary glTF
-                (profile phoenix-board-glb/1, prisms without holes). Without --obj, --step, --glb
+  assembly3d    the board with the thickness of its stack-up and each component from the model
+                that a table gives to its footprint (a STEP or VRML 2.0 (.wrl) file next to the
+                table, or a box written in the table). The shape of a model is read with its
+                colours and, for a STEP assembly, with every part in its place; a STEP shape that
+                cannot be read is replaced by the box that encloses it with a finding, a footprint
+                without a model is left out with a finding and no model is ever made up. It checks
+                the boxes of the components for collisions, their height and whether they leave
+                the outline. A prototype that has been tried on files made by the tests only.
+                --obj and --glb write the shapes (OBJ with no colours; --glb a binary glTF, profile
+                phoenix-board-glb/1, prisms without holes), --step writes boxes. Without --obj, --step, --glb
                 and --json-file nothing is written; each of them writes a new file (an existing file
                 is never replaced and none is written when one exists). --json prints the JSON
                 on the screen instead of the text
   --config      the thickness, tolerances and limits (default: config/assembly3d.cfg when it
                 exists)
-  --models      the table of models: a CSV with the columns footprint, model, dx_mm, dy_mm, dz_mm
-                and rot_z_deg
+  --models      the table of models: a CSV with the columns footprint and model and, when wanted,
+                dx_mm, dy_mm, dz_mm, rot_x_deg, rot_y_deg, rot_z_deg, scale, scale_x, scale_y and
+                scale_z (scaled, then turned around x, y and z, then moved)
   --stackup     a stack-up job file (the file of `phoenix stackup`) for the thickness of the board
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -150,7 +152,7 @@ pub(crate) fn load_settings(path: Option<&str>) -> Result<AssemblySettings, Asse
     }
 }
 
-/// Reads the STEP file that the table names, next to the table.
+/// Reads the model file (STEP or VRML) that the table names, next to the table.
 pub(crate) fn read_model(
     folder: &Path,
     name: &str,
@@ -158,17 +160,8 @@ pub(crate) fn read_model(
 ) -> Result<StepSolid, AssemblyError> {
     let path: PathBuf = folder.join(name);
     let bytes = read_limited(&path, settings.max_file_bytes, MODEL_UNREADABLE)?;
-    let text = String::from_utf8_lossy(&bytes);
-    read_step(&text, settings.max_step_entities).map_err(|e| match e {
-        StepError::NotStep(d) | StepError::Syntax(d) => AssemblyError::new(STEP_INVALID, d),
-        StepError::Unit(d) => AssemblyError::new(STEP_UNIT, d),
-        StepError::NoGeometry => AssemblyError::new(STEP_EMPTY, ""),
-        StepError::TooMany(n) => {
-            AssemblyError::new(LIMIT_EXCEEDED, format!("more than {n} entities"))
-        }
-    })
+    load_model(name, &bytes, settings)
 }
-
 fn fail(err: &mut dyn Write, error: &AssemblyError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
     2

@@ -861,6 +861,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-model3d"
+version = "0.1.6"
+
+[[package]]
 name = "eh3d-parser-common"
 version = "0.1.6"
 
@@ -882,6 +886,7 @@ dependencies = [
 name = "eh3d-phoenix-assembly3d"
 version = "0.2.3"
 dependencies = [
+ "eh3d-model3d",
  "eh3d-phoenix-board",
  "eh3d-phoenix-bom",
  "eh3d-phoenix-model",

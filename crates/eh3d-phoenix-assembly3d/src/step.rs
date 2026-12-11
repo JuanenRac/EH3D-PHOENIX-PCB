@@ -34,6 +34,8 @@ pub enum SolidKind {
     Curved,
     /// Something this reader does not know: the box of the points of the file.
     Approximate,
+    /// The shape was read as triangles: the box is the box of the shape.
+    Mesh,
 }
 
 /// The box that encloses the solid of a STEP file.
@@ -47,6 +49,10 @@ pub struct StepSolid {
     pub kind: SolidKind,
     /// The entity names this reader does not know, when the kind is approximate.
     pub unknown: Vec<String>,
+    /// The real shape, when it was read (see [`crate::shape::load_model`]).
+    pub shape: Option<std::sync::Arc<eh3d_model3d::Model>>,
+    /// Why the shape could not be read, when the box stands in for it.
+    pub refusal: Option<String>,
 }
 
 /// Why a STEP file could not be read.
@@ -489,6 +495,8 @@ pub fn read_step(text: &str, max_entities: usize) -> Result<StepSolid, StepError
         max,
         kind,
         unknown: unknown.into_iter().collect(),
+        shape: None,
+        refusal: None,
     })
 }
 

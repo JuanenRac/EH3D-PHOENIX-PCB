@@ -21,6 +21,8 @@ pub fn source_name(source: PartSource) -> String {
         PartSource::Table => "table".to_owned(),
         PartSource::StepBox => "step_box".to_owned(),
         PartSource::StepEnclosing(kind) => format!("step_enclosing_{kind:?}").to_ascii_lowercase(),
+        PartSource::StepShape => "step_shape".to_owned(),
+        PartSource::VrmlShape => "vrml_shape".to_owned(),
     }
 }
 

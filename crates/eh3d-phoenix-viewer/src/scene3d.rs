@@ -117,6 +117,7 @@ mod tests {
                 z_min: 1_600_000,
                 z_max: 6_600_000,
                 source: PartSource::Table,
+                shape: None,
             }],
             findings: Vec::new(),
         }

@@ -5,14 +5,16 @@
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The table that says which model a footprint has: a CSV file with a header line and the
-//! columns `footprint`, `model`, `dx_mm`, `dy_mm`, `dz_mm` and `rot_z_deg`.
+//! columns `footprint` and `model` and, when they are wanted, `dx_mm`, `dy_mm`, `dz_mm`,
+//! `rot_x_deg`, `rot_y_deg`, `rot_z_deg`, `scale`, `scale_x`, `scale_y` and `scale_z`.
 //!
-//! `model` is the name of a STEP file, relative to the folder of the table (no absolute path and
-//! no `..`), or `box:LxWxH` in millimetres, a plain box that the user gives (centred on the
-//! origin of the footprint in the board plane, standing on the board from height 0). `dx_mm`,
-//! `dy_mm` and `dz_mm` move the model, and `rot_z_deg` turns it around the vertical axis of the
-//! footprint before it is moved; it must be a multiple of 90, so that the box stays exact. Each
-//! of the four may be left empty for 0.
+//! `model` is the name of a STEP or VRML 2.0 (`.wrl`) file, relative to the folder of the table
+//! (no absolute path and no `..`), or `box:LxWxH` in millimetres, a plain box that the user gives
+//! (centred on the origin of the footprint in the board plane, standing on the board from height
+//! 0). The model is first scaled (`scale` for the three axes, or `scale_x`, `scale_y` and
+//! `scale_z`, which win over it; empty for 1), then turned around the x, the y and the z axis of
+//! the footprint by `rot_x_deg`, `rot_y_deg` and `rot_z_deg` (counter-clockwise seen from the end
+//! of the axis; empty for 0) and then moved by `dx_mm`, `dy_mm` and `dz_mm` (empty for 0).
 
 use std::collections::BTreeMap;
 
@@ -24,7 +26,7 @@ use crate::step::decimal_to_nm;
 /// Where the geometry of a model comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelSource {
-    /// A STEP file, by the name written in the table.
+    /// A STEP or VRML file, by the name written in the table.
     File(String),
     /// A plain box given in the table: length along x, width along y and height, in nanometres.
     Box {
@@ -48,9 +50,16 @@ pub struct ModelEntry {
     pub dy_nm: i64,
     /// The shift along z, in nanometres.
     pub dz_nm: i64,
-    /// The turns of 90 degrees around the vertical axis, from 0 to 3.
-    pub quarter_turns: u8,
+    /// The turns around the x, y and z axes, in microdegrees, from 0 to below 360 degrees.
+    pub rotation_udeg: [i64; 3],
+    /// The scales along x, y and z, in millionths (1 000 000 leaves the size).
+    pub scale_ppm: [i64; 3],
 }
+
+/// The farthest a model may be moved, in nanometres (one kilometre).
+const MAX_SHIFT_NM: i64 = 1_000_000_000_000;
+/// The largest scale, in millionths (a thousand times).
+const MAX_SCALE_PPM: i64 = 1_000_000_000;
 
 /// The models by the name of the footprint.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -130,28 +139,47 @@ impl ModelTable {
                     return Ok(0);
                 }
                 decimal_to_nm(&text, 1_000_000)
+                    .filter(|v| v.unsigned_abs() <= MAX_SHIFT_NM.unsigned_abs())
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "line {line}: {name} is not a number within a kilometre"
+                        ))
+                    })
+            };
+            let turn = |name: &str| -> Result<i64, AssemblyError> {
+                let text = get(table.column(name));
+                if text.is_empty() {
+                    return Ok(0);
+                }
+                decimal_to_nm(&text, 1_000_000)
+                    .map(|v| v.rem_euclid(360_000_000))
                     .ok_or_else(|| invalid(format!("line {line}: {name} is not a number")))
             };
-            let degrees = get(table.column("rot_z_deg"));
-            let quarter_turns = if degrees.is_empty() {
-                0
-            } else {
-                let value: i64 = degrees.parse().map_err(|_| {
-                    invalid(format!("line {line}: rot_z_deg is not a whole number"))
-                })?;
-                if value % 90 != 0 {
-                    return Err(invalid(format!(
-                        "line {line}: rot_z_deg {value} is not a multiple of 90"
-                    )));
+            let scale = |name: &str, other: i64| -> Result<i64, AssemblyError> {
+                let text = get(table.column(name));
+                if text.is_empty() {
+                    return Ok(other);
                 }
-                u8::try_from((value / 90).rem_euclid(4)).unwrap_or(0)
+                decimal_to_nm(&text, 1_000_000)
+                    .filter(|v| (1..=MAX_SCALE_PPM).contains(v))
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "line {line}: {name} is not a number above 0 and up to 1000"
+                        ))
+                    })
             };
+            let all = scale("scale", 1_000_000)?;
             let entry = ModelEntry {
                 source,
                 dx_nm: shift("dx_mm")?,
                 dy_nm: shift("dy_mm")?,
                 dz_nm: shift("dz_mm")?,
-                quarter_turns,
+                rotation_udeg: [turn("rot_x_deg")?, turn("rot_y_deg")?, turn("rot_z_deg")?],
+                scale_ppm: [
+                    scale("scale_x", all)?,
+                    scale("scale_y", all)?,
+                    scale("scale_z", all)?,
+                ],
             };
             if entries.insert(footprint.clone(), entry).is_some() {
                 return Err(invalid(format!(
@@ -179,9 +207,10 @@ DIP8,box:9.5X6.4X3.3,0,0,0,-90\n";
         let r = &t.entries["R0603"];
         assert_eq!(r.source, ModelSource::File("models/r0603.step".to_owned()));
         assert_eq!(
-            (r.dx_nm, r.dy_nm, r.dz_nm, r.quarter_turns),
-            (100_000, -200_000, 0, 1)
+            (r.dx_nm, r.dy_nm, r.dz_nm, r.rotation_udeg),
+            (100_000, -200_000, 0, [0, 0, 90_000_000])
         );
+        assert_eq!(r.scale_ppm, [1_000_000; 3]);
         let s = &t.entries["SOT23"];
         assert_eq!(
             s.source,
@@ -191,8 +220,20 @@ DIP8,box:9.5X6.4X3.3,0,0,0,-90\n";
                 height_nm: 1_100_000
             }
         );
-        assert_eq!((s.dz_nm, s.quarter_turns), (50_000, 0));
-        assert_eq!(t.entries["DIP8"].quarter_turns, 3);
+        assert_eq!((s.dz_nm, s.rotation_udeg), (50_000, [0; 3]));
+        assert_eq!(t.entries["DIP8"].rotation_udeg, [0, 0, 270_000_000]);
+    }
+
+    #[test]
+    fn the_three_turns_and_the_scales_are_read() {
+        let t = ModelTable::parse(
+            "footprint,model,rot_x_deg,rot_y_deg,rot_z_deg,scale,scale_z\nR,r.wrl,-90,37.5,450,0.5,2\n",
+            10,
+        )
+        .unwrap();
+        let r = &t.entries["R"];
+        assert_eq!(r.rotation_udeg, [270_000_000, 37_500_000, 90_000_000]);
+        assert_eq!(r.scale_ppm, [500_000, 500_000, 2_000_000]);
     }
 
     #[test]
@@ -207,17 +248,24 @@ DIP8,box:9.5X6.4X3.3,0,0,0,-90\n";
             ("footprint,model\nR,box:1x2\n", "box:LxWxH"),
             ("footprint,model\nR,box:1x0x2\n", "the size 0"),
             (
-                "footprint,model,rot_z_deg\nR,x.step,45\n",
-                "not a multiple of 90",
+                "footprint,model,rot_z_deg\nR,x.step,a\n",
+                "rot_z_deg is not a number",
             ),
             (
-                "footprint,model,rot_z_deg\nR,x.step,a\n",
-                "not a whole number",
+                "footprint,model,rot_x_deg\nR,x.step,1..2\n",
+                "rot_x_deg is not a number",
             ),
             (
                 "footprint,model,dx_mm\nR,x.step,a\n",
                 "dx_mm is not a number",
             ),
+            (
+                "footprint,model,dx_mm\nR,x.step,9000000000\n",
+                "dx_mm is not a number",
+            ),
+            ("footprint,model,scale\nR,x.step,0\n", "scale is not"),
+            ("footprint,model,scale\nR,x.step,-1\n", "scale is not"),
+            ("footprint,model,scale_y\nR,x.step,1001\n", "scale_y is not"),
             ("footprint,model\nR,x.step\nR,y.step\n", "given twice"),
         ] {
             let e = ModelTable::parse(text, 10).unwrap_err();

@@ -86,6 +86,8 @@ fn dip_solid() -> StepSolid {
         min: [0, 0, 0],
         max: [9_500_000, 6_400_000, 3_300_000],
         kind: SolidKind::Box,
+        shape: None,
+        refusal: None,
         unknown: Vec::new(),
     }
 }
