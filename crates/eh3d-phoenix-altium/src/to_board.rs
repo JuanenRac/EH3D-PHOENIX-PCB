@@ -397,8 +397,8 @@ impl Make<'_> {
         let layer = pad.common.layer;
         let layers: Vec<Id> = if layer == MULTI_LAYER {
             self.board.copper_stack.clone()
-        } else if let Some(id) = self.copper.get(&layer) {
-            vec![*id]
+        } else if let Some(id) = self.copper.get(&layer).copied() {
+            vec![id]
         } else {
             self.leave("a pad on a layer that is not copper", 1);
             return Ok(None);
@@ -522,8 +522,8 @@ impl Make<'_> {
             "{name}\u{1}{:?}",
             pads.iter().map(|p| &p.0).collect::<Vec<_>>()
         );
-        let footprint = match self.footprints.get(&key) {
-            Some(id) => *id,
+        let footprint = match self.footprints.get(&key).copied() {
+            Some(id) => id,
             None => {
                 let mut map = BTreeMap::new();
                 for (pad, _) in &pads {

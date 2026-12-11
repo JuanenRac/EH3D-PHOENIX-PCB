@@ -66,13 +66,13 @@ pub fn compound(streams: &[(&str, Vec<u8>)]) -> Vec<u8> {
         nodes[parent].data = data.clone();
     }
     // the children of a storage are a chain to the right
-    for i in 0..nodes.len() {
-        let children = nodes[i].children.clone();
+    let chains: Vec<Vec<usize>> = nodes.iter().map(|n| n.children.clone()).collect();
+    for children in chains {
         for pair in children.windows(2) {
             nodes[pair[0]].right = pair[1] as u32;
         }
     }
-    let mut mini = Vec::new();
+    let mut mini: Vec<u8> = Vec::new();
     let mut mini_table: Vec<u32> = Vec::new();
     for n in nodes.iter_mut() {
         if n.kind == 2 && !n.data.is_empty() && n.data.len() < 4096 {
@@ -105,7 +105,7 @@ pub fn compound(streams: &[(&str, Vec<u8>)]) -> Vec<u8> {
     }
     assert!(fats <= 109, "the test file is too large for the builder");
     let mut table = vec![FAT_SECTOR; fats];
-    let mut body = Vec::new();
+    let mut body: Vec<u8> = Vec::new();
     let mut add = |bytes: &[u8], table: &mut Vec<u32>| -> u32 {
         if bytes.is_empty() {
             return END;
@@ -135,7 +135,7 @@ pub fn compound(streams: &[(&str, Vec<u8>)]) -> Vec<u8> {
     nodes[0].data = mini.clone();
     for n in nodes.iter_mut().skip(1) {
         if n.kind == 2 && n.data.len() >= 4096 {
-            n.start = add(&n.data.clone(), &mut table);
+            n.start = add(&n.data, &mut table);
         }
     }
     let mut entries = vec![0u8; directory * SECTOR];
