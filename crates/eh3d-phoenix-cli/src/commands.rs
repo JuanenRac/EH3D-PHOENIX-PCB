@@ -267,6 +267,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::odb_import::odb_import_command),
     },
     Command {
+        name: "altium-import",
+        topic: Topic::Formats,
+        doc: "docs/ALTIUM.md",
+        summary: ["read an Altium Designer board (.PcbDoc) into a board of the design model", "lee una placa de Altium Designer (.PcbDoc) como placa del modelo de diseño", "liest eine Altium-Designer-Platine (.PcbDoc) in eine Platine des Entwurfsmodells", "lit une carte Altium Designer (.PcbDoc) dans une carte du modèle de conception", "legge una scheda Altium Designer (.PcbDoc) in una scheda del modello di progetto", "Altium Designer の基板（.PcbDoc）を設計モデルの基板として読み込む", "把 Altium Designer 电路板（.PcbDoc）读入设计模型中的电路板", "lê uma placa do Altium Designer (.PcbDoc) para uma placa do modelo de projeto"],
+        run: Some(crate::altium_import::altium_import_command),
+    },
+    Command {
         name: "panel",
         topic: Topic::Manufacturing,
         doc: "docs/PANEL.md",

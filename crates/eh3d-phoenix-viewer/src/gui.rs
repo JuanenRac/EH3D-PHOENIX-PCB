@@ -639,6 +639,17 @@ impl App {
             if not_drawn > 0 {
                 ui.label(dim(format!("{} {}", not_drawn, Msg::Skipped.tr(lang))));
             }
+            if let Some((title, lines)) =
+                crate::load::altium_notice(workspace.input.as_deref(), lang)
+            {
+                egui::CollapsingHeader::new(title)
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for line in lines {
+                            ui.label(dim(format!("- {line}")));
+                        }
+                    });
+            }
             if let Some(report) = &workspace.binary {
                 ui.collapsing(LibText::BinaryReport.tr(lang), |ui| {
                     egui::ScrollArea::vertical()

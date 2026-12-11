@@ -23,6 +23,10 @@ pub const BOARD_INVALID: &str = "PHOENIX-ALTIUM-006";
 pub const LEFT_OUT: &str = "PHOENIX-ALTIUM-007";
 /// Part of the file is carried in another form.
 pub const APPROXIMATED: &str = "PHOENIX-ALTIUM-008";
+/// The settings text of the limits is not valid.
+pub const INVALID_SETTINGS: &str = "PHOENIX-ALTIUM-009";
+/// The file cannot be read from disk, or an option or the output of the command cannot be used.
+pub const OPTION_UNUSABLE: &str = "PHOENIX-ALTIUM-010";
 
 /// Every code of this crate with its title, in order.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -34,6 +38,11 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (BOARD_INVALID, "The file cannot be made into a board"),
     (LEFT_OUT, "Part of the file is not carried into the board"),
     (APPROXIMATED, "Part of the file is carried in another form"),
+    (INVALID_SETTINGS, "The settings of the reader are not valid"),
+    (
+        OPTION_UNUSABLE,
+        "The file, an option or the output cannot be used",
+    ),
 ];
 
 /// Why a file was refused.

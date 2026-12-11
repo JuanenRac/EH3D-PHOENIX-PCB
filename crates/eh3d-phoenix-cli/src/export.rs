@@ -113,6 +113,9 @@ pub(crate) fn read_board_file(path: &str) -> Result<Board, String> {
         let mut new_id = id_source()?;
         return crate::kicad_import::read_kicad_board(path, &mut new_id);
     }
+    if path.to_ascii_lowercase().ends_with(".pcbdoc") {
+        return crate::altium_import::read_altium_board(path);
+    }
     let text = read_text(path)?;
     let mut new_id = id_source()?;
     read_board_with_limits(&text, &mut new_id, &crate::limits::active().eagle)

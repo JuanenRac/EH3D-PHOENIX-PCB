@@ -1072,6 +1072,8 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ALTIUM-006 | The file cannot be made into a board | error: a coordinate outside the range of the board or a board that the checks of the model refuse |
 | PHOENIX-ALTIUM-007 | Part of the file is not carried into the board | finding: what is left out, with how many |
 | PHOENIX-ALTIUM-008 | Part of the file is carried in another form | finding: what is approximated, with how many |
+| PHOENIX-ALTIUM-009 | The settings of the reader are not valid | error: a line of `config/altium.cfg` that is not `key = value`, an unknown key, a number that cannot be read or a value that is zero |
+| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no board file or more than one, or an output file of `phoenix altium-import --to-board` that exists or is the input |
 
 ## Comparison of two boards (`eh3d-phoenix-boarddiff`, `src/codes.rs`)
 

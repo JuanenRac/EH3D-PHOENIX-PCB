@@ -34,6 +34,7 @@ Cette page place les notions et commandes d'EAGLE et de KiCad à côté de celle
 | KiCad 4 et 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (rapport ; `--to-board` crée une nouvelle carte depuis `.brd`, `.net`, `.cmp` ou `.sch`) | non |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
+| Altium Designer `.PcbDoc` (binaire) | `altium-import` (`--to-board` écrit la carte), la fenêtre et les commandes qui prennent une carte ; les textes, cotes, règles, classes, vernis épargne et pâte, plans négatifs et couches mécaniques ne sont pas lus | non |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

@@ -13,6 +13,7 @@ default = []
 gui = ["dep:eframe", "dep:png", "dep:eh3d-filedialog", "eh3d-dock/gui", "eh3d-attachpanel/gui"]
 
 [dependencies]
+eh3d-phoenix-altium = { path = "../eh3d-phoenix-altium" }
 eh3d-phoenix-assembly3d = { path = "../eh3d-phoenix-assembly3d" }
 eh3d-phoenix-autoroute = { path = "../eh3d-phoenix-autoroute" }
 eh3d-phoenix-board = { path = "../eh3d-phoenix-board" }

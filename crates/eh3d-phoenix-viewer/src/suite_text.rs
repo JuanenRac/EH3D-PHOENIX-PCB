@@ -138,14 +138,14 @@ impl SuiteMsg {
                 "As alterações por guardar do documento da janela serão perdidas",
             ],
             SuiteMsg::ImportKinds => [
-                "Only an EAGLE board (.brd) or schematic (.sch) is imported",
-                "Solo se importa una placa (.brd) o un esquema (.sch) de EAGLE",
-                "Importiert wird nur eine EAGLE-Platine (.brd) oder ein Schaltplan (.sch)",
-                "Seuls une carte (.brd) ou un schéma (.sch) EAGLE sont importés",
-                "Si importa solo una scheda (.brd) o uno schema (.sch) di EAGLE",
-                "取り込めるのは EAGLE の基板（.brd）または回路図（.sch）のみです",
-                "只能导入 EAGLE 电路板（.brd）或原理图（.sch）",
-                "Só se importa uma placa (.brd) ou um esquema (.sch) do EAGLE",
+                "Only an EAGLE board (.brd) or schematic (.sch), or an Altium board (.PcbDoc), is imported",
+                "Solo se importa una placa (.brd) o un esquema (.sch) de EAGLE, o una placa de Altium (.PcbDoc)",
+                "Importiert wird nur eine EAGLE-Platine (.brd) oder ein Schaltplan (.sch) oder eine Altium-Platine (.PcbDoc)",
+                "Seuls une carte (.brd) ou un schéma (.sch) EAGLE, ou une carte Altium (.PcbDoc), sont importés",
+                "Si importa solo una scheda (.brd) o uno schema (.sch) di EAGLE, o una scheda Altium (.PcbDoc)",
+                "取り込めるのは EAGLE の基板（.brd）または回路図（.sch）、Altium の基板（.PcbDoc）のみです",
+                "只能导入 EAGLE 电路板（.brd）或原理图（.sch），或 Altium 电路板（.PcbDoc）",
+                "Só se importa uma placa (.brd) ou um esquema (.sch) do EAGLE, ou uma placa do Altium (.PcbDoc)",
             ],
         }
     }

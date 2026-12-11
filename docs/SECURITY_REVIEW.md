@@ -53,6 +53,12 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | KiCad project | config/kicad.cfg | max_project_bytes | 4194304 |
 | KiCad files | config/kicad.cfg | max_keepout_checks | 100000000 |
 | KiCad files | config/kicad.cfg | max_outline_rings | 10000 |
+| Altium boards | config/altium.cfg | max_file_bytes | 268435456 |
+| Altium boards | config/altium.cfg | max_stream_bytes | 134217728 |
+| Altium boards | config/altium.cfg | max_entries | 20000 |
+| Altium boards | config/altium.cfg | max_objects | 500000 |
+| Altium boards | config/altium.cfg | max_points | 2000000 |
+| Altium boards | config/altium.cfg | max_crossing_tests | 200000000 |
 | IPC-2581 files | config/ipc2581.cfg | read_max_elements | 10000000 |
 | Gerber and Excellon | config/gerber_import.cfg | max_file_bytes | 67108864 |
 | Gerber and Excellon | config/gerber_import.cfg | max_files | 64 |

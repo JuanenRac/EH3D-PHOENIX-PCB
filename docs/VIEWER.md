@@ -14,7 +14,7 @@ An `.eh3d` file is the one project of the suite, with a branch for each program 
 
 ## The suite project, the attachments and the data sheets of the parts
 
-*File > Suite project (.eh3d)* opens a project, saves it, saves it under another name keeping every branch, imports an EAGLE board (`.brd`) or schematic (`.sch`) keeping the original with the report of what was read, takes a file of another branch (kept under `pcb/taken/` with a reference, so a later change of its source is told as out of date), extracts a branch and lists the branches. A bar under the menu names the project and says what is out of date and what is signed. Only the branch `pcb/` is written. Before a project that was not opened there, a branch that changed since it was read or a signature is written over, and before an import replaces the board or the schematic of the branch or loses changes of the window that are not saved, the window asks; a project that is written over is copied beside it with the suffix of the backups. Saving and importing are off while an editor has the document. Opening a `.eh3d` file in any other way (the start screen, a recent file, a dropped file) makes it the project of the window; opening another design leaves it.
+*File > Suite project (.eh3d)* opens a project, saves it, saves it under another name keeping every branch, imports an EAGLE board (`.brd`) or schematic (`.sch`), or an Altium board (`.PcbDoc`), keeping the original with the report of what was read, takes a file of another branch (kept under `pcb/taken/` with a reference, so a later change of its source is told as out of date), extracts a branch and lists the branches. A bar under the menu names the project and says what is out of date and what is signed. Only the branch `pcb/` is written. Before a project that was not opened there, a branch that changed since it was read or a signature is written over, and before an import replaces the board or the schematic of the branch or loses changes of the window that are not saved, the window asks; a project that is written over is copied beside it with the suffix of the backups. Saving and importing are off while an editor has the document. Opening a `.eh3d` file in any other way (the start screen, a recent file, a dropped file) makes it the project of the window; opening another design leaves it.
 
 The panel «Attachments» (View, or *File > Suite project*) is the shared panel `eh3d-attachpanel` of EH3D-COMMON (its guide is `docs/ATTACHMENTS_PANEL.md` there). It writes only the branch `attachments/`. With a part selected, in the drawing, in an editor or in the list of components, the panel names it: **Data sheets of R5** lists the attachments linked to its designator or its value and shows the first PDF; **Link the chosen attachment to R5** links the attachment chosen in the list to that designator. The same entry is in the menu of the drawing and of a row of the list, in the properties and in *Tools > Data sheet of the selected part*. A file dropped on the panel is attached; the window keeps the files it opens.
 
@@ -22,7 +22,7 @@ The limits are `attachments.max_mb`, `viewer.max_attachment_mb`, `viewer.max_pdf
 
 ## What it does
 
-* Opens a board (an EAGLE `.brd`, read by the existing reader, or the JSON of the model, `design/board.json`) or a schematic (an EAGLE `.sch` or the JSON of the model, `design/schematic.json`).
+* Opens a board (an EAGLE `.brd`, read by the existing reader, an Altium Designer `.PcbDoc`, read by the reader of `docs/ALTIUM.md` with the limits of `config/altium.cfg`, whose panel counts what was left out and lists what is never read, or the JSON of the model, `design/board.json`) or a schematic (an EAGLE `.sch` or the JSON of the model, `design/schematic.json`).
 * Draws a board by layers: copper (top, bottom and inner layers, in the order of the stack), solder mask, paste, silkscreen, the outline, the drill holes and the reference designators. Pads are drawn on every layer they list, tracks with their width (lines and arcs), vias on every copper layer they span, zones as filled polygons.
 * Draws a schematic: the frame and the name of each sheet (sheets are laid side by side), each placed part, its pins with their numbers, the wires, and the name of every net next to its first pin that has a place. The model holds no drawing of a symbol, only its pins, so a part is drawn as the box around its pins.
 * Colours: one colour per layer, taken from `config/viewer.cfg` and changed in the window with a colour button next to each layer. Each layer can be shown or hidden, and all of them at once.
@@ -231,7 +231,7 @@ A document is never saved over the file it was read from. The name to save to is
 ## Commands
 
 ```text
-phoenix view [--settings FILE] [--lang xx] [<board.brd | schematic.sch | board.json>]
+phoenix view [--settings FILE] [--lang xx] [<board.brd | schematic.sch | board.json | board.PcbDoc>]
 phoenix view --summary [--settings FILE] [--lang xx] <file>
 phoenix view --snapshot OUT.svg [--settings FILE] [--lang xx] <file>
 phoenix view --bench [--settings FILE] [--lang xx]
