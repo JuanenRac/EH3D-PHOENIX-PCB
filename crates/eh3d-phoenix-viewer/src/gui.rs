@@ -102,6 +102,7 @@ trait CanvasEngine {
 
 /// The painter of egui: it tessellates the primitives on the processor at every frame.
 pub(crate) mod ribbon;
+mod ribbon_views;
 mod suite;
 mod toolbox;
 
@@ -223,6 +224,8 @@ struct App {
     toolbox: Option<Toolbox>,
     /// The list of the export button stays unfolded, for a picture.
     hold_export_list: bool,
+    /// The task whose groups the ribbon draws.
+    ribbon_view: ribbon_views::RibbonView,
 }
 
 /// How the picture mode ended: nothing yet, the file was written, or the reason it was not.
@@ -286,6 +289,7 @@ impl App {
             suite_list: None,
             toolbox: None,
             hold_export_list: false,
+            ribbon_view: ribbon_views::RibbonView::default(),
         };
         if fell_back {
             app.console

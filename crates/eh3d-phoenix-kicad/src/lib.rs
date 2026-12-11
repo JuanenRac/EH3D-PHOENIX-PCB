@@ -11,6 +11,8 @@
 //!   every item, limits of size, depth and nodes from the settings, and typed errors;
 //! * [`symbols`]: `.kicad_sym` libraries into the symbols of the schematic model;
 //! * [`footprint`]: `.kicad_mod` files into the footprints of the board model;
+//! * [`models3d`]: the 3D models that the footprints name (`.kicad_mod` and `.kicad_pcb` files) as
+//!   the table of models of the 3D assembly, with the offset, the scale and the turn of each one;
 //! * [`schematic`]: `.kicad_sch` files, with their sheets, into the schematic model, with the nets
 //!   computed from the drawing;
 //! * [`pcb`]: `.kicad_pcb` files into the board model, in integer nanometres;
@@ -74,6 +76,7 @@ pub mod legacy_pro;
 pub mod legacy_sch;
 pub mod legacy_sch_nets;
 mod legacy_text;
+pub mod models3d;
 pub mod pcb;
 pub mod project;
 pub mod schematic;
@@ -108,6 +111,9 @@ pub use legacy_sch::{
 };
 pub use legacy_sch_nets::{
     legacy_schematic_nets, LegacySchematicNet, LegacySchematicNets, LegacySymbolLibrary,
+};
+pub use models3d::{
+    read_footprint_models, FootprintModel, FootprintModels, ModelImportOptions, SkippedModel,
 };
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
