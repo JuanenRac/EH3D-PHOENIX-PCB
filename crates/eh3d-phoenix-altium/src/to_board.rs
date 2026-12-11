@@ -924,7 +924,7 @@ impl Make<'_> {
             for (what, count) in list {
                 findings.push(Finding {
                     code,
-                    what: *what,
+                    what,
                     count: *count,
                 });
             }

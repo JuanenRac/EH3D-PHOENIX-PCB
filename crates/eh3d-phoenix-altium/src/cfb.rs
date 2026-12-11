@@ -74,6 +74,8 @@ fn field32(bytes: &[u8], at: usize) -> Result<u32, AltiumError> {
     u32_at(bytes, at).ok_or_else(|| damaged("the file ends inside a field"))
 }
 
+// chunks_exact keeps the arithmetic of the sector tables as it was checked
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn words(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
     bytes
         .chunks_exact(4)
@@ -274,6 +276,8 @@ impl<'a> CompoundFile<'a> {
         Ok(out)
     }
 
+    // chunks_exact keeps the arithmetic of the directory as it was checked
+    #[allow(clippy::chunks_exact_to_as_chunks)]
     fn read_directory(&self, major: u16, limits: &Limits) -> Result<Vec<Entry>, AltiumError> {
         let first = field32(self.data, 0x30)?;
         let most = limits.max_entries.saturating_mul(ENTRY_BYTES);
