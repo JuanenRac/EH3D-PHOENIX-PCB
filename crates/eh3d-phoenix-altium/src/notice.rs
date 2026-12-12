@@ -148,7 +148,8 @@ mod tests {
 
     #[test]
     fn the_document_lists_what_the_reader_does_not_read_in_the_same_words() {
-        let doc = include_str!("../../../docs/ALTIUM.md");
+        // a checkout with CRLF line ends must read the same as one with LF
+        let doc = include_str!("../../../docs/ALTIUM.md").replace("\r\n", "\n");
         for row in NOT_READ {
             assert!(doc.contains(&format!("- {}\n", row[0])), "{}", row[0]);
         }
