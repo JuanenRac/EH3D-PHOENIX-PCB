@@ -79,7 +79,7 @@ A library of many megabytes can need more than 300 MB of memory, most of it when
 
 ## Boards
 
-The same container holds a board (`.brd`). It becomes the text of an XML board file (version 9.6.2), so the window, the project of the suite, `phoenix check`, `export`, `bom`, `pnp`, `connectivity`, `route`, `autoroute`, `boardedit`, `eagle-check` and the other commands that take a board read it as they read an XML one, and each says in a note how many parts were not read as they are. `phoenix eagle-convert xml [--out new.brd] [--lang CODE] old.brd` writes the XML and prints the report; the window shows the report under «Reading of the binary file», and a project of the suite keeps the binary original.
+The same container holds a board (`.brd`). It becomes the text of an XML board file (version 9.6.2), so the window, the project of the suite, `phoenix check`, `export`, `bom`, `pnp`, `connectivity`, `route`, `autoroute`, `boardedit`, `eagle-check` and the other commands that take a board read it as they read an XML one, and each says in a note how many parts were not read as they are. `phoenix eagle-check` also reads a binary library (`.lbr`): it is written as the XML text of a library and checked as any other, with the same note. `phoenix eagle-convert xml [--out new.brd] [--lang CODE] old.brd` writes the XML and prints the report; the window shows the report under «Reading of the binary file», and a project of the suite keeps the binary original.
 
 ### The parts
 

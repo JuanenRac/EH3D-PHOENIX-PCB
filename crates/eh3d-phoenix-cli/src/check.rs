@@ -223,8 +223,27 @@ pub(crate) fn design_text(path: &str, bytes: Vec<u8>) -> Result<String, String> 
         return String::from_utf8(bytes)
             .map_err(|_| format!("cannot read {path}: stream did not contain valid UTF-8"));
     }
-    let read = eh3d_phoenix_eaglebin::read_binary_board(&bytes, &Default::default())
-        .map_err(|e| format!("cannot read {path}: {e}"))?;
+    let read = match eh3d_phoenix_eaglebin::read_binary_board(&bytes, &Default::default()) {
+        Ok(read) => read,
+        // a binary library is not a board: read it as a library and give its XML text
+        Err(board_error) if board_error.code == eh3d_phoenix_eaglebin::codes::NOT_BOARD => {
+            let library = eh3d_phoenix_eaglebin::read_binary_library(&bytes, &Default::default())
+                .map_err(|_| format!("cannot read {path}: {board_error}"))?;
+            let note = format!(
+                "note: {path} is a binary library of EAGLE {}; {} parts were not read as they are",
+                library.report.version,
+                library.report.losses()
+            );
+            CONVERTED.with(|c| {
+                let mut notes = c.borrow_mut();
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+            });
+            return Ok(eh3d_phoenix_libedit::write::to_text(&library.library));
+        }
+        Err(e) => return Err(format!("cannot read {path}: {e}")),
+    };
     let note = format!(
         "note: {path} is a binary board of EAGLE {}; {} parts were not read as they are          (`phoenix eagle-convert xml` gives the report)",
         read.report.version,

@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::Id;
-use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
+use eh3d_phoenix_eagle::xml::{parse, Element};
 use eh3d_phoenix_model::{Nm, Point};
 use eh3d_phoenix_schematic::{
     expand_spec, Bus, BusEntry, HierPin, NetPin, Part, Pin, PinKind, Placement, PortDir, Schematic,
@@ -84,10 +84,7 @@ pub fn read_schematic_with_limits(
     limits: &EagleLimits,
 ) -> Result<ReadSchematic, Diagnostic> {
     let unreadable = |why: &str| codes::diagnostic(UNREADABLE, Severity::Error, why);
-    let xml = Limits {
-        max_nodes: limits.max_xml_nodes,
-        ..Limits::default()
-    };
+    let xml = limits.xml_limits();
     let root = parse(text, &xml).map_err(|e| unreadable(&e.to_string()))?;
     if root.name != "eagle" {
         return Err(unreadable("the root element is not eagle"));

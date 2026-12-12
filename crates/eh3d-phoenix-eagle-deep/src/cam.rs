@@ -250,6 +250,7 @@ fn parse_xml(text: &str) -> Result<CamJob, DeepError> {
         max_bytes: MAX_CAM_BYTES,
         max_depth: 32,
         max_nodes: 100_000,
+        ..Limits::default()
     };
     let root = parse(text, &limits).map_err(|e| invalid(e.to_string()))?;
     let description = root.attr("description").map_or_else(

@@ -243,6 +243,7 @@ impl LibSettings {
             max_bytes: usize::try_from(self.max_file_bytes).unwrap_or(usize::MAX),
             max_depth: self.xml_max_depth,
             max_nodes: self.xml_max_nodes,
+            ..eh3d_phoenix_eagle::Limits::default()
         }
     }
 }

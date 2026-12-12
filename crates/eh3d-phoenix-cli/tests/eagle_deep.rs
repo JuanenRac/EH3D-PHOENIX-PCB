@@ -7,6 +7,10 @@
 //! The commands `eagle-check` and `eagle-convert`, and `--rules-dru` and `--variant` of `check`,
 //! `bom` and `pnp`, on the small files of `tests/corpus/eagle` and of the deep reading.
 
+#[path = "../../eh3d-phoenix-eaglebin/tests/builder/mod.rs"]
+#[allow(dead_code)]
+mod library_builder;
+
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_cli::run;
@@ -105,6 +109,26 @@ fn eagle_check_refuses_what_is_not_an_eagle_file_with_a_code() {
     let (code, _, err) = call(&["eagle-check"]);
     assert_eq!(code, 2);
     assert!(err.contains("phoenix eagle-check"), "{err}");
+}
+
+#[test]
+fn eagle_check_reads_a_binary_library_and_says_what_it_did_not_read() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("old.lbr");
+    std::fs::write(&path, library_builder::sample().bytes()).unwrap();
+    let path = path.to_str().unwrap();
+    let (code, out, err) = call(&["eagle-check", path]);
+    assert!(code == 0 || code == 1, "{err}");
+    assert!(!err.contains("PHOENIX-EAGLEBIN-012"), "{err}");
+    assert!(!out.is_empty());
+    assert!(err.contains("is a binary library of EAGLE"), "{err}");
+    // a file of the binary form that is neither a board nor a library keeps the error of the board
+    let mut damaged = library_builder::sample().bytes();
+    damaged.truncate(40);
+    let broken = folder.path().join("cut.lbr");
+    std::fs::write(&broken, damaged).unwrap();
+    let (code, _, err) = call(&["eagle-check", broken.to_str().unwrap()]);
+    assert_eq!(code, 2, "{err}");
 }
 
 #[test]
