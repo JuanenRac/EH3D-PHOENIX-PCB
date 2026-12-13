@@ -57,6 +57,11 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "ends the program with its exit code",
         ),
         (
+            "crates/eh3d-phoenix-altium/examples/pcbdoc.rs".to_owned(),
+            process.clone(),
+            "the example program of the Altium reader ends with its exit code",
+        ),
+        (
             "crates/eh3d-phoenix-project/tests/project.rs".to_owned(),
             process.clone(),
             "the number of the process in the name of a temporary folder of a test",
