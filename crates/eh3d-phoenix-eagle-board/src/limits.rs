@@ -36,6 +36,10 @@ pub struct EagleLimits {
     /// The most XML nodes (elements, attributes and texts) a board or a schematic may have; a
     /// file with more is refused before it fills the memory (about 185 bytes a node).
     pub max_xml_nodes: usize,
+    /// The most memory, in megabytes, that the tree of a board or a schematic may take by the
+    /// estimate of the XML parser (about 185 bytes a node plus the text of the file); a file over
+    /// it is refused before it fills the memory.
+    pub max_xml_memory_mb: usize,
 }
 
 /// The most that a limit may be set to.
@@ -52,6 +56,7 @@ impl Default for EagleLimits {
             outline_join_tolerance_nm: 10_000,
             package_silk: false,
             max_xml_nodes: 5_000_000,
+            max_xml_memory_mb: 2048,
         }
     }
 }
@@ -109,10 +114,23 @@ impl EagleLimits {
                     limits.max_xml_nodes = usize::try_from(number()?)
                         .map_err(|_| format!("line {line}: {key} is too large"))?;
                 }
+                "max_xml_memory_mb" => {
+                    limits.max_xml_memory_mb = usize::try_from(number()?)
+                        .map_err(|_| format!("line {line}: {key} is too large"))?;
+                }
                 _ => return Err(format!("line {line}: unknown key {key}")),
             }
         }
         Ok(limits)
+    }
+
+    /// The limits of the XML parser that these limits set.
+    pub fn xml_limits(&self) -> eh3d_phoenix_eagle::Limits {
+        eh3d_phoenix_eagle::Limits {
+            max_nodes: self.max_xml_nodes,
+            max_memory_bytes: self.max_xml_memory_mb.saturating_mul(1024 * 1024),
+            ..eh3d_phoenix_eagle::Limits::default()
+        }
     }
 }
 

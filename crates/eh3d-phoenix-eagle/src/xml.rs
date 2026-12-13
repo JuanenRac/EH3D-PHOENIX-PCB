@@ -18,6 +18,21 @@ pub struct Limits {
     pub max_depth: usize,
     /// Most elements in the document.
     pub max_nodes: usize,
+    /// Most memory, in bytes, that the tree may take by the estimate of [`NODE_BYTES`] a node
+    /// plus the text of the file; a document over it is refused before it fills the memory.
+    pub max_memory_bytes: usize,
+}
+
+/// The memory that one node of the tree takes, by the measure that sets the default of
+/// [`Limits::max_nodes`]; the estimate of the memory of a document is this times its nodes plus
+/// the length of its text (the names, values and texts it keeps).
+pub const NODE_BYTES: usize = 185;
+
+impl Limits {
+    /// The estimate of the memory that a tree of `nodes` elements read from `text_len` bytes takes.
+    pub fn estimated_memory(nodes: usize, text_len: usize) -> usize {
+        nodes.saturating_mul(NODE_BYTES).saturating_add(text_len)
+    }
 }
 
 impl Default for Limits {
@@ -27,6 +42,8 @@ impl Default for Limits {
             max_depth: 256,
             // about 185 bytes of memory a node: 5 million nodes stay under a gigabyte, and a real board has far fewer
             max_nodes: 5_000_000,
+            // as much as the default byte and node limits together can take
+            max_memory_bytes: 2048 * 1024 * 1024,
         }
     }
 }
@@ -352,6 +369,9 @@ pub fn parse(text: &str, limits: &Limits) -> Result<Element, XmlError> {
                         if nodes > limits.max_nodes {
                             return Err(XmlError::Limit("too many elements"));
                         }
+                        if Limits::estimated_memory(nodes, text.len()) > limits.max_memory_bytes {
+                            return Err(XmlError::Limit("the estimated memory is over the limit"));
+                        }
                         match stack.last_mut() {
                             Some(parent) => parent.children.push(el),
                             None => {
@@ -395,6 +415,9 @@ pub fn parse(text: &str, limits: &Limits) -> Result<Element, XmlError> {
                 nodes += 1;
                 if nodes > limits.max_nodes {
                     return Err(XmlError::Limit("too many elements"));
+                }
+                if Limits::estimated_memory(nodes, text.len()) > limits.max_memory_bytes {
+                    return Err(XmlError::Limit("the estimated memory is over the limit"));
                 }
                 if stack.len() + 1 > limits.max_depth {
                     return Err(XmlError::Limit("elements nested too deep"));
@@ -605,6 +628,20 @@ mod tests {
             ..Limits::default()
         };
         assert!(matches!(parse("<a/>", &l), Err(XmlError::Limit(_))));
+        // the estimated memory: one node and four bytes of text take NODE_BYTES + 4
+        let l = Limits {
+            max_memory_bytes: NODE_BYTES + 3,
+            ..Limits::default()
+        };
+        assert_eq!(
+            parse("<a/>", &l),
+            Err(XmlError::Limit("the estimated memory is over the limit"))
+        );
+        let l = Limits {
+            max_memory_bytes: NODE_BYTES + 4,
+            ..Limits::default()
+        };
+        assert!(parse("<a/>", &l).is_ok());
     }
 
     #[test]

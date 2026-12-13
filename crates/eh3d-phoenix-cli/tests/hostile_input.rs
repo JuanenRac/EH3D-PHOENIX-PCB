@@ -12,6 +12,13 @@
 //! The seed, the number of changed files for each reader and the limits are in
 //! `config/fuzz.cfg`; the same seed always makes the same files, on every computer.
 
+#[path = "../../eh3d-phoenix-eaglebin/tests/builder/board.rs"]
+#[allow(dead_code)]
+mod binary_board_builder;
+#[path = "../../eh3d-phoenix-eaglebin/tests/builder/mod.rs"]
+#[allow(dead_code)]
+mod binary_library_builder;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -458,6 +465,150 @@ fn readers() -> Vec<Reader> {
         eh3d_phoenix_export::zipfile::write_zip(&entries).unwrap(),
     )];
     list.push(zip);
+    list.extend(more_readers());
+    list
+}
+
+// ---------------------------------------------------------------------------------------------
+// the readers of the binary and archive formats, whose seeds are made here
+
+/// A file of a tar archive as ODB++ jobs have them.
+fn tar_header(path: &str, size: usize) -> [u8; 512] {
+    let mut h = [0u8; 512];
+    h[..path.len()].copy_from_slice(path.as_bytes());
+    h[100..107].copy_from_slice(b"0000644");
+    h[124..135].copy_from_slice(format!("{size:011o}").as_bytes());
+    h[156] = b'0';
+    h[257..262].copy_from_slice(b"ustar");
+    h[148..156].copy_from_slice(b"        ");
+    let sum: u64 = h.iter().map(|b| u64::from(*b)).sum();
+    h[148..155].copy_from_slice(format!("{sum:07o}").as_bytes());
+    h[155] = 0;
+    h
+}
+
+fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (path, data) in files {
+        out.extend(tar_header(path, data.len()));
+        out.extend(*data);
+        out.resize(out.len().div_ceil(512) * 512, 0);
+    }
+    out.extend([0u8; 1024]);
+    out
+}
+
+const ODB_MATRIX: &str = "STEP {\n COL=1\n NAME=pcb\n}\nLAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n POLARITY=POSITIVE\n}\nLAYER {\n ROW=2\n CONTEXT=BOARD\n TYPE=DRILL\n NAME=drill\n}\n";
+const ODB_FEATURES: &str = "UNITS=MM\n$0 r150\nL 1 1 5 1 0 P 0\nP 2 2 0 P 0 0\n";
+const IPC_FILE: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\">\n <Content roleRef=\"Owner\"><FunctionMode mode=\"FULL\" level=\"1\"/><StepRef name=\"b\"/></Content>\n <Ecad name=\"b\"><CadHeader units=\"MICRON\"/><CadData>\n  <Layer name=\"TOP\" layerFunction=\"SIGNAL\" side=\"TOP\" polarity=\"POSITIVE\"/>\n  <Layer name=\"DRL\" layerFunction=\"DRILL\" side=\"ALL\" polarity=\"POSITIVE\"/>\n  <Step name=\"b\" type=\"BOARD\">\n   <Component refDes=\"R1\" packageRef=\"P\" layerRef=\"TOP\" part=\"X\" mountType=\"SMT\"><Xform rotation=\"0\"/><Location x=\"1000\" y=\"2000\"/></Component>\n   <LogicalNet name=\"N1\"><PinRef componentRef=\"R1\" pin=\"1\"/></LogicalNet>\n   <LayerFeature layerRef=\"DRL\"><Set><Hole name=\"H1\" diameter=\"300\" platingStatus=\"PLATED\" x=\"10\" y=\"20\"/></Set></LayerFeature>\n  </Step>\n </CadData></Ecad>\n</IPC-2581>\n";
+const LEGACY_BOARD: &str = "PCBNEW-BOARD Version 1 date Mon 01 Jan 2000\n$GENERAL\nLayerCount 2\nNmodule 3\n$EndGENERAL\n$MODULE a\n$EndMODULE a\n$EndBOARD\n";
+const LEGACY_NET: &str = "(export (version D)\n  (design (source top.sch) (tool \"Eeschema\"))\n  (components\n    (comp (ref R1) (value 10k) (footprint Resistor_SMD:R_0603) (libsource (lib Device) (part R)) (sheetpath (names /) (tstamps /)) (tstamp 5A000001)))\n  (nets\n    (net (code 1) (name \"/IN\") (node (ref R1) (pin 1)) (node (ref U9) (pin 2)))))\n";
+const ULP_PROGRAM: &str = "#usage \"a test\"\nint n = 0;\nstring s = \"x\";\nreal r = 1.5;\nvoid f(int a) { n += a; }\nif (board) board(B) { B.elements(E) { n++; } }\noutput(\"x.txt\", \"wt\") { printf(\"%d %s\\n\", n, s); }\n";
+
+fn more_readers() -> Vec<Reader> {
+    let mut list = Vec::new();
+
+    let mut binary_library = reader("eagle binary library", &[], |b, _| {
+        let _ = eh3d_phoenix_eaglebin::read_binary_library(
+            b,
+            &eh3d_phoenix_eaglebin::Limits::default(),
+        );
+        let _ = eh3d_phoenix_eaglebin::looks_binary(b);
+    });
+    binary_library.extra = vec![(
+        "binary.lbr".to_owned(),
+        binary_library_builder::sample().bytes(),
+    )];
+    list.push(binary_library);
+
+    let mut binary_board = reader("eagle binary board", &[], |b, _| {
+        let _ =
+            eh3d_phoenix_eaglebin::read_binary_board(b, &eh3d_phoenix_eaglebin::Limits::default());
+    });
+    binary_board.extra = vec![(
+        "binary.brd".to_owned(),
+        binary_board_builder::BoardFile::new((4, 16)).bytes(),
+    )];
+    list.push(binary_board);
+
+    let mut odb = reader("odb++ archive", &[], |b, _| {
+        let limits = eh3d_phoenix_gerber::odb_archive::ArchiveLimits::default();
+        let _ = eh3d_phoenix_gerber::odb_archive::read_odb_archive(b, &limits);
+        let _ = eh3d_phoenix_gerber::odb_archive::read_odb_package(b, &limits);
+    });
+    odb.extra = vec![(
+        "job.tar".to_owned(),
+        tar(&[
+            ("job/matrix/matrix", ODB_MATRIX.as_bytes()),
+            (
+                "job/misc/info",
+                b"JOB_NAME=demo\nODB_VERSION_MAJOR=8\nUNITS=MM\n",
+            ),
+            ("job/steps/pcb/stephdr", b"UNITS=MM\n"),
+            (
+                "job/steps/pcb/profile",
+                b"UNITS=MM\nS P 0\nOB 0 0 I\nOS 40 0\nOS 40 20\nOS 0 20\nOE\nSE\n",
+            ),
+            ("job/steps/pcb/layers/top/features", ODB_FEATURES.as_bytes()),
+        ]),
+    )];
+    list.push(odb);
+
+    let mut odb_files = reader("odb++ layer files", &[], |b, _| {
+        let units = None;
+        let _ = eh3d_phoenix_gerber::parse_matrix(b, &eh3d_phoenix_gerber::OdbLimits::default());
+        let _ = eh3d_phoenix_gerber::parse_features(b, units, &Default::default());
+        let _ = eh3d_phoenix_gerber::parse_components(b, units, &Default::default());
+        let _ = eh3d_phoenix_gerber::parse_netlist(b, units, &Default::default());
+        let _ = eh3d_phoenix_gerber::parse_tools(b, units, &Default::default());
+        let _ =
+            eh3d_phoenix_gerber::parse_zones(b, units, &Default::default(), &Default::default());
+    });
+    odb_files.extra = vec![
+        ("matrix".to_owned(), ODB_MATRIX.as_bytes().to_vec()),
+        ("features".to_owned(), ODB_FEATURES.as_bytes().to_vec()),
+    ];
+    list.push(odb_files);
+
+    let mut ipc = reader("ipc-2581 file", &[], |b, _| {
+        let _ = eh3d_phoenix_ipc2581::read_bytes(b, &eh3d_phoenix_ipc2581::ReadOptions::default());
+    });
+    ipc.extra = vec![("board.xml".to_owned(), IPC_FILE.as_bytes().to_vec())];
+    list.push(ipc);
+
+    let mut ipc_zip = reader("ipc-2581 archive", &[], |b, _| {
+        let _ = eh3d_phoenix_ipc2581::read_archive(
+            b,
+            &eh3d_phoenix_ipc2581::ReadOptions::default(),
+            &eh3d_phoenix_ipc2581::ZipLimits::default(),
+        );
+    });
+    ipc_zip.extra = vec![(
+        "board.zip".to_owned(),
+        eh3d_phoenix_export::zipfile::write_zip(&[(
+            "board.xml".to_owned(),
+            IPC_FILE.as_bytes().to_vec(),
+        )])
+        .unwrap(),
+    )];
+    list.push(ipc_zip);
+
+    let mut legacy = reader("kicad legacy board and netlist", &[], |b, _| {
+        let settings = eh3d_phoenix_kicad::KicadSettings::default();
+        let _ = eh3d_phoenix_kicad::legacy_brd::check_legacy_board(b, &settings);
+        let _ = eh3d_phoenix_kicad::legacy_net::read_legacy_netlist(b, &settings);
+    });
+    legacy.extra = vec![
+        ("old.brd".to_owned(), LEGACY_BOARD.as_bytes().to_vec()),
+        ("old.net".to_owned(), LEGACY_NET.as_bytes().to_vec()),
+    ];
+    list.push(legacy);
+
+    let mut ulp = reader("ulp program", &[], |b, _| {
+        let _ = eh3d_phoenix_ulp::parse(&text(b), &eh3d_phoenix_ulp::UlpSettings::default());
+    });
+    ulp.extra = vec![("program.ulp".to_owned(), ULP_PROGRAM.as_bytes().to_vec())];
+    list.push(ulp);
     list
 }
 

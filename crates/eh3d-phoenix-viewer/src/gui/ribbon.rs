@@ -18,6 +18,7 @@ use eh3d_dock::tokens::{ThemeMode, SMALL, TOOL};
 use eh3d_phoenix_route::Mode;
 use eh3d_view::texts::Lang as ViewLang;
 
+use super::ribbon_views::{Group, RibbonView, TASKS};
 use super::toolbox::Tab;
 use super::App;
 use crate::appearance::Theme;
@@ -374,24 +375,61 @@ impl App {
         let words = panels::view_lang(self.lang);
         let mut cmd = None;
         let mut command = None;
+        // a group that works on a document is drawn only while one is open, and only in the views of its task
+        let view = self.ribbon_view;
+        let has_document = self.workspace.is_some();
+        let drawn =
+            move |group: Group| view.shows(group) && (has_document || !group.needs_document());
         controls::ribbon(ui, "tools", |ui| {
+            self.view_group(ui, words);
             self.file_groups(ui, words, &mut cmd, &mut command);
-            self.mode_group(ui, words);
-            if let Some(brd) = self.brd.as_mut() {
-                board_gui::ribbon(ui, brd, self.lang);
-            } else if let Some(sch) = self.sch.as_mut() {
-                schematic_gui::ribbon(ui, sch, self.lang);
-            } else {
-                self.viewer_group(ui, words);
+            if drawn(Group::Mode) {
+                self.mode_group(ui, words);
             }
-            self.inspect_group(ui, words, &mut cmd);
-            self.fab_group(ui, words, &mut command);
+            if drawn(Group::Tools) {
+                if let Some(brd) = self.brd.as_mut() {
+                    board_gui::ribbon(ui, brd, self.lang);
+                } else if let Some(sch) = self.sch.as_mut() {
+                    schematic_gui::ribbon(ui, sch, self.lang);
+                } else {
+                    self.viewer_group(ui, words);
+                }
+            }
+            if drawn(Group::Inspect) {
+                self.inspect_group(ui, words, &mut cmd);
+            }
+            if drawn(Group::Fab) {
+                self.fab_group(ui, words, &mut command);
+            }
             self.last_groups(ui, words, &mut cmd);
         });
         if let Some(name) = command {
             self.open_toolbox(Some(name), Tab::Commands);
         }
         cmd
+    }
+
+    /// The task whose groups the ribbon draws: all of them, drawing, checking or manufacturing.
+    fn view_group(&mut self, ui: &mut egui::Ui, words: ViewLang) {
+        let now = self.ribbon_view;
+        let names: Vec<&str> = RibbonView::ALL
+            .iter()
+            .map(|v| v.words().get(words))
+            .collect();
+        let width = width_of(ui, &names, 0);
+        let mut picked = None;
+        controls::tall_group(ui, TASKS.get(words), width, |ui| {
+            for view in RibbonView::ALL {
+                let mut button = Big::new(view.icon(), view.words().get(words), Tint::Accent);
+                button.on = now == view;
+                if big(ui, button, view.tip().get(words)) {
+                    picked = Some(view);
+                }
+            }
+        });
+        if let Some(view) = picked {
+            self.ribbon_view = view;
+        }
     }
 
     fn file_groups(

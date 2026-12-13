@@ -33,3 +33,8 @@ eh3d-filedialog = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/filedialo
 # the languages of the frame
 eh3d-view = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/view", default-features = false }
 tempfile = "3"
+
+# the release build with the checks of overflow on, for the tests of hostile files: `cargo test --profile release-checked -p eh3d-phoenix-cli --test hostile_input` (an integer that overflows is a panic, not a wrap)
+[profile.release-checked]
+inherits = "release"
+overflow-checks = true

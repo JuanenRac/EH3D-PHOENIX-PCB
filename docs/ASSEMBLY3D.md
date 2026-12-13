@@ -22,7 +22,7 @@ LED5,parts/led5.wrl,,,,,
 * Then it is turned around the x, the y and the z axis of the footprint, in that order, by `rot_x_deg`, `rot_y_deg` and `rot_z_deg`, counter-clockwise seen from the end of each axis; empty is 0. Any angle is accepted; multiples of 90 are exact. Other programs may count these angles the other way round, so check a turned model by eye.
 * Then it is moved by `dx_mm`, `dy_mm` and `dz_mm`; empty is 0.
 
-The table is the only way a model is given to a footprint: the models that a KiCad file names in its footprints are not imported.
+A model is given to a footprint by this table, written by hand or from what a KiCad file names in its footprints: `eh3d_phoenix_kicad::read_footprint_models` reads the `(model ...)` of a `.kicad_mod` or `.kicad_pcb` file and `to_table` writes it in the columns above (`docs/KICAD.md`, "The 3D models of the footprints"). There is no command for it yet.
 
 ## What is read from a model file
 

@@ -1201,6 +1201,7 @@ name = "eh3d-phoenix-kicad"
 version = "0.2.4"
 dependencies = [
  "eh3d-diagnostic",
+ "eh3d-phoenix-assembly3d",
  "eh3d-phoenix-board",
  "eh3d-phoenix-hub",
  "eh3d-phoenix-model",

@@ -63,6 +63,7 @@ fn the_limits_fixed_in_the_code_are_the_ones_of_the_document() {
         ("max_bytes", limits.max_bytes.to_string()),
         ("max_depth", limits.max_depth.to_string()),
         ("max_nodes", limits.max_nodes.to_string()),
+        ("max_memory_bytes", limits.max_memory_bytes.to_string()),
         (
             "MAX_CONFIG_BYTES",
             eh3d_phoenix_cli::bounded::MAX_CONFIG_BYTES.to_string(),

@@ -16,3 +16,6 @@ eh3d-phoenix-schematic = { path = "../eh3d-phoenix-schematic" }
 eh3d-phoenix-stackup = { path = "../eh3d-phoenix-stackup" }
 serde_json.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+eh3d-phoenix-assembly3d = { path = "../eh3d-phoenix-assembly3d" }

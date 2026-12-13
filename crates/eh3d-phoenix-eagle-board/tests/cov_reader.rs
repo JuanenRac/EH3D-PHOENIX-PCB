@@ -563,3 +563,20 @@ fn a_file_with_more_xml_nodes_than_the_limit_is_refused_and_the_limit_is_a_setti
     assert_eq!(set.max_xml_nodes, 1234);
     assert!(EagleLimits::parse("max_xml_nodes = 0\n").is_err());
 }
+
+#[test]
+fn a_file_over_the_estimated_memory_is_refused_and_the_limit_is_a_setting() {
+    assert_eq!(EagleLimits::default().max_xml_memory_mb, 2048);
+    let set = EagleLimits::parse("max_xml_memory_mb = 1\n").unwrap();
+    assert_eq!(set.max_xml_memory_mb, 1);
+    assert_eq!(set.xml_limits().max_memory_bytes, 1024 * 1024);
+    assert!(EagleLimits::parse("max_xml_memory_mb = 0\n").is_err());
+    // a file whose estimate (the text plus a node each) is over one megabyte is refused
+    let long = FILE.replace(
+        "</eagle>",
+        &format!("<note>{}</note></eagle>", "x".repeat(1 << 20)),
+    );
+    let error = read_board_with_limits(&long, &mut ids(), &set).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("PHOENIX-EAGLE-023"));
+    assert!(read_board_with_limits(FILE, &mut ids(), &set).is_ok());
+}

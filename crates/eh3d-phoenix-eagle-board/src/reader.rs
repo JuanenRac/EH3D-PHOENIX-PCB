@@ -19,7 +19,7 @@ use eh3d_phoenix_board::{
     DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet, PadShape, Segment,
     Side, SilkItem, Track, Via, Zone,
 };
-use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
+use eh3d_phoenix_eagle::xml::{parse, Element};
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
 use crate::codes::{self, ITEM_SIMPLIFIED, NOT_READ, UNREADABLE};
@@ -552,10 +552,7 @@ pub fn read_board_with_limits(
     limits: &EagleLimits,
 ) -> Result<ReadBoard, Diagnostic> {
     let unreadable = |why: &str| codes::diagnostic(UNREADABLE, Severity::Error, why);
-    let xml = Limits {
-        max_nodes: limits.max_xml_nodes,
-        ..Limits::default()
-    };
+    let xml = limits.xml_limits();
     let root = parse(text, &xml).map_err(|e| unreadable(&e.to_string()))?;
     if root.name != "eagle" {
         return Err(unreadable("the root element is not eagle"));
