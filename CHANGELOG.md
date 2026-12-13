@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.4] - A compact ribbon, 3D models of components, more ODB++ jobs, Altium boards that open from the command line and the window, and HTTPS with a pinned certificate
+
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
 - **The test file of the Altium import is formatted again:** the formatting check of the command-line crate failed on it.
 - **The list of what may use processes covers the example of the Altium reader:** it only ends with its exit code; the test of the source that keeps the program off the network failed without it.
