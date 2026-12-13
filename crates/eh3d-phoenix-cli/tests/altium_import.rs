@@ -152,7 +152,11 @@ fn the_board_is_written_to_a_new_file_and_never_over_a_file_that_exists() {
 #[test]
 fn what_is_not_a_board_document_is_refused_with_its_code() {
     let dir = tempfile::tempdir().unwrap();
-    let words = put(&dir, "words.PcbDoc", b"these are not the bytes of a compound file");
+    let words = put(
+        &dir,
+        "words.PcbDoc",
+        b"these are not the bytes of a compound file",
+    );
     let (code, out, err) = call(&["altium-import", &words]);
     assert_eq!((code, out.as_str()), (2, ""));
     assert!(err.contains("PHOENIX-ALTIUM-001"), "{err}");
@@ -164,7 +168,12 @@ fn what_is_not_a_board_document_is_refused_with_its_code() {
     let (code, _, err) = call(&["altium-import", &library]);
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-ALTIUM-004"), "{err}");
-    for name in ["parts.PcbLib", "sheet.SchDoc", "project.PrjPcb", "all.IntLib"] {
+    for name in [
+        "parts.PcbLib",
+        "sheet.SchDoc",
+        "project.PrjPcb",
+        "all.IntLib",
+    ] {
         let other = put(&dir, name, &bare_board());
         let (code, _, err) = call(&["altium-import", &other]);
         assert_eq!(code, 2, "{name}");
