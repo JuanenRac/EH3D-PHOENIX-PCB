@@ -23,7 +23,7 @@ use eh3d_phoenix_viewer::panel_scene::{parse_files, PanelSession};
 use eh3d_phoenix_viewer::{open, Viewer, ViewerSettings};
 
 pub(crate) const USAGE: &str = "\
-phoenix view [--settings FILE] [--lang CODE] [<board.brd | schematic.sch | board.json>]
+phoenix view [--settings FILE] [--lang CODE] [<board.brd | schematic.sch | board.json | board.PcbDoc>]
 phoenix view --summary [--settings FILE] [--lang CODE] <file>
 phoenix view --snapshot OUT.svg [--settings FILE] [--lang CODE] <file>
 phoenix view --bench [--settings FILE] [--lang CODE]

@@ -27,7 +27,20 @@ use eh3d_phoenix_rules::{
 
 /// Said when a KiCad board is checked without a file of limits.
 const KICAD_NEEDS_RULES: &str =
-    "a KiCad board gives no design rules to this command; give the limits with --rules FILE (a JSON rule file)";
+    "a KiCad or Altium board gives no design rules to this command; give the limits with --rules FILE (a JSON rule file)";
+
+/// A board of another program than EAGLE as a board of the model: an Altium board (`.PcbDoc`) or
+/// a KiCad one.
+fn read_foreign_board(
+    path: &str,
+    new_id: &mut dyn FnMut() -> ObjectId,
+) -> Result<eh3d_phoenix_board::Board, String> {
+    if path.to_ascii_lowercase().ends_with(".pcbdoc") {
+        crate::altium_import::read_altium_board(path)
+    } else {
+        crate::kicad_import::read_kicad_board(path, new_id)
+    }
+}
 
 /// The largest input file that is read, in bytes.
 const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
@@ -226,6 +239,16 @@ pub(crate) fn design_text(path: &str, bytes: Vec<u8>) -> Result<String, String> 
     Ok(read.xml)
 }
 
+/// Keeps a note for the end of the command (the same note is kept once).
+pub(crate) fn push_conversion_note(note: String) {
+    CONVERTED.with(|c| {
+        let mut notes = c.borrow_mut();
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    });
+}
+
 /// Takes the notes about converted binary files.
 pub(crate) fn take_conversion_notes() -> Vec<String> {
     CONVERTED.with(|c| std::mem::take(&mut *c.borrow_mut()))
@@ -375,8 +398,11 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         return usage(err);
     };
     // a KiCad board is read by the KiCad reader; it carries no design rules the tool reads, so the
-    // limits must come from --rules
-    let kicad = board_path.to_ascii_lowercase().ends_with(".kicad_pcb");
+    // limits must come from --rules; an Altium board is the same
+    let kicad = {
+        let lower = board_path.to_ascii_lowercase();
+        lower.ends_with(".kicad_pcb") || lower.ends_with(".pcbdoc")
+    };
     let text = if kicad {
         String::new()
     } else {
@@ -473,7 +499,7 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         Err(message) => return fail(err, &message),
     };
     let board = if kicad {
-        match crate::kicad_import::read_kicad_board(board_path, &mut new_id) {
+        match read_foreign_board(board_path, &mut new_id) {
             Ok(board) => board,
             Err(message) => return fail(err, &message),
         }
@@ -589,7 +615,7 @@ fn compare_dfm(
         Err(message) => return fail(err, &message),
     };
     let board = if kicad {
-        match crate::kicad_import::read_kicad_board(board_path, &mut new_id) {
+        match read_foreign_board(board_path, &mut new_id) {
             Ok(board) => board,
             Err(message) => return fail(err, &message),
         }

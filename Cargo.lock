@@ -883,6 +883,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-phoenix-altium"
+version = "0.2.3"
+dependencies = [
+ "eh3d-diagnostic",
+ "eh3d-phoenix-board",
+ "eh3d-phoenix-model",
+]
+
+[[package]]
 name = "eh3d-phoenix-assembly3d"
 version = "0.2.3"
 dependencies = [
@@ -961,6 +970,7 @@ name = "eh3d-phoenix-cli"
 version = "0.2.3"
 dependencies = [
  "eh3d-materials",
+ "eh3d-phoenix-altium",
  "eh3d-phoenix-assembly3d",
  "eh3d-phoenix-autoroute",
  "eh3d-phoenix-board",
@@ -1517,6 +1527,7 @@ dependencies = [
  "eh3d-attachpanel",
  "eh3d-dock",
  "eh3d-filedialog",
+ "eh3d-phoenix-altium",
  "eh3d-phoenix-assembly3d",
  "eh3d-phoenix-autoroute",
  "eh3d-phoenix-board",

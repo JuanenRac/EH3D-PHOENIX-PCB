@@ -177,6 +177,9 @@ pub(crate) fn load_board(
     if has_extension(path, "kicad_pcb") {
         return crate::kicad_import::read_kicad_board(path, new_id);
     }
+    if has_extension(path, "pcbdoc") {
+        return crate::altium_import::read_altium_board(path);
+    }
     let text = read_text(path)?;
     if has_extension(path, "json") {
         Board::from_bytes(text.as_bytes()).map_err(|e| format!("cannot read {path}: {e}"))

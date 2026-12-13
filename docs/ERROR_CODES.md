@@ -1060,6 +1060,21 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-IPC2581-022 | The file cannot be made into a board | error: `--to-board` on a file with no step with a profile, no copper layer, a coordinate outside `board_coordinate_limit_nm`, `read_keep_geometry` off or a board that the checks of the model refuse; nothing is written |
 | PHOENIX-IPC2581-023 | Part of the file is not carried into the board | warning or information: what `--to-board` leaves out or approximates, with how many |
 
+## Altium board reader (`eh3d-phoenix-altium`, `src/codes.rs`)
+
+| Code | Title | Raised by |
+|---|---|---|
+| PHOENIX-ALTIUM-001 | The file is not a compound file | error: a file that does not start with the signature of the container |
+| PHOENIX-ALTIUM-002 | The compound file is damaged | error: a cut file, a sector or entry outside the file, or a chain or directory tree that loops |
+| PHOENIX-ALTIUM-003 | A limit of the reader is passed | error: the file, a stream, the entries, the objects, the points or the crossing tests pass their limit |
+| PHOENIX-ALTIUM-004 | The file is not a binary board document | error: a compound file with no board stream (a library, a schematic or another program) |
+| PHOENIX-ALTIUM-005 | A record is damaged | error: a record or block longer than its stream, a block shorter than its fields or a number that is not one |
+| PHOENIX-ALTIUM-006 | The file cannot be made into a board | error: a coordinate outside the range of the board or a board that the checks of the model refuse |
+| PHOENIX-ALTIUM-007 | Part of the file is not carried into the board | finding: what is left out, with how many |
+| PHOENIX-ALTIUM-008 | Part of the file is carried in another form | finding: what is approximated, with how many |
+| PHOENIX-ALTIUM-009 | The settings of the reader are not valid | error: a line of `config/altium.cfg` that is not `key = value`, an unknown key, a number that cannot be read or a value that is zero |
+| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no board file or more than one, or an output file of `phoenix altium-import --to-board` that exists or is the input |
+
 ## Comparison of two boards (`eh3d-phoenix-boarddiff`, `src/codes.rs`)
 
 | Code | Title | Raised by |

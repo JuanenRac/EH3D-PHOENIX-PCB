@@ -113,6 +113,7 @@ checker!(
 checker!(check_dxf, eh3d_phoenix_dxf::DxfSettings::parse, |e| e.code);
 checker!(check_kicad, eh3d_phoenix_kicad::KicadSettings::parse, |e| e
     .code());
+checker!(check_altium, eh3d_phoenix_altium::Limits::parse, |e| e.code);
 checker!(check_dfm, eh3d_phoenix_rules::DfmProfile::parse, |e| e
     .code());
 
@@ -168,6 +169,7 @@ pub static KINDS: &[CfgKind] = &[
     kind!("assembly3d.cfg", check_assembly),
     kind!("dxf.cfg", check_dxf),
     kind!("kicad.cfg", check_kicad),
+    kind!("altium.cfg", check_altium),
     kind!("dfm/example.cfg", check_dfm),
     kind!("dfm_jlcpcb.cfg", check_dfm),
     kind!("dfm_pcbway.cfg", check_dfm),
@@ -267,5 +269,10 @@ mod tests {
         assert!(kicad.code.starts_with("PHOENIX-KICAD-"), "{}", kicad.code);
         let dxf = kind("dxf.cfg").validate("zzz\n").unwrap();
         assert!(dxf.code.starts_with("PHOENIX-DXF-"), "{}", dxf.code);
+        let altium = kind("altium.cfg")
+            .validate("# a\nmax_objects = 0\n")
+            .unwrap();
+        assert_eq!(altium.code, "PHOENIX-ALTIUM-009");
+        assert_eq!(altium.line, Some(2));
     }
 }

@@ -23,11 +23,12 @@ pub const EXPORT_COMMANDS: [&str; 10] = [
 ];
 
 /// The commands that read the files of other programs.
-pub const IMPORT_COMMANDS: [&str; 8] = [
+pub const IMPORT_COMMANDS: [&str; 9] = [
     "eagle-import",
     "kicad-import",
     "kicad-legacy-import",
     "odb-import",
+    "altium-import",
     "gerber-import",
     "dxf-import",
     "cam-import",

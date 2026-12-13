@@ -34,6 +34,7 @@ Questa pagina affianca le idee e i comandi di EAGLE e KiCad a quelli di questo p
 | KiCad 4 e 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (rapporto; `--to-board` crea una nuova scheda da `.brd`, `.net`, `.cmp` o `.sch`) | no |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
+| Altium Designer `.PcbDoc` (binario) | `altium-import` (`--to-board` scrive la scheda), la finestra e i comandi che prendono una scheda; testi, quote, regole, classi, solder mask e pasta, piani negativi e strati meccanici non vengono letti | no |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

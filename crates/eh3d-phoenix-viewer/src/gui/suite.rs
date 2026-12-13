@@ -280,7 +280,7 @@ impl App {
         let (mode, filter, ext) = match &purpose {
             Purpose::Open => (Mode::Open, Filter::new(&["eh3d"]), None),
             Purpose::SaveAs => (Mode::Save, Filter::new(&["eh3d"]), Some("eh3d")),
-            Purpose::Import => (Mode::Open, Filter::new(&["brd", "sch"]), None),
+            Purpose::Import => (Mode::Open, Filter::new(&["brd", "sch", "pcbdoc"]), None),
             Purpose::ExtractTo(_) => (Mode::Open, Filter::any(), None),
         };
         let mut browser = Browser::new(mode, &start, &start, vec![filter], ext);

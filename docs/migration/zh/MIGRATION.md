@@ -34,6 +34,7 @@
 | KiCad 4 和 5 的 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (报告；`--to-board` 从 `.brd`、`.net`、`.cmp` 或 `.sch` 生成一块新电路板) | 否 |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
+| Altium Designer 的 `.PcbDoc` (二进制) | `altium-import`（`--to-board` 写出电路板）、窗口，以及接受电路板的命令；不读取文本、尺寸标注、规则、类、阻焊与锡膏、负片内电层和机械层 | 否 |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

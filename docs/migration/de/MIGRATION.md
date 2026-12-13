@@ -34,6 +34,7 @@ Diese Seite stellt die Begriffe und Befehle von EAGLE und KiCad denen dieses Pro
 | KiCad 4 und 5 `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (Bericht; `--to-board` erzeugt aus `.brd`, `.net`, `.cmp` oder `.sch` eine neue Platine) | nein |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
+| Altium Designer `.PcbDoc` (binär) | `altium-import` (`--to-board` schreibt die Platine), das Fenster und die Befehle, die eine Platine nehmen; Texte, Bemaßungen, Regeln, Klassen, Lötstopp und Paste, negative Ebenen und mechanische Lagen werden nicht gelesen | nein |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

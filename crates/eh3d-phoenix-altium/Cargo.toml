@@ -1,0 +1,13 @@
+[package]
+name = "eh3d-phoenix-altium"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Read-only reader of the binary board documents of Altium Designer (.PcbDoc) into the design model: a bounded compound file reader, layers, outline, parts, pads, tracks, arcs, vias, pours and nets, with stable error codes and a count of everything that was not read"
+
+[dependencies]
+eh3d-diagnostic.workspace = true
+eh3d-phoenix-board = { path = "../eh3d-phoenix-board" }
+eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }

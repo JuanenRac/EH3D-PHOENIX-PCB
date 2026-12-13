@@ -39,6 +39,7 @@
 //! its enclosure adds `enclosure`.
 //! The deep reading of EAGLE files adds `eagle-check` and `eagle-convert`, and `check`, `bom` and
 //! `pnp` take design rule files and assembly variants of them.
+//! The reading of Altium Designer boards (`.PcbDoc`) adds `altium-import`.
 //!
 //! The help in the eight languages adds `help` and `--help`, which read the table of the commands in
 //! `commands.rs`, the table that `run` dispatches from.
@@ -49,6 +50,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod altium_import;
 mod annotate;
 mod assembly3d;
 mod autoroute;
@@ -360,6 +362,17 @@ phoenix panel [--config FILE] [--columns N] [--rows N] [--boards A,B,...] [--pro
                 config/panel.cfg, and write the copper, solder mask, paste, legend and drills of
                 every copy and the outline of the panel; a dry run unless --out names a new
                 folder, a prototype, run `phoenix panel` alone for its options
+
+phoenix altium-import [--settings FILE] [--to-board FILE] [--json] [--lang xx] <board.PcbDoc>
+
+  altium-import read an Altium Designer board (.PcbDoc, binary) into a board of the design model:
+                layers, outline, nets, parts with their pads, tracks, arcs, vias, pours and
+                silkscreen strokes; what is left out or changed is counted with the codes
+                PHOENIX-ALTIUM-<NNN>, the report always lists what the reader never reads (texts,
+                dimensions, rules, classes, mask and paste, negative planes, mechanical layers),
+                the limits come from config/altium.cfg, and --to-board writes the board to a new
+                file; the commands that take a board also take a .PcbDoc; a prototype never
+                compared with Altium Designer, run `phoenix altium-import` alone for its options
 
 phoenix script run [--config FILE] [--rules FILE] [--parts FILE] [--dry-run] [--out FILE] [--json]
                    [--lang xx] <script> [<board or schematic> | --board FILE | --schematic FILE

@@ -34,6 +34,7 @@
 | KiCad 4 と 5 の `.sch`, `.net`, `.cmp`, `.pro`, `.brd` | `kicad-legacy-import` (レポート。`--to-board` は `.brd`、`.net`、`.cmp`、`.sch` から新しい基板を作ります) | いいえ |
 | Gerber X2, Excellon | `gerber-import`, `gerber-check` | `export`, `fabpack`, `panel` |
 | ODB++ (`.tgz`, `.tar`, `.zip`) | `odb-import`, `odb-import --to-board` | no |
+| Altium Designer の `.PcbDoc` (バイナリ) | `altium-import`（`--to-board` で基板を書き出します）、ウィンドウ、および基板を受け取るコマンド。テキスト、寸法、ルール、クラス、マスクとペースト、ネガティブプレーン、メカニカル層は読み込みません | いいえ |
 | DXF R12 | `dxf-import` | `dxf-export` |
 | Specctra DSN, SES | SES: `autoroute` | DSN: `autoroute` |
 

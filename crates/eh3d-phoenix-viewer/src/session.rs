@@ -221,13 +221,15 @@ fn has_extension(path: &Path, wanted: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
 }
 
-/// The name of the input and the bytes of an EAGLE design it was read from, to be kept in a
-/// project; `None` for anything else.
+/// The name of the input and the bytes of an EAGLE design (or of an Altium board) it was read
+/// from, to be kept in a project; `None` for anything else.
 pub(crate) fn origin_of(input: &Path) -> Option<PcbOrigin> {
     let format = if has_extension(input, "brd") {
         "eagle-brd"
     } else if has_extension(input, "sch") {
         "eagle-sch"
+    } else if has_extension(input, "pcbdoc") {
+        "altium-pcbdoc"
     } else {
         return None;
     };

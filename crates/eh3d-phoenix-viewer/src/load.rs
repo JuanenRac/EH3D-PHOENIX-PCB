@@ -10,11 +10,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use eh3d_phoenix_altium::notice::{not_read_lines, not_read_title};
+use eh3d_phoenix_altium::{read_pcbdoc_file, Limits as AltiumLimits};
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_eagle_board::{read_board, read_schematic};
 use eh3d_phoenix_eaglebin::Report as BinaryReport;
 use eh3d_phoenix_model::{DeterministicRandom, IdGenerator, ObjectId, StepClock};
 use eh3d_phoenix_project::pcb_branch::read_pcb;
+use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_schematic::Schematic;
 
 use crate::codes::{
@@ -130,6 +133,62 @@ fn binary_board(bytes: &[u8]) -> Result<Loaded, ViewError> {
     Ok(loaded)
 }
 
+/// The settings file of the reader of Altium boards, read when it exists.
+const ALTIUM_CONFIG: &str = "config/altium.cfg";
+
+/// The limits of the reader of Altium boards: the ones of `config/altium.cfg` when that file
+/// exists, the defaults otherwise.
+fn altium_limits() -> Result<AltiumLimits, ViewError> {
+    let Ok(meta) = std::fs::metadata(ALTIUM_CONFIG) else {
+        return Ok(AltiumLimits::default());
+    };
+    if !meta.is_file() {
+        return Ok(AltiumLimits::default());
+    }
+    if meta.len() > 1024 * 1024 {
+        return Err(ViewError::new(
+            FILE_UNUSABLE,
+            format!("{ALTIUM_CONFIG} is larger than 1 MiB"),
+        ));
+    }
+    let text = std::fs::read_to_string(ALTIUM_CONFIG)
+        .map_err(|e| ViewError::new(FILE_UNUSABLE, format!("{ALTIUM_CONFIG}: {e}")))?;
+    AltiumLimits::parse(&text).map_err(|e| ViewError::new(FILE_UNUSABLE, e.to_string()))
+}
+
+/// A board of Altium Designer (`.PcbDoc`). What the reader left out or changed is counted as
+/// `unread`; the window also lists what the reader never reads.
+fn altium_board(path: &Path) -> Result<Loaded, ViewError> {
+    let limits = altium_limits()?;
+    let import = read_pcbdoc_file(path, &limits)
+        .map_err(|e| ViewError::new(FILE_UNUSABLE, e.to_string()))?;
+    Ok(Loaded {
+        unread: import.finding_count(),
+        document: Document::Board(Box::new(import.board)),
+        binary: None,
+    })
+}
+
+/// What the reader of Altium boards never reads, as a title and a list in the language `lang`,
+/// when the file of the document is an Altium board (`.PcbDoc`); nothing for any other file.
+pub fn altium_notice(
+    input: Option<&Path>,
+    lang: Lang,
+) -> Option<(&'static str, Vec<&'static str>)> {
+    let is_altium = input
+        .and_then(Path::extension)
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pcbdoc"));
+    if !is_altium {
+        return None;
+    }
+    let column = Lang::ALL
+        .iter()
+        .position(|l| l.tag() == lang.tag())
+        .unwrap_or(0);
+    Some((not_read_title(column), not_read_lines(column)))
+}
+
 /// Reads a file, refusing one larger than the settings allow.
 pub fn read_document(path: &Path, settings: &ViewerSettings) -> Result<Loaded, ViewError> {
     let size = std::fs::metadata(path)
@@ -147,6 +206,9 @@ pub fn read_document(path: &Path, settings: &ViewerSettings) -> Result<Loaded, V
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     if extension.eq_ignore_ascii_case("eh3d") {
         return project_document(path);
+    }
+    if extension.eq_ignore_ascii_case("pcbdoc") {
+        return altium_board(path);
     }
     let bytes = std::fs::read(path).map_err(|e| ViewError::new(FILE_UNUSABLE, e.to_string()))?;
     if eh3d_phoenix_eaglebin::looks_binary(&bytes) {

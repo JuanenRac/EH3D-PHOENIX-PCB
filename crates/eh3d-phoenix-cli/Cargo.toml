@@ -26,6 +26,7 @@ materials = ["eh3d-phoenix-stackup/materials", "dep:eh3d-materials"]
 gui = ["eh3d-phoenix-viewer/gui"]
 
 [dependencies]
+eh3d-phoenix-altium = { path = "../eh3d-phoenix-altium" }
 eh3d-phoenix-assembly3d = { path = "../eh3d-phoenix-assembly3d" }
 eh3d-phoenix-autoroute = { path = "../eh3d-phoenix-autoroute" }
 eh3d-phoenix-board = { path = "../eh3d-phoenix-board" }
