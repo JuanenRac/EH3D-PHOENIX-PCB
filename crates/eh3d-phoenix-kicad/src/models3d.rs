@@ -22,9 +22,10 @@
 //!   (`${KICAD6_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8.wrl`): the variable is taken off and the
 //!   rest is the relative name that the table needs, to be found under the folder of the table.
 //!
-//! The sense of the turn and the unit of KiCad 5 are written from the documentation of the
-//! format, not checked with a file of KiCad and a model that shows the turn: a real footprint with
-//! a turned model has to be looked at in the 3D view before the table is trusted.
+//! The unit of KiCad 5 agrees with real boards: the `at` of the terminal block of 5.08 mm pitch is
+//! 0.2 along x, which is one pitch in inches. The sense of the turn is written from the
+//! documentation of the format, not checked with a model that shows it: a real footprint with a
+//! turned model has to be looked at in the 3D view before the table is trusted.
 
 use eh3d_diagnostic::Diagnostic;
 
