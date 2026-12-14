@@ -343,6 +343,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         pads.insert(
@@ -361,6 +362,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         b.footprints.insert(
@@ -386,6 +388,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         pads.insert(
@@ -404,6 +407,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         b.footprints.insert(
@@ -601,6 +605,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         footprint.pads.insert(
@@ -618,6 +623,7 @@ mod tests {
                 plated: false,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         assert!(b.is_consistent(), "{:?}", b.validate());

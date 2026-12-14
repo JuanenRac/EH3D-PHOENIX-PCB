@@ -20,13 +20,14 @@ use eh3d_parser_gerber::{
 use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
 use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
-    arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadRef, PadShape, Segment, Via,
-    Zone,
+    arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadForm, PadRef, PadShape,
+    Segment, Side, Via, Zone, ZoneConnection, ZoneRelief,
 };
 use eh3d_phoenix_model::{segments_intersect, Point, Udeg};
 use eh3d_writer_gerber::{GerberOptions, GerberOutput, WriteError};
 
 use crate::codes;
+use crate::cutoff;
 use crate::islands;
 use crate::poly;
 use crate::profile::{ObjectAttribute, X2Level, X2Profile};
@@ -88,6 +89,9 @@ pub(crate) const CORNER_STEPS: i64 = 6;
 /// corners, and a rectangle or an oblong pad whose angle on the board is not a right angle (an
 /// aperture of those shapes cannot be turned).
 pub fn pad_is_region(pad: &Pad, component: &Component) -> bool {
+    if pad.copper.is_some() {
+        return true;
+    }
     !matches!(pad.shape, PadShape::Circle { .. })
         && (pad.corner_radius_nm().is_some()
             || component.pad_angle_udeg(pad.rotation) % 90_000_000 != 0)
@@ -95,7 +99,13 @@ pub fn pad_is_region(pad: &Pad, component: &Component) -> bool {
 
 /// The outline of a pad that is written as a region: every side grown by half of `delta`, turned
 /// to `angle` about `at`.
-fn pad_ring(at: Point, pad: &Pad, angle: i64, delta: i64) -> Vec<Point> {
+fn pad_ring(at: Point, pad: &Pad, angle: i64, mirrored: bool, delta: i64) -> Vec<Point> {
+    if pad.copper.is_some() {
+        // a shrink never takes more than the whole pad
+        let (_, _, w, h) = pad.copper_box();
+        let least = (MIN_APERTURE_NM - w.min(h)) / 2;
+        return poly::tidy(pad.copper_on_board(at, angle, mirrored, (delta / 2).max(least)));
+    }
     let grow = |v: i64| v.saturating_add(delta).max(MIN_APERTURE_NM);
     let shape = match pad.shape {
         PadShape::Circle { diameter } => ReliefShape::Circle(grow(diameter.get())),
@@ -411,6 +421,100 @@ pub fn thermal_gaps(at: Point, diameter: i64, gap: i64, spoke: i64) -> Vec<Vec<P
     out
 }
 
+/// The relief of the profile with what the zone says of its own over it.
+fn thermal_of(profile: &ZoneThermal, relief: &ZoneRelief) -> ZoneThermal {
+    let mut out = *profile;
+    if let Some(n) = relief.spokes {
+        out.spokes = n;
+    }
+    if let Some(gap) = relief.thermal_gap {
+        out.gap_nm = gap.get();
+    }
+    if let Some(width) = relief.spoke_width {
+        out.spoke_width_nm = width.get();
+    }
+    match relief.connection {
+        Some(ZoneConnection::Thermal) => {
+            out.non_round = true;
+            if out.spokes == 0 {
+                out.spokes = 4;
+            }
+        }
+        Some(ZoneConnection::Solid | ZoneConnection::None) => out.spokes = 0,
+        None => {}
+    }
+    out
+}
+
+/// The gaps of the relief of a pad with copper of its own: round the box of its copper, about the
+/// centre of the copper. A custom pad gets none and stays solid, as a spoke of a box could miss
+/// its copper.
+fn relieve_formed(
+    board: &Board,
+    pad_ref: PadRef,
+    pad: &Pad,
+    component: &Component,
+    zone: &Zone,
+    thermal: &ZoneThermal,
+    clear: &mut Vec<Drawn>,
+) {
+    let form = pad.copper.as_ref().and_then(|c| c.form.as_ref());
+    if matches!(form, Some(PadForm::Custom { .. })) {
+        return;
+    }
+    let shape = match (form, pad.shape) {
+        (None, PadShape::Circle { diameter }) => ReliefShape::Circle(diameter.get()),
+        _ if !thermal.non_round => return,
+        (None, PadShape::Oblong { width, height }) => {
+            ReliefShape::Obround(width.get(), height.get())
+        }
+        (None, PadShape::Rect { width, height }) => match pad.corner_radius_nm() {
+            Some(radius) => ReliefShape::Rounded(width.get(), height.get(), radius),
+            None => ReliefShape::Rect(width.get(), height.get()),
+        },
+        _ => {
+            let (_, _, w, h) = pad.copper_box();
+            ReliefShape::Rect(w, h)
+        }
+    };
+    let (Some(at), Ok(origin)) = (pad_position(board, pad_ref), Point::from_nm(0, 0)) else {
+        return;
+    };
+    let (ox, oy, _, _) = pad.copper_box();
+    let mirror = if component.side == Side::Bottom {
+        -1
+    } else {
+        1
+    };
+    let total = component.pad_angle_udeg(pad.rotation);
+    let centre = poly::place(at, (mirror * ox) as f64, oy as f64, total);
+    if !centre.is_some_and(|c| point_in_polygon(c, &zone.outline)) {
+        return;
+    }
+    let gaps = match (shape, thermal.spokes) {
+        (ReliefShape::Circle(d), 4) => {
+            thermal_gaps(origin, d, thermal.gap_nm, thermal.spoke_width_nm)
+        }
+        (other, spokes) => relief_gaps(
+            other,
+            origin,
+            thermal.gap_nm,
+            thermal.spoke_width_nm,
+            spokes,
+        ),
+    };
+    for gap in gaps {
+        let gap: Vec<Point> = gap
+            .iter()
+            .filter_map(|p| {
+                let (x, y) = (p.x_nm.get() + ox, p.y_nm.get() + oy);
+                poly::place(at, (mirror * x) as f64, y as f64, total)
+            })
+            .collect();
+        clear.push((Draw::Region(gap, None), ObjectSet::default()));
+    }
+}
+
 /// The distance in nanometres from a point to the straight piece from `a` to `b`.
 fn point_piece_distance(p: Point, a: Point, b: Point) -> f64 {
     let xy = |q: Point| (q.x_nm.get() as f64, q.y_nm.get() as f64);
@@ -476,6 +580,7 @@ fn hole_width(shape: PadShape, drill: i64) -> i64 {
 /// with clear polarity, between a change to clear and a change back to dark, so that what is
 /// drawn after them (the copper of the board) stays. Nothing when there is nothing to clear. The
 /// aperture of a keep-away has the function of the object it keeps away from.
+#[allow(clippy::too_many_arguments)]
 fn zone_clearing(
     board: &Board,
     zone: &Zone,
@@ -484,6 +589,7 @@ fn zone_clearing(
     thermal: &ZoneThermal,
     earlier: &[&Zone],
     higher: &[&Zone],
+    connection: Option<ZoneConnection>,
 ) -> Vec<Drawn> {
     let named = x2.level.has_aperture_attributes();
     let ap = |key: ApKey, function: ApFunction| Ap {
@@ -492,6 +598,8 @@ fn zone_clearing(
     };
     let none = ObjectSet::default;
     let mut clear: Vec<Drawn> = Vec::new();
+    // a zone that says it joins no pad keeps its clearance from the pads of its own net too
+    let lone = connection == Some(ZoneConnection::None);
     for cutout in zone.cutouts.iter().filter(|c| c.len() >= 3) {
         clear.push((Draw::Region(cutout.clone(), None), none()));
     }
@@ -573,7 +681,8 @@ fn zone_clearing(
                 // of its pad are, and no copper may reach its wall
                 let hole = pad.drill.filter(|_| pad.is_npth());
                 if hole.is_none()
-                    && (!pad.layers.contains(&layer) || board.net_of(pad_ref) == Some(zone.net))
+                    && (!pad.layers.contains(&layer)
+                        || (!lone && board.net_of(pad_ref) == Some(zone.net)))
                 {
                     continue;
                 }
@@ -599,6 +708,21 @@ fn zone_clearing(
                 }
                 // the keep-away of a hole is the aperture of no copper object: as it is only drawn
                 // clear, it is written with the function of a conductor, as that of a track is
+                if hole.is_none() && pad.copper.is_some() {
+                    // the copper itself and a round pen along its edges: its exact keep-away
+                    let mirrored = component.side == Side::Bottom;
+                    let ring = pad.copper_on_board(at, total, mirrored, 0);
+                    let pen = ap(ApKey::Circle(grow.max(1)), ApFunction::Conductor);
+                    let n = ring.len();
+                    clear.push((Draw::Region(ring.clone(), None), none()));
+                    if grow > 0 {
+                        for i in 0..n {
+                            let (from, to) = (ring[i], ring[(i + 1) % n]);
+                            clear.push((Draw::Line(pen, from, to), none()));
+                        }
+                    }
+                    continue;
+                }
                 let function = match hole {
                     Some(_) => ApFunction::Conductor,
                     None => pad_function(
@@ -632,6 +756,10 @@ fn zone_clearing(
                     pad: *pid,
                 };
                 if board.net_of(pad_ref) != Some(zone.net) {
+                    continue;
+                }
+                if pad.copper.is_some() {
+                    relieve_formed(board, pad_ref, pad, component, zone, thermal, &mut clear);
                     continue;
                 }
                 let total = component.pad_angle_udeg(pad.rotation);
@@ -909,8 +1037,9 @@ fn collect(
             }
         };
         let (mut cut_back, mut cut_at_hole) = (0usize, 0usize);
+        let (mut cut_islands, mut unsearched) = (0usize, 0usize);
         let mut earlier: Vec<&Zone> = Vec::new();
-        for (_, z, higher) in ordered {
+        for (zone_id, z, higher) in ordered {
             cut_back += higher.len();
             cut_at_hole += higher
                 .iter()
@@ -920,15 +1049,45 @@ fn collect(
             zones += 1;
             // the openings of the pour and the keep-away of other copper are cleared out of it,
             // before the copper of the board is drawn on top
-            draws.extend(zone_clearing(
+            let relief = board.zone_relief(zone_id);
+            let thermal = thermal_of(&spec.zone_thermal, &relief);
+            let mut clearing = zone_clearing(
                 board,
                 z,
                 layer,
                 x2,
-                &spec.zone_thermal,
+                &thermal,
                 &earlier,
                 &higher,
-            ));
+                relief.connection,
+            );
+            if spec.zone_cut_island_removal {
+                let mut shapes: Vec<Vec<Point>> = Vec::new();
+                let edge = edge_pull_back(board, spec.zone_edge_clearance, x2);
+                for (draw, _) in clearing.iter().chain(&edge) {
+                    shapes.extend(clearing_shapes(draw));
+                }
+                match cutoff::cut_off(board, layer, zone_id, z, &shapes) {
+                    Some(found) if !found.pieces.is_empty() => {
+                        cut_islands += found.islands;
+                        if clearing.is_empty() {
+                            clearing.push((Draw::Polarity(Polarity::Clear), ObjectSet::default()));
+                        } else {
+                            clearing.pop();
+                        }
+                        clearing.extend(
+                            found
+                                .pieces
+                                .into_iter()
+                                .map(|p| (Draw::Region(p, None), ObjectSet::default())),
+                        );
+                        clearing.push((Draw::Polarity(Polarity::Dark), ObjectSet::default()));
+                    }
+                    Some(_) => {}
+                    None => unsearched += 1,
+                }
+            }
+            draws.extend(clearing);
             earlier.push(z);
         }
         if cut_back > 0 {
@@ -971,6 +1130,20 @@ fn collect(
                     small.islands,
                     small.zones.len()
                 ),
+            ));
+        }
+        if cut_islands > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::CUT_OFF_LEFT_OUT,
+                Severity::Info,
+                &format!("{cut_islands} island(s) on one layer"),
+            ));
+        }
+        if unsearched > 0 {
+            diagnostics.push(codes::diagnostic(
+                codes::CUT_OFF_NOT_SEARCHED,
+                Severity::Warning,
+                &format!("{unsearched} pour(s) on one layer"),
             ));
         }
         for t in board.tracks.values().filter(|t| t.layer == layer) {
@@ -1076,7 +1249,8 @@ fn collect(
                 x2,
             );
             if pad_is_region(pad, component) {
-                let ring = pad_ring(at, pad, total, delta);
+                let mirrored = component.side == Side::Bottom;
+                let ring = pad_ring(at, pad, total, mirrored, delta);
                 if ring.len() >= 3 {
                     draws.push((Draw::Region(ring, named.then_some(function)), set));
                     continue;
@@ -1134,6 +1308,8 @@ pub struct LayerFileSpec {
     pub zone_edge_clearance: i64,
     /// The smallest island of a pour that is written, in square nanometres; 0 writes every zone.
     pub zone_island_min_area_nm2: i64,
+    /// Whether the copper that the clearing cuts off from its net inside a pour is cleared too.
+    pub zone_cut_island_removal: bool,
     /// The Gerber X2 attributes to write.
     pub x2: X2Profile,
 }
@@ -1503,6 +1679,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         };
         let at = |degrees: i64| Component {
             refdes: "R1".into(),

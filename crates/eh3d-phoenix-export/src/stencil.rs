@@ -28,7 +28,9 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Component, Id, LayerKind, PadRef, PadShape, Side};
+use eh3d_phoenix_board::{Board, Component, Id, LayerKind, PadForm, PadRef, PadShape, Side};
+
+use eh3d_phoenix_model::{Nm, Point};
 
 use crate::assembly::{format_micro, natural_key, FULL_TURN};
 use crate::fabcodes::{
@@ -409,7 +411,33 @@ pub fn openings(
                     continue;
                 };
                 let angle = orientation(c.rotation.get(), pad.rotation.get(), c.side);
-                let (shape, pad_w, pad_h) = match pad.shape {
+                // the copper of its own: the opening goes over the box of the copper. A custom
+                // pad has no box that is sure to lie on its copper
+                let mut at = at;
+                let mut form = pad.shape;
+                if let Some(copper) = &pad.copper {
+                    if matches!(copper.form, Some(PadForm::Custom { .. })) {
+                        findings.push(Finding::new(
+                            STENCIL_VANISHED,
+                            Severity::Warning,
+                            format!("{}.{}", c.refdes, pad.number),
+                            "custom pad: take its opening from the paste layer",
+                        ));
+                        continue;
+                    }
+                    let (ox, oy, w, h) = pad.copper_box();
+                    let mirror = if c.side == Side::Bottom { -1 } else { 1 };
+                    if copper.form.is_some() {
+                        if let (Ok(width), Ok(height)) = (Nm::new(w), Nm::new(h)) {
+                            form = PadShape::Rect { width, height };
+                        }
+                    }
+                    let (dx, dy) = turned(mirror * ox, oy, c.pad_angle_udeg(pad.rotation));
+                    if let Ok(moved) = Point::from_nm(at.x_nm.get() + dx, at.y_nm.get() + dy) {
+                        at = moved;
+                    }
+                }
+                let (shape, pad_w, pad_h) = match form {
                     PadShape::Circle { diameter } => (Shape::Round, diameter.get(), diameter.get()),
                     PadShape::Rect { width, height } => (Shape::Rect, width.get(), height.get()),
                     PadShape::Oblong { width, height } => {
@@ -886,6 +914,15 @@ pub fn build_stencil(
     })
 }
 
+/// `(x, y)` turned counter clockwise by `udeg` micro-degrees.
+fn turned(x: i64, y: i64, udeg: i64) -> (i64, i64) {
+    let (s, c) = (udeg as f64 / 1_000_000.0).to_radians().sin_cos();
+    (
+        (x as f64 * c - y as f64 * s).round() as i64,
+        (x as f64 * s + y as f64 * c).round() as i64,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -917,6 +954,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         }
     }
 

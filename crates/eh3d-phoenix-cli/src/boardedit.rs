@@ -20,8 +20,8 @@ use eh3d_phoenix_boardedit::codes::{
     BoardEditError, OPERATIONS_INVALID, OUTPUT_NOT_ALLOWED, SETTINGS_INVALID,
 };
 use eh3d_phoenix_boardedit::{
-    apply_operations, export_issues, poured_board, read_operations, BoardEdit, BoardEditSettings,
-    Target, ZoneData, ZoneIssue,
+    apply_operations, export_issues, poured_board, read_operations, with_zone_settings, BoardEdit,
+    BoardEditSettings, Target, ZoneData, ZoneIssue,
 };
 use eh3d_phoenix_eagle_board::write_board;
 use eh3d_phoenix_project::pcb_branch::{write_pcb, NewPcbProject, PcbOrigin, PcbParts};
@@ -420,15 +420,17 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
 
     let mut written: Option<String> = None;
     if let Some(path) = options.out.as_deref() {
+        // the board that is written carries the priority and the relief of the zones
+        let board = with_zone_settings(edit.board(), edit.zone_data());
         if has_extension(path, "eh3d") {
-            if let Err(m) = write_project(path, file, edit.board()) {
+            if let Err(m) = write_project(path, file, &board) {
                 return fail(err, &m);
             }
         } else {
             let bytes = if has_extension(path, "brd") {
-                write_board(edit.board()).text.into_bytes()
+                write_board(&board).text.into_bytes()
             } else {
-                match edit.board().to_bytes() {
+                match board.to_bytes() {
                     Ok(bytes) => bytes,
                     Err(e) => return fail(err, &format!("cannot write the board: {e:?}")),
                 }

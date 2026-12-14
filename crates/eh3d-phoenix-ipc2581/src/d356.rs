@@ -235,7 +235,7 @@ pub fn d356(board: &Board, settings: &Ipc2581Settings) -> Result<D356, Ipc2581Er
                     || settings.d356_unconnected_name.clone(),
                     |n| n.name.clone(),
                 );
-            let (sx, sy) = size_nm(&pad.shape);
+            let (sx, sy) = size_nm(&pad.envelope());
             let turn = component.pad_angle_udeg(pad.rotation);
             rows.push(Row {
                 net,
@@ -416,6 +416,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         }
     }
 

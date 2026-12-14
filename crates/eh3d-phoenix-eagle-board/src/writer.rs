@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Diagnostic, Severity};
-use eh3d_phoenix_board::{Board, Id, LayerKind, Pad, PadShape, Segment, Side};
+use eh3d_phoenix_board::{Board, Id, LayerKind, Pad, PadForm, PadShape, Segment, Side};
 use eh3d_phoenix_eagle::{write_document, Element};
 use eh3d_phoenix_model::{Point, Udeg};
 
@@ -218,9 +218,25 @@ pub(crate) fn package(
             children.push(el("hole", attrs, Vec::new()));
             continue;
         }
+        // the format holds the octagon of a drilled pad; the rest of the copper of a pad does not
+        // fit in a package
+        let octagon = pad.drill.is_some()
+            && pad
+                .copper
+                .as_ref()
+                .is_some_and(|c| c.offset.is_none() && c.form == Some(PadForm::Octagon))
+            && matches!(pad.shape, PadShape::Rect { width, height } if width == height);
+        if pad.copper.is_some() && !octagon {
+            diagnostics.push(codes::diagnostic(
+                ITEM_SIMPLIFIED,
+                Severity::Warning,
+                &format!("pad {pad_id}: its form or offset is written as its plain size"),
+            ));
+        }
         if let Some(drill) = pad.drill {
             let mut turn = pad.rotation;
             let (shape, diameter) = match pad.shape {
+                PadShape::Rect { width, .. } if octagon => ("octagon", width.get()),
                 PadShape::Circle { diameter } => ("round", diameter.get()),
                 PadShape::Rect { width, height } if width == height => ("square", width.get()),
                 PadShape::Rect { width, height } => {

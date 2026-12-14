@@ -852,7 +852,7 @@ fn end_of(board: &Board, item: Item, at: Point, slots: &[usize], copper: &[Id]) 
                         .filter_map(slot_of)
                         .collect();
                 }
-                extent = match pad.shape {
+                extent = match pad.envelope() {
                     PadShape::Circle { diameter } => half_up(diameter.get()),
                     PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
                         let (w, h) = (i128::from(width.get()), i128::from(height.get()));

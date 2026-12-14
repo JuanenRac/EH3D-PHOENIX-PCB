@@ -211,7 +211,7 @@ impl Space {
                 let Some(at) = pad_position(board, pad_ref) else {
                     continue;
                 };
-                let radius = pad_radius(pad.shape);
+                let radius = pad_radius(pad.envelope());
                 for layer in &pad.layers {
                     if let Some(i) = index.get(layer) {
                         obs[*i].add(pair(at), pair(at), radius);

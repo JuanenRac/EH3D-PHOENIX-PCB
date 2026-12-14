@@ -548,6 +548,7 @@ impl<'a> Make<'a> {
             plated: drill.is_none() || pad.plated,
             slot,
             margins: PadMargins::default(),
+            copper: None,
         }))
     }
 

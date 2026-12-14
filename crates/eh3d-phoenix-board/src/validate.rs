@@ -302,6 +302,9 @@ impl Board {
                         error(BAD_SIZE, format!("slot of pad {pad_id}"));
                     }
                 }
+                if let Some(why) = pad.copper_fault() {
+                    error(BAD_SIZE, format!("copper of pad {pad_id}: {why}"));
+                }
                 let sizes = match pad.shape {
                     crate::model::PadShape::Circle { diameter } => vec![diameter],
                     crate::model::PadShape::Rect { width, height }
@@ -319,6 +322,18 @@ impl Board {
                         format!("pad {pad_id} is not plated and has no drill"),
                     );
                 }
+            }
+        }
+
+        for (zone_id, relief) in &self.zone_reliefs {
+            if !self.zones.contains_key(zone_id) {
+                error(DANGLING, format!("a relief names a missing zone {zone_id}"));
+            }
+            let lengths = [relief.thermal_gap, relief.spoke_width];
+            if lengths.into_iter().flatten().any(|l| !positive(l))
+                || relief.spokes.is_some_and(|n| n != 2 && n != 4)
+            {
+                error(BAD_SIZE, format!("relief of zone {zone_id}"));
             }
         }
 

@@ -21,7 +21,9 @@ use crate::ops::EditOp;
 use crate::ops_file::read_operations;
 use crate::settings::BoardEditSettings;
 use crate::testutil::{fixture, id, strict_rules, Fixture};
-use crate::zone::{export_issues, poured_board, Target, ZoneChanges, ZoneData, ZoneProps};
+use crate::zone::{
+    export_issues, poured_board, with_zone_settings, Target, ZoneChanges, ZoneData, ZoneProps,
+};
 use crate::zone_clip::{Clipboard, CLIP_FORMAT};
 use crate::zone_codes::{
     CLIPBOARD_INVALID, FILL_BREAKS_RULES, FILL_MISSING, NOT_REPRESENTABLE, PASTE_REFUSED,
@@ -786,9 +788,13 @@ fn what_a_format_cannot_say_about_zones_is_named_never_dropped() {
     assert_eq!(dsn.len(), 1);
     let kicad = export_issues(e.board(), e.zone_data(), Target::Kicad);
     let lines: Vec<String> = kicad.iter().map(|i| i.line(Lang::En)).collect();
-    assert!(lines.iter().any(|l| l.contains("priority")), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("priority")), "{lines:?}");
     assert!(lines.iter().any(|l| l.contains("cutouts")), "{lines:?}");
-    assert!(lines.iter().any(|l| l.contains("thermal")), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("thermal")), "{lines:?}");
+    // the board that is saved carries them in the model
+    let saved = with_zone_settings(e.board(), e.zone_data());
+    assert_eq!(saved.zone_priority(z), 2);
+    assert_eq!(saved.zone_relief(z).spokes, Some(2));
     assert!(
         lines.iter().any(|l| l.contains("filled copper")),
         "{lines:?}"

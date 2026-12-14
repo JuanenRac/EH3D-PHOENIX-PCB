@@ -8,12 +8,12 @@
 //! the board model.
 //!
 //! The model holds a footprint as a name and its pads. A pad keeps its number, its shape (a circle,
-//! a rectangle with its roundness or an oblong; trapezoids and custom shapes are read as the
+//! a rectangle with its roundness or an oblong; cut corners, trapezoids, custom polygons and
+//! the offset of the copper of a drilled pad are kept as the copper of the pad; the rest of the
 //! rectangle of their size), its place relative to the origin of the footprint, its turn
 //! relative to the footprint, its drill (round or a slot) and the layers it appears on. The
 //! silkscreen, fabrication and courtyard drawing, the texts, the fields and the 3D model are not
-//! kept. A surface pad whose copper is offset from its position is placed where its copper is; a
-//! drilled pad keeps its hole where it is and the offset of its copper is reported as lost.
+//! kept. A surface pad whose copper is offset from its position is placed where its copper is.
 //!
 //! KiCad writes the angle of a pad as an angle on the board, so the angle of the footprint is
 //! taken off to get the angle relative to the footprint.
@@ -21,7 +21,12 @@
 use std::collections::BTreeMap;
 
 use eh3d_diagnostic::Diagnostic;
+use eh3d_phoenix_board::connectivity::point_in_polygon;
+use eh3d_phoenix_board::pad_form::{
+    CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, CORNER_TOP_LEFT, CORNER_TOP_RIGHT, MAX_CUSTOM_POINTS,
+};
 use eh3d_phoenix_board::{DrillSlot, Footprint, Id, Layer, LayerKind, Pad, PadMargins, PadShape};
+use eh3d_phoenix_board::{PadCopper, PadForm};
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
@@ -54,6 +59,8 @@ pub(crate) struct PadDef {
     pub slot: Option<(i64, bool)>,
     /// The offset of the copper from the position of the pad, in the frame of the pad (y down).
     pub offset: P,
+    /// The form of the copper that the three shapes cannot say.
+    pub form: Option<PadForm>,
     /// The roundness of a `roundrect` pad in the units of the model (see `Pad::roundness`).
     pub roundness: u16,
     pub layers: Vec<String>,
@@ -172,6 +179,69 @@ fn offset_of(pad: &Node) -> P {
         .unwrap_or((0, 0))
 }
 
+/// The cut corners of a chamfered pad as a form of the model.
+fn chamfer_of(pad: &Node) -> Option<PadForm> {
+    let names = pad.child("chamfer")?.args();
+    let mut corners = 0u8;
+    for name in names.iter().filter_map(|a| a.text()) {
+        corners |= match name {
+            "top_left" => CORNER_TOP_LEFT,
+            "top_right" => CORNER_TOP_RIGHT,
+            "bottom_left" => CORNER_BOTTOM_LEFT,
+            "bottom_right" => CORNER_BOTTOM_RIGHT,
+            _ => 0,
+        };
+    }
+    let ratio = pad
+        .child("chamfer_ratio")
+        .and_then(|r| r.arg_text(0))
+        .and_then(|t| t.parse::<f64>().ok())
+        .filter(|r| r.is_finite() && *r > 0.0 && *r <= 0.5)?;
+    let ratio = (ratio * 2000.0).round() as u16;
+    // the cut of a regular octagon, one over two and the root of two
+    if corners == 15 && ratio == 586 {
+        return Some(PadForm::Octagon);
+    }
+    (corners != 0 && ratio != 0).then_some(PadForm::Chamfered { ratio, corners })
+}
+
+/// The points of a custom pad that is one filled polygon with no pen and an anchor inside it, in
+/// the frame of the model, and the size of the rectangle about the pad that holds them.
+fn custom_of(pad: &Node) -> Option<(Vec<Point>, (i64, i64))> {
+    let primitives = pad.child("primitives")?;
+    let polygon = primitives.child("gr_poly")?;
+    if primitives.args().len() != 1 || length_arg(polygon.child("width")).unwrap_or(0) != 0 {
+        return None;
+    }
+    let mut points = Vec::new();
+    for xy in polygon.child("pts")?.children("xy") {
+        let (x, y) = xy_args(xy)?;
+        points.push(Point::from_nm(x, y.checked_neg()?).ok()?);
+    }
+    let anchor = pad.child("size").and_then(xy_args)?;
+    let dot = anchor.0.max(anchor.1) <= 1_000;
+    let corner = |sx: i64, sy: i64| {
+        Point::from_nm(sx * anchor.0 / 2, sy * anchor.1 / 2)
+            .is_ok_and(|p| point_in_polygon(p, &points))
+    };
+    let held = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
+        .iter()
+        .all(|&(x, y)| corner(x, y));
+    if points.len() < 3 || points.len() > MAX_CUSTOM_POINTS || !(dot || held) {
+        return None;
+    }
+    let reach = |v: fn(&Point) -> i64| {
+        points
+            .iter()
+            .map(|p| v(p).saturating_abs())
+            .max()
+            .unwrap_or(0)
+            * 2
+    };
+    let size = (reach(|p| p.x_nm.get()), reach(|p| p.y_nm.get()));
+    (size.0 > 0 && size.1 > 0).then_some((points, size))
+}
+
 /// Whether corners of a rounded rectangle are cut (`chamfer` names at least one corner).
 fn is_chamfered(pad: &Node) -> bool {
     pad.child("chamfer")
@@ -211,14 +281,11 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         None => (None, None),
     };
     let offset = offset_of(node);
-    if drill.is_some() && offset != (0, 0) {
-        ctx.warn(
-            "pad offset of a drilled pad",
-            "the copper is read centred on the hole and not where the design has it",
-        );
-    }
     let mut roundness = roundness_of(node, &shape_name);
-    if is_chamfered(node) {
+    // cut corners with square ones for the rest are held as they are
+    let mut form = chamfer_of(node).filter(|_| roundness == 0 && is_chamfered(node));
+    if form.is_some() {
+    } else if is_chamfered(node) {
         let ratio = node
             .child("chamfer_ratio")
             .and_then(|r| r.arg_text(0))
@@ -270,15 +337,25 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
     let mut size = size;
     let mut shape = shape;
     match shape_name.as_str() {
-        // the rectangle inside the trapezoid: `rect_delta` is how much its sides differ
+        // `rect_delta` is how much the sides differ: its second number goes with the width
         "trapezoid" => {
             let (dx, dy) = node.child("rect_delta").and_then(xy_args).unwrap_or((0, 0));
-            let inner = (
-                size.0.saturating_sub(dy.saturating_abs()),
-                size.1.saturating_sub(dx.saturating_abs()),
-            );
-            if inner.0 > 0 && inner.1 > 0 {
-                size = inner;
+            let (across, along) = (dy.saturating_abs(), dx.saturating_abs());
+            if (across == 0) != (along == 0) && across < size.0 && along < size.1 {
+                if let (Ok(dx), Ok(dy)) = (Nm::new(dy), Nm::new(dx)) {
+                    form = Some(PadForm::Trapezoid { dx, dy });
+                    shape = "rect".to_owned();
+                }
+            } else if size.0 > across && size.1 > along {
+                // both at once: the rectangle inside
+                size = (size.0 - across, size.1 - along);
+            }
+        }
+        "custom" if custom_of(node).is_some() => {
+            if let Some((points, reach)) = custom_of(node) {
+                form = Some(PadForm::Custom { points });
+                size = reach;
+                shape = "rect".to_owned();
             }
         }
         "custom" => {
@@ -309,6 +386,7 @@ fn parse_pad(node: &Node, ctx: &mut Ctx) -> Option<PadDef> {
         drill,
         slot,
         offset,
+        form,
         roundness,
         layers,
         net: node.child("net").and_then(net_ref),
@@ -485,6 +563,7 @@ fn shape_of(pad: &PadDef, ctx: &mut Ctx) -> PadShape {
 fn copper_at(pad: &PadDef, relative_udeg: i64) -> Option<Point> {
     let at = to_model(pad.at)?;
     if pad.drill.is_some() || pad.offset == (0, 0) {
+        // the offset of a drilled pad is kept with its copper
         return Some(at);
     }
     let up = (pad.offset.0, pad.offset.1.checked_neg()?);
@@ -545,6 +624,15 @@ pub(crate) fn build_footprint(
             mask: own.mask.and_then(|m| Nm::new(m).ok()),
             paste: paste.and_then(|m| Nm::new(m).ok()),
         };
+        // a surface pad is placed where its copper is; a drilled pad keeps its hole and says
+        // how far its copper is from it
+        let offset = (pad.drill.is_some() && pad.offset != (0, 0))
+            .then(|| Point::from_nm(pad.offset.0, pad.offset.1.checked_neg()?).ok())
+            .flatten();
+        let copper = (pad.form.is_some() || offset.is_some()).then(|| PadCopper {
+            form: pad.form.clone(),
+            offset,
+        });
         pads.insert(
             id,
             Pad {
@@ -562,6 +650,7 @@ pub(crate) fn build_footprint(
                         .map(|length| DrillSlot { length, upright })
                 }),
                 margins,
+                copper,
             },
         );
         pad_ids.push(id);
@@ -752,7 +841,10 @@ pub(crate) mod tests {
             .map(|i| i.category.as_str())
             .collect();
         let notes = format!("{:?} {:?}", changed, fp.diagnostics);
-        assert!(notes.contains("pad offset of a drilled pad"), "{notes}");
+        // the offset of the copper of the drilled pad is kept with its copper
+        let offset = pad("3").copper.as_ref().and_then(|c| c.offset).unwrap();
+        assert_eq!((offset.x_nm.get(), offset.y_nm.get()), (300_000, 0));
+        assert!(!notes.contains("pad offset of a drilled pad"), "{notes}");
         assert!(notes.contains("chamfered pad"), "{notes}");
     }
 

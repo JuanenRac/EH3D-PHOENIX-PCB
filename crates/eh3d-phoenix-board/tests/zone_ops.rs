@@ -73,6 +73,7 @@ fn footprint(layer: Id) -> Footprint {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     Footprint {

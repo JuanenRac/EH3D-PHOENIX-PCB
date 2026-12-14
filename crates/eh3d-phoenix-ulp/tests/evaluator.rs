@@ -83,6 +83,7 @@ fn board() -> Board {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
     }
@@ -768,6 +769,7 @@ fn richer() -> (Board, Schematic) {
             plated: false,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     let top = *b.layers.keys().next().unwrap();

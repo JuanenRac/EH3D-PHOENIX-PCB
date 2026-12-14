@@ -75,7 +75,7 @@ pub(crate) fn placed_pads(board: &Board) -> Vec<PlacedPad> {
                 pin_label: format!("{}.{}", component.refdes, pad.number),
                 at,
                 net: board.net_of(pad_ref),
-                shape: pad.shape,
+                shape: pad.envelope(),
                 drill: pad.drill,
                 hole: slot_ends(at, angle_udeg, pad),
                 ring2: pad.ring2_nm().map(i128::from),

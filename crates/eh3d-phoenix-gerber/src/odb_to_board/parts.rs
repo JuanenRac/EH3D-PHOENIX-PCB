@@ -450,6 +450,7 @@ impl Converter<'_> {
             plated: hole.is_none_or(|h| h.plated),
             slot: None,
             margins: PadMargins::default(),
+            copper: None,
         })
     }
 
@@ -810,6 +811,7 @@ impl Converter<'_> {
                 plated: hole.plated,
                 slot: None,
                 margins: PadMargins::default(),
+                copper: None,
             };
             let at = Point {
                 x_nm: self.nm(key.0)?,

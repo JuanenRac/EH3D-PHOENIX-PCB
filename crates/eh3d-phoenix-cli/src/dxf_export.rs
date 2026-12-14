@@ -354,7 +354,18 @@ pub(crate) fn board_drawing(
                     d.circle(&settings.layer_drills, centre, drill.get() / 2);
                 }
             }
-            pad_outline(&mut d, &settings.layer_pads, &pad.shape, centre, angle);
+            if pad.copper.is_some() {
+                let mirrored = component.side == Side::Bottom;
+                let total = component.pad_angle_udeg(pad.rotation);
+                let ring: Vec<P> = pad
+                    .copper_on_board(at, total, mirrored, 0)
+                    .iter()
+                    .map(|p| (p.x_nm.get(), p.y_nm.get()))
+                    .collect();
+                d.polygon(&settings.layer_pads, &ring);
+            } else {
+                pad_outline(&mut d, &settings.layer_pads, &pad.shape, centre, angle);
+            }
         }
     }
     if silk {
@@ -680,6 +691,7 @@ mod tests {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
         };

@@ -1321,6 +1321,7 @@ mod tests {
                     plated: false,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
         }

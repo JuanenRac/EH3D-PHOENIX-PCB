@@ -249,7 +249,7 @@ fn find_test_points(board: &Board, settings: &TestPointSettings) -> Vec<Raw> {
                     side: side_word(component.side),
                     x_nm: at.x_nm.get(),
                     y_nm: at.y_nm.get(),
-                    size_nm: smallest_side(&pad.shape),
+                    size_nm: smallest_side(&pad.envelope()),
                     probed: is_probed(component.side, settings.probe_side),
                 },
                 net_id,

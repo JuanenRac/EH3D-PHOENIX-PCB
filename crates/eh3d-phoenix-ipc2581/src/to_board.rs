@@ -824,6 +824,7 @@ impl Make<'_> {
                             plated: !hole.is_some_and(|h| h.plating == Plating::NonPlated),
                             slot: None,
                             margins: PadMargins::default(),
+                            copper: None,
                         };
                         pads.push((pad, net));
                     }
@@ -861,6 +862,7 @@ impl Make<'_> {
                             plated: true,
                             slot: None,
                             margins: PadMargins::default(),
+                            copper: None,
                         };
                         pads.push((pad, net_of(&pin.number, "")));
                     }
@@ -955,6 +957,7 @@ impl Make<'_> {
                         plated: !hole.is_some_and(|h| h.plating == Plating::NonPlated),
                         slot: None,
                         margins: PadMargins::default(),
+                        copper: None,
                     };
                     let component = Component {
                         refdes,
@@ -1012,6 +1015,7 @@ impl Make<'_> {
                     plated: false,
                     slot: None,
                     margins: PadMargins::default(),
+                    copper: None,
                 };
                 let component = Component {
                     refdes,

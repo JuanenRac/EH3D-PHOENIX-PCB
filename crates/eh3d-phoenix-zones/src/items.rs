@@ -297,15 +297,16 @@ pub(crate) fn collect(board: &Board, piece_degrees: u32) -> LayerItems {
             };
             let at = pair(at);
             let total = component.pad_angle_udeg(pad.rotation);
-            let shape = pad_geometry(pad.shape, at, total);
+            let shape = pad_geometry(pad.envelope(), at, total);
             let label = format!("{} pad {}", component.refdes, pad.number);
             // a hole that is not plated is drilled through every layer and has no copper, so it
             // is kept away from on all of them and joins no net
             let hole = pad.drill.filter(|_| pad.is_npth());
             if let Some(drill) = hole {
-                let width = pad
-                    .slot
-                    .map_or_else(|| hole_width(pad.shape, drill.get()), |s| s.length.get());
+                let width = pad.slot.map_or_else(
+                    || hole_width(pad.envelope(), drill.get()),
+                    |s| s.length.get(),
+                );
                 let r = half_up(width);
                 let room = Shape {
                     centres: vec![at],

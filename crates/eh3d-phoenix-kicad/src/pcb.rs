@@ -27,6 +27,7 @@ use eh3d_phoenix_board::{
     DimensionKind, HAlign, Id, LayerKind, Net, OutlineArc, PadNet, Segment, Side, SilkItem, Track,
     VAlign, Via, Zone,
 };
+use eh3d_phoenix_board::{ZoneConnection, ZoneRelief};
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
@@ -280,6 +281,7 @@ fn unflip(footprint: &mut eh3d_phoenix_board::Footprint) {
         if let Ok(turn) = Udeg::new((-pad.rotation.get()).rem_euclid(360_000_000)) {
             pad.rotation = turn;
         }
+        pad.copper = pad.copper.take().map(|c| c.mirrored());
     }
 }
 
@@ -594,12 +596,20 @@ impl Reader {
                 "the corners are read as drawn, with more copper",
             );
         }
-        if node.child("connect_pads").and_then(|c| c.arg_text(0)) == Some("no") {
-            ctx.warn(
-                "zone that joins no pads",
-                "the files can join the pads of its net, copper the design does not have",
-            );
-        }
+        let relief = ZoneRelief {
+            connection: match node.child("connect_pads").and_then(|c| c.arg_text(0)) {
+                Some("yes") => Some(ZoneConnection::Solid),
+                Some("no") => Some(ZoneConnection::None),
+                _ => None,
+            },
+            thermal_gap: length_arg(fill.and_then(|f| f.child("thermal_gap")))
+                .filter(|v| *v > 0)
+                .and_then(|v| Nm::new(v).ok()),
+            spoke_width: length_arg(fill.and_then(|f| f.child("thermal_bridge_width")))
+                .filter(|v| *v > 0)
+                .and_then(|v| Nm::new(v).ok()),
+            spokes: None,
+        };
         let steps = ctx.settings.outline_arc_steps_per_quarter;
         // the first polygon is the outline and the ones after it are its holes
         let mut polygons = node
@@ -652,6 +662,7 @@ impl Reader {
                 },
             );
             self.board.set_zone_priority(id, priority);
+            self.board.set_zone_relief(id, relief);
         }
     }
 

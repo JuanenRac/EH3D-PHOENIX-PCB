@@ -71,7 +71,7 @@ fn copper_boxes(board: &Board) -> Vec<CopperBox> {
             ) else {
                 continue;
             };
-            let (w, h) = match pad.shape {
+            let (w, h) = match pad.envelope() {
                 PadShape::Circle { diameter } => (diameter.get(), diameter.get()),
                 PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
                     (width.get(), height.get())

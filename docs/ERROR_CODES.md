@@ -160,6 +160,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-024 | Pour cut back from a pour of higher priority | a pour that lies over a pour of another net and a higher priority has the outline of that pour and its keep-away taken out, as EAGLE and KiCad do (information) |
 | PHOENIX-EXPORT-025 | Pour cut back where a pour of higher priority has a cutout | the pour is cut back from the whole outline of the pour that wins, also over a cutout of it, where copper of the pour of the lower priority could stay; it is never joined to the other pour, only smaller (warning) |
 | PHOENIX-EXPORT-026 | Pours of different nets closer than their clearance | two pours of different nets and the same priority on one layer do not lie over each other but are less apart than the larger of their two clearances, and nothing says which gives way: both are written as they are (warning; with different priorities the pour of the lower one is cut back and `PHOENIX-EXPORT-024` is given) |
+| PHOENIX-EXPORT-027 | Cut off copper of a pour left out | with `gerber.zone_cut_island_removal` on, the clearing left pieces of a pour that touch no copper of its net: they are cleared too (information) |
+| PHOENIX-EXPORT-028 | Pour not searched for cut off copper | with `gerber.zone_cut_island_removal` on, a pour would be cut into more pieces than the search takes: it is written as it is (warning) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 

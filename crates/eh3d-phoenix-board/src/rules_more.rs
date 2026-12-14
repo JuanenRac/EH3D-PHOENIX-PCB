@@ -105,7 +105,7 @@ fn pads(board: &Board) -> Vec<PadInfo> {
             let Some(at) = pad_position(board, pad_ref) else {
                 continue;
             };
-            let (ins2, circ2) = diameters(pad.shape);
+            let (ins2, circ2) = diameters(pad.envelope());
             out.push(PadInfo {
                 label: format!("{} pad {}", component.refdes, pad.number),
                 at,
@@ -1022,6 +1022,7 @@ mod tests {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
             pad_nets.push(PadNet {

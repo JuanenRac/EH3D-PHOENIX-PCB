@@ -17,7 +17,7 @@
 
 use std::collections::BTreeMap;
 
-use eh3d_phoenix_board::{Board, Id, Operation, Zone};
+use eh3d_phoenix_board::{Board, Id, Operation, Zone, ZoneConnection};
 use eh3d_phoenix_model::{Nm, Point};
 use eh3d_phoenix_route::RuleContext;
 use eh3d_phoenix_rules::Lang;
@@ -639,6 +639,7 @@ pub fn poured_board(
         out.zones.remove(id);
         // the fill already has the pour of the higher priority taken out of the others
         out.zone_priorities.remove(id);
+        let relief = out.zone_reliefs.remove(id);
         for polygon in &fill.polygons {
             let outline: Result<Vec<Point>, _> =
                 polygon.iter().map(|p| Point::from_nm(p[0], p[1])).collect();
@@ -650,6 +651,9 @@ pub fn poured_board(
                     break candidate;
                 }
             };
+            if let Some(relief) = relief {
+                out.set_zone_relief(new_id, relief);
+            }
             out.zones.insert(
                 new_id,
                 Zone {
@@ -663,6 +667,36 @@ pub fn poured_board(
         }
     }
     Ok((out, issues))
+}
+
+/// The board with the priority and the relief that the editor holds for its zones written into
+/// the model, so that the board file, and the writers that read it, carry them. A zone the data
+/// says nothing of keeps what the board says.
+pub fn with_zone_settings(board: &Board, data: &ZoneData) -> Board {
+    let mut out = board.clone();
+    for id in board.zones.keys() {
+        let Some(props) = data.props.get(id) else {
+            continue;
+        };
+        out.set_zone_priority(*id, props.priority);
+        let mut relief = board.zone_relief(*id);
+        if let Some(connection) = props.connection {
+            relief.connection = Some(match connection {
+                Connection::Thermal => ZoneConnection::Thermal,
+                Connection::Solid => ZoneConnection::Solid,
+                Connection::None => ZoneConnection::None,
+            });
+        }
+        let length = |v: i64| Nm::new(v).ok();
+        relief.thermal_gap = props.thermal_gap_nm.and_then(length).or(relief.thermal_gap);
+        relief.spoke_width = props
+            .thermal_spoke_width_nm
+            .and_then(length)
+            .or(relief.spoke_width);
+        relief.spokes = props.thermal_spokes.or(relief.spokes);
+        out.set_zone_relief(*id, relief);
+    }
+    out
 }
 
 /// The file formats that the zone data is written to.
@@ -718,30 +752,11 @@ pub fn export_issues(board: &Board, data: &ZoneData, target: Target) -> Vec<Zone
                         "the filled copper is not written; KiCad fills the zone itself".to_owned(),
                     );
                 }
-                if props.priority != 0 {
-                    say(
-                        *id,
-                        ZoneSeverity::Warning,
-                        "the priority is not written".to_owned(),
-                    );
-                }
                 if !props.cutouts.is_empty() {
                     say(
                         *id,
                         ZoneSeverity::Warning,
                         "the cutouts are not written".to_owned(),
-                    );
-                }
-                if props.thermal_gap_nm.is_some()
-                    || props.thermal_spoke_width_nm.is_some()
-                    || props.thermal_spokes.is_some()
-                    || props.connection.is_some()
-                {
-                    say(
-                        *id,
-                        ZoneSeverity::Warning,
-                        "the connection and the thermal relief of the zone are not written"
-                            .to_owned(),
                     );
                 }
             }

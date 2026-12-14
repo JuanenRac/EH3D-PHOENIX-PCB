@@ -70,6 +70,10 @@ pub const ZONE_CUT_AT_HOLE: &str = "PHOENIX-EXPORT-025";
 /// Pours of different nets and the same priority are closer than their clearance and none can give
 /// way: both are written as they are.
 pub const ZONES_TOO_CLOSE: &str = "PHOENIX-EXPORT-026";
+/// Copper that the clearing cut off from its net inside a pour was left out.
+pub const CUT_OFF_LEFT_OUT: &str = "PHOENIX-EXPORT-027";
+/// A pour is too large to look for copper that is cut off: it is written as it is.
+pub const CUT_OFF_NOT_SEARCHED: &str = "PHOENIX-EXPORT-028";
 
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -108,6 +112,8 @@ pub const REGISTRY: &[(&str, &str)] = &[
         ZONES_TOO_CLOSE,
         "Pours of different nets closer than their clearance",
     ),
+    (CUT_OFF_LEFT_OUT, "Cut off copper of a pour left out"),
+    (CUT_OFF_NOT_SEARCHED, "Pour not searched for cut off copper"),
 ];
 
 /// Builds the diagnostic of `code` (which must be in [`REGISTRY`]) with a detail.

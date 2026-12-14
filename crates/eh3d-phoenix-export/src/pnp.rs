@@ -405,7 +405,7 @@ fn pad_box(board: &Board, cid: Id, pid: Id, pad: &Pad, component: &Component) ->
         },
     )?;
     let angle = orientation(component.rotation.get(), pad.rotation.get(), component.side);
-    let (hx, hy) = half_extent(pad.shape, angle);
+    let (hx, hy) = half_extent(pad.envelope(), angle);
     let (x, y) = (p.x_nm.get(), p.y_nm.get());
     Some([x - hx, y - hy, x + hx, y + hy])
 }
@@ -782,6 +782,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         }
     }
 

@@ -151,7 +151,7 @@ pub use shape::{MeanderSide, Shape};
 pub use shove::{ShoveMove, ShovePreview, ShoveViaMove};
 pub use tool::{Drag, EditState, Tool};
 pub use zone::{
-    export_issues, poured_board, validate_props, zone_issues, Target, ZoneChanges, ZoneData,
-    ZoneIssue, ZoneProps,
+    export_issues, poured_board, validate_props, with_zone_settings, zone_issues, Target,
+    ZoneChanges, ZoneData, ZoneIssue, ZoneProps,
 };
 pub use zone_clip::{ClipTrack, ClipVia, ClipZone, Clipboard, CLIP_FORMAT};

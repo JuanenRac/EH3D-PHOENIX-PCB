@@ -46,6 +46,7 @@ fn pad(number: &str, at: Point, drill: i64, plated: bool, layers: Vec<Id>) -> Pa
         plated,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 

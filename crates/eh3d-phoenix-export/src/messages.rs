@@ -73,7 +73,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 26] = [
+pub const TITLES: [(&str, [&str; 8]); 28] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -410,6 +410,32 @@ pub const TITLES: [(&str, [&str; 8]); 26] = [
             "異なるネットのゾーンがクリアランスより近接しています",
             "不同网络的敷铜区域间距小于其间隙",
             "Zonas de redes diferentes mais próximas do que a sua folga",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-027",
+        [
+            "Cut off copper of a pour left out",
+            "Cobre aislado de una zona omitido",
+            "Abgeschnittenes Kupfer einer Zone weggelassen",
+            "Cuivre isolé d'une zone omis",
+            "Rame isolato di una zona omesso",
+            "ゾーン内で切り離された銅箔は省かれました",
+            "已省略敷铜区域内被切断的铜皮",
+            "Cobre isolado de uma zona omitido",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-028",
+        [
+            "Pour not searched for cut off copper",
+            "Zona sin revisar en busca de cobre aislado",
+            "Zone nicht auf abgeschnittenes Kupfer geprüft",
+            "Zone non examinée pour le cuivre isolé",
+            "Zona non esaminata per il rame isolato",
+            "切り離された銅箔の検索を行わなかったゾーン",
+            "未检查敷铜区域中被切断的铜皮",
+            "Zona não analisada quanto a cobre isolado",
         ],
     ),
 ];

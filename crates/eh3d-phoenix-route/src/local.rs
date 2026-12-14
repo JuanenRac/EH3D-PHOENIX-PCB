@@ -144,7 +144,7 @@ fn component_boxes(board: &Board, id: Id, component: &Component) -> Vec<Square> 
                     pad: *pad_id,
                 },
             )?;
-            let (w, h) = sides(pad.shape);
+            let (w, h) = sides(pad.envelope());
             let reach = w.saturating_add(h).max(pad.drill.map_or(0, |d| d.get()));
             let (x, y) = (at.x_nm.get(), at.y_nm.get());
             Some(around(x, y, x, y, reach / 2 + 1))
@@ -217,6 +217,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         test_points: _,
         dimensions: _,
         zone_priorities,
+        zone_reliefs,
     } = before;
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
@@ -227,6 +228,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         || *nets != after.nets
         || *footprints != after.footprints
         || *zone_priorities != after.zone_priorities
+        || *zone_reliefs != after.zone_reliefs
     {
         return None;
     }
@@ -391,6 +393,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         test_points: Vec::new(),
         dimensions: BTreeMap::new(),
         zone_priorities: board.zone_priorities.clone(),
+        zone_reliefs: board.zone_reliefs.clone(),
     }
 }
 
@@ -416,7 +419,7 @@ fn cores(board: &Board, what: &Changed) -> (Cores, Cores) {
             let Some(place) = pad_position(board, pad_ref) else {
                 continue;
             };
-            let (w, h) = sides(pad.shape);
+            let (w, h) = sides(pad.envelope());
             let p = at(place.x_nm.get(), place.y_nm.get());
             let core = Core {
                 a: p,

@@ -123,6 +123,12 @@ pub struct Pad {
     /// it says nothing; a board made before it existed reads as before.
     #[serde(default, skip_serializing_if = "PadMargins::is_empty")]
     pub margins: PadMargins,
+    /// The copper when it is not the shape centred on the pad: a chamfered, octagonal,
+    /// trapezoidal or custom form, or copper offset from the hole (`crate::pad_form`). `None`
+    /// when the pad is its plain shape. Not written when `None`; a board made before it existed
+    /// reads as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copper: Option<crate::pad_form::PadCopper>,
 }
 
 /// The margins of the openings of one pad, per side, in nanometres. A positive value is an
@@ -235,6 +241,9 @@ impl Pad {
     /// wider than the copper). A slot is compared along and across its axis; around a round pad it
     /// is its length that counts. `None` for a pad with no hole.
     pub fn ring2_nm(&self) -> Option<i64> {
+        if self.copper.is_some() {
+            return self.copper_ring2_nm();
+        }
         let drill = self.drill?.get();
         let length = self.hole_length_nm()?;
         let upright = self.long_slot().is_some_and(|s| s.upright);
@@ -444,6 +453,37 @@ pub struct Zone {
     pub cutouts: Vec<Vec<Point>>,
 }
 
+/// How the pads of its own net join a zone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZoneConnection {
+    /// By a gap bridged by spokes.
+    Thermal,
+    /// With no gap.
+    Solid,
+    /// Not at all.
+    None,
+}
+
+/// What the design says of the relief of one zone. What it does not say is left to the settings
+/// of the program that fills or writes the zone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZoneRelief {
+    /// How the pads are joined.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<ZoneConnection>,
+    /// The gap of a thermal relief.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_gap: Option<Nm>,
+    /// The width of each spoke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoke_width: Option<Nm>,
+    /// The number of spokes, 2 or 4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spokes: Option<u32>,
+}
+
 /// The whole board.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -509,6 +549,10 @@ pub struct Board {
     /// reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub zone_priorities: BTreeMap<Id, i32>,
+    /// The connection and the thermal relief of the zones that say one, by zone id. Not written
+    /// when empty; a board made before it existed reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_reliefs: BTreeMap<Id, ZoneRelief>,
 }
 
 /// The place of a copper layer in the stack.
@@ -560,6 +604,20 @@ impl Board {
             self.zone_priorities.remove(&zone);
         } else {
             self.zone_priorities.insert(zone, priority);
+        }
+    }
+
+    /// What the zone says of its relief (see [`Board::zone_reliefs`]).
+    pub fn zone_relief(&self, zone: Id) -> ZoneRelief {
+        self.zone_reliefs.get(&zone).copied().unwrap_or_default()
+    }
+
+    /// Sets the relief of a zone; an empty one takes the entry away.
+    pub fn set_zone_relief(&mut self, zone: Id, relief: ZoneRelief) {
+        if relief == ZoneRelief::default() {
+            self.zone_reliefs.remove(&zone);
+        } else {
+            self.zone_reliefs.insert(zone, relief);
         }
     }
 

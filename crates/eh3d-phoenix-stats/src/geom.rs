@@ -47,7 +47,7 @@ pub(crate) fn whole(area: f64) -> i128 {
 /// The copper of a pad in square nanometres: its shape less the hole when it is plated. A hole
 /// that is not plated has no copper at all and is not asked for here.
 pub(crate) fn pad_copper_nm2(pad: &Pad) -> i128 {
-    let shape = match pad.shape {
+    let shape = match pad.envelope() {
         PadShape::Circle { diameter } => circle_nm2(diameter.get()),
         PadShape::Rect { width, height } => {
             let full = width.get() as f64 * height.get() as f64;
@@ -116,6 +116,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         }
     }
 

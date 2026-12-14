@@ -336,7 +336,7 @@ pub fn export(
                 )));
             }
             let spec = PadstackSpec {
-                shape: pad.shape,
+                shape: pad.envelope(),
                 layers,
             };
             let key = padstack_key(&spec);
@@ -353,7 +353,8 @@ pub fn export(
                 key,
                 x,
                 y,
-                turn: (turn != 0 && !matches!(pad.shape, PadShape::Circle { .. })).then_some(turn),
+                turn: (turn != 0 && !matches!(pad.envelope(), PadShape::Circle { .. }))
+                    .then_some(turn),
             });
             pad_count += 1;
         }
@@ -694,6 +695,16 @@ pub fn export(
     if zone_cutouts > 0 {
         notes.push(format!(
             "{zone_cutouts} cutout(s) of zones written as keep-out areas of their layer: Specctra has no hole in a plane, so tracks and vias are kept out of them too"
+        ));
+    }
+    let said = board
+        .zones
+        .keys()
+        .filter(|id| board.zone_priorities.contains_key(id) || board.zone_reliefs.contains_key(id))
+        .count();
+    if said > 0 {
+        notes.push(format!(
+            "the priority and the thermal relief of {said} zone(s) are not in the Specctra file: give them to the router"
         ));
     }
     if left_out > 0 {
