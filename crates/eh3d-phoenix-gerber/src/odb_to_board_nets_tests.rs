@@ -160,6 +160,24 @@ fn a_zone_that_touches_one_net_takes_it_and_a_cutout_keeps_a_pad_out() {
 }
 
 #[test]
+fn copper_that_only_meets_the_cut_corner_of_a_rounded_pad_does_not_touch_it() {
+    // the corner of a sharp rectangle 1.2 x 0.8 mm about (12, 10) is at (12.6, 10.4)
+    let zone =
+        "S P 0\nOB 12.55 10.35 I\nOS 14 10.35\nOS 14 12\nOS 12.55 12\nOS 12.55 10.35\nOE\nSE\n";
+    let sharp = convert(&job_with(&top_with(zone), &bottom_with("")));
+    assert_eq!(zone_nets(&sharp.board), vec!["VCC".to_owned()]);
+    let round = top_with(zone).replace("rect1200x800", "rect1200x800xr400");
+    let made = convert(&job_with(&round, &bottom_with("")));
+    assert_eq!(zone_nets(&made.board), vec![NO_NET.to_owned()]);
+    assert!(made
+        .board
+        .footprints
+        .values()
+        .flat_map(|f| f.pads.values())
+        .any(|p| p.roundness == 1000));
+}
+
+#[test]
 fn copper_on_another_layer_does_not_touch_a_pad_that_is_not_on_it() {
     // the pads of R1 are on the top layer only
     let zone = "S P 0\nOB 8 8 I\nOS 14 8\nOS 14 12\nOS 8 12\nOS 8 8\nOE\nSE\nL 10 10 10 6 1 P 0\n";

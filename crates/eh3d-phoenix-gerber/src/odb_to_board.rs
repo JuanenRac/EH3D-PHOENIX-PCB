@@ -255,6 +255,8 @@ pub struct PadSymbol {
     pub shape: PadShape,
     /// What was approximated, when the shape is not the symbol itself.
     pub approximation: Option<&'static str>,
+    /// The round corners of a rectangle, as [`Pad::roundness`] counts them.
+    pub roundness: u16,
 }
 
 /// The sizes `<a>x<b>...` that start the text after the name of a thermal symbol: the first one and
@@ -277,6 +279,7 @@ pub fn pad_symbol(shape: &OdbSymbolShape, unit_nm: i64) -> Option<PadSymbol> {
         Some(PadSymbol {
             shape,
             approximation: None,
+            roundness: 0,
         })
     };
     match shape {
@@ -290,10 +293,23 @@ pub fn pad_symbol(shape: &OdbSymbolShape, unit_nm: i64) -> Option<PadSymbol> {
                 height: side,
             })
         }
-        OdbSymbolShape::Rect { width, height } => exact(PadShape::Rect {
-            width: Nm::new(*width).ok()?,
-            height: Nm::new(*height).ok()?,
-        }),
+        OdbSymbolShape::Rect {
+            width,
+            height,
+            radius,
+        } => {
+            // two-thousandths of the shorter side, 1000 for fully round ends
+            let short = (*width).min(*height).max(1);
+            let roundness = (i128::from((*radius).max(0)) * 2000 / i128::from(short)).min(1000);
+            Some(PadSymbol {
+                shape: PadShape::Rect {
+                    width: Nm::new(*width).ok()?,
+                    height: Nm::new(*height).ok()?,
+                },
+                approximation: None,
+                roundness: u16::try_from(roundness).unwrap_or(0),
+            })
+        }
         OdbSymbolShape::Oval { width, height } => exact(PadShape::Oblong {
             width: Nm::new(*width).ok()?,
             height: Nm::new(*height).ok()?,
@@ -303,6 +319,7 @@ pub fn pad_symbol(shape: &OdbSymbolShape, unit_nm: i64) -> Option<PadSymbol> {
                 diameter: Nm::new(*outer).ok()?,
             },
             approximation: Some("a donut pad is a full circle of its outer diameter"),
+            roundness: 0,
         }),
         OdbSymbolShape::Diamond { .. } => None,
         OdbSymbolShape::Other(name) => thermal(name, unit_nm),
@@ -356,6 +373,7 @@ fn thermal(name: &str, unit_nm: i64) -> Option<PadSymbol> {
     Some(PadSymbol {
         shape,
         approximation: note,
+        roundness: 0,
     })
 }
 

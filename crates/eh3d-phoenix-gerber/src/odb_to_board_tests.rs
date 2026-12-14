@@ -674,7 +674,8 @@ fn the_symbols_of_the_pads_have_their_shapes() {
     assert_eq!(
         shape(OdbSymbolShape::Rect {
             width: 900_000,
-            height: 500_000
+            height: 500_000,
+            radius: 0
         }),
         Some((
             PadShape::Rect {

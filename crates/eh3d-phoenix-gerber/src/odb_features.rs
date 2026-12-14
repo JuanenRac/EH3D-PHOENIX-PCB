@@ -128,6 +128,8 @@ pub enum OdbSymbolShape {
         width: i64,
         /// The height.
         height: i64,
+        /// The radius of its four corners when all four are round (`xr<r>`), 0 otherwise.
+        radius: i64,
     },
     /// An oval (`oval<w>x<h>`).
     Oval {
@@ -409,6 +411,20 @@ fn two_sizes(text: &str, unit_nm: i64) -> Option<(i64, i64)> {
     Some((a, b))
 }
 
+/// The corner radius of the text after `rect` (`<w>x<h>xr<r>`, or `<w>x<h>xr<r>x1234` with the
+/// corners said): 0 when the corners are square, cut, or not all round.
+fn round_corners(text: &str, unit_nm: i64) -> i64 {
+    let mut parts = text.split('x').skip(2);
+    let radius = parts
+        .next()
+        .and_then(|p| p.strip_prefix('r'))
+        .and_then(|p| size_nm(p, unit_nm));
+    match (radius, parts.next()) {
+        (Some(r), None | Some("1234")) => r,
+        _ => 0,
+    }
+}
+
 /// The shape of a symbol told from its name; the sizes are in `unit_nm` nanometres each.
 pub fn symbol_shape(name: &str, unit_nm: i64) -> OdbSymbolShape {
     let lower = name.to_ascii_lowercase();
@@ -421,7 +437,11 @@ pub fn symbol_shape(name: &str, unit_nm: i64) -> OdbSymbolShape {
     }
     if let Some(rest) = lower.strip_prefix("rect") {
         return two_sizes(rest, unit_nm).map_or_else(other, |(width, height)| {
-            OdbSymbolShape::Rect { width, height }
+            OdbSymbolShape::Rect {
+                width,
+                height,
+                radius: round_corners(rest, unit_nm),
+            }
         });
     }
     if let Some(rest) = lower.strip_prefix("oval") {
@@ -536,9 +556,19 @@ fn resize(shape: &OdbSymbolShape, by: i64) -> Option<OdbSymbolShape> {
             diameter: add(diameter)?,
         },
         OdbSymbolShape::Square { side } => OdbSymbolShape::Square { side: add(side)? },
-        OdbSymbolShape::Rect { width, height } => OdbSymbolShape::Rect {
+        OdbSymbolShape::Rect {
+            width,
+            height,
+            radius,
+        } => OdbSymbolShape::Rect {
             width: add(width)?,
             height: add(height)?,
+            // the corners of a resized rectangle stay as far from its sides as they were
+            radius: if radius > 0 {
+                radius.saturating_add(by / 2).max(0)
+            } else {
+                0
+            },
         },
         OdbSymbolShape::Oval { width, height } => OdbSymbolShape::Oval {
             width: add(width)?,
@@ -909,7 +939,8 @@ mod tests {
             f.symbol(1).unwrap().shape,
             OdbSymbolShape::Rect {
                 width: 200_000,
-                height: 100_000
+                height: 100_000,
+                radius: 0
             }
         );
         assert_eq!(
@@ -1155,9 +1186,26 @@ mod tests {
             symbol_shape("rect10x20xr5", n),
             OdbSymbolShape::Rect {
                 width: 10_000,
-                height: 20_000
+                height: 20_000,
+                radius: 5_000
             }
         );
+        for (name, radius) in [
+            ("rect10x20", 0),
+            ("rect10x20xr2x1234", 2_000),
+            ("rect10x20xr2x13", 0),
+            ("rect10x20xc2", 0),
+        ] {
+            assert_eq!(
+                symbol_shape(name, n),
+                OdbSymbolShape::Rect {
+                    width: 10_000,
+                    height: 20_000,
+                    radius
+                },
+                "{name}"
+            );
+        }
         for name in [
             "",
             "r",

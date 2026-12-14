@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The round corners of the rectangular pads of an ODB++ job are kept:** a symbol `rect<w>x<h>xr<r>` became a sharp rectangle, whose corners could reach into the clearance of a pour and report a short circuit that the Gerber files of the job do not have. The pad now has its roundness and the contacts are judged with it. 1 new test.
+
 ## [0.2.6] - Words on every button of the ribbon, an example board and the notices of an ODB++ import in the window
 
 - **The test count of the eight READMEs and `docs/STATUS.md`:** 6126, the 6121 measured before and the 5 new tests that run without the window (the whole set was not run again).
