@@ -4,13 +4,13 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The command `altium-import`: turn an Altium Designer board (`.PcbDoc`, the binary form) into a
-//! board of the design model, say what was left out or changed, and, with `--to-board`, write the
-//! board as the canonical JSON of a board to a new file. The file is only read; the output is
-//! never written over a file that exists, and never over the input.
+//! The command `altium-import`: turn a binary file of Altium Designer into the design model, say
+//! what was left out or changed, and write it to a new file as canonical JSON. A board (`.PcbDoc`)
+//! is a board and a footprint library (`.PcbLib`) a board that holds footprints and no part
+//! (`--to-board`); a schematic sheet (`.SchDoc`) is a schematic (`--to-schematic`). The file is only
+//! read; the output is never written over a file that exists, and never over the input.
 //!
-//! Every report ends with the list of what the reader never reads (texts, dimensions, design
-//! rules, classes, mask and paste, negative planes, mechanical layers and the others of
+//! Every report ends with the list of what the reader never reads of that kind of file (see
 //! `docs/ALTIUM.md`), in the language of `--lang`.
 //!
 //! This module also holds the reader that lets the commands which take a board accept a
@@ -23,8 +23,12 @@ use std::io::Write;
 use std::path::Path;
 
 use eh3d_phoenix_altium::codes::{AltiumError, INVALID_SETTINGS, OPTION_UNUSABLE};
-use eh3d_phoenix_altium::notice::{not_read_lines, not_read_title};
-use eh3d_phoenix_altium::{read_pcbdoc_file, Import, Limits};
+use eh3d_phoenix_altium::notice::{
+    library_not_read_lines, not_read_lines, not_read_title, schematic_not_read_lines,
+};
+use eh3d_phoenix_altium::{
+    read_pcbdoc_file, read_pcblib_file, read_schdoc_file, Finding, Import, Limits, SchematicImport,
+};
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_rules::Lang;
 use serde_json::json;
@@ -33,18 +37,22 @@ use serde_json::json;
 const DEFAULT_CONFIG: &str = "config/altium.cfg";
 
 pub(crate) const USAGE: &str = "\
-phoenix altium-import [--settings FILE] [--to-board FILE] [--json] [--lang CODE] <board.PcbDoc>
+phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] [--json]
+                      [--lang CODE] <board.PcbDoc | library.PcbLib | sheet.SchDoc>
 
-  altium-import read an Altium Designer board (.PcbDoc, binary) into a board of the design
-                model: layers, outline, nets, parts with their pads, tracks, arcs, vias, pours and
-                silkscreen strokes; what is left out or changed is counted with its code, and
-                the report always lists what the reader never reads (texts, dimensions, rules,
-                classes, mask and paste, negative planes, mechanical layers)
+  altium-import read a binary file of Altium Designer into the design model: a board (.PcbDoc:
+                layers, outline, nets, parts with their pads, tracks, arcs, vias, pours and
+                silkscreen strokes), the footprints of a library (.PcbLib: their pads) or a
+                schematic sheet (.SchDoc: parts, pins, wires, labels, power ports and nets);
+                what is left out or changed is counted with its code, and the report always
+                lists what the reader never reads
   --settings FILE
                 the limits, among them the largest file (default: config/altium.cfg when it exists)
   --to-board FILE
-                write the board to a new file (an existing file, and the input, are never
-                replaced); without it only the report is printed
+                write the board of a board or library to a new file (an existing file, and the
+                input, are never replaced); without it only the report is printed
+  --to-schematic FILE
+                the same for the schematic of a sheet
   --json        print the report as JSON
   --lang CODE   the list of what is not read in en, es, de, fr, it, ja, zh or pt
 ";
@@ -55,6 +63,7 @@ struct Options {
     lang: Option<Lang>,
     settings: Option<String>,
     to_board: Option<String>,
+    to_schematic: Option<String>,
     inputs: Vec<String>,
 }
 
@@ -80,6 +89,7 @@ fn parse_options(args: &[&str]) -> Result<Options, AltiumError> {
             }
             "--settings" => o.settings = Some(value("--settings")?),
             "--to-board" => o.to_board = Some(value("--to-board")?),
+            "--to-schematic" => o.to_schematic = Some(value("--to-schematic")?),
             other if other.starts_with("--") => {
                 return Err(unusable(format!("unknown option {other}")))
             }
@@ -87,7 +97,7 @@ fn parse_options(args: &[&str]) -> Result<Options, AltiumError> {
         }
     }
     if o.inputs.len() != 1 {
-        return Err(unusable("one board file is needed"));
+        return Err(unusable("one file is needed"));
     }
     Ok(o)
 }
@@ -148,63 +158,151 @@ fn write_board_file(path: &str, bytes: &[u8]) -> Result<(), AltiumError> {
     Ok(())
 }
 
-fn report_json(import: &Import, written: Option<&str>, lang: Lang) -> String {
-    let c = &import.counts;
-    let findings: Vec<_> = import
+/// What one reading gave, ready to be said.
+struct Report {
+    schema: &'static str,
+    counts: Vec<(&'static str, usize)>,
+    /// The first line of the text report, without what says where it was written.
+    what: &'static str,
+    summary: String,
+    findings: Vec<Finding>,
+    not_read: Vec<&'static str>,
+    /// The bytes of the board or of the schematic.
+    bytes: Result<Vec<u8>, String>,
+}
+
+fn board_report(import: Import, lang: Lang) -> Report {
+    let c = import.counts;
+    Report {
+        schema: "phoenix-altium-to-board/1",
+        counts: vec![
+            ("copper_layers", c.copper_layers),
+            ("outline_corners", c.outline_corners),
+            ("cutouts", c.cutouts),
+            ("nets", c.nets),
+            ("components", c.components),
+            ("pads", c.pads),
+            ("pad_nets", c.pad_nets),
+            ("tracks", c.tracks),
+            ("vias", c.vias),
+            ("zones", c.zones),
+            ("strokes", c.strokes),
+        ],
+        what: "board",
+        summary: format!(
+            "{} copper layers, outline of {} corners ({} cutouts), {} components with {} pads ({} on a net), {} nets, {} tracks, {} vias, {} zones, {} legend strokes",
+            c.copper_layers,
+            c.outline_corners,
+            c.cutouts,
+            c.components,
+            c.pads,
+            c.pad_nets,
+            c.nets,
+            c.tracks,
+            c.vias,
+            c.zones,
+            c.strokes
+        ),
+        findings: import.findings,
+        not_read: not_read_lines(column_of(lang)),
+        bytes: import.board.to_bytes().map_err(|e| format!("{e:?}")),
+    }
+}
+
+fn library_report(import: Import, lang: Lang) -> Report {
+    let footprints = import.board.footprints.len();
+    let pads: usize = import.board.footprints.values().map(|f| f.pads.len()).sum();
+    Report {
+        schema: "phoenix-altium-library/1",
+        counts: vec![("footprints", footprints), ("pads", pads)],
+        what: "board of footprints",
+        summary: format!("{footprints} footprints with {pads} pads"),
+        findings: import.findings,
+        not_read: library_not_read_lines(column_of(lang)),
+        bytes: import.board.to_bytes().map_err(|e| format!("{e:?}")),
+    }
+}
+
+fn schematic_report(import: SchematicImport, lang: Lang) -> Report {
+    let c = import.counts;
+    Report {
+        schema: "phoenix-altium-to-schematic/1",
+        counts: vec![
+            ("parts", c.parts),
+            ("pins", c.pins),
+            ("nets", c.nets),
+            ("wires", c.wires),
+            ("labels", c.labels),
+            ("power_ports", c.power_ports),
+            ("junctions", c.junctions),
+        ],
+        what: "schematic",
+        summary: format!(
+            "{} parts with {} pins, {} nets, {} wires, {} labels, {} power ports, {} junctions",
+            c.parts, c.pins, c.nets, c.wires, c.labels, c.power_ports, c.junctions
+        ),
+        findings: import.findings,
+        not_read: schematic_not_read_lines(column_of(lang)),
+        bytes: import.schematic.to_bytes().map_err(|e| format!("{e:?}")),
+    }
+}
+
+fn report_json(report: &Report, written: Option<&str>) -> String {
+    let findings: Vec<_> = report
         .findings
         .iter()
         .map(|f| json!({"code": f.code, "what": f.what, "count": f.count}))
         .collect();
+    let counts: serde_json::Map<String, serde_json::Value> = report
+        .counts
+        .iter()
+        .map(|(name, n)| ((*name).to_owned(), json!(n)))
+        .collect();
     let value = json!({
-        "schema": "phoenix-altium-to-board/1",
+        "schema": report.schema,
         "written": written,
-        "partial": !import.findings.is_empty(),
-        "counts": {
-            "copper_layers": c.copper_layers,
-            "outline_corners": c.outline_corners,
-            "cutouts": c.cutouts,
-            "nets": c.nets,
-            "components": c.components,
-            "pads": c.pads,
-            "pad_nets": c.pad_nets,
-            "tracks": c.tracks,
-            "vias": c.vias,
-            "zones": c.zones,
-            "strokes": c.strokes,
-        },
+        "partial": !report.findings.is_empty(),
+        "counts": counts,
         "findings": findings,
-        "not_read": not_read_lines(column_of(lang)),
+        "not_read": report.not_read,
     });
     serde_json::to_string_pretty(&value).unwrap_or_default() + "\n"
 }
 
-fn report_text(import: &Import, written: Option<&str>, lang: Lang) -> String {
-    let c = &import.counts;
+fn report_text(report: &Report, written: Option<&str>, lang: Lang) -> String {
     let mut text = format!(
-        "board{}: {} copper layers, outline of {} corners ({} cutouts), {} components with {} pads ({} on a net), {} nets, {} tracks, {} vias, {} zones, {} legend strokes\n",
-        written.map(|p| format!(" written to {p}")).unwrap_or_default(),
-        c.copper_layers,
-        c.outline_corners,
-        c.cutouts,
-        c.components,
-        c.pads,
-        c.pad_nets,
-        c.nets,
-        c.tracks,
-        c.vias,
-        c.zones,
-        c.strokes
+        "{}{}: {}\n",
+        report.what,
+        written
+            .map(|p| format!(" written to {p}"))
+            .unwrap_or_default(),
+        report.summary
     );
-    text.push_str(&format!("findings {}:\n", import.findings.len()));
-    for f in &import.findings {
+    text.push_str(&format!("findings {}:\n", report.findings.len()));
+    for f in &report.findings {
         text.push_str(&format!("  {} {}: {}\n", f.code, f.what, f.count));
     }
     text.push_str(not_read_title(column_of(lang)));
     text.push('\n');
-    for line in not_read_lines(column_of(lang)) {
+    for line in &report.not_read {
         text.push_str(&format!("  - {line}\n"));
     }
     text
+}
+
+/// The kind of file is told by its extension: a library, a schematic sheet, or else a board.
+fn read_report(input: &str, limits: &Limits, lang: Lang) -> Result<Report, AltiumError> {
+    let path = Path::new(input);
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    Ok(match extension.as_str() {
+        "pcblib" => library_report(read_pcblib_file(path, limits)?, lang),
+        "schdoc" => schematic_report(read_schdoc_file(path, limits)?, lang),
+        _ => board_report(read_pcbdoc_file(path, limits)?, lang),
+    })
 }
 
 pub(crate) fn altium_import_command(
@@ -232,19 +330,33 @@ pub(crate) fn altium_import_command(
             return 2;
         }
     };
-    let import = match read_pcbdoc_file(Path::new(input), &limits) {
-        Ok(import) => import,
+    let sheet = input.to_ascii_lowercase().ends_with(".schdoc");
+    let (target, wrong) = if sheet {
+        (&options.to_schematic, &options.to_board)
+    } else {
+        (&options.to_board, &options.to_schematic)
+    };
+    if wrong.is_some() {
+        let _ = writeln!(
+            err,
+            "error: {}",
+            unusable("a schematic sheet is written with --to-schematic, a board or a library with --to-board")
+        );
+        return 2;
+    }
+    let report = match read_report(input, &limits, lang) {
+        Ok(report) => report,
         Err(error) => {
             let _ = writeln!(err, "error: {error}");
             return 2;
         }
     };
-    // the bytes of the board are known, and the output is checked, before anything is written
-    if let Some(path) = &options.to_board {
-        let bytes = match import.board.to_bytes() {
+    // the bytes are known, and the output is checked, before anything is written
+    if let Some(path) = target {
+        let bytes = match &report.bytes {
             Ok(bytes) => bytes,
             Err(e) => {
-                let _ = writeln!(err, "error: {}", unusable(format!("{e:?}")));
+                let _ = writeln!(err, "error: {}", unusable(e.clone()));
                 return 2;
             }
         };
@@ -256,19 +368,19 @@ pub(crate) fn altium_import_command(
             );
             return 2;
         }
-        if let Err(error) = write_board_file(path, &bytes) {
+        if let Err(error) = write_board_file(path, bytes) {
             let _ = writeln!(err, "error: {error}");
             return 2;
         }
     }
-    let written = options.to_board.as_deref();
+    let written = target.as_deref();
     let text = if options.json {
-        report_json(&import, written, lang)
+        report_json(&report, written)
     } else {
-        report_text(&import, written, lang)
+        report_text(&report, written, lang)
     };
     let _ = out.write_all(text.as_bytes());
-    i32::from(!import.findings.is_empty())
+    i32::from(!report.findings.is_empty())
 }
 
 #[cfg(test)]

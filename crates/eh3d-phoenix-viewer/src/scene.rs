@@ -649,7 +649,18 @@ impl Scene {
                     DocRef::Pad(pad_ref),
                 );
                 let angle = rad(component.rotation) + sign * rad(pad.rotation);
-                let (shape, width, filled) = pad_shape(pad.shape, pt(centre), angle);
+                let (shape, width, filled) = if pad.copper.is_some() {
+                    let mirrored = component.side == Side::Bottom;
+                    let total = component.pad_angle_udeg(pad.rotation);
+                    let points = pad
+                        .copper_on_board(centre, total, mirrored, 0)
+                        .into_iter()
+                        .map(pt)
+                        .collect();
+                    (Shape::Polygon { points }, 0.0, true)
+                } else {
+                    pad_shape(pad.shape, pt(centre), angle)
+                };
                 for id in &pad.layers {
                     if let Some(&layer) = layer_index.get(id) {
                         b.push(

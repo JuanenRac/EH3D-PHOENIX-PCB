@@ -45,6 +45,7 @@ fn pad(drill: Option<i64>) -> Pad {
         plated: true,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 

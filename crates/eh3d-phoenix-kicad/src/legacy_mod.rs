@@ -455,6 +455,7 @@ fn parse_pad(lines: &[&str], first_line: usize, unit: Unit, ctx: &mut Ctx) -> Op
         drill: (drill > 0).then_some(drill),
         slot,
         offset,
+        form: None,
         roundness: 0,
         layers,
         net: None,

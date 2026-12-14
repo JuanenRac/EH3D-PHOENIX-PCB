@@ -93,7 +93,7 @@ fn reach(f: &OdbFeatures, symbol: u32) -> Option<(i64, i64)> {
     let (w, h) = match f.symbol(symbol)?.shape {
         OdbSymbolShape::Round { diameter } => (diameter, diameter),
         OdbSymbolShape::Square { side } => (side, side),
-        OdbSymbolShape::Rect { width, height }
+        OdbSymbolShape::Rect { width, height, .. }
         | OdbSymbolShape::Oval { width, height }
         | OdbSymbolShape::Diamond { width, height } => (width, height),
         OdbSymbolShape::Donut { outer, .. } => (outer, outer),

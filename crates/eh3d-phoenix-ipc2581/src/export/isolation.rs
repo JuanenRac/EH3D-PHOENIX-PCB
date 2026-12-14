@@ -192,9 +192,10 @@ pub(super) fn isolation_set(
             };
             let (feature, reach) = match hole {
                 Some(drill) => {
-                    let width = pad
-                        .slot
-                        .map_or_else(|| hole_width(pad.shape, drill.get()), |s| s.length.get());
+                    let width = pad.slot.map_or_else(
+                        || hole_width(pad.envelope(), drill.get()),
+                        |s| s.length.get(),
+                    );
                     let d = width.saturating_add(grow);
                     (circle_feature(at, d), d / 2 + d % 2)
                 }

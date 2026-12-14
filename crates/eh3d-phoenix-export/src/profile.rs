@@ -399,6 +399,10 @@ pub struct GerberProfile {
     /// share a net make one island, and a smaller one is left out. 0 (the default) writes every
     /// zone.
     pub zone_island_min_area_nm2: i64,
+    /// Whether the copper that the clearing cuts off from its net inside one pour is cleared out
+    /// of the files too: a piece that touches no pad, via, track or other pour of the net. False
+    /// (the default) writes the pour as before.
+    pub zone_cut_island_removal: bool,
     /// How far the copper of a pour stays from the board edge and its openings in the files, in
     /// nanometres: a strip of that width on each side of the outline is cleared out of the pours.
     /// 0 (the default) writes the pours as they are drawn.
@@ -422,6 +426,7 @@ impl Default for GerberProfile {
             zone_thermal_gap_nm: 250_000,
             zone_thermal_spoke_width_nm: 250_000,
             zone_island_min_area_nm2: 0,
+            zone_cut_island_removal: false,
             zone_edge_clearance_nm: 0,
             x2: X2Profile::default(),
             names: FileNames::default(),

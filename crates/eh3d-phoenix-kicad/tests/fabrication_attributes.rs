@@ -97,7 +97,12 @@ fn the_holes_of_a_zone_are_cutouts_and_a_hatched_zone_is_not_filled() {
     assert_eq!(zone.cutouts.len(), 1);
     assert_eq!(zone.cutouts[0].len(), 3);
     assert!(warned(&by_default, "hatched zone"));
-    assert!(warned(&by_default, "zone that joins no pads"));
+    // the zone says in the model that it joins no pads
+    let said = by_default.board.zones.keys().next().unwrap();
+    assert_eq!(
+        by_default.board.zone_relief(*said).connection,
+        Some(eh3d_phoenix_board::ZoneConnection::None)
+    );
     let settings = KicadSettings {
         hatched_zones_solid: true,
         ..KicadSettings::default()
@@ -133,7 +138,9 @@ fn pads_never_get_more_copper_than_they_have_without_saying_it() {
         PadShape::Circle { diameter } => (diameter.get(), 0),
         PadShape::Oblong { .. } => (0, 0),
     };
-    assert_eq!(size("1"), (1_600_000, 1_000_000));
+    // the trapezoid is kept as one: its size and how much its sides differ
+    assert_eq!(size("1"), (2_000_000, 1_000_000));
+    assert!(pad(&read, "1").copper.is_some());
     assert_eq!(size("2"), (1_000_000, 0));
     for what in [
         "not fitted",

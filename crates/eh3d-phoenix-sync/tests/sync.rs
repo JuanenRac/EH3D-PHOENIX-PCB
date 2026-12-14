@@ -63,6 +63,7 @@ fn footprint(name: &str, pads: &[(Id, &str)]) -> Footprint {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
     }

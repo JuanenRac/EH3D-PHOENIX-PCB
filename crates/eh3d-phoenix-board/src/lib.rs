@@ -34,6 +34,7 @@ pub mod import_aids;
 pub mod model;
 pub mod ops;
 pub mod outline_arc;
+pub mod pad_form;
 pub mod rules;
 mod rules_more;
 pub mod silk;
@@ -46,9 +47,10 @@ pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionK
 pub use import_aids::{join_ends, placed_point, text_origin, HAlign, VAlign};
 pub use model::{
     Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,
-    PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone,
+    PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone, ZoneConnection, ZoneRelief,
 };
 pub use ops::{History, OpError, Operation, Step};
 pub use outline_arc::{arc_chords, ArcSettings, ArcSettingsGuard, CutoutArc, OutlineArc};
+pub use pad_form::{PadCopper, PadForm};
 pub use rules_more::PadCheckWork;
 pub use silk::{DrawError, Drawn, SilkItem};

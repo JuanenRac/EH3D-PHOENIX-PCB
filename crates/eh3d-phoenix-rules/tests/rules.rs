@@ -132,6 +132,7 @@ fn component(b: &mut Board, at: (i64, i64), pads: Vec<PadSpec>) {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         if let Some(net) = net {
@@ -867,6 +868,7 @@ fn mounting_hole(b: &mut Board, at: (i64, i64)) {
             plated: false,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     b.footprints.insert(
@@ -1075,6 +1077,7 @@ fn board_for(parts: &[&str], assign: &[(&str, &str)]) -> Board {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
     }

@@ -564,7 +564,7 @@ pub(crate) fn build(
             let net = board.net_of(pad_ref);
             let gap = gap_of(params, net);
             let total = component.pad_angle_udeg(pad.rotation);
-            let obs = pad_obstacle(pad.shape, total, c, net, gap);
+            let obs = pad_obstacle(pad.envelope(), total, c, net, gap);
             let on: Vec<usize> = if pad.drill.is_some() {
                 (0..layers).collect()
             } else {

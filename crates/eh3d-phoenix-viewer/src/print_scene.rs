@@ -444,7 +444,7 @@ fn assembly_content(
                 continue;
             };
             let (x, y) = point_mm(&at);
-            let half = pad_half(&pad.shape);
+            let half = pad_half(&pad.envelope());
             area.include(P::new(x - half, y - half));
             area.include(P::new(x + half, y + half));
             if pad.number == "1" {

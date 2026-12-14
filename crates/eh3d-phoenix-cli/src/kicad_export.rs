@@ -395,6 +395,7 @@ mod tests {
                 plated: true,
                 slot: None,
                 margins: Default::default(),
+                copper: None,
             },
         );
         b.footprints.insert(

@@ -153,7 +153,7 @@ fn convex(ring: &[Point]) -> bool {
 
 /// The polygon as convex pieces that turn counter-clockwise: itself when it is convex, otherwise
 /// the triangles of ear clipping. A polygon that crosses itself gives what could be clipped.
-fn convex_pieces(ring: &[Point]) -> Vec<Vec<Point>> {
+pub(crate) fn convex_pieces(ring: &[Point]) -> Vec<Vec<Point>> {
     let mut ring = tidy(ring.to_vec());
     if ring.len() < 3 {
         return Vec::new();

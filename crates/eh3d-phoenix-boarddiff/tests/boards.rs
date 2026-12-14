@@ -45,6 +45,7 @@ fn pad(number: &str, at: Point, top: Id) -> Pad {
         plated: true,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 

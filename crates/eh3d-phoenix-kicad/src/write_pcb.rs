@@ -14,9 +14,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use eh3d_phoenix_board::pad_form::{
+    CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, CORNER_TOP_LEFT, CORNER_TOP_RIGHT,
+};
+use eh3d_phoenix_board::ZoneConnection;
 use eh3d_phoenix_board::{
-    Board, Component, DimensionKind, Footprint, Id, LayerKind, Pad, PadShape, Segment, Side,
-    SilkItem,
+    Board, Component, DimensionKind, Footprint, Id, LayerKind, Pad, PadForm, PadShape, Segment,
+    Side, SilkItem,
 };
 use eh3d_phoenix_model::{Point, Udeg};
 
@@ -399,7 +403,13 @@ fn pad_node(
     } else {
         "np_thru_hole"
     };
-    let rounded = pad.roundness > 0 && matches!(pad.shape, PadShape::Rect { .. });
+    // the copper of its own, mirrored as the pad is on the bottom side
+    let copper = pad
+        .copper
+        .as_ref()
+        .map(|c| if bottom { c.mirrored() } else { c.clone() });
+    let form = copper.as_ref().and_then(|c| c.form.as_ref());
+    let rounded = form.is_none() && pad.roundness > 0 && matches!(pad.shape, PadShape::Rect { .. });
     let margins = [
         ("solder_mask_margin", pad.margins.mask),
         ("solder_paste_margin", pad.margins.paste),
@@ -413,6 +423,21 @@ fn pad_node(
         ),
         PadShape::Oblong { width, height } => ("oval", width.get(), height.get()),
     };
+    let shape = match form {
+        Some(PadForm::Chamfered { .. } | PadForm::Octagon) => "roundrect",
+        Some(PadForm::Trapezoid { .. }) => "trapezoid",
+        Some(PadForm::Custom { .. }) => "custom",
+        None => shape,
+    };
+    // the anchor of a custom pad is a dot: all its copper is in the polygon
+    let (w, h) = match form {
+        Some(PadForm::Custom { .. }) => (CUSTOM_ANCHOR_NM, CUSTOM_ANCHOR_NM),
+        _ => (w, h),
+    };
+    let offset = copper
+        .as_ref()
+        .and_then(|c| c.offset)
+        .map(|p| list("offset", vec![num(p.x_nm.get()), num(-p.y_nm.get())]));
     let mut items = vec![
         string(&pad.number),
         atom(kind),
@@ -428,7 +453,46 @@ fn pad_node(
             Some(slot) => vec![atom("oval"), num(slot.length.get()), num(drill.get())],
             None => vec![num(drill.get())],
         };
+        let mut size = size;
+        size.extend(offset.clone());
         items.push(list("drill", size));
+    } else if let Some(offset) = offset {
+        items.push(list("drill", vec![offset]));
+    }
+    match form {
+        Some(PadForm::Chamfered { ratio, corners }) => {
+            items.push(list("roundrect_rratio", vec![atom("0")]));
+            items.extend(chamfer_nodes(f64::from(*ratio) / 2000.0, *corners));
+        }
+        Some(PadForm::Octagon) => {
+            items.push(list("roundrect_rratio", vec![atom("0")]));
+            items.extend(chamfer_nodes(1.0 / (2.0 + std::f64::consts::SQRT_2), 15));
+        }
+        Some(PadForm::Trapezoid { dx, dy }) => {
+            items.push(pair("rect_delta", dy.get(), dx.get()));
+        }
+        Some(PadForm::Custom { points }) => {
+            items.push(list(
+                "options",
+                vec![
+                    list("clearance", vec![atom("outline")]),
+                    list("anchor", vec![atom("circle")]),
+                ],
+            ));
+            let pts = points.iter().map(|p| xy_node(*p)).collect();
+            items.push(list(
+                "primitives",
+                vec![list(
+                    "gr_poly",
+                    vec![
+                        list("pts", pts),
+                        list("width", vec![num(0)]),
+                        list("fill", vec![atom("yes")]),
+                    ],
+                )],
+            ));
+        }
+        None => {}
     }
     items.push(list("layers", layers.iter().map(|n| string(n)).collect()));
     for (name, margin) in margins {
@@ -477,6 +541,30 @@ fn pad_node(
     ));
     report.wrote("pads", 1);
     list("pad", items)
+}
+
+/// The size of the anchor of a custom pad.
+const CUSTOM_ANCHOR_NM: i64 = 1_000;
+
+/// The cut and the corners of a chamfered pad. The corners keep their names: the y axis of the
+/// file points down, so the top of the model is the top of the file.
+fn chamfer_nodes(ratio: f64, corners: u8) -> [Sx; 2] {
+    let ratio = (ratio * 1_000_000.0).round() / 1_000_000.0;
+    let names = [
+        (CORNER_TOP_LEFT, "top_left"),
+        (CORNER_TOP_RIGHT, "top_right"),
+        (CORNER_BOTTOM_LEFT, "bottom_left"),
+        (CORNER_BOTTOM_RIGHT, "bottom_right"),
+    ];
+    let cut = names
+        .iter()
+        .filter(|(bit, _)| corners & bit != 0)
+        .map(|(_, name)| atom(name))
+        .collect();
+    [
+        list("chamfer_ratio", vec![atom(&format!("{ratio}"))]),
+        list("chamfer", cut),
+    ]
 }
 
 /// A footprint of the model as a `footprint` item. `owner` is the component when it is on a
@@ -768,13 +856,27 @@ fn zone_nodes(board: &Board, ctx: &Ctx, report: &mut ExportReport) -> Vec<Sx> {
         if priority > 0 {
             parts.push(list("priority", vec![int(priority)]));
         }
+        let relief = board.zone_relief(*zone_id);
+        let mut connect = match relief.connection {
+            Some(ZoneConnection::Solid) => vec![atom("yes")],
+            Some(ZoneConnection::None) => vec![atom("no")],
+            _ => Vec::new(),
+        };
+        connect.push(list("clearance", vec![num(zone.clearance.get())]));
+        let mut fill = vec![atom("yes")];
+        if let Some(gap) = relief.thermal_gap {
+            fill.push(list("thermal_gap", vec![num(gap.get())]));
+        }
+        if let Some(width) = relief.spoke_width {
+            fill.push(list("thermal_bridge_width", vec![num(width.get())]));
+        }
+        if relief.spokes == Some(2) {
+            report.note(CHANGED, "zones with two spokes", "KiCad makes four spokes");
+        }
         parts.extend([
-            list(
-                "connect_pads",
-                vec![list("clearance", vec![num(zone.clearance.get())])],
-            ),
+            list("connect_pads", connect),
             list("min_thickness", vec![num(settings.zone_min_thickness_nm)]),
-            list("fill", vec![atom("yes")]),
+            list("fill", fill),
             list(
                 "polygon",
                 vec![list("pts", points.iter().map(|p| xy_node(*p)).collect())],
@@ -1415,6 +1517,7 @@ pub(crate) mod sample {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
         }

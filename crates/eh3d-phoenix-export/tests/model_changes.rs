@@ -190,6 +190,7 @@ fn pad(
         plated,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 
@@ -456,6 +457,7 @@ fn with_pour_and_a_pad_of_its_net() -> Board {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             )]),
         },

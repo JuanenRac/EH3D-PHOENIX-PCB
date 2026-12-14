@@ -212,7 +212,7 @@ enum Shape {
 
 impl Shape {
     fn of(pad: &Pad) -> Shape {
-        match pad.shape {
+        match pad.envelope() {
             PadShape::Circle { diameter } => Shape::Circle(diameter.get()),
             PadShape::Rect { width, height } => match pad.corner_radius_nm() {
                 Some(r) => Shape::RoundRect(width.get(), height.get(), r),

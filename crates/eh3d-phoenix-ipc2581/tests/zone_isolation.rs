@@ -130,6 +130,7 @@ fn part(
         plated: true,
         slot: None,
         margins: Default::default(),
+        copper: None,
     };
     add_part(b, n, pad.clone(), at, net);
     pad
@@ -186,6 +187,7 @@ fn hole(b: &mut Board, n: u32, drill_nm: i64, at: (f64, f64), layers: &[u32], ne
         plated: false,
         slot: None,
         margins: Default::default(),
+        copper: None,
     };
     add_part(b, n, pad, at, net);
 }

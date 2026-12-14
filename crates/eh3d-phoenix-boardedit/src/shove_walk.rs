@@ -192,7 +192,7 @@ fn pads_of(board: &Board) -> Vec<PadItem> {
                 continue;
             };
             let turned = component.pad_angle_udeg(pad.rotation) % 180_000_000;
-            let (w, h, round) = match pad.shape {
+            let (w, h, round) = match pad.envelope() {
                 PadShape::Circle { diameter } => (diameter.get(), diameter.get(), true),
                 PadShape::Oblong { width, height } | PadShape::Rect { width, height } => {
                     (width.get(), height.get(), false)

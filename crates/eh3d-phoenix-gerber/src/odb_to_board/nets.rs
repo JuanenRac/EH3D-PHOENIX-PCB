@@ -13,7 +13,8 @@
 //! * **Contact.** Two pieces of copper touch when they share a copper layer and are no more than
 //!   the tolerance (`odb_board_net_tolerance_nm`) apart: a track is a segment as wide as the
 //!   track (an arc is cut into short pieces), a round or oblong pad and a via are a segment grown
-//!   by a radius, a rectangular pad is a turned rectangle, and a zone is its outline without its
+//!   by a radius, a rectangular pad is a turned rectangle (with round corners, a smaller rectangle
+//!   grown by the radius of a corner), and a zone is its outline without its
 //!   cutouts. A via is on every copper layer from the one its drill starts on to the one it ends
 //!   on, a pad on the layers it has. Two pads never join each other, and a pad with no net is not
 //!   looked at.
@@ -33,8 +34,7 @@
 //!
 //! What is not judged: a clear polarity (the clearances of a plane that the job draws apart) is
 //! not applied, so a pour that the job draws over the pads of another net reads as a possible short
-//! circuit; a rectangular pad with rounded corners is a rectangle; the slot of a pad is not
-//! looked at.
+//! circuit; the slot of a pad is not looked at.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -149,13 +149,15 @@ impl Pt {
 enum Shape {
     /// A segment grown by a radius: a track piece, a round or oblong pad, a via.
     Capsule { a: Pt, b: Pt, r: f64 },
-    /// A rectangular pad: its centre, half sizes and the cosine and sine of its turn.
+    /// A rectangular pad: its centre, half sizes and the cosine and sine of its turn, and the
+    /// radius by which the rectangle of those half sizes is grown (its round corners).
     Rect {
         c: Pt,
         hx: f64,
         hy: f64,
         cos: f64,
         sin: f64,
+        r: f64,
     },
     /// A zone: its place in the list of zones.
     Zone(usize),
@@ -383,10 +385,11 @@ fn touches(a: &Item, b: &Item, zones: &[&Zone], tol: f64, work: &mut Work) -> bo
                 hy,
                 cos,
                 sin,
+                r: corner,
             },
         ) => {
             let (lp, lq) = (to_local(*p, *c, *cos, *sin), to_local(*q, *c, *cos, *sin));
-            dist_seg_box(lp, lq, *hx, *hy) <= r + tol
+            dist_seg_box(lp, lq, *hx, *hy) <= r + corner + tol
         }
         (Shape::Capsule { a: p, b: q, r }, Shape::Zone(i)) => zones
             .get(*i)
@@ -398,6 +401,7 @@ fn touches(a: &Item, b: &Item, zones: &[&Zone], tol: f64, work: &mut Work) -> bo
                 hy,
                 cos,
                 sin,
+                r: corner,
             },
             Shape::Zone(i),
         ) => {
@@ -408,7 +412,7 @@ fn touches(a: &Item, b: &Item, zones: &[&Zone], tol: f64, work: &mut Work) -> bo
                 return true;
             }
             let corners = rect_corners(*c, *hx, *hy, *cos, *sin);
-            (0..4).any(|k| zone_capsule(z, corners[k], corners[(k + 1) % 4], 0.0, tol, work))
+            (0..4).any(|k| zone_capsule(z, corners[k], corners[(k + 1) % 4], *corner, tol, work))
         }
         (Shape::Zone(i), Shape::Zone(j)) => match (zones.get(*i), zones.get(*j)) {
             (Some(za), Some(zb)) => {
@@ -436,8 +440,8 @@ fn bbox_of(shape: &Shape, zones: &[&Zone], tol: f64) -> [f64; 4] {
                 a.y.max(b.y) + m,
             ]
         }
-        Shape::Rect { c, hx, hy, .. } => {
-            let m = hx.hypot(*hy) + tol;
+        Shape::Rect { c, hx, hy, r, .. } => {
+            let m = hx.hypot(*hy) + r + tol;
             [c.x - m, c.y - m, c.x + m, c.y + m]
         }
         Shape::Zone(i) => {
@@ -628,13 +632,18 @@ fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> O
                 b: c,
                 r: diameter.get() as f64 / 2.0,
             },
-            PadShape::Rect { width, height } => Shape::Rect {
-                c,
-                hx: width.get() as f64 / 2.0,
-                hy: height.get() as f64 / 2.0,
-                cos,
-                sin,
-            },
+            PadShape::Rect { width, height } => {
+                let (w, h) = (width.get() as f64, height.get() as f64);
+                let r = w.min(h) * f64::from(pad.roundness.min(1000)) / 2000.0;
+                Shape::Rect {
+                    c,
+                    hx: w / 2.0 - r,
+                    hy: h / 2.0 - r,
+                    cos,
+                    sin,
+                    r,
+                }
+            }
             PadShape::Oblong { width, height } => {
                 let (w, h) = (width.get() as f64, height.get() as f64);
                 let half = (w.max(h) - w.min(h)) / 2.0;

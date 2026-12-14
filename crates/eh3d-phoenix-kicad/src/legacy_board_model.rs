@@ -440,6 +440,7 @@ impl Reader {
                 plated,
                 slot,
                 margins,
+                copper: None,
             },
             net,
         ))

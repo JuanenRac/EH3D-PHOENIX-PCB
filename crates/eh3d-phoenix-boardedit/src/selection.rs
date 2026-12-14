@@ -186,7 +186,7 @@ pub fn item_bounds(board: &Board, item: Item) -> Option<Bounds> {
                     ) else {
                         continue;
                     };
-                    let half = match pad.shape {
+                    let half = match pad.envelope() {
                         PadShape::Circle { diameter } => diameter.get() / 2,
                         PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
                             width.get().max(height.get()) / 2

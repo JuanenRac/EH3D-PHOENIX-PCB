@@ -16,8 +16,8 @@ use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::{
     arc_chords, pours_in_conflict, ArcSettings, Board, Component, Dimension, DimensionKind,
-    DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet, PadShape, Segment,
-    Side, SilkItem, Track, Via, Zone,
+    DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadCopper, PadForm, PadMargins, PadNet,
+    PadShape, Segment, Side, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_eagle::xml::{parse, Element};
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -265,6 +265,7 @@ fn distance_to_ring(p: Point, ring: &[Point]) -> f64 {
 /// What a `pad` of a package is read as.
 struct ThroughPad {
     shape: PadShape,
+    copper: Option<PadCopper>,
     drill: Nm,
     slot: Option<DrillSlot>,
     layers: Vec<Id>,
@@ -319,6 +320,10 @@ impl PadContext<'_> {
         // long pad, an octagon and a circle of one size the circle lies inside the others
         let form = if top == bottom { top } else { Form::Round };
         let mut slot = None;
+        let copper = (form == Form::Octagon).then_some(PadCopper {
+            form: Some(PadForm::Octagon),
+            offset: None,
+        });
         let shape = match form {
             Form::Square => PadShape::Rect {
                 width: d,
@@ -336,9 +341,12 @@ impl PadContext<'_> {
                 });
                 PadShape::Oblong { width, height: d }
             }
-            Form::Octagon | Form::Offset | Form::Round => {
+            Form::Octagon => PadShape::Rect {
+                width: d,
+                height: d,
+            },
+            Form::Offset | Form::Round => {
                 let named = match form {
-                    Form::Octagon => Some("octagon"),
                     Form::Offset => Some("offset"),
                     _ => item.attr("shape").filter(|s| {
                         !matches!(*s, "round" | "square" | "long" | "octagon" | "offset")
@@ -374,6 +382,7 @@ impl PadContext<'_> {
             slot,
             layers,
             margins,
+            copper,
         })
     }
 
@@ -702,6 +711,7 @@ pub fn read_board_with_limits(
                                     plated: true,
                                     slot: read.slot,
                                     margins: read.margins,
+                                    copper: read.copper,
                                 },
                             ));
                         }
@@ -757,6 +767,7 @@ pub fn read_board_with_limits(
                                     plated: true,
                                     slot: None,
                                     margins,
+                                    copper: None,
                                 },
                             ));
                         }
@@ -779,6 +790,7 @@ pub fn read_board_with_limits(
                                     plated: false,
                                     slot: None,
                                     margins: Default::default(),
+                                    copper: None,
                                 },
                             ));
                         }
@@ -1240,6 +1252,7 @@ pub fn read_board_with_limits(
                     plated: false,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 };
                 board.footprints.insert(
                     id,

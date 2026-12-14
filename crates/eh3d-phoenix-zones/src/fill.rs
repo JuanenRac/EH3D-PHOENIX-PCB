@@ -27,7 +27,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use eh3d_phoenix_board::{ArcSettings, Board, Id, Zone};
+use eh3d_phoenix_board::{ArcSettings, Board, Id, Zone, ZoneConnection, ZoneRelief};
 use serde::{Deserialize, Serialize};
 
 use crate::codes::{
@@ -212,6 +212,7 @@ fn prepare(
     zone: &Zone,
     entry: Option<&ZoneEntry>,
     board_priority: i32,
+    relief: ZoneRelief,
     settings: &ZoneSettings,
 ) -> Result<Resolved, Finding> {
     if zone.outline.len() > settings.max_outline_points {
@@ -301,12 +302,23 @@ fn prepare(
             .unwrap_or(settings.min_island_area_nm2),
         connection: entry
             .and_then(|e| e.connection)
+            .or_else(|| {
+                relief.connection.map(|c| match c {
+                    ZoneConnection::Thermal => Connection::Thermal,
+                    ZoneConnection::Solid => Connection::Solid,
+                    ZoneConnection::None => Connection::None,
+                })
+            })
             .unwrap_or(settings.pad_connection),
         outline,
         pieces,
-        thermal_gap: entry.and_then(|e| e.thermal_gap_nm),
-        thermal_spoke_width: entry.and_then(|e| e.thermal_spoke_width_nm),
-        thermal_spokes: entry.and_then(|e| e.thermal_spokes),
+        thermal_gap: entry
+            .and_then(|e| e.thermal_gap_nm)
+            .or(relief.thermal_gap.map(|v| v.get())),
+        thermal_spoke_width: entry
+            .and_then(|e| e.thermal_spoke_width_nm)
+            .or(relief.spoke_width.map(|v| v.get())),
+        thermal_spokes: entry.and_then(|e| e.thermal_spokes).or(relief.spokes),
         cutouts,
     })
 }
@@ -806,6 +818,7 @@ pub fn fill_board(
             zone,
             file.and_then(|f| f.entry(*id)),
             board.zone_priority(*id),
+            board.zone_relief(*id),
             settings,
         ) {
             Ok(resolved) => prepared.push(resolved),

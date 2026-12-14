@@ -177,6 +177,7 @@ fn empty_board() -> Board {
                         plated: drill.is_none() || k == 0,
                         slot: None,
                         margins: Default::default(),
+                        copper: None,
                     },
                 )
             })

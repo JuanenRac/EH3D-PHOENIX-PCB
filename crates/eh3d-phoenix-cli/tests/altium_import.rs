@@ -4,8 +4,8 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The command `altium-import` on board documents that the tests write themselves (the writer
-//! is the one of the tests of the reader), and the refusals of files that are not boards. With
+//! The command `altium-import` on files that the tests write themselves (the writer is the one of
+//! the tests of the reader), and the refusals of files that are not what their name says. With
 //! `EH3D_ALTIUM_SAMPLES` set to a folder, one more test reads every `.PcbDoc` under it; the
 //! samples are never copied anywhere.
 
@@ -114,9 +114,9 @@ fn what_is_not_read_comes_in_each_of_the_eight_languages() {
         }
     }
     let (_, es, _) = call(&["altium-import", "--lang", "es", &file]);
-    assert!(es.contains("Lo que el lector de placas de Altium no lee:"));
+    assert!(es.contains("Lo que el lector de ficheros de Altium no lee:"));
     let (_, pt, _) = call(&["altium-import", "--lang", "pt-PT", &file]);
-    assert!(pt.contains("O que o leitor de placas do Altium não lê:"));
+    assert!(pt.contains("O que o leitor de ficheiros do Altium não lê:"));
 }
 
 #[test]
@@ -299,4 +299,57 @@ fn every_real_board_of_the_folder_is_imported_by_the_command() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn a_sheet_is_written_as_a_schematic_and_a_library_as_a_board_of_footprints() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut stream = text("|HEADER=Protel for Windows - Schematic Capture Binary File Version 5.0");
+    for record in [
+        "|RECORD=1|LIBREFERENCE=TP|CURRENTPARTID=1|LOCATION.X=10|LOCATION.Y=10",
+        "|RECORD=2|OWNERINDEX=0|LOCATION.X=10|LOCATION.Y=10|DESIGNATOR=1",
+        "|RECORD=34|OWNERINDEX=0|TEXT=TP1",
+        "|RECORD=17|LOCATION.X=10|LOCATION.Y=10|TEXT=GND",
+    ] {
+        stream.extend(text(record));
+    }
+    let sheet = put(&dir, "one.SchDoc", &compound(&[("FileHeader", stream)]));
+    let target = dir.path().join("sheet.json");
+    let target = target.to_str().unwrap();
+    let (code, out, err) = call(&["altium-import", "--to-board", target, &sheet]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
+    assert!(!Path::new(target).exists());
+    let (code, out, err) = call(&["altium-import", "--to-schematic", target, &sheet]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("1 parts with 1 pins, 1 nets"), "{out}");
+    for line in eh3d_phoenix_altium::notice::schematic_not_read_lines(0) {
+        assert!(out.contains(&format!("  - {line}\n")), "{line}");
+    }
+    let schematic =
+        eh3d_phoenix_schematic::Schematic::from_bytes(&fs::read(target).unwrap()).unwrap();
+    assert_eq!(schematic.name, "one");
+    assert!(schematic.nets.values().any(|n| n.name == "GND"));
+
+    // a footprint with no pad and no other record
+    let footprint = [&[3u8, 0, 0, 0, 2][..], b"FP"].concat();
+    let library = put(
+        &dir,
+        "one.PcbLib",
+        &compound(&[
+            ("FileHeader", b"PCB 6.0 Binary Library File".to_vec()),
+            ("Library/Data", vec![0; 8]),
+            ("FP/Data", footprint),
+            ("FP/Parameters", vec![0; 4]),
+        ]),
+    );
+    let (code, out, err) = call(&["altium-import", "--json", &library]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["schema"], "phoenix-altium-library/1");
+    assert_eq!(v["counts"]["footprints"], 1);
+    assert_eq!(v["not_read"].as_array().unwrap().len(), 3);
+    let (code, _, err) = call(&["altium-import", "--to-schematic", target, &library]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
 }

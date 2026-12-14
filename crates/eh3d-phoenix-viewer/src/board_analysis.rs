@@ -407,6 +407,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         };
         let mut board = Board::default();
         board.nets.insert(id(2), Net { name: "GND".into() });

@@ -400,6 +400,7 @@ fn add_pad_of_a(board: &mut Board, x: i64, y: i64) {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     board.footprints.insert(
@@ -658,6 +659,7 @@ fn a_hole_that_is_not_plated_is_kept_away_from_whatever_its_pad_says() {
             plated: false,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     board.footprints.insert(

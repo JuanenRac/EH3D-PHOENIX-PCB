@@ -162,6 +162,10 @@ fn pad_contains(board: &Board, pad: PadRef, centre: Point, p: Point) -> bool {
         return false;
     };
     let total = component.pad_angle_udeg(shape.rotation);
+    if shape.copper.is_some() {
+        let mirrored = component.side == Side::Bottom;
+        return point_in_polygon(p, &shape.copper_on_board(centre, total, mirrored, 0));
+    }
     let dx = (p.x_nm.get() - centre.x_nm.get()) as i128;
     let dy = (p.y_nm.get() - centre.y_nm.get()) as i128;
     match shape.shape {
@@ -525,7 +529,7 @@ impl Board {
                     .get(&component.footprint)?
                     .pads
                     .get(&pad.pad)?
-                    .shape;
+                    .envelope();
                 let size = match shape {
                     PadShape::Circle { diameter } => diameter.get(),
                     PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
@@ -763,6 +767,7 @@ mod tests {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
         }

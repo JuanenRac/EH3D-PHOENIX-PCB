@@ -243,6 +243,7 @@ fn plain_pad(
         plated: true,
         slot: None,
         margins: Default::default(),
+        copper: None,
     };
     Ok((ids.make()?, pad))
 }
@@ -538,6 +539,7 @@ pub fn compose(
                                 plated: pad.plated,
                                 slot: pad.slot,
                                 margins: pad.margins,
+                                copper: pad.copper.clone(),
                             },
                         );
                     }
@@ -639,6 +641,7 @@ pub fn compose(
                 },
             );
             out.set_zone_priority(id, source.zone_priority(*source_zone));
+            out.set_zone_relief(id, source.zone_relief(*source_zone));
         }
         let before = out.outline_cutouts.len();
         out.outline_cutouts
@@ -830,6 +833,7 @@ mod tests {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         };
         b.footprints.insert(
             smd,

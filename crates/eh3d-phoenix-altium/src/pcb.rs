@@ -511,7 +511,7 @@ fn read_texts(
     Ok(())
 }
 
-fn pad_of(record: &[&[u8]]) -> Result<PcbPad, AltiumError> {
+pub(crate) fn pad_of(record: &[&[u8]]) -> Result<PcbPad, AltiumError> {
     const WHAT: &str = "a pad";
     let shape = record[4];
     let more = record[5];

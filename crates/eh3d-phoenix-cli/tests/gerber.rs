@@ -81,6 +81,7 @@ fn board() -> Board {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     pads.insert(
@@ -99,6 +100,7 @@ fn board() -> Board {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     let fp = id(20);

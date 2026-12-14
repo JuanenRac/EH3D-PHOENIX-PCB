@@ -36,8 +36,8 @@
 //! * [`codes`] and [`messages`]: the stable codes `PHOENIX-EXPORT-<NNN>` for what the files cannot
 //!   say, with their titles in the eight languages.
 //!
-//! Not done: copper pours (a zone is written as its outline), clearances, blind and buried vias,
-//! the component attributes of X2 beyond the reference, the pin and the net, polygon pads (the board model has none) and any check
+//! Not done: copper pours made by the export (a zone is written as its outline), clearances, blind and buried vias,
+//! the component attributes of X2 beyond the reference, the pin and the net and any check
 //! against a reference tool or a manufacturer. All of it has been tried on boards made by hand only.
 
 #![forbid(unsafe_code)]
@@ -45,6 +45,7 @@
 
 pub mod assembly;
 pub mod codes;
+mod cutoff;
 pub mod drillmix;
 pub mod excellon;
 pub mod fab;

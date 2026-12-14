@@ -13,13 +13,13 @@ pub const NOT_COMPOUND: &str = "PHOENIX-ALTIUM-001";
 pub const BAD_CONTAINER: &str = "PHOENIX-ALTIUM-002";
 /// A limit of the reader is passed.
 pub const TOO_LARGE: &str = "PHOENIX-ALTIUM-003";
-/// The compound file is not a binary board document.
+/// The compound file is not the binary document that is read.
 pub const NOT_PCBDOC: &str = "PHOENIX-ALTIUM-004";
 /// A record is cut or does not have the expected shape.
 pub const BAD_RECORD: &str = "PHOENIX-ALTIUM-005";
-/// The file cannot be made into a board that the checks of the model accept.
+/// The file cannot be made into a board or a schematic that the checks of the model accept.
 pub const BOARD_INVALID: &str = "PHOENIX-ALTIUM-006";
-/// Part of the file is not carried into the board.
+/// Part of the file is not carried into the design.
 pub const LEFT_OUT: &str = "PHOENIX-ALTIUM-007";
 /// Part of the file is carried in another form.
 pub const APPROXIMATED: &str = "PHOENIX-ALTIUM-008";
@@ -33,10 +33,13 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (NOT_COMPOUND, "The file is not a compound file"),
     (BAD_CONTAINER, "The compound file is damaged"),
     (TOO_LARGE, "A limit of the reader is passed"),
-    (NOT_PCBDOC, "The file is not a binary board document"),
+    (
+        NOT_PCBDOC,
+        "The file is not a binary document of the kind that is read",
+    ),
     (BAD_RECORD, "A record is damaged"),
-    (BOARD_INVALID, "The file cannot be made into a board"),
-    (LEFT_OUT, "Part of the file is not carried into the board"),
+    (BOARD_INVALID, "The file cannot be made into a design"),
+    (LEFT_OUT, "Part of the file is not carried into the design"),
     (APPROXIMATED, "Part of the file is carried in another form"),
     (INVALID_SETTINGS, "The settings of the reader are not valid"),
     (

@@ -42,6 +42,7 @@ fn pad(number: &str, drill: Option<i64>, plated: bool) -> Pad {
         plated,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 

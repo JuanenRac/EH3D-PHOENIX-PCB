@@ -148,7 +148,7 @@ pub fn fixed_items(board: &Board, layer: Id) -> Vec<Item> {
             let Some(at) = pad_position(board, pad_ref) else {
                 continue;
             };
-            let half = match pad.shape {
+            let half = match pad.envelope() {
                 PadShape::Circle { diameter } => diameter.get() as f64 / 2.0,
                 PadShape::Oblong { width, height } | PadShape::Rect { width, height } => {
                     width.get().max(height.get()) as f64 / 2.0

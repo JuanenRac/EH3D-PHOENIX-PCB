@@ -126,6 +126,8 @@ struct Hole {
 /// What a pad of a flash is: its shape and, when it is not the one of the job, what it is instead.
 struct Fitted {
     shape: PadShape,
+    /// The round corners of a rectangle.
+    roundness: u16,
     note: Option<&'static str>,
     /// True when the shape may be larger than the copper of the job.
     enlarged: bool,
@@ -219,6 +221,7 @@ impl Converter<'_> {
                                         approximation: Some(
                                             "a user symbol is a pad of the rectangle that holds it",
                                         ),
+                                        roundness: 0,
                                     })
                                 })
                                 .ok_or(Unread { diamond }),
@@ -354,6 +357,7 @@ impl Converter<'_> {
                 let user = flash.user_box.is_some();
                 Ok(Fitted {
                     shape: s.shape,
+                    roundness: s.roundness,
                     note: user.then_some("the rectangle that holds the symbol"),
                     enlarged: user,
                 })
@@ -382,6 +386,7 @@ impl Converter<'_> {
                 };
                 Ok(Fitted {
                     shape,
+                    roundness: 0,
                     note: Some(note),
                     enlarged: false,
                 })
@@ -409,7 +414,7 @@ impl Converter<'_> {
     fn pad_of(
         &mut self,
         flash: &Flash,
-        shape: PadShape,
+        (shape, roundness): (PadShape, u16),
         key: Key,
         hole: Option<Hole>,
         layers: Vec<Id>,
@@ -441,10 +446,11 @@ impl Converter<'_> {
                 None => None,
             },
             layers,
-            roundness: 0,
+            roundness,
             plated: hole.is_none_or(|h| h.plated),
             slot: None,
             margins: PadMargins::default(),
+            copper: None,
         })
     }
 
@@ -528,7 +534,7 @@ impl Converter<'_> {
             let (shape, off) = flash.fit(fitted.shape, hole.is_some());
             let pad = self.pad_of(
                 flash,
-                shape,
+                (shape, fitted.roundness),
                 (key.0.saturating_add(off.0), key.1.saturating_add(off.1)),
                 hole,
                 layers,
@@ -750,7 +756,15 @@ impl Converter<'_> {
             let origin = (OdbPoint { x: key.0, y: key.1 }, 0, Side::Top);
             let (shape, off) = flash.fit(fitted.shape, hole.is_some());
             let middle = (key.0.saturating_add(off.0), key.1.saturating_add(off.1));
-            let pad = self.pad_of(flash, shape, middle, hole, ids, "1".to_owned(), origin)?;
+            let pad = self.pad_of(
+                flash,
+                (shape, fitted.roundness),
+                middle,
+                hole,
+                ids,
+                "1".to_owned(),
+                origin,
+            )?;
             n += 1;
             let reference = format!("ODBP{n}");
             let placed = self.lone_part(reference.clone(), pad, at, &mut state)?;
@@ -797,6 +811,7 @@ impl Converter<'_> {
                 plated: hole.plated,
                 slot: None,
                 margins: PadMargins::default(),
+                copper: None,
             };
             let at = Point {
                 x_nm: self.nm(key.0)?,

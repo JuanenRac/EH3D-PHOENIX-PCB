@@ -3,7 +3,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! Read-only reader of the binary board documents of Altium Designer (`.PcbDoc`).
+//! Read-only reader of the binary board documents (`.PcbDoc`), footprint libraries (`.PcbLib`)
+//! and schematic sheets (`.SchDoc`) of Altium Designer.
 //!
 //! The file is a compound file (the container described in the public specification `[MS-CFB]`)
 //! whose streams hold the objects of the board: text records of `|KEY=VALUE` pairs for the board,
@@ -16,7 +17,9 @@
 //! * [`records`]: the two kinds of records;
 //! * [`pcb`]: the objects of a board as the file says them;
 //! * [`to_board`]: those objects as a board of the design model;
-//! * [`codes`]: the stable codes `PHOENIX-ALTIUM-<NNN>`.
+//! * [`codes`]: the stable codes `PHOENIX-ALTIUM-<NNN>`;
+//! * [`pcblib`]: the footprints of a library, made into a board by [`to_board`];
+//! * [`schdoc`]: a schematic sheet as a schematic of the design model.
 //!
 //! Nothing is ever written, nothing of the file is run and the same file always gives the same
 //! board.
@@ -28,13 +31,16 @@ pub mod cfb;
 pub mod codes;
 pub mod notice;
 pub mod pcb;
+pub mod pcblib;
 pub mod records;
+pub mod schdoc;
 pub mod settings;
 pub mod to_board;
 
 use std::path::Path;
 
 pub use codes::{AltiumError, Finding};
+pub use schdoc::{read_schdoc, SchematicCounts, SchematicImport};
 pub use to_board::{Counts, Import};
 
 /// The limits of one reading. A file that passes one of them is refused with
@@ -75,25 +81,20 @@ pub fn read_pcbdoc(bytes: &[u8], name: &str, limits: &Limits) -> Result<Import, 
     to_board::to_board(&document, name, limits)
 }
 
-/// The extensions of the other files of Altium Designer, which are never read.
+/// Reads a `.PcbLib` held in memory into a board of the design model that holds its footprints and
+/// no part. `name` is the name of the board.
+pub fn read_pcblib(bytes: &[u8], name: &str, limits: &Limits) -> Result<Import, AltiumError> {
+    let library = pcblib::read(bytes, limits)?;
+    to_board::library_to_board(&library, name, limits)
+}
+
+/// The extensions of the other files of Altium Designer, which are not boards.
 const OTHER_FILES: [&str; 5] = ["pcblib", "intlib", "schdoc", "schlib", "prjpcb"];
 
-/// Reads a `.PcbDoc` from a path into a board of the design model; the board takes the name of
-/// the file. The size of the file is checked against [`Limits::max_file_bytes`] before it is read,
-/// and a library, a schematic or a project is refused by its name.
-pub fn read_pcbdoc_file(path: &Path, limits: &Limits) -> Result<Import, AltiumError> {
+/// The bytes of a file and the name it gives, the size checked against
+/// [`Limits::max_file_bytes`] before it is read.
+fn load(path: &Path, limits: &Limits) -> Result<(Vec<u8>, String), AltiumError> {
     let shown = path.display();
-    let extension = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if OTHER_FILES.contains(&extension.as_str()) {
-        return Err(AltiumError::new(
-            codes::NOT_PCBDOC,
-            format!("{shown}: only a board document (.PcbDoc) is read, not a library, a schematic or a project"),
-        ));
-    }
     let unusable =
         |why: String| AltiumError::new(codes::OPTION_UNUSABLE, format!("{shown}: {why}"));
     let meta = std::fs::metadata(path).map_err(|e| unusable(e.to_string()))?;
@@ -115,6 +116,38 @@ pub fn read_pcbdoc_file(path: &Path, limits: &Limits) -> Result<Import, AltiumEr
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
+    Ok((bytes, name))
+}
+
+/// Reads a `.PcbLib` from a path, like [`read_pcblib`]; the board takes the name of the file.
+pub fn read_pcblib_file(path: &Path, limits: &Limits) -> Result<Import, AltiumError> {
+    let (bytes, name) = load(path, limits)?;
+    read_pcblib(&bytes, &name, limits)
+}
+
+/// Reads a `.SchDoc` from a path, like [`read_schdoc`]; the schematic takes the name of the file.
+pub fn read_schdoc_file(path: &Path, limits: &Limits) -> Result<SchematicImport, AltiumError> {
+    let (bytes, name) = load(path, limits)?;
+    read_schdoc(&bytes, &name, limits)
+}
+
+/// Reads a `.PcbDoc` from a path into a board of the design model; the board takes the name of
+/// the file. The size of the file is checked against [`Limits::max_file_bytes`] before it is read,
+/// and a library, a schematic or a project is refused by its name.
+pub fn read_pcbdoc_file(path: &Path, limits: &Limits) -> Result<Import, AltiumError> {
+    let shown = path.display();
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if OTHER_FILES.contains(&extension.as_str()) {
+        return Err(AltiumError::new(
+            codes::NOT_PCBDOC,
+            format!("{shown}: a board is read from a board document (.PcbDoc), not from a library, a schematic or a project"),
+        ));
+    }
+    let (bytes, name) = load(path, limits)?;
     read_pcbdoc(&bytes, &name, limits)
 }
 

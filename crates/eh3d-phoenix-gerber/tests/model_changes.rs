@@ -49,6 +49,7 @@ fn pad(
         plated,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 

@@ -87,6 +87,7 @@ fn fixture(second_rotation: i64) -> Fixture {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     pads.insert(
@@ -105,6 +106,7 @@ fn fixture(second_rotation: i64) -> Fixture {
             plated: true,
             slot: None,
             margins: Default::default(),
+            copper: None,
         },
     );
     b.footprints.insert(

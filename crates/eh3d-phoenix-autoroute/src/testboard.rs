@@ -108,6 +108,7 @@ impl Fix {
                     plated: true,
                     slot: None,
                     margins: Default::default(),
+                    copper: None,
                 },
             );
             board.footprints.insert(

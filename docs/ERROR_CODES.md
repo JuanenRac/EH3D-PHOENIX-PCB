@@ -160,6 +160,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-024 | Pour cut back from a pour of higher priority | a pour that lies over a pour of another net and a higher priority has the outline of that pour and its keep-away taken out, as EAGLE and KiCad do (information) |
 | PHOENIX-EXPORT-025 | Pour cut back where a pour of higher priority has a cutout | the pour is cut back from the whole outline of the pour that wins, also over a cutout of it, where copper of the pour of the lower priority could stay; it is never joined to the other pour, only smaller (warning) |
 | PHOENIX-EXPORT-026 | Pours of different nets closer than their clearance | two pours of different nets and the same priority on one layer do not lie over each other but are less apart than the larger of their two clearances, and nothing says which gives way: both are written as they are (warning; with different priorities the pour of the lower one is cut back and `PHOENIX-EXPORT-024` is given) |
+| PHOENIX-EXPORT-027 | Cut off copper of a pour left out | with `gerber.zone_cut_island_removal` on, the clearing left pieces of a pour that touch no copper of its net: they are cleared too (information) |
+| PHOENIX-EXPORT-028 | Pour not searched for cut off copper | with `gerber.zone_cut_island_removal` on, a pour would be cut into more pieces than the search takes: it is written as it is (warning) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 
@@ -1067,13 +1069,13 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ALTIUM-001 | The file is not a compound file | error: a file that does not start with the signature of the container |
 | PHOENIX-ALTIUM-002 | The compound file is damaged | error: a cut file, a sector or entry outside the file, or a chain or directory tree that loops |
 | PHOENIX-ALTIUM-003 | A limit of the reader is passed | error: the file, a stream, the entries, the objects, the points or the crossing tests pass their limit |
-| PHOENIX-ALTIUM-004 | The file is not a binary board document | error: a compound file with no board stream (a library, a schematic or another program) |
+| PHOENIX-ALTIUM-004 | The file is not a binary document of the kind that is read | error: a compound file that is not the board, footprint library or schematic sheet that was asked for |
 | PHOENIX-ALTIUM-005 | A record is damaged | error: a record or block longer than its stream, a block shorter than its fields or a number that is not one |
-| PHOENIX-ALTIUM-006 | The file cannot be made into a board | error: a coordinate outside the range of the board or a board that the checks of the model refuse |
-| PHOENIX-ALTIUM-007 | Part of the file is not carried into the board | finding: what is left out, with how many |
+| PHOENIX-ALTIUM-006 | The file cannot be made into a design | error: a coordinate outside the range of the model, or a board or schematic that its checks refuse |
+| PHOENIX-ALTIUM-007 | Part of the file is not carried into the design | finding: what is left out, with how many |
 | PHOENIX-ALTIUM-008 | Part of the file is carried in another form | finding: what is approximated, with how many |
 | PHOENIX-ALTIUM-009 | The settings of the reader are not valid | error: a line of `config/altium.cfg` that is not `key = value`, an unknown key, a number that cannot be read or a value that is zero |
-| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no board file or more than one, or an output file of `phoenix altium-import --to-board` that exists or is the input |
+| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no file or more than one, `--to-board` for a sheet or `--to-schematic` for anything else, or an output file of `phoenix altium-import` that exists or is the input |
 
 ## Comparison of two boards (`eh3d-phoenix-boarddiff`, `src/codes.rs`)
 

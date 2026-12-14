@@ -363,16 +363,18 @@ phoenix panel [--config FILE] [--columns N] [--rows N] [--boards A,B,...] [--pro
                 every copy and the outline of the panel; a dry run unless --out names a new
                 folder, a prototype, run `phoenix panel` alone for its options
 
-phoenix altium-import [--settings FILE] [--to-board FILE] [--json] [--lang xx] <board.PcbDoc>
+phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] [--json]
+                      [--lang xx] <board.PcbDoc | library.PcbLib | sheet.SchDoc>
 
-  altium-import read an Altium Designer board (.PcbDoc, binary) into a board of the design model:
+  altium-import read a binary file of Altium Designer into the design model: a board (.PcbDoc:
                 layers, outline, nets, parts with their pads, tracks, arcs, vias, pours and
-                silkscreen strokes; what is left out or changed is counted with the codes
-                PHOENIX-ALTIUM-<NNN>, the report always lists what the reader never reads (texts,
-                dimensions, rules, classes, mask and paste, negative planes, mechanical layers),
-                the limits come from config/altium.cfg, and --to-board writes the board to a new
-                file; the commands that take a board also take a .PcbDoc; a prototype never
-                compared with Altium Designer, run `phoenix altium-import` alone for its options
+                silkscreen strokes), the footprints of a library (.PcbLib: their pads) or a
+                schematic sheet (.SchDoc: parts, pins, wires, labels, power ports and nets); what
+                is left out or changed is counted with the codes PHOENIX-ALTIUM-<NNN>, the report
+                always lists what the reader never reads, the limits come from config/altium.cfg,
+                and --to-board or --to-schematic write a new file; the commands that take a board
+                also take a .PcbDoc; a prototype never compared with Altium Designer, run
+                `phoenix altium-import` alone for its options
 
 phoenix script run [--config FILE] [--rules FILE] [--parts FILE] [--dry-run] [--out FILE] [--json]
                    [--lang xx] <script> [<board or schematic> | --board FILE | --schematic FILE

@@ -50,6 +50,7 @@ fn pad(number: &str, at: Point, diameter: i64) -> Pad {
         plated: true,
         slot: None,
         margins: Default::default(),
+        copper: None,
     }
 }
 
