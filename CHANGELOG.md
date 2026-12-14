@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.7] - Altium libraries and schematics, round ODB++ pad corners, pad forms, zone reliefs and cut off pour copper
+
 - **Chamfered, octagonal, trapezoidal and custom pads, and copper offset from the hole, in the board model:** a pad has a new optional field `copper`; a board without it reads and writes as before. The Gerber files write these pads as regions, with their keep-away and relief in a pour, mirrored on the bottom side; the checks of room, the router, the zone fill, the stencil, the DXF export and the window take their copper into account. KiCad boards and footprints read and write them and the offset of a drilled pad; the octagon of a drilled EAGLE pad is read and written as an octagon (it was read as round).
 - **The connection and the thermal relief of a zone are in the board model (`zone_reliefs`):** the KiCad reader and writer carry them beside the priority, the board that the board editor writes holds what the editor keeps for its zones, and the Gerber export and the zone fill use them. A Specctra file cannot say them and the export notes it.
 - **The copper that the clearing cuts off from its net inside a pour can be left out of the Gerber files:** the new profile key `gerber.zone_cut_island_removal` (off by default), with the codes `PHOENIX-EXPORT-027` and `PHOENIX-EXPORT-028` in the eight languages.
