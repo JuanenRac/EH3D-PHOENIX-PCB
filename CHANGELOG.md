@@ -4,7 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Footprint libraries (`.PcbLib`) and schematic sheets (`.SchDoc`) of Altium Designer are read:** `phoenix altium-import` turns a library into a board that holds its footprints with their pads (`--to-board`) and a sheet into a schematic with its parts, pins, wires, junctions, labels, power ports and nets (`--to-schematic`); what is left out is counted and listed in the eight languages, with the limits of `config/altium.cfg`. Checked on files published under CC BY 4.0, never compared with the program. 8 new tests.
 - **The round corners of the rectangular pads of an ODB++ job are kept:** a symbol `rect<w>x<h>xr<r>` became a sharp rectangle, whose corners could reach into the clearance of a pour and report a short circuit that the Gerber files of the job do not have. The pad now has its roundness and the contacts are judged with it. 1 new test.
+- **The test count of the eight READMEs and `docs/STATUS.md`:** 6136, the 6126 of before and the 10 new tests (the whole set was not run again).
 
 ## [0.2.6] - Words on every button of the ribbon, an example board and the notices of an ODB++ import in the window
 

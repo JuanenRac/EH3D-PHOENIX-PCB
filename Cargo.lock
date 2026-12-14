@@ -889,6 +889,7 @@ dependencies = [
  "eh3d-diagnostic",
  "eh3d-phoenix-board",
  "eh3d-phoenix-model",
+ "eh3d-phoenix-schematic",
 ]
 
 [[package]]

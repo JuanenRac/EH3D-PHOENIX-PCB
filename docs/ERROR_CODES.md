@@ -1067,13 +1067,13 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ALTIUM-001 | The file is not a compound file | error: a file that does not start with the signature of the container |
 | PHOENIX-ALTIUM-002 | The compound file is damaged | error: a cut file, a sector or entry outside the file, or a chain or directory tree that loops |
 | PHOENIX-ALTIUM-003 | A limit of the reader is passed | error: the file, a stream, the entries, the objects, the points or the crossing tests pass their limit |
-| PHOENIX-ALTIUM-004 | The file is not a binary board document | error: a compound file with no board stream (a library, a schematic or another program) |
+| PHOENIX-ALTIUM-004 | The file is not a binary document of the kind that is read | error: a compound file that is not the board, footprint library or schematic sheet that was asked for |
 | PHOENIX-ALTIUM-005 | A record is damaged | error: a record or block longer than its stream, a block shorter than its fields or a number that is not one |
-| PHOENIX-ALTIUM-006 | The file cannot be made into a board | error: a coordinate outside the range of the board or a board that the checks of the model refuse |
-| PHOENIX-ALTIUM-007 | Part of the file is not carried into the board | finding: what is left out, with how many |
+| PHOENIX-ALTIUM-006 | The file cannot be made into a design | error: a coordinate outside the range of the model, or a board or schematic that its checks refuse |
+| PHOENIX-ALTIUM-007 | Part of the file is not carried into the design | finding: what is left out, with how many |
 | PHOENIX-ALTIUM-008 | Part of the file is carried in another form | finding: what is approximated, with how many |
 | PHOENIX-ALTIUM-009 | The settings of the reader are not valid | error: a line of `config/altium.cfg` that is not `key = value`, an unknown key, a number that cannot be read or a value that is zero |
-| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no board file or more than one, or an output file of `phoenix altium-import --to-board` that exists or is the input |
+| PHOENIX-ALTIUM-010 | The file, an option or the output cannot be used | error: a file that cannot be read from disk, an option that is not known or has no value, no file or more than one, `--to-board` for a sheet or `--to-schematic` for anything else, or an output file of `phoenix altium-import` that exists or is the input |
 
 ## Comparison of two boards (`eh3d-phoenix-boarddiff`, `src/codes.rs`)
 

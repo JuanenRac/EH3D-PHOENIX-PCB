@@ -19,8 +19,9 @@ use eh3d_phoenix_model::{segments_intersect, Nm, Point, Udeg};
 use crate::codes::{AltiumError, Finding, APPROXIMATED, BOARD_INVALID, LEFT_OUT, TOO_LARGE};
 use crate::pcb::{
     is_copper, is_plane, ArcEdge, Common, PcbArc, PcbDoc, PcbPad, Place, Vertex, BOTTOM,
-    BOTTOM_OVERLAY, MULTI_LAYER, TOP_OVERLAY,
+    BOTTOM_OVERLAY, MULTI_LAYER, TOP, TOP_OVERLAY,
 };
+use crate::pcblib::PcbLib;
 use crate::Limits;
 
 /// The net of the tracks, vias and pours that have none in the file.
@@ -209,7 +210,56 @@ struct Make<'a> {
     points: usize,
 }
 
-impl Make<'_> {
+impl<'a> Make<'a> {
+    fn new(doc: &'a PcbDoc, limits: &'a Limits) -> Make<'a> {
+        Make {
+            doc,
+            limits,
+            board: Board::default(),
+            next: 0,
+            copper: BTreeMap::new(),
+            silk: BTreeMap::new(),
+            nets: BTreeMap::new(),
+            footprints: BTreeMap::new(),
+            footprint_names: BTreeSet::new(),
+            references: BTreeSet::new(),
+            left: BTreeMap::new(),
+            changed: BTreeMap::new(),
+            crossing_tests: 0,
+            points: 0,
+        }
+    }
+
+    /// A footprint of a library: its own name, a number after it when another has it.
+    fn library_footprint(&mut self, name: &str, pads: Vec<Pad>) -> Result<(), AltiumError> {
+        let wanted = if name.trim().is_empty() {
+            self.change("a footprint with no name gets one");
+            "ALTIUM"
+        } else {
+            name.trim()
+        };
+        let mut unique = wanted.to_owned();
+        let mut n = 1usize;
+        while !self.footprint_names.insert(unique.clone()) {
+            n += 1;
+            unique = format!("{wanted}#{n}");
+        }
+        let mut map = BTreeMap::new();
+        for pad in pads {
+            let id = self.id()?;
+            map.insert(id, pad);
+        }
+        let id = self.id()?;
+        self.board.footprints.insert(
+            id,
+            Footprint {
+                name: unique,
+                pads: map,
+            },
+        );
+        Ok(())
+    }
+
     fn id(&mut self) -> Result<Id, AltiumError> {
         self.next += 1;
         Id::from_parts(BASE_MS + self.next, 0, self.next)
@@ -956,24 +1006,38 @@ impl Make<'_> {
     }
 }
 
+/// Turns a footprint library into a board of the design model that holds its footprints and no
+/// part: the two copper layers that a pad through the board is on, and each footprint with its pads
+/// placed about its origin.
+pub fn library_to_board(lib: &PcbLib, name: &str, limits: &Limits) -> Result<Import, AltiumError> {
+    let doc = PcbDoc {
+        copper: vec![TOP, BOTTOM],
+        layer_names: BTreeMap::from([
+            (TOP, "Top Layer".to_owned()),
+            (BOTTOM, "Bottom Layer".to_owned()),
+            (TOP_OVERLAY, "Top Overlay".to_owned()),
+            (BOTTOM_OVERLAY, "Bottom Overlay".to_owned()),
+        ]),
+        not_read: lib.not_read.clone(),
+        ..PcbDoc::default()
+    };
+    let mut make = Make::new(&doc, limits);
+    make.layers()?;
+    for footprint in &lib.footprints {
+        let mut pads = Vec::new();
+        for pad in &footprint.pads {
+            if let Some(made) = make.pad(pad, (0, 0), 0, Side::Top)? {
+                pads.push(made);
+            }
+        }
+        make.library_footprint(&footprint.name, pads)?;
+    }
+    make.finish(name)
+}
+
 /// Turns a document into a board of the design model. `name` is the name of the board.
 pub fn to_board(doc: &PcbDoc, name: &str, limits: &Limits) -> Result<Import, AltiumError> {
-    let mut make = Make {
-        doc,
-        limits,
-        board: Board::default(),
-        next: 0,
-        copper: BTreeMap::new(),
-        silk: BTreeMap::new(),
-        nets: BTreeMap::new(),
-        footprints: BTreeMap::new(),
-        footprint_names: BTreeSet::new(),
-        references: BTreeSet::new(),
-        left: BTreeMap::new(),
-        changed: BTreeMap::new(),
-        crossing_tests: 0,
-        points: 0,
-    };
+    let mut make = Make::new(doc, limits);
     if !doc.copper.iter().all(|l| is_copper(*l)) || doc.copper.len() < 2 {
         return Err(refused("the stack of copper layers is not one"));
     }
