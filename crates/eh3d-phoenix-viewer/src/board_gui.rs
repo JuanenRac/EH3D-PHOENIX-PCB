@@ -36,7 +36,8 @@ use crate::board_text::BoardMsg;
 use crate::board_zone::ZoneTool;
 use crate::edit_assist::{self, AssistMsg, DragCheck, DragVerdict, MeasureTool, RoutePreview};
 use crate::editmsg::EditMsg;
-use crate::gui::ribbon::{big, width_of, SELECTION};
+use crate::gui::glyphs::{self, Glyph};
+use crate::gui::ribbon::{big, labelled, rows_width, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::measure_set::Unit;
 use crate::workspace::Workspace;
@@ -437,17 +438,29 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
         (Tool::Delete, Icon::Delete, BoardMsg::ToolDelete, Tint::Red),
     ];
     let names: Vec<&str> = big_tools.iter().map(|t| t.2.tr(lang)).collect();
-    let width = width_of(ui, &names, 2);
+    let tune = BoardMsg::ToolTune.tr(lang);
+    let test = BoardMsg::ToolTestPad.tr(lang);
+    let dimension = BoardMsg::ToolDimension.tr(lang);
+    let swap = ActionMsg::Swap.tr(lang);
+    let width = width_of(ui, &names, 0) + rows_width(ui, &[tune, test], &[dimension, swap]);
     controls::tall_group(ui, BoardMsg::EditingTitle.tr(lang), width, |ui| {
         for (value, icon, msg, tint) in big_tools {
-            let mut button = Big::new(icon, msg.tr(lang), tint);
-            button.on = now == value;
-            if big(ui, button, msg.tr(lang)) {
+            let words = msg.tr(lang);
+            let clicked = if value == Tool::Via {
+                glyphs::big(ui, Glyph::Via, words, tint, now == value, true)
+                    .on_hover_text(words)
+                    .clicked()
+            } else {
+                let mut button = Big::new(icon, words, tint);
+                button.on = now == value;
+                big(ui, button, words)
+            };
+            if clicked {
                 tool = value;
             }
         }
-        let small = |ui: &mut egui::Ui, tool: &mut Tool, value: Tool, icon: Icon, tip: &str| {
-            if controls::tinted_tool(ui, icon, tip, Tint::Blue, now == value, true) {
+        let small = |ui: &mut egui::Ui, tool: &mut Tool, value: Tool, icon: Icon, words: &str| {
+            if labelled(ui, icon, words, Tint::Blue, now == value, true) {
                 *tool = value;
             }
         };
@@ -455,13 +468,10 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
         controls::two_rows(
             ui,
             |ui| {
-                let tune = BoardMsg::ToolTune.tr(lang);
                 small(ui, &mut tool, Tool::Tune, Icon::Spline, tune);
-                let test = BoardMsg::ToolTestPad.tr(lang);
                 small(ui, &mut tool, Tool::TestPad, Icon::Point, test);
             },
             |ui| {
-                let dimension = BoardMsg::ToolDimension.tr(lang);
                 small(
                     ui,
                     &mut below,
@@ -469,7 +479,6 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                     Icon::DimDistance,
                     dimension,
                 );
-                let swap = ActionMsg::Swap.tr(lang);
                 small(ui, &mut below, Tool::SwapPads, Icon::Symmetric, swap);
             },
         );
@@ -481,12 +490,29 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
         st.state.set_tool(tool);
     }
     let available = st.state.available_actions();
-    controls::tall_group(ui, SELECTION.get(words), width_of(ui, &[], 6), |ui| {
+    let of_selection = [
+        BoardMsg::Rotate,
+        BoardMsg::Mirror,
+        BoardMsg::LockToggle,
+        BoardMsg::TestPointToggle,
+        BoardMsg::Delete,
+    ]
+    .map(|m| m.tr(lang));
+    let of_actions: Vec<&str> = EditAction::ALL
+        .iter()
+        .filter(|a| !matches!(a, EditAction::SwapPads))
+        .map(|a| ActionMsg::of(*a).tr(lang))
+        .collect();
+    let measure = AssistMsg::Measure.tr(lang);
+    // the check box of the measure is its words and a square beside them
+    let top = rows_width(ui, &of_selection, &[]) + rows_width(ui, &[measure], &[]);
+    let selection_width = top.max(rows_width(ui, &of_actions, &[]));
+    controls::tall_group(ui, SELECTION.get(words), selection_width, |ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
             ui.horizontal(|ui| {
                 let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
-                    controls::tinted_tool(ui, icon, tip, tint, false, true)
+                    labelled(ui, icon, tip, tint, false, true)
                 };
                 if tinted(ui, Icon::Reset, BoardMsg::Rotate.tr(lang), Tint::Violet) {
                     st.state.rotate_selection(1);
@@ -504,7 +530,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                 if tinted(ui, Icon::Delete, BoardMsg::Delete.tr(lang), Tint::Red) {
                     delete_group(st);
                 }
-                ui.checkbox(&mut st.measure.on, AssistMsg::Measure.tr(lang));
+                ui.checkbox(&mut st.measure.on, measure);
                 if !st.measure.on {
                     st.measure.measure.clear();
                 }
@@ -522,7 +548,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                     };
                     let tip = ActionMsg::of(action).tr(lang);
                     let enabled = available.contains(&action);
-                    if controls::tinted_tool(ui, icon, tip, Tint::Blue, false, enabled) {
+                    if labelled(ui, icon, tip, Tint::Blue, false, enabled) {
                         st.state.run_action(action);
                     }
                 }

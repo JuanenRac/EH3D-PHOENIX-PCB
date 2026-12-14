@@ -17,6 +17,9 @@ use eh3d_dock::style;
 
 use super::ribbon::{Words, NOT_YET};
 use super::{dim, App};
+use crate::cfg_edit::CfgEditor;
+use crate::cfg_kinds::KINDS;
+use crate::command_notices::{notices_of, CommandNotices, NET_LIMIT_FILE};
 use crate::commandlist::{parse_listing, split_arguments, Entry};
 use crate::panels;
 
@@ -139,6 +142,9 @@ pub(super) struct Toolbox {
     arguments: String,
     running: Option<Receiver<String>>,
     answer: String,
+    notices: CommandNotices,
+    /// The button that opens the settings of a limit was pressed.
+    ask_limit: bool,
 }
 
 /// The program that is running, when it is `phoenix` (a test or another host is never started).
@@ -190,6 +196,7 @@ impl Toolbox {
         self.usage = help(&[name], lang).unwrap_or_default();
         self.arguments.clear();
         self.answer.clear();
+        self.notices = CommandNotices::default();
         self.running = None;
         self.tab = Tab::Commands;
     }
@@ -208,6 +215,8 @@ impl App {
             arguments: String::new(),
             running: None,
             answer: String::new(),
+            notices: CommandNotices::default(),
+            ask_limit: false,
         };
         if let Some(name) = command {
             toolbox.choose(name, lang);
@@ -224,6 +233,7 @@ impl App {
         if let Some(receive) = &form.running {
             match receive.try_recv() {
                 Ok(text) => {
+                    form.notices = notices_of(&text);
                     form.answer = text;
                     form.running = None;
                 }
@@ -260,8 +270,45 @@ impl App {
                     Tab::Commands => commands_tab(ui, &mut form, words, unsaved),
                 }
             });
+        if std::mem::take(&mut form.ask_limit) {
+            // the window of the settings, on the file that holds the limit
+            let mut editor = CfgEditor::new(&self.settings);
+            if let Some(index) = KINDS.iter().position(|k| k.file == NET_LIMIT_FILE) {
+                editor.select(index);
+            }
+            self.rules = Some(editor);
+            open = false;
+        }
         if open {
             self.toolbox = Some(form);
+        }
+    }
+}
+
+/// The pads with an approximated shape and the limit that stopped the nets, above the answer.
+fn notices_box(ui: &mut egui::Ui, form: &mut Toolbox, words: eh3d_view::texts::Lang) {
+    if form.notices.is_empty() {
+        return;
+    }
+    let warn = ui.visuals().warn_fg_color;
+    if form.notices.approximated > 0 {
+        ui.colored_label(warn, form.notices.approximated_text(words));
+        egui::ScrollArea::vertical()
+            .id_salt("all_tools_pads")
+            .max_height(60.0)
+            .show(ui, |ui| {
+                for pad in &form.notices.pads {
+                    ui.label(egui::RichText::new(pad).monospace());
+                }
+            });
+    }
+    if form.notices.net_limit.is_some() {
+        ui.colored_label(warn, form.notices.net_limit_text(words));
+        if ui
+            .button(CommandNotices::open_settings_text(words))
+            .clicked()
+        {
+            form.ask_limit = true;
         }
     }
 }
@@ -337,6 +384,7 @@ fn commands_tab(
                             drop(send.send(format!("{exit}: {code}\n{text}")));
                         });
                         form.answer.clear();
+                        form.notices = CommandNotices::default();
                         form.running = Some(receive);
                     }
                 }
@@ -351,6 +399,7 @@ fn commands_tab(
                     ui.ctx().copy_text(form.answer.clone());
                 }
             });
+            notices_box(ui, form, words);
             egui::ScrollArea::both()
                 .id_salt("all_tools_answer")
                 .auto_shrink([false, false])
