@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.6] - Words on every button of the ribbon, an example board and the notices of an ODB++ import in the window
+
 - **The test count of the eight READMEs and `docs/STATUS.md`:** 6126, the 6121 measured before and the 5 new tests that run without the window (the whole set was not run again).
 - **Every button of the ribbon has words:** the small tools of the files, the checks, the view and the editors of the board and of the schematic show their words beside their drawing, the project of the suite and the new library are buttons with words, and the via and the search have drawings of their own. What does not exist yet is no longer drawn among the tools: one button opens its list. Checked with clippy and the tests of the crates only; the window has not been seen on a screen.
 - **An example board on the start screen:** `Open the example board` opens a microcontroller carrier board of the starter kit (not verified), in the eight languages, with no file of its own.
