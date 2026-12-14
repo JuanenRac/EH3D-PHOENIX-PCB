@@ -523,6 +523,9 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
         err.contains("PHOENIX-GBR-021") && err.contains("hex120"),
         "{err}"
     );
+    // the refusal is an error of the command, not the list of approximated pads of the window
+    let shown = eh3d_phoenix_viewer::command_notices::notices_of(&err);
+    assert!(shown.is_empty(), "{shown:?}");
     assert!(!board_exists(&board));
     // the limits of the settings file
     let config = write(dir.path(), "limits.cfg", b"odb_board_max_features = 1\n");

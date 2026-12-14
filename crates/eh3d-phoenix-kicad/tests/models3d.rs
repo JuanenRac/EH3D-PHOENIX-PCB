@@ -71,3 +71,21 @@ fn an_empty_result_is_a_table_with_only_its_header() {
     let table = ModelTable::parse(&found.to_table(), 10).unwrap();
     assert!(table.entries.is_empty());
 }
+
+/// A model of KiCad 5 writes its shift with `at`, in inches: 0.2 is the 5.08 mm of the pitch of a
+/// terminal block.
+#[test]
+fn the_shift_of_kicad_5_is_read_in_inches() {
+    let text = br#"(module TerminalBlock (layer F.Cu)
+  (model ${KISYS3DMOD}/Terminal_Blocks.3dshapes/TerminalBlock_bornier-3_P5.08mm.wrl
+    (at (xyz 0.2 0 0))
+    (scale (xyz 1 1 1))
+    (rotate (xyz 0 0 0))))"#;
+    let found = read_footprint_models(
+        text,
+        &KicadSettings::default(),
+        &ModelImportOptions::default(),
+    )
+    .unwrap();
+    assert!((found.models[0].offset_mm[0] - 5.08).abs() < 1e-9);
+}

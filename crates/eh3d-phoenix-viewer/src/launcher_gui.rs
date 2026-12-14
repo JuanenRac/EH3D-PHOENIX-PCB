@@ -75,6 +75,14 @@ pub fn show(
                 *note = None;
                 launch = Some(Launch::NewLibrary);
             }
+            let example = ui.button(LauncherText::Example.tr(lang));
+            if example
+                .on_hover_text(LauncherText::ExampleNote.tr(lang))
+                .clicked()
+            {
+                *note = None;
+                launch = Some(Launch::Example);
+            }
         });
         ui.label(egui::RichText::new(LauncherText::DropHere.tr(lang)).color(ui_dim()));
         ui.label(egui::RichText::new(LauncherText::GerberHint.tr(lang)).color(ui_dim()));

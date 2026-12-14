@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The test count of the eight READMEs and `docs/STATUS.md`:** 6126, the 6121 measured before and the 5 new tests that run without the window (the whole set was not run again).
+- **Every button of the ribbon has words:** the small tools of the files, the checks, the view and the editors of the board and of the schematic show their words beside their drawing, the project of the suite and the new library are buttons with words, and the via and the search have drawings of their own. What does not exist yet is no longer drawn among the tools: one button opens its list. Checked with clippy and the tests of the crates only; the window has not been seen on a screen.
+- **An example board on the start screen:** `Open the example board` opens a microcontroller carrier board of the starter kit (not verified), in the eight languages, with no file of its own.
+- **Approximated pads and stopped nets of an ODB++ import are shown apart in the window:** after a command, the window of all the commands shows the pads with an approximated shape (`PHOENIX-GBR-021`) with their list, and names the limit of `gerber_import.cfg` that stopped the deduction of the nets (`PHOENIX-GBR-027`) with a button that opens that settings file, so that it can be raised and the command run again. Tried with texts written for the tests only.
+- **The unit of the 3D models of KiCad 5 agrees with real boards:** the `at` of a model is read in inches, as before; the note that said it was not checked now says what was (the 0.2 of a terminal block of 5.08 mm pitch) and what is still not (the sense of the turn). 1 new test.
+
 ## [0.2.5] - A view of the ribbon for each task, 3D models of KiCad footprints and a limit of memory for the EAGLE readers
 
 - **The test count of the eight READMEs and `docs/STATUS.md` is measured again:** 6121 tests with `cargo test --all-targets` on Windows, with the ribbon views, the KiCad 3D models and the hostile-file and budget tests built and passing.

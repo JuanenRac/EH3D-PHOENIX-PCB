@@ -63,6 +63,11 @@ use crate::view3d_text::View3dText;
 use crate::window_gui::{self, FrameContext, WindowUi};
 use crate::workspace::{erc_line, finding_line, suggested_save_path, Workspace};
 
+/// The board of the starter kit that the start screen offers as an example.
+const EXAMPLE_BOARD: &str = include_str!("../../../kit/boards/stm32_carrier.brd");
+/// The name the example board is saved under.
+const EXAMPLE_NAME: &str = "stm32_carrier.brd";
+
 fn rgba(c: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
 }
@@ -100,6 +105,7 @@ trait CanvasEngine {
     fn paint(&self, workspace: &Workspace, painter: &egui::Painter, rect: Rect);
 }
 
+pub(crate) mod glyphs;
 /// The painter of egui: it tessellates the primitives on the processor at every frame.
 pub(crate) mod ribbon;
 mod ribbon_views;
@@ -320,19 +326,42 @@ impl App {
         }
         match Workspace::open(path, &self.settings, &self.route_settings) {
             Ok(workspace) => {
-                self.save_text = suggested_save_path(path).to_string_lossy().into_owned();
-                self.workspace = Some(workspace);
-                if let Some(w) = self.workspace.as_mut() {
-                    self.win.after_open(w, &self.settings);
-                }
-                self.error = None;
-                self.fit_pending = true;
-                self.tool_drag = false;
-                self.sch = None;
-                self.brd = None;
+                self.take_workspace(workspace, path);
                 self.launcher.opened(path);
                 self.follow_opened(path);
             }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    /// Puts a document that was just read in the window; `path` names the file to save it under.
+    fn take_workspace(&mut self, workspace: Workspace, path: &Path) {
+        self.save_text = suggested_save_path(path).to_string_lossy().into_owned();
+        self.workspace = Some(workspace);
+        if let Some(w) = self.workspace.as_mut() {
+            self.win.after_open(w, &self.settings);
+        }
+        self.error = None;
+        self.fit_pending = true;
+        self.tool_drag = false;
+        self.sch = None;
+        self.brd = None;
+    }
+
+    /// Opens the example board that is inside the program: it has no file of its own, so it does not
+    /// go to the list of recent files and it is saved under a new name.
+    fn open_example(&mut self) {
+        let loaded = crate::load::parse_document("brd", EXAMPLE_BOARD);
+        let opened = loaded.and_then(|loaded| {
+            Workspace::new(
+                loaded,
+                None,
+                self.settings.clone(),
+                self.route_settings.clone(),
+            )
+        });
+        match opened {
+            Ok(workspace) => self.take_workspace(workspace, Path::new(EXAMPLE_NAME)),
             Err(error) => self.error = Some(error),
         }
     }
@@ -370,6 +399,7 @@ impl App {
                 self.error = None;
                 self.show_panel(panels::id::BOARDS);
             }
+            Launch::Example => self.open_example(),
             Launch::NewLibrary => {
                 self.lib.new_library();
                 self.show_panel(panels::id::LIBRARY_EDITOR);
@@ -2505,6 +2535,22 @@ mod tests {
         let text = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\nD10*\nX0Y0D02*\nX100000Y0D01*\nM02*\n";
         std::fs::write(dir.path().join("board.gtl"), text).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_example_board_of_the_start_screen_opens_with_no_file_of_its_own() {
+        let mut a = app();
+        a.launch(Launch::Example);
+        assert!(
+            a.error.is_none(),
+            "{:?}",
+            a.error.as_ref().map(|e| e.message(Lang::En))
+        );
+        let workspace = a.workspace.as_ref().unwrap();
+        assert!(workspace.is_board());
+        assert!(workspace.input.is_none());
+        assert_eq!(workspace.board_session().unwrap().board.components.len(), 4);
+        assert!(a.launcher.recent().items().is_empty());
     }
 
     #[test]

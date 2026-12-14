@@ -30,6 +30,8 @@ pub enum Launch {
     OpenPanel(String),
     /// Start an empty library.
     NewLibrary,
+    /// Open the example board that is inside the program.
+    Example,
 }
 
 /// One line of the list of recent files, ready to draw.

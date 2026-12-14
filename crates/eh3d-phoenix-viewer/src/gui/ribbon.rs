@@ -14,10 +14,11 @@ use eh3d_dock::icons::Icon;
 use eh3d_dock::menu::StdAction;
 use eh3d_dock::sectors::titles;
 use eh3d_dock::style;
-use eh3d_dock::tokens::{ThemeMode, SMALL, TOOL};
+use eh3d_dock::tokens::{ThemeMode, BODY, ICON, SMALL, TOOL};
 use eh3d_phoenix_route::Mode;
 use eh3d_view::texts::Lang as ViewLang;
 
+use super::glyphs::{self, Glyph};
 use super::ribbon_views::{Group, RibbonView, TASKS};
 use super::toolbox::Tab;
 use super::App;
@@ -343,6 +344,42 @@ pub(crate) fn width_of(ui: &egui::Ui, big: &[&str], columns: usize) -> f32 {
     wide + columns as f32 * (TOOL + 2.0)
 }
 
+/// A small tool with its drawing and its words, the drawing and the words in the colour of its
+/// family.
+pub(crate) fn labelled(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    words: &str,
+    tint: Tint,
+    on: bool,
+    enabled: bool,
+) -> bool {
+    let colour = tint.colour(ui.visuals());
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.fg_stroke.color = colour;
+        style::tool_button_labelled(ui, icon, words, on, enabled)
+    })
+    .inner
+}
+
+/// The width of two rows of small tools with these words: the wider of the two.
+pub(crate) fn rows_width(ui: &egui::Ui, top: &[&str], bottom: &[&str]) -> f32 {
+    let row = |words: &[&str]| -> f32 {
+        words
+            .iter()
+            .map(|w| {
+                let font = egui::FontId::proportional(BODY);
+                let galley =
+                    ui.painter()
+                        .layout_no_wrap((*w).to_string(), font, egui::Color32::PLACEHOLDER);
+                // the drawing, the margins of the button and the space after it
+                ICON + galley.size().x + 18.0 + 2.0
+            })
+            .sum()
+    };
+    row(top).max(row(bottom))
+}
+
 /// A big button, greyed when it cannot be pressed, with `tip` under the pointer.
 pub(crate) fn big(ui: &mut egui::Ui, button: Big<'_>, tip: &str) -> bool {
     button.show(ui).on_hover_text(tip).clicked()
@@ -446,7 +483,11 @@ impl App {
         let (open, save) = (OPEN_W.get(words), SAVE_W.get(words));
         let (export, import) = (EXPORT_W.get(words), IMPORT_W.get(words));
         let held = self.hold_export_list;
-        let width = width_of(ui, &[open, save, export, import], 2);
+        let suite = eh3d_project::suitetext::S::Menu.tr(words.code());
+        let new = LauncherText::NewLibrary.tr(lang);
+        let (undo, redo) = (EditMsg::Undo.tr(lang), EditMsg::Redo.tr(lang));
+        let width = width_of(ui, &[open, save, export, import, suite], 0)
+            + rows_width(ui, &[new], &[undo, redo]);
         let mut sheets = false;
         controls::tall_group(ui, FILE.get(words), width, |ui| {
             if big(ui, Big::new(Icon::Open, open, Tint::Amber), open) {
@@ -473,32 +514,33 @@ impl App {
             big_list(ui, bring, false, |ui| {
                 command_entries(ui, &IMPORT_COMMANDS, command);
             });
+            big_list(
+                ui,
+                Big::new(Icon::Suite, suite, Tint::Violet),
+                false,
+                |ui| {
+                    for (id, word, entry) in panels::SUITE_ENTRIES {
+                        let button = egui::Button::new(word.tr(words.code()));
+                        if ui.add_enabled(can(id), button).clicked() {
+                            *cmd = Some(entry);
+                            ui.close();
+                        }
+                    }
+                },
+            );
             let mut below = None;
             controls::two_rows(
                 ui,
                 |ui| {
-                    let new = LauncherText::NewLibrary.tr(lang);
-                    if style::tool_button(ui, Icon::New, new, false, true) {
+                    if style::tool_button_labelled(ui, Icon::New, new, false, true) {
                         *cmd = Some(Cmd::Std(StdAction::New));
                     }
-                    let name = eh3d_project::suitetext::S::Menu.tr(words.code());
-                    controls::tool_menu(ui, Icon::Suite, name, true, |ui| {
-                        for (id, word, entry) in panels::SUITE_ENTRIES {
-                            let button = egui::Button::new(word.tr(words.code()));
-                            if ui.add_enabled(can(id), button).clicked() {
-                                *cmd = Some(entry);
-                                ui.close();
-                            }
-                        }
-                    });
                 },
                 |ui| {
-                    let undo = EditMsg::Undo.tr(lang);
-                    if style::tool_button(ui, Icon::Undo, undo, false, can("edit.undo")) {
+                    if style::tool_button_labelled(ui, Icon::Undo, undo, false, can("edit.undo")) {
                         below = Some(Cmd::Std(StdAction::Undo));
                     }
-                    let redo = EditMsg::Redo.tr(lang);
-                    if style::tool_button(ui, Icon::Redo, redo, false, can("edit.redo")) {
+                    if style::tool_button_labelled(ui, Icon::Redo, redo, false, can("edit.redo")) {
                         below = Some(Cmd::Std(StdAction::Redo));
                     }
                 },
@@ -614,13 +656,34 @@ impl App {
         ];
         let shown = if board { 5 } else { 2 };
         let names: Vec<&str> = big_tools.iter().take(shown).map(|t| t.2).collect();
-        let width = width_of(ui, &names, if board { 2 } else { 0 });
+        let small_words = [
+            EditMsg::ToolRotate,
+            EditMsg::ToolMoveVertex,
+            EditMsg::ToolDeleteTrack,
+            EditMsg::ToolWidth,
+        ]
+        .map(|m| m.tr(lang));
+        let [rotate, vertex, delete, wide] = small_words;
+        let small_width = if board {
+            rows_width(ui, &[rotate, vertex], &[delete, wide])
+        } else {
+            0.0
+        };
+        let width = width_of(ui, &names, 0) + small_width;
         controls::tall_group(ui, TOOLS.get(words), width, |ui| {
             for (tool, icon, name, tip, tint) in big_tools.into_iter().take(shown) {
-                let mut button = Big::new(icon, name, tint);
-                button.on = now == Some(tool);
-                button.enabled = has;
-                if big(ui, button, tip) {
+                let on = now == Some(tool);
+                let clicked = if tool == Tool::AddVia {
+                    glyphs::big(ui, Glyph::Via, name, tint, on, has)
+                        .on_hover_text(tip)
+                        .clicked()
+                } else {
+                    let mut button = Big::new(icon, name, tint);
+                    button.on = on;
+                    button.enabled = has;
+                    big(ui, button, tip)
+                };
+                if clicked {
                     picked = Some(tool);
                 }
             }
@@ -634,7 +697,7 @@ impl App {
                          tip: EditMsg,
                          tint: Tint| {
                 let on = now == Some(tool);
-                if controls::tinted_tool(ui, icon, tip.tr(lang), tint, on, has) {
+                if labelled(ui, icon, tip.tr(lang), tint, on, has) {
                     *picked = Some(tool);
                 }
             };
@@ -727,7 +790,14 @@ impl App {
         let board = has && facts.is_board;
         let (check, three) = (CHECK_W.get(words), "3D");
         let mut run_check = false;
-        let width = width_of(ui, &[check, three], 3);
+        let search = WinText::SearchTitle.tr(lang);
+        let measures = WinText::MeasureTitle.tr(lang);
+        let history = WinText::HistoryTitle.tr(lang);
+        let report = titles::REPORT.get(words);
+        let sheet = SuiteMsg::SheetEntry.tr(lang);
+        let clear = Msg::ClearSelection.tr(lang);
+        let width = width_of(ui, &[check, three], 0)
+            + rows_width(ui, &[search, measures, history], &[report, sheet, clear]);
         controls::tall_group(ui, INSPECT.get(words), width, |ui| {
             let mut button = Big::new(Icon::Warning, check, Tint::Green);
             button.enabled = has && !facts.editing;
@@ -748,30 +818,24 @@ impl App {
             controls::two_rows(
                 ui,
                 |ui| {
-                    let search = WinText::SearchTitle.tr(lang);
-                    if style::tool_button(ui, Icon::Point, search, false, true) {
+                    if glyphs::labelled(ui, Glyph::Magnifier, search, true) {
                         *cmd = Some(Cmd::Search);
                     }
-                    let measures = WinText::MeasureTitle.tr(lang);
-                    if style::tool_button(ui, Icon::DimLength, measures, false, has) {
+                    if style::tool_button_labelled(ui, Icon::DimLength, measures, false, has) {
                         *cmd = Some(Cmd::Measures);
                     }
-                    let history = WinText::HistoryTitle.tr(lang);
-                    if style::tool_button(ui, Icon::Reset, history, false, has) {
+                    if style::tool_button_labelled(ui, Icon::Reset, history, false, has) {
                         *cmd = Some(Cmd::History);
                     }
                 },
                 |ui| {
-                    let report = titles::REPORT.get(words);
-                    if style::tool_button(ui, Icon::Report, report, false, has) {
+                    if style::tool_button_labelled(ui, Icon::Report, report, false, has) {
                         self.show_panel(panels::id::REPORT);
                     }
-                    let sheet = SuiteMsg::SheetEntry.tr(lang);
-                    if style::tool_button(ui, Icon::Info, sheet, false, facts.has_part) {
+                    if style::tool_button_labelled(ui, Icon::Info, sheet, false, facts.has_part) {
                         below = Some(Cmd::DataSheet);
                     }
-                    let clear = Msg::ClearSelection.tr(lang);
-                    if style::tool_button(ui, Icon::Delete, clear, false, has) {
+                    if style::tool_button_labelled(ui, Icon::Delete, clear, false, has) {
                         below = Some(Cmd::ClearSelection);
                     }
                 },
@@ -805,7 +869,8 @@ impl App {
         let (panel, checks, calc) = (PANEL_W.get(words), CHECKS_W.get(words), CALC_W.get(words));
         let mut lay_out = false;
         let mut library = false;
-        let width = width_of(ui, &[panel, checks, calc], 1);
+        let new = LauncherText::NewLibrary.tr(lang);
+        let width = width_of(ui, &[panel, checks, calc, new], 0);
         controls::tall_group(ui, FAB.get(words), width, |ui| {
             let mut button = Big::new(Icon::Grid, panel, Tint::Amber);
             button.enabled = layout_of.is_some();
@@ -823,13 +888,9 @@ impl App {
             big_list(ui, Big::new(Icon::Spline, calc, Tint::Blue), false, |ui| {
                 command_entries(ui, &ANALYSIS_COMMANDS, command);
             });
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::splat(2.0);
-                let new = LauncherText::NewLibrary.tr(lang);
-                if controls::tinted_tool(ui, Icon::Folder, new, Tint::Violet, false, true) {
-                    library = true;
-                }
-            });
+            if big(ui, Big::new(Icon::Folder, new, Tint::Violet), new) {
+                library = true;
+            }
         });
         if lay_out {
             if let Some(path) = layout_of {
@@ -848,7 +909,8 @@ impl App {
         let (commands, settings) = (COMMANDS_W.get(words), SETTINGS_W.get(words));
         let mut tools = None;
         let mut files = false;
-        let width = width_of(ui, &[commands, settings], 0);
+        let not_yet = NOT_AVAILABLE.get(words);
+        let width = width_of(ui, &[commands, settings, not_yet], 0);
         controls::tall_group(ui, ALL_TOOLS.get(words), width, |ui| {
             if big(ui, Big::new(Icon::Suite, commands, Tint::Accent), commands) {
                 tools = Some(Tab::Commands);
@@ -857,64 +919,49 @@ impl App {
             if big(ui, button, CfgMsg::Title.tr(lang)) {
                 files = true;
             }
-        });
-        let not_yet = NOT_AVAILABLE.get(words);
-        controls::tall_group(ui, not_yet, width_of(ui, &[], 3), |ui| {
-            let (top, bottom) = NOT_YET.split_at(3);
-            controls::two_rows(
-                ui,
-                |ui| {
-                    for (icon, name) in top {
-                        controls::unavailable_tool(ui, *icon, name.get(words), not_yet);
-                    }
-                },
-                |ui| {
-                    for (icon, name) in bottom {
-                        controls::unavailable_tool(ui, *icon, name.get(words), not_yet);
-                    }
-                    if style::tool_button(ui, Icon::Add, not_yet, false, true) {
-                        tools = Some(Tab::NotYet);
-                    }
-                },
-            );
+            // what does not exist yet is listed apart, not among the tools
+            if big(ui, Big::new(Icon::Info, not_yet, Tint::Plain), not_yet) {
+                tools = Some(Tab::NotYet);
+            }
         });
         let other = match self.settings.theme {
             Theme::Light => Theme::Dark,
             _ => Theme::Light,
         };
+        let mode = if other == Theme::Light {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
+        let theme = mode.label().get(words);
+        let fit = Msg::Fit.tr(lang);
+        let layers = WinText::PresetsTitle.tr(lang);
+        let appearance = WinText::AppearanceTitle.tr(lang);
+        let keys = WinText::ShortcutsTitle.tr(lang);
+        let help = WinText::HelpTitle.tr(lang);
+        let width = rows_width(ui, &[fit, layers, appearance], &[theme, keys, help]);
         let mut look = false;
-        controls::tall_group(ui, VIEW.get(words), width_of(ui, &[], 3), |ui| {
+        controls::tall_group(ui, VIEW.get(words), width, |ui| {
             let mut below = None;
             controls::two_rows(
                 ui,
                 |ui| {
-                    let fit = Msg::Fit.tr(lang);
-                    if controls::tinted_tool(ui, Icon::Fit, fit, Tint::Blue, false, has) {
+                    if labelled(ui, Icon::Fit, fit, Tint::Blue, false, has) {
                         *cmd = Some(Cmd::Fit);
                     }
-                    let layers = WinText::PresetsTitle.tr(lang);
-                    if controls::tinted_tool(ui, Icon::Layers, layers, Tint::Violet, false, has) {
+                    if labelled(ui, Icon::Layers, layers, Tint::Violet, false, has) {
                         *cmd = Some(Cmd::LayerPresets);
                     }
-                    let appearance = WinText::AppearanceTitle.tr(lang);
-                    if style::tool_button(ui, Icon::Settings, appearance, false, true) {
+                    if style::tool_button_labelled(ui, Icon::Settings, appearance, false, true) {
                         *cmd = Some(Cmd::Std(StdAction::Preferences));
                     }
                 },
                 |ui| {
-                    let mode = if other == Theme::Light {
-                        ThemeMode::Light
-                    } else {
-                        ThemeMode::Dark
-                    };
-                    look =
-                        style::tool_button(ui, Icon::Theme, mode.label().get(words), false, true);
-                    let keys = WinText::ShortcutsTitle.tr(lang);
-                    if style::tool_button(ui, Icon::Report, keys, false, true) {
+                    look = style::tool_button_labelled(ui, Icon::Theme, theme, false, true);
+                    if style::tool_button_labelled(ui, Icon::Report, keys, false, true) {
                         below = Some(Cmd::Shortcuts);
                     }
-                    let help = WinText::HelpTitle.tr(lang);
-                    if style::tool_button(ui, Icon::Help, help, false, true) {
+                    if style::tool_button_labelled(ui, Icon::Help, help, false, true) {
                         below = Some(Cmd::Std(StdAction::OnlineHelp));
                     }
                 },

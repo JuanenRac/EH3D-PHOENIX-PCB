@@ -21,7 +21,7 @@ use eh3d_phoenix_schedit::{SchEdit, SchEditSettings, Tool};
 use eh3d_phoenix_schematic::{Id, Item, Schematic};
 
 use crate::editmsg::EditMsg;
-use crate::gui::ribbon::{big, width_of, SELECTION};
+use crate::gui::ribbon::{big, labelled, rows_width, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::schematic_bus::{BusMode, BusUi};
 use crate::schematic_bus_gui;
@@ -678,16 +678,19 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) {
     if tool != now {
         st.edit.set_tool(tool);
     }
+    let top = [SchMsg::Rotate, SchMsg::Mirror, SchMsg::Delete].map(|m| m.tr(lang));
+    let bottom = [SchMsg::Copy, SchMsg::Cut, SchMsg::Paste].map(|m| m.tr(lang));
+    let selection_width = rows_width(ui, &top, &bottom);
     controls::tall_group(
         ui,
         SELECTION.get(crate::panels::view_lang(lang)),
-        width_of(ui, &[], 3),
+        selection_width,
         |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::splat(2.0);
                 ui.horizontal(|ui| {
                     let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Tint| {
-                        controls::tinted_tool(ui, icon, tip, tint, false, true)
+                        labelled(ui, icon, tip, tint, false, true)
                     };
                     if tinted(ui, Icon::Reset, SchMsg::Rotate.tr(lang), Tint::Violet) {
                         let _ = st.edit.rotate_selection(1);
@@ -701,7 +704,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) {
                 });
                 ui.horizontal(|ui| {
                     let tinted = |ui: &mut egui::Ui, icon: Icon, tip: &str| {
-                        controls::tinted_tool(ui, icon, tip, Tint::Blue, false, true)
+                        labelled(ui, icon, tip, Tint::Blue, false, true)
                     };
                     if tinted(ui, Icon::Duplicate, SchMsg::Copy.tr(lang)) {
                         st.edit.copy_selection();

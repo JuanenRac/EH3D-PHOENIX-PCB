@@ -181,6 +181,7 @@ pub mod cfg_gui;
 pub mod cfg_kinds;
 pub mod cfg_text;
 pub mod codes;
+pub mod command_notices;
 pub mod commandlist;
 pub mod console_log;
 pub mod dock_text;

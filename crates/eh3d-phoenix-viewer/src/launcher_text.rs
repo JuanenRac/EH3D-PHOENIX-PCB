@@ -48,11 +48,15 @@ pub enum LauncherText {
     GerberFolder,
     /// The line that says a folder of Gerber files can be typed or dropped.
     GerberHint,
+    /// The button that opens the example board that comes with the program.
+    Example,
+    /// The line that says what the example board is and that it is not verified.
+    ExampleNote,
 }
 
 impl LauncherText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [LauncherText; 17] = [
+    pub const ALL: [LauncherText; 19] = [
         LauncherText::Welcome,
         LauncherText::TypePath,
         LauncherText::NewLibrary,
@@ -70,6 +74,8 @@ impl LauncherText {
         LauncherText::Missing,
         LauncherText::GerberFolder,
         LauncherText::GerberHint,
+        LauncherText::Example,
+        LauncherText::ExampleNote,
     ];
 
     /// The text in a language.
@@ -79,6 +85,26 @@ impl LauncherText {
 
     fn row(self) -> [&'static str; 8] {
         match self {
+            LauncherText::Example => [
+                "Open the example board",
+                "Abrir la placa de ejemplo",
+                "Beispielplatine öffnen",
+                "Ouvrir la carte d'exemple",
+                "Apri la scheda di esempio",
+                "サンプル基板を開く",
+                "打开示例电路板",
+                "Abrir a placa de exemplo",
+            ],
+            LauncherText::ExampleNote => [
+                "A microcontroller carrier board of the starter kit; its footprints are not verified.",
+                "Placa de microcontrolador del kit de arranque; sus huellas no están verificadas.",
+                "Eine Mikrocontroller-Trägerplatine des Starterkits; ihre Footprints sind nicht geprüft.",
+                "Une carte porteuse de microcontrôleur du kit de démarrage ; ses empreintes ne sont pas vérifiées.",
+                "Una scheda per microcontrollore del kit iniziale; le impronte non sono verificate.",
+                "スターターキットのマイコン基板です。フットプリントは未検証です。",
+                "入门套件中的单片机载板；其封装未经验证。",
+                "Uma placa de microcontrolador do kit inicial; as suas pegadas não estão verificadas.",
+            ],
             LauncherText::Welcome => [
                 "Open a board, a schematic or a library",
                 "Abra una placa, un esquema o una biblioteca",
