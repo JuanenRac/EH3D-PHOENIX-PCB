@@ -33,10 +33,10 @@ use std::path::Path;
 use eh3d_phoenix_gerber::codes::{GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, OPTION_INVALID};
 use eh3d_phoenix_kicad::legacy_sch::{LegacyLabelKind, LegacyLineKind};
 use eh3d_phoenix_kicad::{
-    is_safe_relative_name, legacy_parts_to_board, legacy_schematic_nets, legacy_schematic_to_model,
-    read_legacy_board, read_legacy_footprints, read_legacy_info, sequential_ids, title, KicadError,
-    KicadSettings, Language, LegacyBoardRead, LegacyInfo, LegacySchematic, LegacySchematicNets,
-    LegacySheet, LegacySymbolLibrary,
+    is_safe_relative_name, legacy_netlist_to_model, legacy_parts_to_board, legacy_schematic_nets,
+    legacy_schematic_to_model, read_legacy_board, read_legacy_footprints, read_legacy_info,
+    sequential_ids, title, KicadError, KicadSettings, Language, LegacyBoardRead, LegacyInfo,
+    LegacySchematic, LegacySchematicNets, LegacySheet, LegacySymbolLibrary,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
@@ -58,7 +58,8 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
   --to-board FILE      write a new board of the design model (an existing file is never
                        replaced): a .brd is read whole; a .net, .cmp or .sch gives its
                        components on a grid, and a .net its nets (a .sch too with --symbols)
-  --to-schematic FILE  of a .sch: write a new schematic of the design model (an existing file is
+  --to-schematic FILE  of a .sch or a .net (a .net has no drawing: its parts, symbols, pins and
+                       nets only): write a new schematic of the design model (an existing file is
                        never replaced) with its sheets, parts, places and wires, and with
                        --symbols the nets and the pins they use; labels, buses, junctions,
                        no-connect marks and sheet symbols are counted as left out
@@ -894,15 +895,15 @@ pub(crate) fn kicad_legacy_import_command(
     let mut schematic_json = None;
     let mut schematic_partial = false;
     if let Some(target) = &options.to_schematic {
-        let LegacyInfo::Schematic(legacy) = &info else {
-            let why = "--to-schematic reads a .sch file";
+        if !matches!(info, LegacyInfo::Schematic(_) | LegacyInfo::Netlist(_)) {
+            let why = "--to-schematic reads a .sch or a .net file";
             let _ = writeln!(
                 err,
                 "error {}",
                 GbrError::new(OPTION_INVALID, why.to_owned()).message(lang)
             );
             return 2;
-        };
+        }
         if Path::new(target).exists() {
             let why = format!("{target} already exists");
             let _ = writeln!(
@@ -923,7 +924,15 @@ pub(crate) fn kicad_legacy_import_command(
             .file_stem()
             .and_then(|n| n.to_str())
             .unwrap_or("schematic");
-        let made = legacy_schematic_to_model(legacy, nets.as_ref(), name, &settings, &mut ids);
+        let made = match &info {
+            LegacyInfo::Schematic(legacy) => {
+                legacy_schematic_to_model(legacy, nets.as_ref(), name, &settings, &mut ids)
+            }
+            LegacyInfo::Netlist(netlist) => {
+                legacy_netlist_to_model(netlist, name, &settings, &mut ids)
+            }
+            _ => return 2,
+        };
         let bytes = match made.schematic.to_bytes() {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -962,7 +971,7 @@ pub(crate) fn kicad_legacy_import_command(
                 item.count, item.category
             ));
         }
-        if nets.is_none() {
+        if nets.is_none() && matches!(info, LegacyInfo::Schematic(_)) {
             schematic_line
                 .push_str("  no nets: give the symbol libraries with --symbols to compute them\n");
             schematic_partial = true;

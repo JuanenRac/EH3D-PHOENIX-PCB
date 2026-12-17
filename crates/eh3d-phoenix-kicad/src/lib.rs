@@ -73,6 +73,7 @@ pub mod legacy_info;
 pub mod legacy_lib;
 pub mod legacy_mod;
 pub mod legacy_net;
+pub mod legacy_net_model;
 pub mod legacy_parts;
 pub mod legacy_pro;
 pub mod legacy_sch;
@@ -107,6 +108,7 @@ pub use legacy_info::{read_legacy_info, LegacyInfo};
 pub use legacy_lib::{read_legacy_symbol_docs, read_legacy_symbols, ReadSymbolDocs, SymbolDoc};
 pub use legacy_mod::{read_legacy_footprints, ReadFootprintLibrary};
 pub use legacy_net::{read_legacy_netlist, LegacyNetlist};
+pub use legacy_net_model::legacy_netlist_to_model;
 pub use legacy_parts::legacy_parts_to_board;
 pub use legacy_pro::{read_legacy_project, LegacyProject};
 pub use legacy_sch::{
