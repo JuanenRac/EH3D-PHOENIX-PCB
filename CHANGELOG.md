@@ -4,7 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-- **The window of all the tools has a form for each command, a switch to start nothing and a ribbon that fits in one row in the editors:** the fields (flags, options with a value, files) are read from the usage text of the command, the required ones are starred and `Run` waits for them, and a command whose usage cannot be read keeps the line of arguments; the new key `run_commands_in_window` of `config/viewer.cfg` (on by default) keeps the window from starting `phoenix` as a process of its own; while an editor has the document the ribbon takes the view `Draw` instead of `Everything` and gives it back afterwards. The three new texts are in the eight languages. 9 new tests.
+- **The test count of the eight READMEs and `docs/STATUS.md`:** 6168, the 6145 measured before and the 23 new tests of this version (the whole set was not run again).
+
+- **The window of all the tools has a form for each command, a switch to start nothing and a ribbon that fits in one row in the editors:** the fields (flags, options with a value, files) are read from the usage text of the command, the required ones are starred and `Run` waits for them, and a command whose usage cannot be read keeps the line of arguments; the new key `run_commands_in_window` of `config/viewer.cfg` (on by default) keeps the window from starting `phoenix` as a process of its own; while an editor has the document the ribbon takes the view `Draw` instead of `Everything` and gives it back afterwards. The three new texts are in the eight languages. 8 new tests.
 
 - **The window of the library mode selects several items:** a click with the shift key adds an item to the selection or takes it out, *Select all* selects every item, and with several selected the panel offers *Move* and *Copy* by a shift, *Delete*, the layer and the line width, each one step of the history and all or nothing; dragging one of them moves all, and the Delete key deletes all. The five new texts and the changed hint of the keys are in the eight languages. 5 new tests.
 
