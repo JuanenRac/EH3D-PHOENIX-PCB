@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The window of the library mode selects several items:** a click with the shift key adds an item to the selection or takes it out, *Select all* selects every item, and with several selected the panel offers *Move* and *Copy* by a shift, *Delete*, the layer and the line width, each one step of the history and all or nothing; dragging one of them moves all, and the Delete key deletes all. The five new texts and the changed hint of the keys are in the eight languages. 5 new tests.
+
 - **Buses are drawn along points and the EAGLE writer writes them:** a bus has an optional `path` (the new operation `draw_bus` sets it, and a file without it reads and writes as before); the KiCad writer draws the line through it and the EAGLE schematic writer writes every vector bus (`D[0..7]`) as a `bus` with its line and a short net named as its member for each entry, which the EAGLE reader reads back as the same bus and entries. Groups and aliases, which EAGLE has no form for, are reported with `PHOENIX-EAGLE-021`. 4 new tests.
 
 - **The board editor makes arcs in the outline and in its openings:** the new operation `outline_arc` turns the edge that starts at a corner of the outline, or of an opening, into an arc of a given sweep, or into a straight edge again, without moving the corners; it is one step of the history (`SetOutlineArcs` in the board model, with its text in the eight languages) and an edge that does not exist, a zero sweep and a full turn are refused. 5 new tests.

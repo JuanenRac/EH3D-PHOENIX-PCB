@@ -86,6 +86,11 @@ struct UiState {
     prefix_for: String,
     gate_symbol: usize,
     variant_package: usize,
+    /// The shift of a move or a copy of the items selected, in millimetres.
+    group_dx: f64,
+    group_dy: f64,
+    group_layer: u32,
+    group_width: f64,
 }
 
 /// The library mode of the window.
@@ -343,6 +348,9 @@ fn tools_section(ui: &mut egui::Ui, s: &mut LibrarySession, lang: Lang) {
             s.grid_nm = (grid_mm * 1e6).round() as i64;
         }
         ui.checkbox(&mut s.snap, LibText::Snap.tr(lang));
+        if ui.button(LibText::SelectAll.tr(lang)).clicked() {
+            s.select_all();
+        }
     });
     ui.label(dim(LibText::Shortcuts.tr(lang)));
 }
@@ -667,6 +675,11 @@ fn edit_item(ui: &mut egui::Ui, item: &mut Item, lang: Lang) -> bool {
 /// The properties of the item selected, the openings of a pad and the origin.
 fn properties(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
     ui.label(heading(LibText::Properties.tr(lang)));
+    if s.selection().len() > 1 {
+        group_section(ui, s, state, lang);
+        state.draft = None;
+        return;
+    }
     let current = s.selected_item().cloned();
     match (s.selected, current) {
         (Some(index), Some(item)) => {
@@ -703,6 +716,63 @@ fn properties(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, la
             }
         }
     }
+}
+
+/// The operations on the items selected, when there are several: move, copy, layer, line width
+/// and delete, each one step of the history.
+fn group_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
+    ui.label(dim(format!(
+        "{}: {}",
+        LibText::Selection.tr(lang),
+        s.selection().len()
+    )));
+    ui.horizontal(|ui| {
+        ui.label(dim(LibText::Shift.tr(lang)));
+        ui.add(
+            egui::DragValue::new(&mut state.group_dx)
+                .speed(0.05)
+                .fixed_decimals(3),
+        );
+        ui.add(
+            egui::DragValue::new(&mut state.group_dy)
+                .speed(0.05)
+                .fixed_decimals(3),
+        );
+    });
+    let (dx, dy) = (
+        (state.group_dx * 1e6).round() as i64,
+        (state.group_dy * 1e6).round() as i64,
+    );
+    ui.horizontal(|ui| {
+        if ui.button(LibText::Move.tr(lang)).clicked() {
+            s.move_selection(dx, dy);
+        }
+        if ui.button(LibText::Copy.tr(lang)).clicked() {
+            s.copy_selection(dx, dy);
+        }
+        if ui.button(LibText::Delete.tr(lang)).clicked() {
+            s.delete_selection();
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(dim(LibText::Layer.tr(lang)));
+        ui.add(egui::DragValue::new(&mut state.group_layer).range(1..=255));
+        if ui.button(LibText::Set.tr(lang)).clicked() {
+            s.set_selection_layer(state.group_layer);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(dim(LibText::LineWidth.tr(lang)));
+        ui.add(
+            egui::DragValue::new(&mut state.group_width)
+                .speed(0.01)
+                .range(0.0..=10.0)
+                .fixed_decimals(3),
+        );
+        if ui.button(LibText::Set.tr(lang)).clicked() {
+            s.set_selection_width((state.group_width * 1e6).round() as i64);
+        }
+    });
 }
 
 fn openings(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
@@ -1135,7 +1205,11 @@ fn canvas(ui: &mut egui::Ui, s: &mut LibrarySession, tool_drag: &mut bool, lang:
             if let Some(p) = response.interact_pointer_pos() {
                 let (sx, sy) = local(p);
                 let (x, y) = s.world(sx, sy);
-                s.click(x, y);
+                if ui.input(|i| i.modifiers.shift) && s.tool == LibTool::Select {
+                    s.click_add(x, y);
+                } else {
+                    s.click(x, y);
+                }
             }
         }
         keys(ui, s);
@@ -1160,7 +1234,7 @@ fn keys(ui: &egui::Ui, s: &mut LibrarySession) {
         )
     });
     if delete {
-        s.delete_selected();
+        s.delete_selection();
     }
     if turn {
         s.rotate_selected();
@@ -1196,8 +1270,9 @@ fn paint(s: &LibrarySession, painter: &egui::Painter, rect: Rect) {
         ],
         Stroke::new(1.0, AXES),
     );
+    let selection = s.selection();
     for shape in s.shapes() {
-        let marked = s.selected == Some(shape.index());
+        let marked = selection.contains(&shape.index());
         paint_shape(&shape, &painter, rect, &view, marked);
     }
     // what the tool in hand is about to make

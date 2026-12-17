@@ -11,7 +11,7 @@
 //! through the reversible operations of `eh3d-phoenix-libedit`, so it can be undone, and the
 //! library is saved only as a new file that is read back and compared.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_eaglebin::{read_any_library, Report as BinaryReport};
@@ -522,6 +522,9 @@ pub struct LibrarySession {
     pub name: Option<String>,
     /// The item selected, as its place in the list of the footprint or symbol.
     pub selected: Option<usize>,
+    /// The items selected besides `selected` (a click with the shift key adds one), as places in
+    /// the list; the operations on several items work on `selected` and these together.
+    pub extra: BTreeSet<usize>,
     /// The tool.
     pub tool: LibTool,
     /// True when the points snap to the grid.
@@ -560,6 +563,7 @@ impl LibrarySession {
             kind: Kind::Package,
             name: None,
             selected: None,
+            extra: BTreeSet::new(),
             tool: LibTool::Select,
             snap: settings.snap,
             grid_nm: settings.grid_nm,
@@ -644,6 +648,7 @@ impl LibrarySession {
         self.kind = kind;
         self.name = name;
         self.selected = None;
+        self.extra.clear();
         self.first_click = None;
         self.drag = None;
         self.fit_pending = true;
@@ -772,6 +777,11 @@ impl LibrarySession {
         let len = self.items().len();
         if self.selected.is_some_and(|i| i >= len) {
             self.selected = None;
+        }
+        self.extra.retain(|i| *i < len);
+        if self.selected.is_none() {
+            // the first of the others becomes the main one
+            self.selected = self.extra.pop_first();
         }
         self.first_click = None;
         self.drag = None;
@@ -1015,6 +1025,7 @@ impl LibrarySession {
             LibTool::Select => {
                 let tolerance = self.pick_tolerance_nm();
                 self.selected = self.pick(x, y, tolerance);
+                self.extra.clear();
             }
             LibTool::Measure => {
                 if self.measure[0].is_none() || self.measure[1].is_some() {
@@ -1065,7 +1076,10 @@ impl LibrarySession {
         let tolerance = self.pick_tolerance_nm();
         match self.pick(x, y, tolerance) {
             Some(index) => {
-                self.selected = Some(index);
+                if !self.selection().contains(&index) {
+                    self.selected = Some(index);
+                    self.extra.clear();
+                }
                 self.drag = Some(LibDrag {
                     index,
                     start: (x, y),
@@ -1105,7 +1119,18 @@ impl LibrarySession {
         let delta = self.drag_delta();
         let drag = self.drag.take();
         if let (Some(d), Some((dx, dy)), Some(target)) = (drag, delta, self.target()) {
-            if dx != 0 || dy != 0 {
+            let group = self.selection();
+            if dx == 0 && dy == 0 {
+                return;
+            }
+            if group.len() > 1 && group.contains(&d.index) {
+                self.apply(vec![Operation::MoveItems {
+                    target,
+                    indices: group,
+                    dx,
+                    dy,
+                }]);
+            } else {
                 self.apply(vec![Operation::MoveItem {
                     target,
                     index: d.index,
@@ -1129,9 +1154,141 @@ impl LibrarySession {
             self.note = Some(LibNote::NoSelection);
             return false;
         };
+        if !self.extra.is_empty() {
+            return self.delete_selection();
+        }
         let ok = self.apply(vec![Operation::RemoveItem { target, index }]);
         if ok {
             self.selected = None;
+        }
+        ok
+    }
+
+    /// The items selected, in the order of the list: the main one and the ones added to it.
+    pub fn selection(&self) -> Vec<usize> {
+        let mut all: BTreeSet<usize> = self.extra.clone();
+        all.extend(self.selected);
+        all.into_iter().collect()
+    }
+
+    /// A click with the shift key: the item under the pointer joins the selection, or leaves it
+    /// when it was in; nothing happens when no item is there.
+    pub fn click_add(&mut self, x: i64, y: i64) {
+        let tolerance = self.pick_tolerance_nm();
+        let Some(index) = self.pick(x, y, tolerance) else {
+            return;
+        };
+        self.toggle(index);
+    }
+
+    /// Adds an item to the selection, or takes it out when it was in.
+    pub fn toggle(&mut self, index: usize) {
+        if index >= self.items().len() {
+            return;
+        }
+        let mut all: BTreeSet<usize> = self.selection().into_iter().collect();
+        if !all.remove(&index) {
+            all.insert(index);
+        }
+        self.selected = all.pop_first();
+        self.extra = all;
+    }
+
+    /// Selects every item of the footprint or symbol on the drawing board.
+    pub fn select_all(&mut self) {
+        let mut all: BTreeSet<usize> = (0..self.items().len()).collect();
+        self.selected = all.pop_first();
+        self.extra = all;
+    }
+
+    /// The target and the places of the items selected, or a note when there are none.
+    fn group(&mut self) -> Option<(Target, Vec<usize>)> {
+        let group = self.selection();
+        match (self.target(), group.is_empty()) {
+            (Some(target), false) => Some((target, group)),
+            _ => {
+                self.note = Some(LibNote::NoSelection);
+                None
+            }
+        }
+    }
+
+    /// Moves the items selected by the same shift, as one step.
+    pub fn move_selection(&mut self, dx: i64, dy: i64) -> bool {
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        self.apply(vec![Operation::MoveItems {
+            target,
+            indices,
+            dx,
+            dy,
+        }])
+    }
+
+    /// Puts the items selected on one layer, as one step; an item that has no layer refuses it.
+    pub fn set_selection_layer(&mut self, layer: u32) -> bool {
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        self.apply(vec![Operation::SetItemsLayer {
+            target,
+            indices,
+            layer,
+        }])
+    }
+
+    /// Gives the lines, arcs and circles selected one width, as one step.
+    pub fn set_selection_width(&mut self, width: i64) -> bool {
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        self.apply(vec![Operation::SetItemsWidth {
+            target,
+            indices,
+            width,
+        }])
+    }
+
+    /// Copies the items selected, shifted, to the end of the list, and selects the copies.
+    pub fn copy_selection(&mut self, dx: i64, dy: i64) -> bool {
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        let before = self.items().len();
+        let ok = self.apply(vec![Operation::CopyItems {
+            from: target.clone(),
+            indices,
+            to: target,
+            dx,
+            dy,
+        }]);
+        if ok {
+            let mut copies: BTreeSet<usize> = (before..self.items().len()).collect();
+            self.selected = copies.pop_first();
+            self.extra = copies;
+        }
+        ok
+    }
+
+    /// Deletes the items selected, as one step.
+    pub fn delete_selection(&mut self) -> bool {
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        // from the last to the first, so that each place is still the one that was selected
+        let ops = indices
+            .iter()
+            .rev()
+            .map(|index| Operation::RemoveItem {
+                target: target.clone(),
+                index: *index,
+            })
+            .collect();
+        let ok = self.apply(ops);
+        if ok {
+            self.selected = None;
+            self.extra.clear();
         }
         ok
     }
@@ -2094,5 +2251,103 @@ mod tests {
         assert!(note.text(Lang::Pt).contains("Cópia"));
         let err = LibNote::Error(LibError::new(VALUE_INVALID, "x"));
         assert!(err.text(Lang::Es).starts_with("PHOENIX-LIB-024"));
+    }
+
+    #[test]
+    fn a_click_with_the_shift_key_adds_an_item_to_the_selection_and_takes_it_out_again() {
+        let mut s = session();
+        s.click(-800_000, 100_000);
+        s.click_add(800_000, 0);
+        assert_eq!(s.selection(), [0, 1]);
+        s.click_add(800_000, 0);
+        assert_eq!(s.selection(), [0]);
+        // nothing there: nothing changes
+        s.click_add(0, 5_000_000);
+        assert_eq!(s.selection(), [0]);
+        s.select_all();
+        assert_eq!(s.selection(), [0, 1, 2, 3]);
+        // a plain click goes back to one item
+        s.click(800_000, 0);
+        assert_eq!(s.selection(), [1]);
+        s.toggle(99);
+        assert_eq!(s.selection(), [1]);
+    }
+
+    #[test]
+    fn the_items_selected_move_together_as_one_step_and_a_drag_of_one_of_them_moves_all() {
+        let mut s = session();
+        s.snap = false;
+        s.click(-800_000, 100_000);
+        s.click_add(800_000, 0);
+        assert!(s.move_selection(100_000, 0));
+        assert_eq!(pad_xy(&s, 0), (-700_000, 0));
+        assert_eq!(pad_xy(&s, 1), (900_000, 0));
+        s.undo();
+        assert_eq!(pad_xy(&s, 0), (-800_000, 0));
+        assert_eq!(pad_xy(&s, 1), (800_000, 0));
+        // the pointer goes down on one of the two and drags
+        assert!(s.press(800_000, 0));
+        assert_eq!(s.selection(), [0, 1]);
+        s.release(800_000, 200_000);
+        assert_eq!(pad_xy(&s, 0), (-800_000, 200_000));
+        assert_eq!(pad_xy(&s, 1), (800_000, 200_000));
+        s.undo();
+        assert_eq!(pad_xy(&s, 1), (800_000, 0));
+        // the pointer goes down on an item outside the selection: only that one is selected
+        assert!(s.press(0, 1_200_000));
+        assert_eq!(s.selection(), [2]);
+    }
+
+    #[test]
+    fn the_layer_and_the_width_of_the_items_selected_change_together_or_not_at_all() {
+        let mut s = session();
+        s.click(-800_000, 100_000);
+        s.click_add(800_000, 0);
+        assert!(s.set_selection_layer(16));
+        for i in 0..2 {
+            match &s.items()[i] {
+                Item::Smd(p) => assert_eq!(p.layer, 16),
+                other => panic!("{other:?}"),
+            }
+        }
+        // a pad has no line width: refused, and the pads stay as they were
+        let before = s.items().to_vec();
+        assert!(!s.set_selection_width(200_000));
+        assert!(s.note.as_ref().is_some_and(LibNote::is_error));
+        assert_eq!(s.items(), before.as_slice());
+        // nothing selected: a note
+        s.selected = None;
+        s.extra.clear();
+        assert!(!s.set_selection_layer(1));
+        assert_eq!(s.note, Some(LibNote::NoSelection));
+    }
+
+    #[test]
+    fn the_items_selected_are_copied_shifted_and_the_copies_are_selected() {
+        let mut s = session();
+        s.click(-800_000, 100_000);
+        s.click_add(800_000, 0);
+        assert!(s.copy_selection(0, 2_000_000));
+        assert_eq!(s.items().len(), 6);
+        assert_eq!(s.selection(), [4, 5]);
+        assert_eq!(pad_xy(&s, 4), (-800_000, 2_000_000));
+        assert_eq!(pad_xy(&s, 5), (800_000, 2_000_000));
+        s.undo();
+        assert_eq!(s.items().len(), 4);
+        assert!(s.selection().is_empty());
+    }
+
+    #[test]
+    fn the_items_selected_are_deleted_as_one_step_whatever_their_order() {
+        let mut s = session();
+        s.click(-800_000, 100_000);
+        s.toggle(2);
+        s.toggle(1);
+        assert_eq!(s.selection(), [0, 1, 2]);
+        assert!(s.delete_selected());
+        assert_eq!(s.items().len(), 1);
+        assert_eq!(s.selection(), Vec::<usize>::new());
+        s.undo();
+        assert_eq!(s.items().len(), 4);
     }
 }
