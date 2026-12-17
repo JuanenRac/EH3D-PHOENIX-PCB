@@ -280,3 +280,44 @@ fn the_old_boards_of_the_private_folder_become_boards_or_are_refused_with_a_code
         "no board of the older format was read, the folder kicad holds none"
     );
 }
+
+#[test]
+fn the_net_classes_of_a_board_are_written_as_a_rule_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = path_in(dir.path(), "a.brd");
+    let classes = "$NCLASS\nName \"Default\"\nClearance 0.2\nTrackWidth 0.25\nViaDia 0.8\nViaDrill 0.4\nAddNet \"GND\"\n$EndNCLASS\n$NCLASS\nName \"Power\"\nClearance 0.3\nTrackWidth 0.5\nAddNet \"VCC\"\n$EndNCLASS\n";
+    fs::write(
+        &input,
+        WHOLE.replace("$EQUIPOT", &format!("{classes}$EQUIPOT")),
+    )
+    .unwrap();
+    let board = path_in(dir.path(), "board.json");
+    let rules = path_in(dir.path(), "rules.json");
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--to-board",
+        &board,
+        "--rules",
+        &rules,
+        &input,
+    ]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("1 net classes listed"), "{out}");
+    let written = fs::read_to_string(&rules).unwrap();
+    let file = eh3d_phoenix_rules::RuleFile::from_json(&written).unwrap();
+    assert_eq!(file.values.min_track_width.get(), 250_000);
+    assert_eq!(file.classes.classes()[0].name, "Power");
+    assert_eq!(file.classes.classes()[0].nets, ["VCC"]);
+    // an existing rule file is never replaced, and --rules needs --to-board
+    let (code, _, err) = command(&[
+        "kicad-legacy-import",
+        "--to-board",
+        &path_in(dir.path(), "other.json"),
+        "--rules",
+        &rules,
+        &input,
+    ]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, _) = command(&["kicad-legacy-import", "--rules", &rules, &input]);
+    assert_eq!(code, 2);
+}

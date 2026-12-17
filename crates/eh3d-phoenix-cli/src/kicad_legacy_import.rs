@@ -42,10 +42,11 @@ use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
 
 use crate::gerber_import::write_new;
+use crate::kicad_rules::rules_of_classes;
 
 pub(crate) const USAGE: &str = "\
 phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board FILE]
-                            [--cmp FILE] [--footprints FILE]... [--lbr FILE]...
+                            [--rules FILE] [--cmp FILE] [--footprints FILE]... [--lbr FILE]...
                             [--symbols FILE]... <file>
 
   kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
@@ -57,6 +58,8 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
   --to-board FILE      write a new board of the design model (an existing file is never
                        replaced): a .brd is read whole; a .net, .cmp or .sch gives its
                        components on a grid, and a .net its nets (a .sch too with --symbols)
+  --rules FILE         with --to-board of a .brd: write the net classes of the board as a new
+                       rule file (phoenix-rules/2); the class Default gives the general rules
   --cmp FILE           with --to-board of a .net or .sch: the footprint assignments to use
   --footprints FILE    with --to-board of a .net, .cmp or .sch: a footprint library (.mod) the
                        pads come from; may be given more than once
@@ -86,6 +89,7 @@ struct Options {
     langs: Option<(Lang, Language)>,
     config: Option<String>,
     to_board: Option<String>,
+    rules: Option<String>,
     cmp: Option<String>,
     footprints: Vec<String>,
     lbr: Vec<String>,
@@ -114,6 +118,7 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
             }
             "--config" => o.config = Some(value("--config")?),
             "--to-board" => o.to_board = Some(value("--to-board")?),
+            "--rules" => o.rules = Some(value("--rules")?),
             "--cmp" => o.cmp = Some(value("--cmp")?),
             "--footprints" => o.footprints.push(value("--footprints")?),
             "--lbr" => o.lbr.push(value("--lbr")?),
@@ -132,6 +137,9 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
     }
     if o.to_board.is_none() && (o.cmp.is_some() || !o.footprints.is_empty() || !o.lbr.is_empty()) {
         return Err(bad("--cmp, --footprints and --lbr need --to-board"));
+    }
+    if o.rules.is_some() && o.to_board.is_none() {
+        return Err(bad("--rules needs --to-board"));
     }
     Ok(o)
 }
@@ -876,6 +884,35 @@ pub(crate) fn kicad_legacy_import_command(
             return 2;
         }
     }
+    let mut rules_notes: Vec<String> = Vec::new();
+    let mut rules_line = String::new();
+    if let (Some(target), Some((made, _, _))) = (&options.rules, &board) {
+        if !matches!(info, LegacyInfo::Board(_)) {
+            let why = "--rules reads the net classes of a .brd";
+            let _ = writeln!(
+                err,
+                "error {}",
+                GbrError::new(OPTION_INVALID, why.to_owned()).message(lang)
+            );
+            return 2;
+        }
+        let name = Path::new(input)
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or("board");
+        let made_rules = rules_of_classes(name, &made.net_classes, &made.net_class_nets);
+        let mut forbidden = options.inputs.clone();
+        forbidden.extend(options.to_board.clone());
+        if let Err(error) = write_new(target, &made_rules.file.to_json(), &forbidden) {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+        rules_line = format!(
+            "rules written to {target}: {} net classes listed, the class Default gave the general rules\n",
+            made_rules.listed
+        );
+        rules_notes = made_rules.notes;
+    }
     let text = if options.json {
         let mut report = report_json(&info, language);
         if let Some(nets) = &nets {
@@ -883,6 +920,9 @@ pub(crate) fn kicad_legacy_import_command(
         }
         if let Some((made, target, _)) = &board {
             report["board"] = board_json(made, target, language);
+        }
+        if let Some(target) = &options.rules {
+            report["rules"] = json!({ "written": target, "notes": rules_notes });
         }
         serde_json::to_string_pretty(&report).unwrap_or_default() + "\n"
     } else {
@@ -893,12 +933,16 @@ pub(crate) fn kicad_legacy_import_command(
         if let Some((made, target, _)) = &board {
             text.push_str(&board_text(made, target, language));
         }
+        text.push_str(&rules_line);
+        for note in &rules_notes {
+            text.push_str(&format!("  not in the rules: {note}\n"));
+        }
         text
     };
     let _ = out.write_all(text.as_bytes());
     let partial = board.as_ref().is_some_and(|(made, _, _)| made.is_partial());
     let incomplete = nets.as_ref().is_some_and(|n| !n.is_whole());
-    i32::from(info.finding_count() > 0 || partial || incomplete)
+    i32::from(info.finding_count() > 0 || partial || incomplete || !rules_notes.is_empty())
 }
 
 #[cfg(test)]

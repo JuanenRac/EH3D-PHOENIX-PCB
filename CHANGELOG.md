@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The net classes of a KiCad 4 or 5 board become rules:** the `$NCLASS` blocks of a `.brd` and the `net_class` items of an older `.kicad_pcb` are now read with the nets they hold (`net_class_nets`; the members were counted as left out before), and `phoenix kicad-legacy-import --to-board FILE --rules FILE` writes them as a new rule file of the second format: the class `Default` gives the general track width, clearance and via diameter and the other classes are listed with their nets. A net in two classes or a negative limit is told and the class left out (exit code 1). Tests of the reader, of the conversion and of the command; `docs/KICAD.md` says it.
+
 - **The test count of the eight READMEs and `docs/STATUS.md`:** 6168, the 6145 measured before and the 23 new tests of this version (the whole set was not run again).
 
 - **The window of all the tools has a form for each command, a switch to start nothing and a ribbon that fits in one row in the editors:** the fields (flags, options with a value, files) are read from the usage text of the command, the required ones are starred and `Run` waits for them, and a command whose usage cannot be read keeps the line of arguments; the new key `run_commands_in_window` of `config/viewer.cfg` (on by default) keeps the window from starting `phoenix` as a process of its own; while an editor has the document the ribbon takes the view `Draw` instead of `Everything` and gives it back afterwards. The three new texts are in the eight languages. 8 new tests.

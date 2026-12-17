@@ -311,3 +311,20 @@ $EndMODULE M\n$EndBOARD\n";
         None
     );
 }
+
+#[test]
+fn the_net_classes_of_a_board_are_read_with_their_limits_and_nets() {
+    let class = "$NCLASS\nName \"Default\"\nClearance 0.2\nTrackWidth 0.25\nViaDia 0.8\nViaDrill 0.4\nAddNet \"GND\"\nAddNet \"SIG\"\n$EndNCLASS\n$NCLASS\nName \"Power\"\nClearance 0.3\nAddNet \"VCC\"\n$EndNCLASS\n$NCLASS\nName \"\"\n$EndNCLASS\n";
+    let text = BRD.replacen("$EQUIPOT", &format!("{class}$EQUIPOT"), 1);
+    let r = read(&text);
+    assert_eq!(r.net_classes.len(), 2);
+    assert_eq!(r.net_classes[0].name, "Default");
+    assert_eq!(r.net_classes[0].clearance_nm, Some(200_000));
+    assert_eq!(r.net_classes[0].track_width_nm, Some(250_000));
+    assert_eq!(r.net_classes[0].via_diameter_nm, Some(800_000));
+    assert_eq!(r.net_classes[0].via_drill_nm, Some(400_000));
+    assert_eq!(r.net_class_nets[0], ["GND", "SIG"]);
+    assert_eq!(r.net_classes[1].track_width_nm, None);
+    assert_eq!(r.net_class_nets[1], ["VCC"]);
+    assert!(read(BRD).net_classes.is_empty());
+}
