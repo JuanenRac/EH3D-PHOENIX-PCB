@@ -107,6 +107,8 @@ pub enum WinText {
     OpCopperStack,
     /// A step: the outline of the board was replaced.
     OpSetOutline,
+    /// A step: the arcs of the outline of the board were changed.
+    OpSetOutlineArcs,
     /// A step: the openings inside the outline were replaced; the number of openings goes where
     /// the braces are.
     OpSetOutlineCutouts,
@@ -190,7 +192,7 @@ pub enum WinText {
 
 impl WinText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [WinText; 84] = [
+    pub const ALL: [WinText; 85] = [
         WinText::SearchTitle,
         WinText::SearchHint,
         WinText::SearchNothing,
@@ -237,6 +239,7 @@ impl WinText {
         WinText::OpRemoveFootprint,
         WinText::OpCopperStack,
         WinText::OpSetOutline,
+        WinText::OpSetOutlineArcs,
         WinText::OpSetOutlineCutouts,
         WinText::OpArcTrack,
         WinText::OpShoveTracks,
@@ -736,6 +739,16 @@ impl WinText {
                 "基板の外形を変更",
                 "更改电路板轮廓",
                 "Alterar o contorno da placa",
+            ],
+            WinText::OpSetOutlineArcs => [
+                "Change the arcs of the board outline",
+                "Cambiar los arcos del contorno de la placa",
+                "Bögen des Platinenumrisses ändern",
+                "Modifier les arcs du contour de la carte",
+                "Modifica gli archi del contorno della scheda",
+                "基板外形の円弧を変更",
+                "更改电路板轮廓的圆弧",
+                "Alterar os arcos do contorno da placa",
             ],
             WinText::OpSetOutlineCutouts => [
                 "Change the openings inside the outline ({})",

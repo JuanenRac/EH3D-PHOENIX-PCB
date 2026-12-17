@@ -386,6 +386,7 @@ pub fn describe_operation(
         Operation::AddSilk { .. } => WinText::OpAddSilk.tr(lang).to_string(),
         Operation::RemoveSilk { .. } => WinText::OpRemoveSilk.tr(lang).to_string(),
         Operation::SetOutline { .. } => WinText::OpSetOutline.tr(lang).to_string(),
+        Operation::SetOutlineArcs { .. } => WinText::OpSetOutlineArcs.tr(lang).to_string(),
         Operation::SetOutlineCutouts { cutouts, .. } => fill(
             WinText::OpSetOutlineCutouts,
             lang,

@@ -50,7 +50,7 @@ A line that is not `key = value`, an unknown key or a value out of range (1 to 1
 
 ## Limits
 
-* There is no editing operation and no tool of the window for the arcs of the outline: the field is set by a reader or by the code that builds the board. The drawing of the editor window (`board_gui`) and the printed scenes still draw the outline by its corners.
+* The operation `outline_arc` of the board editor (`docs/BOARD_EDIT.md`) makes an edge of the outline or of an opening an arc, or a straight edge again, and is one step of the history; there is no tool of the window for it yet. The sweep is in micro-degrees and the corners do not move. The drawing of the editor window (`board_gui`) and the printed scenes still draw the outline by its corners.
 * The Specctra writer writes the polygon of straight pieces that the arcs are cut into; the router space of `phoenix route` uses the same polygon. The 3D views read the corners only, so an arc becomes a straight edge in them.
 * In KiCad boards an arc that shares its two end points with another piece is still cut into straight pieces, in an opening as in the outline. The DXF reader and the outline editor make openings of straight pieces; the window draws the openings by their corners; the panel routing sees the chords.
 * The cut is made with floating point and rounded to the nanometre; it is the same on the machines that round the same way and has not been compared on several.

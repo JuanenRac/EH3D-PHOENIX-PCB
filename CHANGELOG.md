@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The board editor makes arcs in the outline and in its openings:** the new operation `outline_arc` turns the edge that starts at a corner of the outline, or of an opening, into an arc of a given sweep, or into a straight edge again, without moving the corners; it is one step of the history (`SetOutlineArcs` in the board model, with its text in the eight languages) and an edge that does not exist, a zero sweep and a full turn are refused. 5 new tests.
+
 ## [0.2.7] - Altium libraries and schematics, round ODB++ pad corners, pad forms, zone reliefs and cut off pour copper
 
 - **Chamfered, octagonal, trapezoidal and custom pads, and copper offset from the hole, in the board model:** a pad has a new optional field `copper`; a board without it reads and writes as before. The Gerber files write these pads as regions, with their keep-away and relief in a pour, mirrored on the bottom side; the checks of room, the router, the zone fill, the stencil, the DXF export and the window take their copper into account. KiCad boards and footprints read and write them and the offset of a drilled pad; the octagon of a drilled EAGLE pad is read and written as an octagon (it was read as round).

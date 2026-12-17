@@ -6,7 +6,7 @@ Good ideas that are not in the first version. Writing them here avoids implement
 
 The table below is in the order the ideas were written down. This is the order to take them in when real projects are the aim, from what stops a real board from going through the suite to what only makes it nicer:
 
-1. An editor that makes an arc of the outline or of an opening (the slots of the pads are in the model, and the arcs of the outline and of the openings are kept, `docs/OUTLINE_ARCS.md`).
+1. A tool of the window that makes an arc of the outline or of an opening (the operation `outline_arc` of the board editor does it; the slots of the pads are in the model, and the arcs of the outline and of the openings are kept, `docs/OUTLINE_ARCS.md`).
 2. Back drilling (the drill files of blind and buried vias are written, one for each pair of layers).
 3. The drawing of the bus, the buses in the EAGLE writer, and the join of the members through bus labels between sheets (the KiCad reader and writer and the EAGLE reader carry the buses and their entries now).
 4. Real files of makers and users in the corpus, so that the rates of reading, of the binary libraries too, are measured with the program on what people have.
