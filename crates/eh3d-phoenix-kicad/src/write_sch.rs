@@ -530,6 +530,7 @@ pub fn write_schematic(
             // anchor only)
             let step = settings.pin_pitch_nm;
             let mut points = vec![xy(bus.at)];
+            points.extend(bus.path.iter().map(|p| xy(*p)));
             for (_, entry) in bucket.bus_entries.iter().filter(|(_, e)| e.bus == **bus_id) {
                 points.push(pair("xy", sx(entry.at) - step, sy(entry.at) - step));
             }
@@ -1124,6 +1125,7 @@ mod tests {
                 sheet: sid(10),
                 at: spt(10_000_000, 20_000_000),
                 spec: "D[0..3]".into(),
+                path: Vec::new(),
             },
         );
         s.bus_entries.insert(

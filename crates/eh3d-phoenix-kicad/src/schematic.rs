@@ -792,6 +792,7 @@ fn add_buses(st: &mut State, ctx: &mut Ctx, parsed: &Parsed, sheet: Id) {
                         sheet,
                         at,
                         spec: label.text.clone(),
+                        path: Vec::new(),
                     },
                 );
                 buses.push((id, members));

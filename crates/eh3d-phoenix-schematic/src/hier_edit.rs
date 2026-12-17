@@ -15,6 +15,9 @@ use crate::edit::{clean_text, EditError, EditOp, IdSource, Item};
 use crate::hier::{HierPin, SheetBlock, SheetPort};
 use crate::model::{Id, Schematic};
 
+/// The most points a bus is drawn through after its anchor.
+const MAX_BUS_POINTS: usize = 4096;
+
 fn check_sheet(s: &Schematic, sheet: Id) -> Result<(), EditError> {
     if s.sheets.contains_key(&sheet) {
         Ok(())
@@ -354,8 +357,16 @@ pub(crate) fn run(
                     sheet: *sheet,
                     at: *at,
                     spec,
+                    path: Vec::new(),
                 },
             );
+        }
+        EditOp::DrawBus { bus, path } => {
+            let found = s.buses.get_mut(bus).ok_or(EditError::NoSuchItem(*bus))?;
+            if path.len() > MAX_BUS_POINTS {
+                return Err(EditError::TooMany);
+            }
+            found.path = path.clone();
         }
         EditOp::RemoveBus { bus } => {
             if s.buses.remove(bus).is_none() {

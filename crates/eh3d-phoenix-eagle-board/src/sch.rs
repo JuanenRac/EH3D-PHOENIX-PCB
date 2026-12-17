@@ -34,6 +34,95 @@ fn rot_text(micro_degrees: i64) -> String {
     format!("R{}", decimal(micro_degrees.rem_euclid(360_000_000)))
 }
 
+/// The length of the stub of a bus entry and of a bus that has no entry, in nanometres.
+const BUS_STUB_NM: i64 = 2_540_000;
+
+/// Whether a bus can be written as an EAGLE bus: a vector name such as `D[0..7]`.
+fn is_vector_bus(spec: &str) -> bool {
+    spec.contains('[')
+        && !spec.contains(['{', '}', ':', ','])
+        && eh3d_phoenix_schematic::expand_spec(spec, &BTreeMap::new()).is_ok()
+}
+
+fn bus_wire(
+    a: eh3d_phoenix_model::Point,
+    b: eh3d_phoenix_model::Point,
+    width: &str,
+    layer: &str,
+) -> Element {
+    el(
+        "wire",
+        vec![
+            ("x1", decimal(a.x_nm.get())),
+            ("y1", decimal(a.y_nm.get())),
+            ("x2", decimal(b.x_nm.get())),
+            ("y2", decimal(b.y_nm.get())),
+            ("width", width.to_owned()),
+            ("layer", layer.to_owned()),
+        ],
+        Vec::new(),
+    )
+}
+
+/// The `bus` element of a bus, a line from its anchor through the point of each of its entries,
+/// and one short net for each entry, named as its member, that starts at the point of the entry
+/// (the reader takes the entry from the end of a net that touches the bus).
+fn write_bus(
+    schematic: &Schematic,
+    id: Id,
+    bus: &eh3d_phoenix_schematic::Bus,
+) -> (Element, Vec<Element>) {
+    let entries: Vec<&eh3d_phoenix_schematic::BusEntry> = schematic
+        .bus_entries
+        .values()
+        .filter(|e| e.bus == id)
+        .collect();
+    let mut points = vec![bus.at];
+    points.extend(bus.path.iter().copied());
+    for entry in &entries {
+        if points.last() != Some(&entry.at) {
+            points.push(entry.at);
+        }
+    }
+    let mut wires: Vec<Element> = points
+        .windows(2)
+        .map(|w| bus_wire(w[0], w[1], "0.762", "92"))
+        .collect();
+    if wires.is_empty() {
+        if let Ok(end) = eh3d_phoenix_model::Point::from_nm(
+            bus.at.x_nm.get().saturating_add(BUS_STUB_NM),
+            bus.at.y_nm.get(),
+        ) {
+            wires.push(bus_wire(bus.at, end, "0.762", "92"));
+        }
+    }
+    let bus_element = el(
+        "bus",
+        vec![("name", bus.spec.clone())],
+        vec![el("segment", Vec::new(), wires)],
+    );
+    let stubs = entries
+        .iter()
+        .filter_map(|entry| {
+            let end = eh3d_phoenix_model::Point::from_nm(
+                entry.at.x_nm.get().saturating_add(BUS_STUB_NM),
+                entry.at.y_nm.get(),
+            )
+            .ok()?;
+            Some(el(
+                "net",
+                vec![("name", entry.member.clone()), ("class", "0".to_owned())],
+                vec![el(
+                    "segment",
+                    Vec::new(),
+                    vec![bus_wire(entry.at, end, "0.1524", "91")],
+                )],
+            ))
+        })
+        .collect();
+    (bus_element, stubs)
+}
+
 /// Writes `schematic` as an EAGLE schematic file; `board` supplies the footprints of the library.
 pub fn write_schematic(board: &Board, schematic: &Schematic) -> Written {
     let library = write_library(board, schematic);
@@ -50,15 +139,19 @@ pub fn write_schematic(board: &Board, schematic: &Schematic) -> Written {
         .attrs
         .push(("name".to_owned(), LIBRARY.to_owned()));
 
-    if !schematic.buses.is_empty() || !schematic.bus_entries.is_empty() {
+    // a vector bus (`D[0..7]`) is written as a bus; a group or an alias has no form in EAGLE
+    let writable_buses: BTreeSet<Id> = schematic
+        .buses
+        .iter()
+        .filter(|(_, bus)| is_vector_bus(&bus.spec))
+        .map(|(id, _)| *id)
+        .collect();
+    let left_out_buses = schematic.buses.len() - writable_buses.len();
+    if left_out_buses > 0 {
         diagnostics.push(codes::diagnostic(
             ITEM_LEFT_OUT,
             Severity::Warning,
-            &format!(
-                "{} bus(es) and {} bus entries are not written",
-                schematic.buses.len(),
-                schematic.bus_entries.len()
-            ),
+            &format!("{left_out_buses} bus(es) that are groups or aliases are not written"),
         ));
     }
 
@@ -244,13 +337,22 @@ pub fn write_schematic(board: &Board, schematic: &Schematic) -> Written {
                 vec![el("segment", Vec::new(), children)],
             ));
         }
+        let mut busses = Vec::new();
+        for (bid, bus) in &schematic.buses {
+            if !writable_buses.contains(bid) || !on_sheet(Some(bus.sheet), *sheet) {
+                continue;
+            }
+            let (bus_element, stubs) = write_bus(schematic, *bid, bus);
+            busses.push(bus_element);
+            nets.extend(stubs);
+        }
         sheets.push(el(
             "sheet",
             Vec::new(),
             vec![
                 el("plain", Vec::new(), Vec::new()),
                 el("instances", Vec::new(), instances),
-                el("busses", Vec::new(), Vec::new()),
+                el("busses", Vec::new(), busses),
                 el("nets", Vec::new(), nets),
             ],
         ));
@@ -616,25 +718,119 @@ mod tests {
         assert_eq!(written.text.matches("<instance ").count(), 0);
     }
 
+    fn bus(spec: &str, at: Point) -> eh3d_phoenix_schematic::Bus {
+        eh3d_phoenix_schematic::Bus {
+            sheet: id(13),
+            at,
+            spec: spec.to_owned(),
+            path: Vec::new(),
+        }
+    }
+
     #[test]
-    fn the_buses_of_a_schematic_are_reported_as_not_written() {
+    fn a_group_bus_is_reported_as_not_written_and_a_vector_bus_is_not() {
         let (board, mut s) = fixture();
         let plain = write_schematic(&board, &s);
         assert!(plain.diagnostics.iter().all(|d| !d.message.contains("bus")));
-        s.buses.insert(
-            id(70),
-            eh3d_phoenix_schematic::Bus {
-                sheet: id(13),
-                at: pt(0, 0),
-                spec: "D[0..3]".to_owned(),
-            },
-        );
+        s.buses.insert(id(70), bus("USB{DP DM}", pt(0, 0)));
+        s.buses.insert(id(71), bus("D[0..3]", pt(0, 0)));
         let written = write_schematic(&board, &s);
         assert!(written.diagnostics.iter().any(|d| {
             d.code.as_deref() == Some(crate::ITEM_LEFT_OUT)
                 && d.severity == Severity::Warning
-                && d.message.contains("1 bus(es) and 0 bus entries")
+                && d.message.contains("1 bus(es) that are groups or aliases")
         }));
-        assert_eq!(written.text.matches("<bus ").count(), 0);
+        assert_eq!(written.text.matches("<bus ").count(), 1);
+        assert!(written.text.contains(r#"<bus name="D[0..3]">"#));
+    }
+
+    #[test]
+    fn a_vector_bus_and_its_entries_are_written_and_read_back() {
+        let (board, mut s) = fixture();
+        s.buses
+            .insert(id(70), bus("D[0..3]", pt(5_000_000, 40_000_000)));
+        for (n, member, y) in [(71u16, "D1", 45_000_000), (72, "D2", 50_000_000)] {
+            s.bus_entries.insert(
+                id(n),
+                eh3d_phoenix_schematic::BusEntry {
+                    bus: id(70),
+                    at: pt(5_000_000, y),
+                    member: member.to_owned(),
+                },
+            );
+        }
+        let written = write_schematic(&board, &s);
+        assert!(written
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != Severity::Error));
+        assert_eq!(written.text.matches("<bus ").count(), 1);
+        let footprints: BTreeMap<String, Id> = board
+            .footprints
+            .iter()
+            .map(|(fid, f)| (f.name.clone(), *fid))
+            .collect();
+        let mut n = 3000u16;
+        let mut ids = move || {
+            n += 1;
+            id(n)
+        };
+        let read = crate::read_schematic(&written.text, &footprints, &mut ids).unwrap();
+        let (_, back) = read.schematic.buses.iter().next().expect("the bus");
+        assert_eq!(
+            (back.spec.as_str(), back.at),
+            ("D[0..3]", pt(5_000_000, 40_000_000))
+        );
+        let mut members: Vec<(&str, Point)> = read
+            .schematic
+            .bus_entries
+            .values()
+            .map(|e| (e.member.as_str(), e.at))
+            .collect();
+        members.sort_by_key(|(name, _)| *name);
+        assert_eq!(
+            members,
+            [
+                ("D1", pt(5_000_000, 45_000_000)),
+                ("D2", pt(5_000_000, 50_000_000))
+            ]
+        );
+    }
+
+    #[test]
+    fn the_points_a_bus_is_drawn_through_are_written_as_its_wires() {
+        let (board, mut s) = fixture();
+        let mut drawn = bus("D[0..3]", pt(5_000_000, 40_000_000));
+        drawn.path = vec![pt(5_000_000, 50_000_000), pt(25_000_000, 50_000_000)];
+        s.buses.insert(id(70), drawn);
+        let written = write_schematic(&board, &s);
+        // two pieces of the line and no stub: the bus has no entry
+        let bus_text = &written.text[written.text.find("<bus ").unwrap()..];
+        let bus_text = &bus_text[..bus_text.find("</bus>").unwrap()];
+        assert_eq!(bus_text.matches("<wire ").count(), 2, "{bus_text}");
+        let mut n = 3000u16;
+        let mut ids = move || {
+            n += 1;
+            id(n)
+        };
+        let read = crate::read_schematic(&written.text, &BTreeMap::new(), &mut ids).unwrap();
+        let (_, back) = read.schematic.buses.iter().next().expect("the bus");
+        assert_eq!(back.at, pt(5_000_000, 40_000_000));
+    }
+
+    #[test]
+    fn a_bus_without_an_entry_is_written_with_a_wire_so_that_it_is_read_back() {
+        let (board, mut s) = fixture();
+        s.buses
+            .insert(id(70), bus("A[0..1]", pt(1_000_000, 2_000_000)));
+        let written = write_schematic(&board, &s);
+        let mut n = 3000u16;
+        let mut ids = move || {
+            n += 1;
+            id(n)
+        };
+        let read = crate::read_schematic(&written.text, &BTreeMap::new(), &mut ids).unwrap();
+        assert_eq!(read.schematic.buses.len(), 1);
+        assert!(read.schematic.bus_entries.is_empty());
     }
 }
