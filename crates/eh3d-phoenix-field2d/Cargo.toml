@@ -11,3 +11,6 @@ description = "A two-dimensional field solver for the cross section of a transmi
 eh3d-phoenix-stackup = { path = "../eh3d-phoenix-stackup" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

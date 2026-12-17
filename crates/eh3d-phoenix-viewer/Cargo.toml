@@ -58,3 +58,6 @@ eframe = { version = "0.37.0", default-features = false, features = ["glow", "de
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

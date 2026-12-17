@@ -12,3 +12,6 @@ eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

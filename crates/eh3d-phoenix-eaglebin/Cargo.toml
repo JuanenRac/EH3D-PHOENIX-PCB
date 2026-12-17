@@ -17,3 +17,6 @@ serde.workspace = true
 eh3d-phoenix-board = { path = "../eh3d-phoenix-board" }
 eh3d-phoenix-eagle-board = { path = "../eh3d-phoenix-eagle-board" }
 eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
+
+[lints]
+workspace = true

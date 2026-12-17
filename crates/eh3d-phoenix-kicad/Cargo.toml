@@ -19,3 +19,6 @@ thiserror.workspace = true
 
 [dev-dependencies]
 eh3d-phoenix-assembly3d = { path = "../eh3d-phoenix-assembly3d" }
+
+[lints]
+workspace = true

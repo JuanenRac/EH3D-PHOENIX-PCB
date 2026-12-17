@@ -17,3 +17,6 @@ eh3d-phoenix-spatial = { path = "../eh3d-phoenix-spatial" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
+
+[lints]
+workspace = true

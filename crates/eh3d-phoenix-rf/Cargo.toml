@@ -11,3 +11,6 @@ description = "Everyday RF tools: Touchstone files, two-port parameters and thei
 eh3d-diagnostic.workspace = true
 eh3d-phoenix-stackup = { path = "../eh3d-phoenix-stackup" }
 thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -18,3 +18,6 @@ sha2.workspace = true
 eh3d-container.workspace = true
 eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
 tempfile.workspace = true
+
+[lints]
+workspace = true

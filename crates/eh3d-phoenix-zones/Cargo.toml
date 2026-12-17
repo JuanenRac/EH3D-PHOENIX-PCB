@@ -13,3 +13,6 @@ eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
 eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

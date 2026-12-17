@@ -16,3 +16,6 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [dev-dependencies]
 eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
+
+[lints]
+workspace = true

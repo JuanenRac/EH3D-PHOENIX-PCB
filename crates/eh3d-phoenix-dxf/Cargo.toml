@@ -9,3 +9,6 @@ description = "DXF R12 ASCII for boards and panels (prototype): a writer that gi
 
 [dependencies]
 eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
+
+[lints]
+workspace = true

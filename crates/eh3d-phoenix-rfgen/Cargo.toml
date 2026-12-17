@@ -15,3 +15,6 @@ eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
 eh3d-phoenix-stackup = { path = "../eh3d-phoenix-stackup" }
 serde.workspace = true
 serde_json.workspace = true
+
+[lints]
+workspace = true
