@@ -232,6 +232,8 @@ struct App {
     hold_export_list: bool,
     /// The task whose groups the ribbon draws.
     ribbon_view: ribbon_views::RibbonView,
+    /// The view the ribbon had before an editor took the document, to give it back.
+    ribbon_view_before_editor: Option<ribbon_views::RibbonView>,
 }
 
 /// How the picture mode ended: nothing yet, the file was written, or the reason it was not.
@@ -296,6 +298,7 @@ impl App {
             toolbox: None,
             hold_export_list: false,
             ribbon_view: ribbon_views::RibbonView::default(),
+            ribbon_view_before_editor: None,
         };
         if fell_back {
             app.console
