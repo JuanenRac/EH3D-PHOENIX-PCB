@@ -135,6 +135,10 @@ fn allowed() -> Vec<(&'static str, &'static str)> {
             "the files of a user program, only inside the folder that the settings give (`file_dir`), with a name that is checked, a size limit, and written when the block ends without an error",
         ),
         (
+            "crates/eh3d-phoenix-cli/src/ulp_sandbox.rs",
+            "the sandbox of the user programs: the files of the person's folder are copied into a private folder that is new for the run (flat, regular files, within limits) and only the new or changed ones are copied back, after a check that none replaces a folder or a link",
+        ),
+        (
             "crates/eh3d-phoenix-route/src/autorouter.rs",
             "files of the external autorouter, in a folder that was made new for the run",
         ),

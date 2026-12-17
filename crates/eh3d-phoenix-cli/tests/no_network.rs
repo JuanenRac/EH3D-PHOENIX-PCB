@@ -87,6 +87,20 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "the number of the process in the name of a temporary folder of a test",
         ),
     ];
+    // the sandbox of the user programs starts this same program, and no other, as a child with an
+    // empty environment and a private folder; its tests start the program that was built
+    for word in [concat!("std", "::process"), concat!("Command", "::new")] {
+        for file in [
+            "crates/eh3d-phoenix-cli/src/ulp_sandbox.rs",
+            "crates/eh3d-phoenix-cli/tests/ulp_sandbox.rs",
+        ] {
+            list.push((
+                file.to_owned(),
+                word.to_owned(),
+                "the sandbox of the user programs (`phoenix ulp run --sandbox`) starts this same program as a child with an empty environment, a private folder and a time limit, and opens no connection; its tests start the program that was built",
+            ));
+        }
+    }
     // the window of all the commands runs this same program, and no other, when the person opens
     // it or asks to run a command
     for word in [concat!("std", "::process"), concat!("Command", "::new")] {

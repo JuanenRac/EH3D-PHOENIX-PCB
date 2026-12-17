@@ -32,6 +32,7 @@ use serde_json::json;
 
 use crate::check::id_source;
 use crate::design::{footprint_names, load_board, load_schematic};
+use crate::ulp_sandbox;
 
 /// The settings file that is read when `--config` is not given and the file exists.
 const DEFAULT_CONFIG: &str = "config/ulp.cfg";
@@ -42,7 +43,8 @@ const MAX_FILES: usize = 10_000;
 pub(crate) const USAGE: &str =
     "phoenix ulp check|report [--config FILE] [--support FILE] [--json] [--lang CODE] <program>...
 phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE] [--lang CODE]
-                [--dir FOLDER] [--time SECONDS] <program> [-- ARGUMENT...]
+                [--dir FOLDER] [--time SECONDS] [--sandbox] [--sandbox-log FILE] <program>
+                [-- ARGUMENT...]
 
   ulp check     read the programs and list what is wrong with their shape, with the line and
                 the column and the codes PHOENIX-ULP-<NNN>: texts and comments that are not
@@ -67,9 +69,13 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 EAGLE .brd or a KiCad .kicad_pcb) and --schematic. --expect FILE compares the
                 output with a file (line ends normalised). Exit code 0 ran and, with --expect,
                 the output is the expected one; 2 the verification did not pass (other output,
-                or exit with a number other than 0); 1 it could not be run. The sandbox in a
-                process of its own is not written yet
-  --dir FOLDER  the one folder where a run may read and write files (run only)
+                or exit with a number other than 0); 1 it could not be run
+  --sandbox     run in a child process with an empty environment and a private folder (the files
+                of --dir are copied in, and the files that are new or changed are copied back
+                after a run that ends with exit code 0 or 2), stopped when it goes over
+                sandbox_wall_ms or the output limit; not an operating system boundary (run only)
+  --sandbox-log FILE  one line of JSON for each sandboxed run, appended to FILE (run only)
+  --dir FOLDER the one folder where a run may read and write files (run only)
   --time N      the clock of a run, in seconds since 1970 UTC (run only)
   --config      the limits of the reader and of the run (default: config/ulp.cfg when it exists)
   --support     the list of allowed names (default: the list that ships with the program,
@@ -84,9 +90,14 @@ enum Mode {
     Check,
     Report,
     Run,
+    /// The child process of `run --sandbox`: the program and the settings come on the standard
+    /// input. Not in the usage text: nobody types it.
+    Child,
 }
 
 struct Options {
+    sandbox: bool,
+    sandbox_log: Option<String>,
     mode: Mode,
     json: bool,
     lang: Lang,
@@ -108,9 +119,13 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
         Some(&"check") => Mode::Check,
         Some(&"report") => Mode::Report,
         Some(&"run") => Mode::Run,
+        Some(&"sandbox-child") => Mode::Child,
         _ => return Err(bad("the first word is `check`, `report` or `run`")),
     };
+    let runlike = matches!(mode, Mode::Run | Mode::Child);
     let mut options = Options {
+        sandbox: false,
+        sandbox_log: None,
         mode,
         json: false,
         lang: Lang::En,
@@ -138,26 +153,30 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
             }
             "--config" => options.config = Some(value("--config needs a file")?),
             "--support" => options.support = Some(value("--support needs a file")?),
-            "--board" if mode == Mode::Run => {
+            "--sandbox" if mode == Mode::Run => options.sandbox = true,
+            "--sandbox-log" if mode == Mode::Run => {
+                options.sandbox_log = Some(value("--sandbox-log needs a file")?);
+            }
+            "--board" if runlike => {
                 options.board = Some(value("--board needs a file")?);
             }
-            "--schematic" if mode == Mode::Run => {
+            "--schematic" if runlike => {
                 options.schematic = Some(value("--schematic needs a file")?);
             }
-            "--dir" if mode == Mode::Run => {
+            "--dir" if runlike => {
                 options.dir = Some(value("--dir needs a folder")?);
             }
-            "--time" if mode == Mode::Run => {
+            "--time" if runlike => {
                 options.time = Some(
                     value("--time needs a number of seconds")?
                         .parse::<i64>()
                         .map_err(|_| bad("--time needs a whole number of seconds"))?,
                 );
             }
-            "--" if mode == Mode::Run => {
+            "--" if runlike => {
                 options.args = iter.by_ref().map(|a| (*a).to_owned()).collect();
             }
-            "--expect" if mode == Mode::Run => {
+            "--expect" if runlike => {
                 options.expect = Some(value("--expect needs a file")?);
             }
             other if other.starts_with("--") => {
@@ -169,7 +188,7 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
     if options.files.is_empty() {
         return Err(bad("give at least one program"));
     }
-    if mode == Mode::Run && options.files.len() != 1 {
+    if runlike && options.files.len() != 1 {
         return Err(bad("`run` takes one program"));
     }
     if options.files.len() > MAX_FILES {
@@ -292,7 +311,7 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, Diag> {
                 text.push_str(&t);
                 values.push(v);
             }
-            Mode::Run => {}
+            Mode::Run | Mode::Child => {}
             Mode::Report => {
                 let report = analyse(path, source, &settings, &support);
                 all_good &= report.verdict == Verdict::Covered;
@@ -310,7 +329,7 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, Diag> {
     if options.json {
         let format = match options.mode {
             Mode::Check => "phoenix-ulp-check/1",
-            Mode::Report | Mode::Run => "phoenix-ulp-reports/1",
+            Mode::Report | Mode::Run | Mode::Child => "phoenix-ulp-reports/1",
         };
         let value = json!({ "format": format, "programs": values });
         text = serde_json::to_string_pretty(&value).unwrap_or_default();
@@ -341,6 +360,47 @@ fn first_difference(a: &str, b: &str) -> usize {
         .unwrap_or_else(|| a.len().min(b.len()))
 }
 
+/// `phoenix ulp run --sandbox`: the program runs in a child process (see `ulp_sandbox`). The exit
+/// code is the one of the child (0, 2 or 1); a stop by the sandbox (time, output, folder, child)
+/// is 1, as every run that cannot be completed.
+fn run_in_sandbox(
+    options: &Options,
+    settings: &UlpSettings,
+    source: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let user_dir = options.dir.as_deref().or(Some(settings.file_dir.as_str()));
+    let log = options
+        .sandbox_log
+        .as_deref()
+        .or(Some(settings.sandbox_log.as_str()));
+    let request = ulp_sandbox::Request {
+        settings,
+        source,
+        program: &options.files[0],
+        board: options.board.as_deref(),
+        schematic: options.schematic.as_deref(),
+        expect: options.expect.as_deref(),
+        user_dir,
+        time: options.time,
+        args: &options.args,
+        lang_tag: options.lang.tag(),
+        log,
+    };
+    match ulp_sandbox::run_sandboxed(&request) {
+        Ok(finished) => {
+            let _ = out.write_all(&finished.stdout);
+            let _ = err.write_all(finished.stderr.as_bytes());
+            finished.code
+        }
+        Err(d) => {
+            let _ = writeln!(err, "error: {}", d.message(options.lang));
+            1
+        }
+    }
+}
+
 /// `phoenix ulp run`: exit code 0 ran (and the output is the expected one), 2 the verification did
 /// not pass, 1 it could not be run.
 fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -349,19 +409,40 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
         let _ = writeln!(err, "error: {}", d.message(lang));
         1
     };
-    let settings = match load_settings(options.config.as_deref()) {
-        Ok(s) => s,
-        Err(d) => return stop(err, &d),
-    };
     let support = match load_support(options.support.as_deref()) {
         Ok(s) => s,
         Err(d) => return stop(err, &d),
     };
     let path = &options.files[0];
-    let source = match read_text_limited(Path::new(path), settings.max_source_bytes) {
-        Ok(text) => text,
-        Err(d) => return stop(err, &d),
+    let (settings, source) = if options.mode == Mode::Child {
+        // the child gets the settings and the program from the parent and opens no file for them
+        let framed =
+            ulp_sandbox::read_frame(std::io::stdin(), UlpSettings::default().max_source_bytes)
+                .and_then(|(text, source)| {
+                    UlpSettings::parse(&text)
+                        .map(|s| (s, source))
+                        .map_err(|mut d| {
+                            d.detail = format!("the settings of the parent: {}", d.detail);
+                            d
+                        })
+                });
+        match framed {
+            Ok(pair) => pair,
+            Err(d) => return stop(err, &d),
+        }
+    } else {
+        let settings = match load_settings(options.config.as_deref()) {
+            Ok(s) => s,
+            Err(d) => return stop(err, &d),
+        };
+        match read_text_limited(Path::new(path), settings.max_source_bytes) {
+            Ok(text) => (settings, text),
+            Err(d) => return stop(err, &d),
+        }
     };
+    if options.sandbox {
+        return run_in_sandbox(options, &settings, &source, out, err);
+    }
     let unreadable = |message: String| Diag::new(INPUT_UNREADABLE, message);
     let mut new_id = match id_source() {
         Ok(source) => source,
@@ -427,7 +508,7 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
 }
 
 pub(crate) fn ulp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let run_mode = args.first() == Some(&"run");
+    let run_mode = matches!(args.first(), Some(&"run" | &"sandbox-child"));
     if args.is_empty() {
         let _ = err.write_all(USAGE.as_bytes());
         return 2;
@@ -441,7 +522,7 @@ pub(crate) fn ulp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
             return if run_mode { 1 } else { code };
         }
     };
-    if options.mode == Mode::Run {
+    if matches!(options.mode, Mode::Run | Mode::Child) {
         return run_program(&options, out, err);
     }
     match run(&options, out) {

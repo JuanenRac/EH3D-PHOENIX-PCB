@@ -100,6 +100,14 @@ pub const RUN_HAS_PROBLEMS: &str = "PHOENIX-ULP-039";
 pub const RUN_FORMAT: &str = "PHOENIX-ULP-040";
 /// The output of the run differs from the expected output.
 pub const RUN_OUTPUT_DIFFERS: &str = "PHOENIX-ULP-041";
+/// A sandboxed run went over its time on the wall clock and the child process was stopped.
+pub const SANDBOX_TIMEOUT: &str = "PHOENIX-ULP-042";
+/// A sandboxed run wrote more than the output limit and the child process was stopped.
+pub const SANDBOX_OUTPUT: &str = "PHOENIX-ULP-043";
+/// The child process of a sandboxed run could not be started or ended in a way it should not.
+pub const SANDBOX_CHILD: &str = "PHOENIX-ULP-044";
+/// The private folder of a sandboxed run goes beyond its limits or holds something it must not.
+pub const SANDBOX_FOLDER: &str = "PHOENIX-ULP-045";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -637,6 +645,58 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "A saída da execução difere da esperada",
         ],
     ),
+    (
+        SANDBOX_TIMEOUT,
+        [
+            "The sandboxed run went over its time and was stopped",
+            "La ejecución aislada superó su tiempo y se detuvo",
+            "Die abgeschottete Ausführung überschritt ihre Zeit und wurde gestoppt",
+            "L'exécution isolée a dépassé son temps et a été arrêtée",
+            "L'esecuzione isolata ha superato il suo tempo ed è stata fermata",
+            "隔離された実行が制限時間を超えたため停止しました",
+            "隔离运行超出时限，已被停止",
+            "A execução isolada excedeu o seu tempo e foi parada",
+        ],
+    ),
+    (
+        SANDBOX_OUTPUT,
+        [
+            "The sandboxed run wrote more than the output limit and was stopped",
+            "La ejecución aislada escribió más que el límite de salida y se detuvo",
+            "Die abgeschottete Ausführung schrieb mehr als die Ausgabegrenze und wurde gestoppt",
+            "L'exécution isolée a écrit plus que la limite de sortie et a été arrêtée",
+            "L'esecuzione isolata ha scritto più del limite di output ed è stata fermata",
+            "隔離された実行が出力の上限を超えて書き込んだため停止しました",
+            "隔离运行写出的内容超过输出上限，已被停止",
+            "A execução isolada escreveu mais do que o limite de saída e foi parada",
+        ],
+    ),
+    (
+        SANDBOX_CHILD,
+        [
+            "The process of the sandboxed run could not be started or ended in a way it should not",
+            "El proceso de la ejecución aislada no pudo arrancar o terminó de una forma que no debía",
+            "Der Prozess der abgeschotteten Ausführung ließ sich nicht starten oder endete auf unzulässige Weise",
+            "Le processus de l'exécution isolée n'a pas pu démarrer ou s'est terminé de façon anormale",
+            "Il processo dell'esecuzione isolata non è partito o è terminato in modo anomalo",
+            "隔離された実行のプロセスを起動できないか、異常な形で終了しました",
+            "隔离运行的进程无法启动，或以不应有的方式结束",
+            "O processo da execução isolada não pôde arrancar ou terminou de forma anómala",
+        ],
+    ),
+    (
+        SANDBOX_FOLDER,
+        [
+            "The private folder of the sandboxed run goes beyond its limits or holds something it must not",
+            "La carpeta privada de la ejecución aislada supera sus límites o contiene algo que no debe",
+            "Der private Ordner der abgeschotteten Ausführung überschreitet seine Grenzen oder enthält Unzulässiges",
+            "Le dossier privé de l'exécution isolée dépasse ses limites ou contient ce qu'il ne doit pas",
+            "La cartella privata dell'esecuzione isolata supera i suoi limiti o contiene ciò che non deve",
+            "隔離された実行の専用フォルダが上限を超えているか、許されないものを含んでいます",
+            "隔离运行的专用文件夹超出限制，或含有不允许的内容",
+            "A pasta privada da execução isolada excede os seus limites ou contém algo que não deve",
+        ],
+    ),
 ];
 
 /// The title of a code in a language; the code itself when it is not registered.
@@ -734,7 +794,7 @@ mod tests {
                 assert!(!text.is_empty(), "{code} column {column}");
             }
         }
-        assert_eq!(TITLES.len(), 41);
+        assert_eq!(TITLES.len(), 45);
     }
 
     #[test]

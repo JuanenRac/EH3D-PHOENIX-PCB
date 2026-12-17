@@ -122,6 +122,7 @@ mod stencil;
 mod testpoints;
 mod thermal;
 mod ulp;
+mod ulp_sandbox;
 mod view;
 pub mod window_args;
 #[cfg(feature = "gui")]

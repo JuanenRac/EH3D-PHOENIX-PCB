@@ -1145,6 +1145,10 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ULP-039 | The program has problems of reading and was not run | error: a program with any problem of `phoenix ulp check`; the first problem is in the detail |
 | PHOENIX-ULP-040 | A format text is not valid for its arguments | error: `printf` or `sprintf` with a conversion that does not match its argument, too few arguments or a conversion that is not known |
 | PHOENIX-ULP-041 | The output of the run differs from the expected output | verification not passed: `phoenix ulp run --expect FILE` found other bytes than the file (exit code 2) |
+| PHOENIX-ULP-042 | The sandboxed run went over its time and was stopped | error: `phoenix ulp run --sandbox` took longer than `sandbox_wall_ms` on the wall clock; the child process was killed |
+| PHOENIX-ULP-043 | The sandboxed run wrote more than the output limit and was stopped | error: the child process of `--sandbox` wrote more than `max_output_bytes` (plus a margin for its own messages); it was killed |
+| PHOENIX-ULP-044 | The process of the sandboxed run could not be started or ended in a way it should not | error: the child could not be started, ended without an exit code, or gave an answer the command does not know |
+| PHOENIX-ULP-045 | The private folder of the sandboxed run goes beyond its limits or holds something it must not | error: more than `max_files` files, a file over `max_file_bytes`, more than `sandbox_folder_bytes` in all, or a link, a folder or a name that is not plain, when files are copied in or out of the private folder |
 
 ## Server mode (`eh3d-phoenix-server`, `src/codes.rs`)
 
