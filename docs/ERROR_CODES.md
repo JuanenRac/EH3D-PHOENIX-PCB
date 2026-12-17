@@ -1673,6 +1673,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLEX-022 | A command option is not valid | an option that the command does not know or needs a value for, an unknown conversion, a number of input files other than the command takes |
 | PHOENIX-EAGLEX-023 | The output file exists or cannot be written | `--out` names a file that exists (an existing file is never replaced) or cannot be created |
 | PHOENIX-EAGLEX-024 | Input file cannot be read | an input file that cannot be opened, is larger than 256 MiB, or a rule file that is not valid |
+| PHOENIX-EAGLEX-025 | Project file is not valid | a `.epf` file with no `[Eagle]` section, a section that is not closed, a line that is not `key=value`, a value with a bad quote, an entry before the first section, or one over the limits (8 MiB, 200000 lines) |
+| PHOENIX-EAGLEX-026 | Design block is not valid | a `.dbl` file whose root is not `eagle`, that has no `designblock`, no `drawings`, no `drawing`, or more than 256 drawings |
 
 The same titles in the eight languages of the suite (English, Spanish, German, French, Italian, Japanese, Chinese and European Portuguese), as the program prints them:
 
@@ -1702,6 +1704,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLEX-022 | A command option is not valid | Una opción del comando no es válida | Eine Befehlsoption ist ungültig | Une option de la commande n'est pas valide | Un'opzione del comando non è valida | コマンドのオプションが無効です | 命令选项无效 | Uma opção do comando não é válida |
 | PHOENIX-EAGLEX-023 | The output file exists or cannot be written | El fichero de salida existe o no se puede escribir | Die Ausgabedatei existiert oder kann nicht geschrieben werden | Le fichier de sortie existe ou ne peut pas être écrit | Il file di uscita esiste o non può essere scritto | 出力ファイルが既に存在するか、書き込めません | 输出文件已存在或无法写入 | O ficheiro de saída existe ou não pode ser escrito |
 | PHOENIX-EAGLEX-024 | Input file cannot be read | No se puede leer el fichero de entrada | Die Eingabedatei kann nicht gelesen werden | Le fichier d'entrée ne peut pas être lu | Il file di ingresso non può essere letto | 入力ファイルを読み取れません | 无法读取输入文件 | Não é possível ler o ficheiro de entrada |
+| PHOENIX-EAGLEX-025 | Project file is not valid | El fichero de proyecto no es válido | Die Projektdatei ist ungültig | Le fichier de projet n'est pas valide | Il file di progetto non è valido | プロジェクトファイルが無効です | 项目文件无效 | O ficheiro de projeto não é válido |
+| PHOENIX-EAGLEX-026 | Design block is not valid | El bloque de diseño no es válido | Der Entwurfsblock ist ungültig | Le bloc de conception n'est pas valide | Il blocco di progetto non è valido | デザインブロックが無効です | 设计块无效 | O bloco de projeto não é válido |
 
 ## Checks on files and paths (`eh3d-phoenix-cli`, `src/sec_codes.rs`)
 

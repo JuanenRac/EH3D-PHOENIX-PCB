@@ -18,13 +18,14 @@ use std::path::Path;
 
 use eh3d_phoenix_eagle::xml::{parse, Limits};
 use eh3d_phoenix_eagle_deep::codes::{
-    INPUT_UNREADABLE, NOT_EAGLE_FILE, OPTION_INVALID, OUTPUT_FAILED,
+    INPUT_UNREADABLE, NOT_EAGLE_FILE, OPTION_INVALID, OUTPUT_FAILED, PROJECT_INVALID,
 };
 use eh3d_phoenix_eagle_deep::dru::DruFile;
 use eh3d_phoenix_eagle_deep::{
     cam_to_profile, check_eagle, decode_text, dru_to_rules, lines, read_layers, read_variants,
     rule_file_to_dru, standard_table, CamJob, DeepError, Finding, LayerMap, Severity, VariantView,
 };
+use eh3d_phoenix_eagle_deep::{DesignBlock, Epf};
 use eh3d_phoenix_rules::{Lang, RuleFile};
 
 /// The layer map that is read when `--layers` is not given and the file exists.
@@ -41,6 +42,8 @@ phoenix eagle-convert cam-to-profile [--name NAME] [--layers FILE] [--out FILE] 
 phoenix eagle-convert layers [--layers FILE] [--lang CODE] [file.brd|file.sch|file.lbr]
 phoenix eagle-convert variants [--variant NAME] [--lang CODE] <file.brd|file.sch>
 phoenix eagle-convert xml [--out FILE.brd] [--lang CODE] <binary-board.brd>
+phoenix eagle-convert project [--lang CODE] <file.epf>
+phoenix eagle-convert design-block [--out BASE] [--lang CODE] <file.dbl>
 
   eagle-check   reads an EAGLE file and tells what a rewrite keeps: it writes the XML tree and reads
                 it again to prove that nothing changes, and it names (with the codes
@@ -63,6 +66,13 @@ phoenix eagle-convert xml [--out FILE.brd] [--lang CODE] <binary-board.brd>
                 with the report of what was not read as it is (binary schematics are not read)
   eagle-convert variants       the variants and attributes of a schematic or board; with --variant the
                 parts that are not fitted in it and the values it changes
+  eagle-convert project        a project file (.epf) of EAGLE: the version, the libraries the
+                project used, the files its editors have open and its windows
+  eagle-convert design-block   a design block (.dbl): its description, attributes and the parts,
+                sheets, elements and signals of each drawing; with --out BASE each schematic is
+                written as BASE.sch and each board as BASE.brd (BASE_2.sch ... for the next
+                drawings), as ordinary files that the other commands read; a file that exists is
+                never replaced
   --layers      the roles of the user layers (default: config/eagle_layers.cfg when it exists)
   --name        the name of the rule set or of the export profile
   --out         write the result to a new file (an existing file is never replaced); without it the
@@ -280,6 +290,8 @@ pub(crate) fn eagle_convert_command(
         "dru-to-rules" => dru_to_rules_command(&o),
         "rules-to-dru" => rules_to_dru_command(&o),
         "cam-to-profile" => cam_command(&o),
+        "project" => project_command(&o),
+        "design-block" => return design_block_command(&o, out, err),
         "layers" => layers_command(&o),
         "variants" => variants_command(&o),
         other => Err(DeepError::new(
@@ -382,6 +394,64 @@ fn cam_command(o: &Options) -> Done {
     let name = o.name.clone().unwrap_or_else(|| "from-cam".to_owned());
     let done = cam_to_profile(&job, &name, &map);
     Ok((done.profile_json, done.findings))
+}
+
+fn project_command(o: &Options) -> Done {
+    let epf = Epf::parse(&read_input(one_file(o)?)?)?;
+    let findings = epf
+        .missing_windows()
+        .iter()
+        .map(|name| {
+            Finding::new(
+                PROJECT_INVALID,
+                Severity::Warning,
+                Some(name),
+                "the desktop names a window that has no section",
+            )
+        })
+        .collect();
+    Ok((epf.to_text(), findings))
+}
+
+/// `eagle-convert design-block`: the report, and with `--out` the ordinary files of each drawing.
+fn design_block_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let block = one_file(o)
+        .and_then(read_input)
+        .and_then(|text| DesignBlock::parse(&text));
+    let block = match block {
+        Ok(block) => block,
+        Err(error) => return fail(err, &error, o.lang),
+    };
+    let _ = out.write_all(block.to_text().as_bytes());
+    let Some(base) = &o.out else {
+        return 0;
+    };
+    // everything is made before anything is written, so that a refusal leaves no half set
+    let mut files: Vec<(String, String)> = Vec::new();
+    for index in 0..block.drawings.len() {
+        let suffix = if index == 0 {
+            String::new()
+        } else {
+            format!("_{}", index + 1)
+        };
+        if let Some(text) = block.schematic_file(index) {
+            files.push((format!("{base}{suffix}.sch"), text));
+        }
+        if let Some(text) = block.board_file(index) {
+            files.push((format!("{base}{suffix}.brd"), text));
+        }
+    }
+    if let Some((path, _)) = files.iter().find(|(p, _)| Path::new(p).exists()) {
+        let error = DeepError::new(OUTPUT_FAILED, format!("{path} exists"));
+        return fail(err, &error, o.lang);
+    }
+    for (path, text) in &files {
+        if let Err(error) = write_new(path, text) {
+            return fail(err, &error, o.lang);
+        }
+        let _ = writeln!(out, "written: {path}");
+    }
+    0
 }
 
 fn layers_command(o: &Options) -> Done {

@@ -11,6 +11,8 @@
 //!   side;
 //! * [`cam`]: the CAM jobs (`.cam`) in their three forms, turned into an export profile with a
 //!   finding for every option, layer and device that the profile does not respect;
+//! * [`epf`] and [`dbl`]: the project files (`.epf`) and the design blocks (`.dbl`), read, counted
+//!   and, for a block, split into the ordinary schematic and board files it is made of;
 //! * [`variants`]: the attributes of parts and the assembly variants, resolved into a view that
 //!   the bill of materials and the placement file use;
 //! * [`layers`]: the table of the standard layers, the map of the user layers that
@@ -31,16 +33,20 @@
 pub mod cam;
 pub mod check;
 pub mod codes;
+pub mod dbl;
 pub mod dru;
 pub mod entities;
+pub mod epf;
 pub mod layers;
 pub mod variants;
 
 pub use cam::{cam_to_profile, CamConversion, CamJob};
 pub use check::{check_eagle, EagleCheck};
 pub use codes::{lines, title, DeepError, Finding, Severity, TITLES};
+pub use dbl::{BlockDrawing, DesignBlock};
 pub use dru::{dru_to_rules, rule_file_to_dru, rules_to_dru, DruFile, DruToRules, RulesToDru};
 pub use entities::{read_entities, Entities};
+pub use epf::{Epf, EpfWindow};
 pub use layers::{read_layers, resolve, standard_table, FileLayers, LayerMap, LayerRole};
 pub use variants::{
     apply_to_board, read_variants, write_variants, Applied, VariantSet, VariantView,
