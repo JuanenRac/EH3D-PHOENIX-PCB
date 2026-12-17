@@ -21,11 +21,12 @@
 //!
 //! Buses: a label that names a bus (`D[0..7]`, `USB{DP DM}`) becomes a bus of the sheet, expanded to
 //! its members, and a bus entry whose far end meets a net label (or a wire that ends at one) with
-//! the name of a member becomes an entry of that bus. The drawing of the bus itself (its wires) is
-//! not kept, and an entry with no member label at its end is reported.
+//! the name of a member becomes an entry of that bus. The line of the bus (its `bus` element) is kept
+//! as the path of the bus when the label sits on it; the pieces before the label are counted, and an
+//! entry with no member label at its end is reported.
 //!
-//! Not kept: the drawing of symbols and texts, graphic lines, rectangles, images, the wires of
-//! buses, no-connect flags, the fields other than the reference, the value and the footprint, and the sheet
+//! Not kept: the drawing of symbols and texts, graphic lines, rectangles, images,
+//! no-connect flags, the fields other than the reference, the value and the footprint, and the sheet
 //! properties other than the name, the file and the paper size. A part that is drawn as several
 //! units becomes one part whose symbol holds the pins of all its units, placed relative to the
 //! first unit. A symbol that is mirrored gets a mirrored copy of its symbol. A rotation that is not
@@ -125,6 +126,8 @@ struct Parsed {
     bus_labels: Vec<RawLabel>,
     /// The two ends of each bus entry: where it is placed and where it ends.
     bus_entries: Vec<(P, P)>,
+    /// The line of each `bus` of the drawing, as the points it goes through.
+    bus_lines: Vec<Vec<P>>,
     sheets: Vec<RawSheetRef>,
     references: BTreeMap<String, String>,
 }
@@ -386,6 +389,21 @@ fn parse_sheet(root: &Node, ctx: &mut Ctx) -> Parsed {
                         }
                     }
                     _ => ctx.invalid(child, "bus entry", "position or size is not two numbers"),
+                }
+            }
+            "bus" => {
+                if p.bus_lines.len() >= max {
+                    ctx.ignore("bus (over max_items)");
+                    continue;
+                }
+                let points: Vec<P> = child
+                    .child("pts")
+                    .map(|pts| pts.children("xy").filter_map(xy_args).collect())
+                    .unwrap_or_default();
+                if points.len() < 2 {
+                    ctx.invalid(child, "bus", "fewer than two usable points");
+                } else {
+                    p.bus_lines.push(points);
                 }
             }
             "no_connect" => ctx.lose("no-connect flags", 1),
@@ -775,6 +793,37 @@ impl<'a> MemberLabels<'a> {
     }
 }
 
+/// Whether `p` lies on the straight piece from `a` to `b`, ends included.
+fn on_piece(p: P, a: P, b: P) -> bool {
+    let cross = i128::from(b.0 - a.0) * i128::from(p.1 - a.1)
+        - i128::from(b.1 - a.1) * i128::from(p.0 - a.0);
+    cross == 0
+        && (a.0.min(b.0)..=a.0.max(b.0)).contains(&p.0)
+        && (a.1.min(b.1)..=a.1.max(b.1)).contains(&p.1)
+}
+
+/// The points the line of a bus goes through after its label, and how many pieces of the line lie
+/// before the label (and so are not kept). The line is the first `bus` of the sheet that the label
+/// sits on; a label at the last point of the line reads it backwards.
+fn bus_path(lines: &[Vec<P>], label: P) -> Option<(Vec<P>, usize)> {
+    for points in lines {
+        let last = points.len() - 1;
+        if points[0] == label {
+            return Some((points[1..].to_vec(), 0));
+        }
+        if points[last] == label {
+            return Some((points[..last].iter().rev().copied().collect(), 0));
+        }
+        if let Some(i) = points.iter().position(|p| *p == label) {
+            return Some((points[i + 1..].to_vec(), i));
+        }
+        if let Some(i) = (0..last).find(|i| on_piece(label, points[*i], points[*i + 1])) {
+            return Some((points[i + 1..].to_vec(), i + 1));
+        }
+    }
+    None
+}
+
 /// The buses of a sheet: a bus for each label that names one and can be expanded, and an entry
 /// for each bus entry whose end has the label of a member of one of them.
 fn add_buses(st: &mut State, ctx: &mut Ctx, parsed: &Parsed, sheet: Id) {
@@ -786,13 +835,23 @@ fn add_buses(st: &mut State, ctx: &mut Ctx, parsed: &Parsed, sheet: Id) {
         ) {
             (Some(at), Ok(members)) => {
                 let id = ctx.id();
+                // the line the label sits on; a point that cannot be put in the model ends it
+                let (points, before) = bus_path(&parsed.bus_lines, label.at).unwrap_or_default();
+                let path: Vec<Point> = points.iter().map_while(|p| to_model(*p)).collect();
+                if path.len() < points.len() {
+                    ctx.lose("bus line points outside the range of the model", 1);
+                }
+                if before > 0 {
+                    ctx.lose("pieces of a bus line before its label", before);
+                }
+                st.schematic.bus_join = Some(eh3d_phoenix_schematic::BusJoin::Pins);
                 st.schematic.buses.insert(
                     id,
                     Bus {
                         sheet,
                         at,
                         spec: label.text.clone(),
-                        path: Vec::new(),
+                        path,
                     },
                 );
                 buses.push((id, members));
@@ -800,6 +859,19 @@ fn add_buses(st: &mut State, ctx: &mut Ctx, parsed: &Parsed, sheet: Id) {
             }
             _ => ctx.lose("bus labels that cannot be expanded", 1),
         }
+    }
+    let unlabelled = parsed
+        .bus_lines
+        .iter()
+        .filter(|line| {
+            !parsed
+                .bus_labels
+                .iter()
+                .any(|l| bus_path(std::slice::from_ref(*line), l.at).is_some())
+        })
+        .count();
+    if unlabelled > 0 {
+        ctx.lose("bus lines with no bus label", unlabelled);
     }
     let labels = MemberLabels::new(parsed);
     // the first bus that has each member
@@ -1498,7 +1570,10 @@ pub(crate) mod tests {
         assert_eq!(q(&r.quality.kept, "parts"), Some(3));
         assert_eq!(q(&r.quality.kept, "nets"), Some(3));
         assert_eq!(q(&r.quality.dropped, "no-connect flags"), Some(1));
-        assert_eq!(q(&r.quality.dropped, "`bus` elements"), Some(1));
+        assert_eq!(
+            q(&r.quality.dropped, "bus lines with no bus label"),
+            Some(1)
+        );
         assert!(r
             .diagnostics
             .iter()
@@ -1799,6 +1874,48 @@ pub(crate) mod tests {
             .find(|i| i.category == "buses")
             .map(|i| i.count);
         assert_eq!(kept, Some(1));
+    }
+
+    #[test]
+    fn the_line_of_a_bus_is_kept_as_its_path_from_the_label() {
+        // a label at the first point, one at the last point (read backwards), one in the middle of
+        // a piece (the piece before it is lost and counted), and a line that no label sits on
+        let text = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (paper "A4")
+  {LIBS}
+  (bus (pts (xy 50 20) (xy 50 60) (xy 80 60)) (stroke (width 0) (type default)) (uuid "b1"))
+  (label "A[0..1]" (at 50 20 0) (effects (font (size 1.27 1.27))) (uuid "l1"))
+  (bus (pts (xy 10 10) (xy 10 30)) (stroke (width 0) (type default)) (uuid "b2"))
+  (label "B[0..1]" (at 10 30 0) (effects (font (size 1.27 1.27))) (uuid "l2"))
+  (bus (pts (xy 20 80) (xy 20 100) (xy 40 100)) (stroke (width 0) (type default)) (uuid "b3"))
+  (label "C[0..1]" (at 20 90 0) (effects (font (size 1.27 1.27))) (uuid "l3"))
+  (bus (pts (xy 90 90) (xy 95 90)) (stroke (width 0) (type default)) (uuid "b4"))
+  {a})"#,
+            a = placed_symbol("Device:R", "R1", "1k", "100 50 0", ""),
+        );
+        let r = read(&text);
+        let s = &r.schematic;
+        let p = |x: i64, y: i64| to_model((x * 1_000_000, y * 1_000_000)).unwrap();
+        let path_of = |spec: &str| {
+            s.buses
+                .values()
+                .find(|b| b.spec == spec)
+                .map(|b| b.path.clone())
+                .unwrap()
+        };
+        assert_eq!(path_of("A[0..1]"), vec![p(50, 60), p(80, 60)]);
+        assert_eq!(path_of("B[0..1]"), vec![p(10, 10)]);
+        assert_eq!(path_of("C[0..1]"), vec![p(20, 100), p(40, 100)]);
+        let count = |name: &str| {
+            r.quality
+                .dropped
+                .iter()
+                .find(|i| i.category == name)
+                .map(|i| i.count)
+        };
+        assert_eq!(count("pieces of a bus line before its label"), Some(1));
+        assert_eq!(count("bus lines with no bus label"), Some(1));
+        assert_eq!(s.bus_join, Some(eh3d_phoenix_schematic::BusJoin::Pins));
     }
 
     #[test]

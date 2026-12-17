@@ -202,6 +202,29 @@ pub struct BusAlias {
     pub members: Vec<String>,
 }
 
+/// How the members of a bus join between sheets. It follows the format the schematic came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BusJoin {
+    /// KiCad: a member joins across a sheet symbol only when the pin of the symbol and the port of
+    /// the sheet it shows are named as a bus; members with the same name on other sheets are other
+    /// nets.
+    Pins,
+    /// EAGLE: a bus has the same name and the same members on every sheet, so the nets of its
+    /// members are one net on all of them.
+    Name,
+}
+
+impl BusJoin {
+    /// The word of the settings file.
+    pub fn word(self) -> &'static str {
+        match self {
+            BusJoin::Pins => "pins",
+            BusJoin::Name => "name",
+        }
+    }
+}
+
 /// Why a bus name could not be expanded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecError {

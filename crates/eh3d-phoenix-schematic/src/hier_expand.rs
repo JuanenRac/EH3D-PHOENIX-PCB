@@ -18,6 +18,10 @@
 //! * a net label is local to its instance (the net is named `/U1/NAME`; on a top sheet `/NAME`)
 //!   unless its name is global in the settings or it is a power port, which is always global; with
 //!   `local_labels = false` every label is global;
+//! * the members of a bus join between sheets by the rule of the format the schematic came from
+//!   (`BusJoin`, or `bus_join` in the settings): by pins (KiCad), a member joins the net of the
+//!   same member on the sheet it is shown on when the pin of the sheet symbol and the port of the
+//!   sheet are named as the bus; by name (EAGLE), the members of every bus are global nets;
 //! * a pin of a sheet symbol and the port of the same name on the sheet it shows are one
 //!   connection: both get the same hidden label, so the nets on the two sides are one net;
 //! * the name of a net is the shallowest name that a label or a power port gives it; a net that
@@ -34,6 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Diagnostic, Severity};
 
+use crate::bus::{expand_spec, BusJoin};
 use crate::draw::{Sheet, Wire};
 use crate::edit::{EditError, IdSource};
 use crate::hier::{hier_diagnostic, HierConfig, Hierarchy, RefdesStyle, REFDES_REPEATED};
@@ -96,6 +101,71 @@ fn scoped(cfg: &HierConfig, instance: &str, name: &str) -> String {
     }
 }
 
+/// The names the members of the buses take in each instance, by the rule of the format of the
+/// schematic (`BusJoin`).
+struct BusNames {
+    /// The members that every instance shares under their own name (the rule by name).
+    global: BTreeSet<String>,
+    /// For each instance, the members that a pin of a sheet symbol and the port of the sheet it
+    /// shows carry from the sheet above, with the name they have there (the rule by pins).
+    carried: Vec<BTreeMap<String, String>>,
+}
+
+impl BusNames {
+    fn new(s: &Schematic, cfg: &HierConfig, hierarchy: &Hierarchy) -> BusNames {
+        let join = cfg.bus_join.or(s.bus_join).unwrap_or(BusJoin::Pins);
+        let aliases = s.alias_map();
+        let mut global = BTreeSet::new();
+        let mut carried: Vec<BTreeMap<String, String>> =
+            vec![BTreeMap::new(); hierarchy.instances.len()];
+        if join == BusJoin::Name {
+            for bus in s.buses.values() {
+                if let Ok(members) = expand_spec(&bus.spec, &aliases) {
+                    global.extend(members);
+                }
+            }
+            return BusNames { global, carried };
+        }
+        for (idx, inst) in hierarchy.instances.iter().enumerate() {
+            let (Some(parent), Some(block)) = (inst.parent, inst.block) else {
+                continue;
+            };
+            let parent_name = &hierarchy.instances[parent].name;
+            for pin in s.hier_pins.values().filter(|p| p.block == block) {
+                let on_both_sides = s
+                    .sheet_ports
+                    .values()
+                    .any(|p| p.sheet == inst.sheet && p.name == pin.name);
+                if !on_both_sides {
+                    continue;
+                }
+                let Ok(members) = expand_spec(&pin.name, &aliases) else {
+                    continue;
+                };
+                for member in members {
+                    let above = carried[parent]
+                        .get(&member)
+                        .cloned()
+                        .unwrap_or_else(|| scoped(cfg, parent_name, &member));
+                    carried[idx].insert(member, above);
+                }
+            }
+        }
+        BusNames { global, carried }
+    }
+
+    /// The name of the net a label or a member has in an instance.
+    fn name(&self, cfg: &HierConfig, idx: usize, instance: &str, name: &str) -> String {
+        if self.global.contains(name) {
+            return name.to_owned();
+        }
+        match self.carried[idx].get(name) {
+            Some(above) => above.clone(),
+            None => scoped(cfg, instance, name),
+        }
+    }
+}
+
 impl Schematic {
     /// Draws out the hierarchy. See the module for the rules.
     pub fn expand(&self, cfg: &HierConfig) -> Result<Expanded, EditError> {
@@ -139,6 +209,7 @@ impl Schematic {
 
         let first_top = hierarchy.instances.iter().position(|i| i.parent.is_none());
         let entry_marks = self.bus_entry_marks();
+        let bus_names = BusNames::new(self, cfg, &hierarchy);
         let mut part_map: Vec<BTreeMap<Id, Id>> = vec![BTreeMap::new(); count];
         let mut origin: BTreeMap<Id, (usize, Id)> = BTreeMap::new();
         let mut designators: BTreeMap<String, String> = BTreeMap::new();
@@ -194,7 +265,7 @@ impl Schematic {
                     NetLabel {
                         sheet,
                         at: label.at,
-                        name: scoped(cfg, &inst.name, &label.name),
+                        name: bus_names.name(cfg, idx, &inst.name, &label.name),
                     },
                 );
             }
@@ -219,7 +290,7 @@ impl Schematic {
                     NetLabel {
                         sheet,
                         at: *at,
-                        name: scoped(cfg, &inst.name, member),
+                        name: bus_names.name(cfg, idx, &inst.name, member),
                     },
                 );
             }

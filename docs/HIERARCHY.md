@@ -41,6 +41,8 @@ All are `EditOp` variants of `eh3d-phoenix-schematic`: all or nothing, one step 
 
 `PHOENIX-HIER-001` to `009` (`docs/ERROR_CODES.md`, with the titles in the eight languages): a symbol, pin or port that refers to something that does not exist, a sheet that holds itself, a symbol with a name that cannot be used, a pin with no port and a port with no pin, a pin or port name used twice, a reference that repeats after the expansion, a hierarchy too deep or with too many instances, and a pin and a port with directions that do not fit. `Schematic::validate` runs them.
 
+The members of a bus join between sheets by the rule of the format (`bus_join` in `config/hierarchy.cfg`: `auto` follows the format of the file, `pins` or `name` forces one); see `docs/BUSES.md`.
+
 ## Readers
 
 * **KiCad** (`docs/KICAD_IMPORT.md`): a `sheet` of a `.kicad_sch` file becomes a symbol (its name, corner and size, and a pin for each pin of the symbol with the shape as direction), the file it names becomes the sheet it shows, and each hierarchical label of that file becomes a port. The reader still computes the nets of the whole design as before; the sheet of a file shown twice is read twice, one sheet for each symbol.

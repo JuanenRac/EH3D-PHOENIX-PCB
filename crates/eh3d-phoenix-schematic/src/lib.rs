@@ -48,7 +48,7 @@ mod nets;
 #[cfg(test)]
 pub(crate) mod sample;
 
-pub use bus::{expand_spec, Bus, BusAlias, BusEntry, SpecError};
+pub use bus::{expand_spec, Bus, BusAlias, BusEntry, BusJoin, SpecError};
 pub use draw::{Drawn, Placement, Sheet, Wire};
 pub use edit::{
     orthogonal_path, Applied, Clip, ClipMark, ClipPart, EditError, EditOp, Editor, IdSource, Item,
