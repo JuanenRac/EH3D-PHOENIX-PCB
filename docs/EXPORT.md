@@ -55,6 +55,17 @@ Units are millimetres and the style is chosen in the profile: a decimal point wi
 
 A drilled pad is plated when its field `plated` is true (the default) and its pad appears on a copper layer; a hole that is not plated has no copper at all in the Gerber files, only its opening in the mask. A via is a through hole in the plated file when it joins the first and the last layer of the stack-up, or when the board has no stack-up; a blind via (one end on an outer layer) and a buried via (both ends on inner layers) go to the file of their pair of layers. With `drill.oblong_as_slot` a drilled oblong pad is written as a slot (`G85`) of the tool of its drill: the slot is as long as the pad is long in proportion to the drill (long side times drill over short side, rounded down to a nanometre), centred on the pad and along its long side, at the angle of the pad on the board, any angle. Without the option an oblong pad is a round hole (`PHOENIX-EXPORT-006`). A pad whose design says what its hole is (`slot` in the model) does not depend on the option: a slot is routed with the tool of its width between the centres of its two ends, and a hole that is said to be round stays round (the `long` pads of EAGLE).
 
+## Back drilling
+
+`eh3d_phoenix_export::backdrill` plans and writes the back drills of the through vias of the nets that `config/backdrill.cfg` lists (`nets`; none is listed in the file that comes with the program, so nothing is planned by default). A through via joins only the layers where a track, a pad or a pour of its net touches it; the part of the barrel beyond the deepest of them, on each side, is a stub. A back drill is a second hole, wider by `oversize_nm`, made from the surface on the side of the stub down to `residual_nm` before the centre of that layer.
+
+* The board model holds no thicknesses, so the settings give `board_thickness_nm` and `copper_z_nm` (the depth of the centre of each copper layer from the top surface, in the order of the stack). With nets listed and a stack that these do not describe, nothing is planned and `PHOENIX-EXPORT-031` says so.
+* A stub shorter than `min_stub_nm` is left as it is; the stub that is left is `residual_nm` plus `depth_tolerance_nm`, and `PHOENIX-EXPORT-032` tells when it is longer than `max_stub_after_nm` (0 does not judge it).
+* Copper of another net on a layer that the drill passes, closer than the radius of the drill plus `clearance_nm`, stops that hole (`PHOENIX-EXPORT-033`, an error).
+* `files` writes one Excellon file for each side and depth, with the tools in rising diameter and the holes by Y and X, so the same plan gives the same bytes. The depth is a comment of the file: a controlled-depth hole is taken in the way that each maker says, and there is no standard file function for it, so the syntax is to be confirmed with the maker before a board is ordered.
+
+It is a prototype tried on boards made by hand only. The command line and the export profiles do not call it yet, blind and buried vias are not back drilled, the barrel of a via is not cut at the stop of the drill in the checks of the rules, and no file has been taken by a maker.
+
 ## Placement and bill of materials
 
 Both are plain text with one line per part or group, in the natural order of the designators (`R2` before `R10`), lines ending in a line feed. A field with the delimiter, a quote, or a space at either end is quoted; a line break inside a field becomes a space.

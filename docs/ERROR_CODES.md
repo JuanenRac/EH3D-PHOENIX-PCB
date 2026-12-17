@@ -164,6 +164,9 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-028 | Pour not searched for cut off copper | with `gerber.zone_cut_island_removal` on, a pour would be cut into more pieces than the search takes: it is written as it is (warning) |
 | PHOENIX-EXPORT-029 | Merged layers clear each other | several layers were asked for one file (a section of an output job that names several layers) and more than one of them clears copper (a pour with a keep-away): the clearing of one would erase the others, so the file is not written |
 | PHOENIX-EXPORT-030 | Layers written into one file | several layers were written into one file: it has the format and the attributes of the first layer and no file function of its own (information) |
+| PHOENIX-EXPORT-031 | Back drill not planned: stack not described | `eh3d_phoenix_export::backdrill::plan`: nets are listed in `config/backdrill.cfg` but the settings do not give one depth for each copper layer of the board (`copper_z_nm`) or its thickness, or the board has fewer than three copper layers; nothing is planned (warning) |
+| PHOENIX-EXPORT-032 | Back drill leaves a longer stub than allowed | the stub left by a back drill (`residual_nm` plus `depth_tolerance_nm`) is longer than `max_stub_after_nm`; the hole is still planned (warning) |
+| PHOENIX-EXPORT-033 | Back drill would cut copper of another net | copper of another net on a layer the back drill passes is closer to the drill than its radius plus `clearance_nm`; no hole is planned for that side of that via (error) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 

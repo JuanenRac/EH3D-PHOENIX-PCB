@@ -73,7 +73,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 30] = [
+pub const TITLES: [(&str, [&str; 8]); 33] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -464,8 +464,46 @@ pub const TITLES: [(&str, [&str; 8]); 30] = [
             "Camadas escritas num só ficheiro",
         ],
     ),
+    (
+        "PHOENIX-EXPORT-031",
+        [
+            "Back drill not planned: stack not described",
+            "Taladro posterior no planificado: pila no descrita",
+            "Rückbohrung nicht geplant: Lagenaufbau nicht beschrieben",
+            "Contre-perçage non prévu : empilage non décrit",
+            "Foratura posteriore non pianificata: stack non descritto",
+            "バックドリルは計画されません：積層が記述されていません",
+            "未规划背钻：未描述叠层",
+            "Furação posterior não planeada: empilhamento não descrito",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-032",
+        [
+            "Back drill leaves a longer stub than allowed",
+            "El taladro posterior deja un muñón más largo del permitido",
+            "Die Rückbohrung lässt einen längeren Stumpf als erlaubt",
+            "Le contre-perçage laisse un tronçon plus long que permis",
+            "La foratura posteriore lascia un moncone più lungo del consentito",
+            "バックドリルが許容より長いスタブを残します",
+            "背钻留下的残桩超过允许值",
+            "A furação posterior deixa um cotoco mais longo do que o permitido",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-033",
+        [
+            "Back drill would cut copper of another net",
+            "El taladro posterior cortaría cobre de otra red",
+            "Die Rückbohrung würde Kupfer eines anderen Netzes schneiden",
+            "Le contre-perçage couperait du cuivre d'un autre réseau",
+            "La foratura posteriore taglierebbe rame di un'altra rete",
+            "バックドリルが別のネットの銅を切断します",
+            "背钻会切断另一网络的铜",
+            "A furação posterior cortaria cobre de outra rede",
+        ],
+    ),
 ];
-
 /// The title of `code` in `lang`, or `"?"` for a code this crate does not have.
 pub fn title(code: &str, lang: Lang) -> &'static str {
     TITLES
