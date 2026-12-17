@@ -38,6 +38,7 @@ pub mod dru;
 pub mod entities;
 pub mod epf;
 pub mod layers;
+pub mod relink;
 pub mod variants;
 
 pub use cam::{cam_to_profile, CamConversion, CamJob};
@@ -48,6 +49,7 @@ pub use dru::{dru_to_rules, rule_file_to_dru, rules_to_dru, DruFile, DruToRules,
 pub use entities::{read_entities, Entities};
 pub use epf::{Epf, EpfWindow};
 pub use layers::{read_layers, resolve, standard_table, FileLayers, LayerMap, LayerRole};
+pub use relink::{relink, RelinkItem, RelinkKind, Relinked};
 pub use variants::{
     apply_to_board, read_variants, write_variants, Applied, VariantSet, VariantView,
 };

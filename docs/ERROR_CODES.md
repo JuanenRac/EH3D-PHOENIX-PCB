@@ -1675,6 +1675,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLEX-024 | Input file cannot be read | an input file that cannot be opened, is larger than 256 MiB, or a rule file that is not valid |
 | PHOENIX-EAGLEX-025 | Project file is not valid | a `.epf` file with no `[Eagle]` section, a section that is not closed, a line that is not `key=value`, a value with a bad quote, an entry before the first section, or one over the limits (8 MiB, 200000 lines) |
 | PHOENIX-EAGLEX-026 | Design block is not valid | a `.dbl` file whose root is not `eagle`, that has no `designblock`, no `drawings`, no `drawing`, or more than 256 drawings |
+| PHOENIX-EAGLEX-027 | Item cannot be replaced by its master without losing a pad or a pin | `eagle-convert relink`: a footprint whose master lacks a pad that a net of the board uses, or a symbol whose master lacks a pin of the old one; the item stays as it was (warning) |
+| PHOENIX-EAGLEX-028 | The rule check after the relink finds more than the one before | `eagle-convert relink`: after the replacement a rule has more errors than before; nothing is written and the exit code is 2 |
 
 The same titles in the eight languages of the suite (English, Spanish, German, French, Italian, Japanese, Chinese and European Portuguese), as the program prints them:
 
@@ -1706,6 +1708,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EAGLEX-024 | Input file cannot be read | No se puede leer el fichero de entrada | Die Eingabedatei kann nicht gelesen werden | Le fichier d'entrée ne peut pas être lu | Il file di ingresso non può essere letto | 入力ファイルを読み取れません | 无法读取输入文件 | Não é possível ler o ficheiro de entrada |
 | PHOENIX-EAGLEX-025 | Project file is not valid | El fichero de proyecto no es válido | Die Projektdatei ist ungültig | Le fichier de projet n'est pas valide | Il file di progetto non è valido | プロジェクトファイルが無効です | 项目文件无效 | O ficheiro de projeto não é válido |
 | PHOENIX-EAGLEX-026 | Design block is not valid | El bloque de diseño no es válido | Der Entwurfsblock ist ungültig | Le bloc de conception n'est pas valide | Il blocco di progetto non è valido | デザインブロックが無効です | 设计块无效 | O bloco de projeto não é válido |
+| PHOENIX-EAGLEX-027 | Item cannot be replaced by its master without losing a pad or a pin | Un elemento no se puede sustituir por su maestro sin perder un pad o un pin | Ein Element kann nicht durch sein Master-Element ersetzt werden, ohne ein Pad oder einen Pin zu verlieren | Un élément ne peut pas être remplacé par son maître sans perdre une pastille ou une broche | Un elemento non può essere sostituito dal suo master senza perdere un pad o un pin | パッドまたはピンを失わずにマスターへ置き換えることができない項目です | 该项目无法在不丢失焊盘或引脚的情况下替换为主项目 | Um item não pode ser substituído pelo seu mestre sem perder um pad ou um pino |
+| PHOENIX-EAGLEX-028 | The rule check after the relink finds more than the one before | La comprobación de reglas tras el reenlace encuentra más que la anterior | Die Regelprüfung nach dem Neuverknüpfen findet mehr als die vorherige | La vérification des règles après le relien trouve plus que la précédente | Il controllo delle regole dopo il ricollegamento trova più del precedente | 再リンク後のルールチェックで、前より多くの違反が見つかりました | 重新链接后的规则检查发现的问题比之前更多 | A verificação de regras após a religação encontra mais do que a anterior |
 
 ## Checks on files and paths (`eh3d-phoenix-cli`, `src/sec_codes.rs`)
 

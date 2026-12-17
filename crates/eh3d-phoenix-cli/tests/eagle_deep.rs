@@ -397,3 +397,86 @@ fn a_design_block_is_written_as_ordinary_files_that_are_never_replaced() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-EAGLEX-026"), "{err}");
 }
+
+fn master_library(pad_width: &str, pad_x: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE eagle SYSTEM \"eagle.dtd\">\n<eagle version=\"9.6.2\">\n<drawing>\n<library>\n<packages>\n<package name=\"R0805\">\n<smd name=\"1\" x=\"-{pad_x}\" y=\"0\" dx=\"{pad_width}\" dy=\"1.3\" layer=\"1\" roundness=\"0\"/>\n<smd name=\"2\" x=\"{pad_x}\" y=\"0\" dx=\"{pad_width}\" dy=\"1.3\" layer=\"1\" roundness=\"0\"/>\n</package>\n<package name=\"PIN2\">\n<pad name=\"9\" x=\"0\" y=\"0\" drill=\"0.8\" diameter=\"1.6\" shape=\"square\"/>\n</package>\n</packages>\n</library>\n</drawing>\n</eagle>\n"
+    )
+}
+
+const RULES_JSON: &str =
+    "{\"format\":\"phoenix-rules/1\",\"name\":\"t\",\"rules\":{\"min_clearance_nm\":200000,\"min_edge_clearance_nm\":2000000}}";
+
+#[test]
+fn a_relink_replaces_the_footprints_and_keeps_the_parts_and_the_nets() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = corpus("two_resistors.brd");
+    let rules = temp(dir.path(), "rules.json", RULES_JSON);
+    let master = temp(dir.path(), "master.lbr", &master_library("1.2", "1"));
+    let target = dir.path().join("relinked.brd").to_str().unwrap().to_owned();
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 item(s) replaced, 1 refused"), "{out}");
+    assert!(out.contains("rule errors: 0 before, 0 after"), "{out}");
+    // the footprint with a pad too few for the board is named and left as it was
+    assert!(
+        err.contains("PHOENIX-EAGLEX-027") && err.contains("hand/PIN2"),
+        "{err}"
+    );
+    let text = std::fs::read_to_string(&target).unwrap();
+    assert!(text.contains("dx=\"1.2\""));
+    assert!(text.contains("<element name=\"R2\" library=\"hand\" package=\"R0805\" value=\"4k7\" x=\"18\" y=\"10\" rot=\"R90\"/>"));
+    assert!(text.contains("<contactref element=\"R1\" pad=\"1\"/>"));
+    // a file that exists is never replaced
+    let (code, _, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
+}
+
+#[test]
+fn a_relink_that_breaks_a_rule_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = corpus("two_resistors.brd");
+    let rules = temp(dir.path(), "rules.json", RULES_JSON);
+    // pads so far from the middle that they come within 2 mm of the edge of the board
+    let master = temp(dir.path(), "master.lbr", &master_library("1", "9"));
+    let target = dir.path().join("never.brd").to_str().unwrap().to_owned();
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(err.contains("PHOENIX-EAGLEX-028"), "{err}");
+    assert!(out.contains("nothing was written"), "{out}");
+    assert!(!Path::new(&target).exists());
+    // the master is required
+    let (code, _, _) = call(&["eagle-convert", "relink", board.as_str()]);
+    assert_eq!(code, 2);
+}
