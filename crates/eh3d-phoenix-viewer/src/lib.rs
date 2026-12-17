@@ -151,6 +151,8 @@ pub mod board_analysis;
 #[cfg(feature = "gui")]
 pub mod board_analysis_gui;
 pub mod board_analysis_text;
+#[cfg(feature = "gui")]
+pub mod board_arc_gui;
 pub mod board_autoroute;
 #[cfg(feature = "gui")]
 pub mod board_autoroute_gui;

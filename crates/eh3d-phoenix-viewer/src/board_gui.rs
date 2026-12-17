@@ -442,7 +442,8 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
     let test = BoardMsg::ToolTestPad.tr(lang);
     let dimension = BoardMsg::ToolDimension.tr(lang);
     let swap = ActionMsg::Swap.tr(lang);
-    let width = width_of(ui, &names, 0) + rows_width(ui, &[tune, test], &[dimension, swap]);
+    let arc = BoardMsg::ToolArc.tr(lang);
+    let width = width_of(ui, &names, 0) + rows_width(ui, &[tune, test, arc], &[dimension, swap]);
     controls::tall_group(ui, BoardMsg::EditingTitle.tr(lang), width, |ui| {
         for (value, icon, msg, tint) in big_tools {
             let words = msg.tr(lang);
@@ -470,6 +471,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
             |ui| {
                 small(ui, &mut tool, Tool::Tune, Icon::Spline, tune);
                 small(ui, &mut tool, Tool::TestPad, Icon::Point, test);
+                small(ui, &mut tool, Tool::Arc, Icon::Arc, arc);
             },
             |ui| {
                 small(
@@ -998,6 +1000,7 @@ pub fn canvas(
         painter.add(egui::Shape::line(pending, Stroke::new(1.0, ui_dim())));
     }
     crate::board_dimension_gui::draw(&painter, &st.state, pointer, &|p: Point| view.at(p));
+    crate::board_arc_gui::draw(&painter, &st.state, pointer, &|p: Point| view.at(p));
     crate::board_pair_gui::draw(&painter, &st.pair, &|p: Point| view.at(p));
     crate::board_shove_gui::draw(&painter, &st.shove, &|p: Point| view.at(p));
     crate::board_autoroute_gui::draw(&painter, &st.autoroute, &st.state, &|p: Point| view.at(p));
@@ -1092,6 +1095,7 @@ pub fn canvas(
         Tool::TestPad => BoardMsg::HintTestPad,
         Tool::Dimension => BoardMsg::HintDimension,
         Tool::SwapPads => BoardMsg::HintSelect,
+        Tool::Arc => BoardMsg::HintArc,
     };
     let hint_text = match (st.state.tool, st.state.swap_first) {
         (Tool::SwapPads, Some(_)) => ActionMsg::SwapFirst.tr(lang),

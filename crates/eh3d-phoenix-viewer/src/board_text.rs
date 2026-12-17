@@ -100,6 +100,10 @@ pub enum BoardMsg {
     HintDimension,
     /// The button of the dimension tool that edits a placed dimension without shift.
     EditDimension,
+    /// The tool that bends an edge of the outline into an arc.
+    ToolArc,
+    /// The hint of the arc tool.
+    HintArc,
     /// The keys of the editor.
     KeysHint,
 }
@@ -628,6 +632,32 @@ const TABLE: [(BoardMsg, [&str; 8]); BoardMsg::COUNT] = [
             "寸法を編集",
             "编辑尺寸标注",
             "Editar cota",
+        ],
+    ),
+    (
+        BoardMsg::ToolArc,
+        [
+            "Arc",
+            "Arco",
+            "Bogen",
+            "Arc",
+            "Arco",
+            "円弧",
+            "圆弧",
+            "Arco",
+        ],
+    ),
+    (
+        BoardMsg::HintArc,
+        [
+            "Click an edge of the outline or of an opening, move the pointer to bend it and click again to make the arc; Shift and a click on an arc make it straight",
+            "Pulse un borde del contorno o de una abertura, mueva el puntero para curvarlo y pulse de nuevo para hacer el arco; Mayús y clic en un arco lo vuelven recto",
+            "Eine Kante der Platinenkontur oder einer Öffnung anklicken, den Zeiger bewegen, um sie zu biegen, und erneut klicken, um den Bogen zu erzeugen; Umschalt und Klick auf einen Bogen macht ihn wieder gerade",
+            "Cliquez un bord du contour ou d'une ouverture, déplacez le pointeur pour le courber et cliquez de nouveau pour faire l'arc ; Maj et un clic sur un arc le redressent",
+            "Clic su un bordo del contorno o di un'apertura, muovi il puntatore per curvarlo e clic di nuovo per fare l'arco; Maiusc e clic su un arco lo rendono di nuovo dritto",
+            "外形または開口部の辺をクリックし、ポインターを動かして曲げ、もう一度クリックして円弧にします。円弧をShiftキーを押しながらクリックすると直線に戻ります",
+            "单击板框或开孔的一条边，移动指针使其弯曲，再次单击生成圆弧；按住 Shift 单击圆弧可将其恢复为直线",
+            "Clique num bordo do contorno ou de uma abertura, mova o ponteiro para o curvar e clique de novo para fazer o arco; Shift e um clique num arco voltam a endireitá-lo",
         ],
     ),
     (

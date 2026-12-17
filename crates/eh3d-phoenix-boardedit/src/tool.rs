@@ -42,6 +42,9 @@ pub enum Tool {
     Dimension,
     /// Swap the nets of two pads: one click for each pad.
     SwapPads,
+    /// Bend an edge of the outline or of an opening into an arc: a click takes the edge, a second
+    /// click makes the arc (see `arc_tool`).
+    Arc,
 }
 
 /// A drag of components in progress.
@@ -87,6 +90,8 @@ pub struct EditState {
     pub route_points: Vec<Point>,
     /// The first pad that the swap tool took.
     pub swap_first: Option<PadRef>,
+    /// The edge of the outline that the arc tool took and waits to bend.
+    pub arc_edge: Option<crate::arc_tool::ArcEdge>,
     /// The kind of dimension the dimension tool draws.
     pub dimension_kind: DimensionKind,
     /// The points of the dimension in progress.
@@ -134,6 +139,7 @@ impl EditState {
             route_net: None,
             route_points: Vec::new(),
             swap_first: None,
+            arc_edge: None,
             dimension_kind: DimensionKind::Aligned,
             dimension_points: Vec::new(),
             dimension_grab: None,
@@ -198,6 +204,7 @@ impl EditState {
         self.dimension_points.clear();
         self.dimension_grab = None;
         self.swap_first = None;
+        self.arc_edge = None;
     }
 
     /// Turns the editing mode of the dimension tool on or off and drops the dimension in
@@ -669,6 +676,7 @@ impl EditState {
                 self.toggle_test_point_at(p);
             }
             Tool::Dimension => self.press_dimension(p, shift),
+            Tool::Arc => self.press_arc(p, shift),
             Tool::SwapPads => {
                 let tolerance = self.edit.settings.grid_nm.max(100_000);
                 self.swap_click(p, tolerance);
