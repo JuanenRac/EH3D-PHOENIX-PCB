@@ -14,6 +14,7 @@ use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{ArcSettings, Board, Id, PadRef, Segment, Via};
 use eh3d_phoenix_model::Point;
 
+use super::checks_creep;
 use super::checks_extra::{self, RingItem};
 use super::checks_mask;
 use super::checks_more;
@@ -233,6 +234,7 @@ pub(super) fn run_all(ctx: &Ctx<'_>, out: &mut Report) {
     checks_extra::ring_classes(ctx.board, ctx.cfg, &ring_items(ctx), out);
     checks_extra::via_counts(ctx.board, ctx.cfg, out);
     checks_extra::outline_corners(ctx.board, ctx.cfg, out);
+    checks_creep::creepage(ctx, out);
     checks_names::net_names(ctx.board, ctx.cfg, out);
     checks_mask::mask_sliver_findings(ctx.board, &ctx.pads, ctx.cfg, out);
 }
