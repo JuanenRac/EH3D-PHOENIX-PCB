@@ -44,6 +44,7 @@
 #![warn(missing_docs)]
 
 pub mod assembly;
+pub mod camjob;
 pub mod codes;
 mod cutoff;
 pub mod drillmix;

@@ -41,6 +41,7 @@ phoenix eagle-check [--layers FILE] [--json] [--lang CODE] <file.brd|file.sch|fi
 phoenix eagle-convert dru-to-rules [--name NAME] [--out FILE] [--lang CODE] <file.dru>
 phoenix eagle-convert rules-to-dru [--base FILE.dru] [--out FILE] [--lang CODE] <rules.json>
 phoenix eagle-convert cam-to-profile [--name NAME] [--layers FILE] [--out FILE] [--lang CODE] <file.cam>
+phoenix eagle-convert cam-run --board FILE --out FOLDER [--name NAME] [--layers FILE] [--lang CODE] <file.cam>
 phoenix eagle-convert layers [--layers FILE] [--lang CODE] [file.brd|file.sch|file.lbr]
 phoenix eagle-convert variants [--variant NAME] [--lang CODE] <file.brd|file.sch>
 phoenix eagle-convert xml [--out FILE.brd] [--lang CODE] <binary-board.brd>
@@ -63,6 +64,10 @@ phoenix eagle-convert design-block [--out BASE] [--lang CODE] <file.dbl>
   eagle-convert cam-to-profile a CAM job (.cam: the text of the old versions, XML or JSON) as an
                 export profile file (config/export_profiles.json); the options, layers and devices
                 that the profile does not respect are named
+  eagle-convert cam-run        runs a CAM job on a board (--board) and writes the file of each
+                section into a new folder (--out): a section that names several layers is one
+                Gerber file with the union of them, a drill section is an Excellon file; the
+                layers, options and devices that are not done are named
   eagle-convert layers         the table of the standard layers with their roles, or the layers of a
                 file with the role of each (the user layers from the layer map)
   eagle-convert xml            a board of the binary form of versions 3 to 5 as an XML board file,
@@ -179,6 +184,7 @@ struct Options {
     library: Option<String>,
     library_name: Option<String>,
     rules: Option<String>,
+    board: Option<String>,
     files: Vec<String>,
 }
 
@@ -194,6 +200,7 @@ fn parse_options(args: &[&str]) -> Result<Options, DeepError> {
         library: None,
         library_name: None,
         rules: None,
+        board: None,
         files: Vec::new(),
     };
     let mut iter = args.iter();
@@ -217,6 +224,7 @@ fn parse_options(args: &[&str]) -> Result<Options, DeepError> {
             "--library" => o.library = Some(value("--library needs a file")?),
             "--library-name" => o.library_name = Some(value("--library-name needs a name")?),
             "--rules" => o.rules = Some(value("--rules needs a file")?),
+            "--board" => o.board = Some(value("--board needs a board file")?),
             other if other.starts_with("--") => {
                 return Err(DeepError::new(
                     OPTION_INVALID,
@@ -308,6 +316,9 @@ pub(crate) fn eagle_convert_command(
     }
     if what == "relink" {
         return relink_command(&o, out, err);
+    }
+    if what == "cam-run" {
+        return cam_run_command(&o, out, err);
     }
     let result = match what {
         "dru-to-rules" => dru_to_rules_command(&o),
@@ -417,6 +428,72 @@ fn cam_command(o: &Options) -> Done {
     let name = o.name.clone().unwrap_or_else(|| "from-cam".to_owned());
     let done = cam_to_profile(&job, &name, &map);
     Ok((done.profile_json, done.findings))
+}
+
+/// `eagle-convert cam-run`: the files of a job, run on a board, into a new folder.
+fn cam_run_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut run = || -> Result<Vec<Finding>, DeepError> {
+        let job_path = one_file(o)?;
+        let board_path = o
+            .board
+            .as_deref()
+            .ok_or_else(|| bad("--board needs the board the job is run on"))?;
+        let folder = o
+            .out
+            .as_deref()
+            .ok_or_else(|| bad("--out needs a folder that does not exist yet"))?;
+        let job = CamJob::parse(&read_input(job_path)?)?;
+        let map = load_layer_map(o.layers.as_deref())?;
+        let name = o.name.clone().unwrap_or_else(|| "cam-run".to_owned());
+        let converted = cam_to_profile(&job, &name, &map);
+        let profile = eh3d_phoenix_export::ProfileSet::from_json(&converted.profile_json)
+            .and_then(|set| set.get(&name).cloned())
+            .map_err(|e| DeepError::new(OPTION_INVALID, e.to_string()))?;
+        let board = crate::export::read_board_file(board_path)
+            .map_err(|e| DeepError::new(INPUT_UNREADABLE, e))?;
+        let stem = Path::new(board_path)
+            .file_stem()
+            .map_or_else(|| "board".to_owned(), |s| s.to_string_lossy().into_owned());
+        let plan = crate::eagle_cam_run::plan(&board, &job.sections, &map, &stem);
+        let files: Vec<eh3d_phoenix_export::camjob::JobFile> =
+            plan.files.iter().map(|(_, f)| f.clone()).collect();
+        let done = eh3d_phoenix_export::camjob::write_job(&board, &profile, &files)
+            .map_err(|e| DeepError::new(OUTPUT_FAILED, format!("{}: {e}", e.code())))?;
+        let failed = |path: &Path, e: std::io::Error| {
+            DeepError::new(OUTPUT_FAILED, format!("{}: {e}", path.display()))
+        };
+        std::fs::create_dir(folder).map_err(|e| failed(Path::new(folder), e))?;
+        for file in &done.files {
+            let path = Path::new(folder).join(&file.name);
+            let mut handle = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(|e| failed(&path, e))?;
+            handle
+                .write_all(&file.bytes)
+                .map_err(|e| failed(&path, e))?;
+            let _ = writeln!(out, "written: {}", path.display());
+        }
+        for d in &done.diagnostics {
+            let _ = writeln!(out, "note: {}", d.message);
+        }
+        let mut findings = converted.findings;
+        findings.extend(plan.findings);
+        Ok(findings)
+    };
+    match run() {
+        Ok(findings) => {
+            let _ = err.write_all(lines(&findings, o.lang).as_bytes());
+            i32::from(findings.iter().any(|f| f.severity == Severity::Error))
+        }
+        Err(error) => {
+            if error.code == OPTION_INVALID {
+                let _ = err.write_all(USAGE.as_bytes());
+            }
+            fail(err, &error, o.lang)
+        }
+    }
 }
 
 /// The proven errors of a board file by code, with the rules of the file or of `--rules`.

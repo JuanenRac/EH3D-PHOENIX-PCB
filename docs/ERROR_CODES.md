@@ -162,6 +162,8 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-026 | Pours of different nets closer than their clearance | two pours of different nets and the same priority on one layer do not lie over each other but are less apart than the larger of their two clearances, and nothing says which gives way: both are written as they are (warning; with different priorities the pour of the lower one is cut back and `PHOENIX-EXPORT-024` is given) |
 | PHOENIX-EXPORT-027 | Cut off copper of a pour left out | with `gerber.zone_cut_island_removal` on, the clearing left pieces of a pour that touch no copper of its net: they are cleared too (information) |
 | PHOENIX-EXPORT-028 | Pour not searched for cut off copper | with `gerber.zone_cut_island_removal` on, a pour would be cut into more pieces than the search takes: it is written as it is (warning) |
+| PHOENIX-EXPORT-029 | Merged layers clear each other | several layers were asked for one file (a section of an output job that names several layers) and more than one of them clears copper (a pour with a keep-away): the clearing of one would erase the others, so the file is not written |
+| PHOENIX-EXPORT-030 | Layers written into one file | several layers were written into one file: it has the format and the attributes of the first layer and no file function of its own (information) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 

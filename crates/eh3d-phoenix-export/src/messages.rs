@@ -73,7 +73,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 28] = [
+pub const TITLES: [(&str, [&str; 8]); 30] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -436,6 +436,32 @@ pub const TITLES: [(&str, [&str; 8]); 28] = [
             "切り離された銅箔の検索を行わなかったゾーン",
             "未检查敷铜区域中被切断的铜皮",
             "Zona não analisada quanto a cobre isolado",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-029",
+        [
+            "Merged layers clear each other",
+            "Las capas unidas se borran entre sí",
+            "Zusammengeführte Lagen löschen sich gegenseitig",
+            "Les couches réunies s'effacent entre elles",
+            "I livelli uniti si cancellano a vicenda",
+            "統合したレイヤーが互いを消してしまう",
+            "合并的层会相互擦除",
+            "As camadas unidas apagam-se umas às outras",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-030",
+        [
+            "Layers written into one file",
+            "Capas escritas en un solo archivo",
+            "Lagen in eine Datei geschrieben",
+            "Couches écrites dans un seul fichier",
+            "Livelli scritti in un solo file",
+            "複数のレイヤーを1つのファイルに書き出し",
+            "多个层写入同一文件",
+            "Camadas escritas num só ficheiro",
         ],
     ),
 ];
