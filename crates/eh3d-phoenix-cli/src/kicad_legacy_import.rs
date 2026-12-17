@@ -33,19 +33,20 @@ use std::path::Path;
 use eh3d_phoenix_gerber::codes::{GbrError, INPUT_TOO_LARGE, INPUT_UNREADABLE, OPTION_INVALID};
 use eh3d_phoenix_kicad::legacy_sch::{LegacyLabelKind, LegacyLineKind};
 use eh3d_phoenix_kicad::{
-    is_safe_relative_name, legacy_parts_to_board, legacy_schematic_nets, read_legacy_board,
-    read_legacy_footprints, read_legacy_info, sequential_ids, title, KicadError, KicadSettings,
-    Language, LegacyBoardRead, LegacyInfo, LegacySchematic, LegacySchematicNets, LegacySheet,
-    LegacySymbolLibrary,
+    is_safe_relative_name, legacy_parts_to_board, legacy_schematic_nets, legacy_schematic_to_model,
+    read_legacy_board, read_legacy_footprints, read_legacy_info, sequential_ids, title, KicadError,
+    KicadSettings, Language, LegacyBoardRead, LegacyInfo, LegacySchematic, LegacySchematicNets,
+    LegacySheet, LegacySymbolLibrary,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
 
 use crate::gerber_import::write_new;
+use crate::kicad_rules::rules_of_classes;
 
 pub(crate) const USAGE: &str = "\
 phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board FILE]
-                            [--cmp FILE] [--footprints FILE]... [--lbr FILE]...
+                            [--to-schematic FILE] [--rules FILE] [--cmp FILE] [--footprints FILE]... [--lbr FILE]...
                             [--symbols FILE]... <file>
 
   kicad-legacy-import  report what a file of the older text formats of KiCad (version 5 and
@@ -57,6 +58,12 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
   --to-board FILE      write a new board of the design model (an existing file is never
                        replaced): a .brd is read whole; a .net, .cmp or .sch gives its
                        components on a grid, and a .net its nets (a .sch too with --symbols)
+  --to-schematic FILE  of a .sch: write a new schematic of the design model (an existing file is
+                       never replaced) with its sheets, parts, places and wires, and with
+                       --symbols the nets and the pins they use; labels, buses, junctions,
+                       no-connect marks and sheet symbols are counted as left out
+  --rules FILE         with --to-board of a .brd: write the net classes of the board as a new
+                       rule file (phoenix-rules/2); the class Default gives the general rules
   --cmp FILE           with --to-board of a .net or .sch: the footprint assignments to use
   --footprints FILE    with --to-board of a .net, .cmp or .sch: a footprint library (.mod) the
                        pads come from; may be given more than once
@@ -86,6 +93,8 @@ struct Options {
     langs: Option<(Lang, Language)>,
     config: Option<String>,
     to_board: Option<String>,
+    to_schematic: Option<String>,
+    rules: Option<String>,
     cmp: Option<String>,
     footprints: Vec<String>,
     lbr: Vec<String>,
@@ -114,6 +123,8 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
             }
             "--config" => o.config = Some(value("--config")?),
             "--to-board" => o.to_board = Some(value("--to-board")?),
+            "--to-schematic" => o.to_schematic = Some(value("--to-schematic")?),
+            "--rules" => o.rules = Some(value("--rules")?),
             "--cmp" => o.cmp = Some(value("--cmp")?),
             "--footprints" => o.footprints.push(value("--footprints")?),
             "--lbr" => o.lbr.push(value("--lbr")?),
@@ -132,6 +143,9 @@ fn parse_options(args: &[&str]) -> Result<Options, GbrError> {
     }
     if o.to_board.is_none() && (o.cmp.is_some() || !o.footprints.is_empty() || !o.lbr.is_empty()) {
         return Err(bad("--cmp, --footprints and --lbr need --to-board"));
+    }
+    if o.rules.is_some() && o.to_board.is_none() {
+        return Err(bad("--rules needs --to-board"));
     }
     Ok(o)
 }
@@ -876,6 +890,113 @@ pub(crate) fn kicad_legacy_import_command(
             return 2;
         }
     }
+    let mut schematic_line = String::new();
+    let mut schematic_json = None;
+    let mut schematic_partial = false;
+    if let Some(target) = &options.to_schematic {
+        let LegacyInfo::Schematic(legacy) = &info else {
+            let why = "--to-schematic reads a .sch file";
+            let _ = writeln!(
+                err,
+                "error {}",
+                GbrError::new(OPTION_INVALID, why.to_owned()).message(lang)
+            );
+            return 2;
+        };
+        if Path::new(target).exists() {
+            let why = format!("{target} already exists");
+            let _ = writeln!(
+                err,
+                "error {}",
+                GbrError::new(OPTION_INVALID, why).message(lang)
+            );
+            return 2;
+        }
+        let mut ids = match sequential_ids() {
+            Ok(ids) => ids,
+            Err(e) => {
+                let _ = writeln!(err, "error {}", kicad_message(&e, language));
+                return 2;
+            }
+        };
+        let name = Path::new(input)
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or("schematic");
+        let made = legacy_schematic_to_model(legacy, nets.as_ref(), name, &settings, &mut ids);
+        let bytes = match made.schematic.to_bytes() {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let _ = writeln!(err, "error cannot write the schematic: {e:?}");
+                return 2;
+            }
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let mut forbidden = options.inputs.clone();
+        forbidden.extend(options.to_board.clone());
+        if let Err(error) = write_new(target, &text, &forbidden) {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+        let list = |items: &[eh3d_phoenix_kicad::QualityItem]| -> BTreeMap<String, usize> {
+            items
+                .iter()
+                .map(|i| (i.category.clone(), i.count))
+                .collect()
+        };
+        schematic_partial = !made.quality.dropped.is_empty();
+        schematic_json = Some(json!({
+            "schema": "phoenix-kicad-legacy-to-schematic/1",
+            "written": target,
+            "kept": list(&made.quality.kept),
+            "dropped": list(&made.quality.dropped),
+            "footprints": made.footprint_names.len(),
+        }));
+        schematic_line = format!("schematic written to {target}\n");
+        for item in &made.quality.kept {
+            schematic_line.push_str(&format!("  kept: {} {}\n", item.count, item.category));
+        }
+        for item in &made.quality.dropped {
+            schematic_line.push_str(&format!(
+                "  not in the schematic: {} {}\n",
+                item.count, item.category
+            ));
+        }
+        if nets.is_none() {
+            schematic_line
+                .push_str("  no nets: give the symbol libraries with --symbols to compute them\n");
+            schematic_partial = true;
+        }
+    }
+    let mut rules_notes: Vec<String> = Vec::new();
+    let mut rules_line = String::new();
+    if let (Some(target), Some((made, _, _))) = (&options.rules, &board) {
+        if !matches!(info, LegacyInfo::Board(_)) {
+            let why = "--rules reads the net classes of a .brd";
+            let _ = writeln!(
+                err,
+                "error {}",
+                GbrError::new(OPTION_INVALID, why.to_owned()).message(lang)
+            );
+            return 2;
+        }
+        let name = Path::new(input)
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or("board");
+        let made_rules = rules_of_classes(name, &made.net_classes, &made.net_class_nets);
+        let mut forbidden = options.inputs.clone();
+        forbidden.extend(options.to_board.clone());
+        if let Err(error) = write_new(target, &made_rules.file.to_json(), &forbidden) {
+            let _ = writeln!(err, "error {}", error.message(lang));
+            return 2;
+        }
+        rules_line = format!(
+            "rules written to {target}: {} net classes listed, the class Default gave the general rules\n",
+            made_rules.listed
+        );
+        rules_notes = made_rules.notes;
+    }
     let text = if options.json {
         let mut report = report_json(&info, language);
         if let Some(nets) = &nets {
@@ -883,6 +1004,12 @@ pub(crate) fn kicad_legacy_import_command(
         }
         if let Some((made, target, _)) = &board {
             report["board"] = board_json(made, target, language);
+        }
+        if let Some(value) = schematic_json {
+            report["schematic"] = value;
+        }
+        if let Some(target) = &options.rules {
+            report["rules"] = json!({ "written": target, "notes": rules_notes });
         }
         serde_json::to_string_pretty(&report).unwrap_or_default() + "\n"
     } else {
@@ -893,12 +1020,23 @@ pub(crate) fn kicad_legacy_import_command(
         if let Some((made, target, _)) = &board {
             text.push_str(&board_text(made, target, language));
         }
+        text.push_str(&schematic_line);
+        text.push_str(&rules_line);
+        for note in &rules_notes {
+            text.push_str(&format!("  not in the rules: {note}\n"));
+        }
         text
     };
     let _ = out.write_all(text.as_bytes());
     let partial = board.as_ref().is_some_and(|(made, _, _)| made.is_partial());
     let incomplete = nets.as_ref().is_some_and(|n| !n.is_whole());
-    i32::from(info.finding_count() > 0 || partial || incomplete)
+    i32::from(
+        info.finding_count() > 0
+            || partial
+            || incomplete
+            || schematic_partial
+            || !rules_notes.is_empty(),
+    )
 }
 
 #[cfg(test)]

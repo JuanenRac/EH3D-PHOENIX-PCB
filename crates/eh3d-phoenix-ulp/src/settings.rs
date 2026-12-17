@@ -53,6 +53,15 @@ pub struct UlpSettings {
     pub grid_unit: usize,
     /// The distance of the grid that `grid.distance` answers, in nanometres.
     pub grid_distance_nm: usize,
+    /// The longest a sandboxed run may last on the wall clock, in milliseconds; the child process
+    /// is stopped when it goes over.
+    pub sandbox_wall_ms: usize,
+    /// The most bytes the private folder of a sandboxed run may hold, counted when the files are
+    /// copied in and when they are copied out.
+    pub sandbox_folder_bytes: usize,
+    /// The file that gets one line of JSON for each sandboxed run (the hash of the program, the
+    /// parameters and the result). Empty: no log.
+    pub sandbox_log: String,
 }
 
 impl Default for UlpSettings {
@@ -76,6 +85,9 @@ impl Default for UlpSettings {
             max_include_depth: 8,
             grid_unit: 1,
             grid_distance_nm: 1_000_000,
+            sandbox_wall_ms: 20_000,
+            sandbox_folder_bytes: 16_777_216,
+            sandbox_log: String::new(),
         }
     }
 }
@@ -129,6 +141,9 @@ impl UlpSettings {
                 "max_include_depth" => s.max_include_depth = number()?,
                 "grid_unit" => s.grid_unit = number()?,
                 "grid_distance_nm" => s.grid_distance_nm = number()?,
+                "sandbox_wall_ms" => s.sandbox_wall_ms = number()?,
+                "sandbox_folder_bytes" => s.sandbox_folder_bytes = number()?,
+                "sandbox_log" => s.sandbox_log = value.to_owned(),
                 _ => {
                     return Err(Diag::at(
                         SETTINGS_INVALID,
@@ -141,6 +156,39 @@ impl UlpSettings {
         }
         s.validate()?;
         Ok(s)
+    }
+
+    /// The settings as the text that [`UlpSettings::parse`] reads back to the same values. The
+    /// sandbox gives it to the child process.
+    pub fn to_text(&self) -> String {
+        let numbers = [
+            ("max_source_bytes", self.max_source_bytes),
+            ("max_tokens", self.max_tokens),
+            ("max_depth", self.max_depth),
+            ("max_statements", self.max_statements),
+            ("max_string_chars", self.max_string_chars),
+            ("max_name_chars", self.max_name_chars),
+            ("max_problems", self.max_problems),
+            ("max_steps", self.max_steps),
+            ("max_memory_bytes", self.max_memory_bytes),
+            ("max_eval_depth", self.max_eval_depth),
+            ("max_output_bytes", self.max_output_bytes),
+            ("max_array_elements", self.max_array_elements),
+            ("max_file_bytes", self.max_file_bytes),
+            ("max_files", self.max_files),
+            ("max_include_depth", self.max_include_depth),
+            ("grid_unit", self.grid_unit),
+            ("grid_distance_nm", self.grid_distance_nm),
+            ("sandbox_wall_ms", self.sandbox_wall_ms),
+            ("sandbox_folder_bytes", self.sandbox_folder_bytes),
+        ];
+        let mut text = String::new();
+        for (key, value) in numbers {
+            text.push_str(&format!("{key} = {value}\n"));
+        }
+        text.push_str(&format!("file_dir = {}\n", self.file_dir));
+        text.push_str(&format!("sandbox_log = {}\n", self.sandbox_log));
+        text
     }
 
     /// Checks the ranges that the reader relies on.
@@ -197,6 +245,15 @@ impl UlpSettings {
         if !(1..=1_000_000_000).contains(&self.grid_distance_nm) {
             return fail("grid_distance_nm must be between 1 and 1000000000");
         }
+        if !(100..=3_600_000).contains(&self.sandbox_wall_ms) {
+            return fail("sandbox_wall_ms must be between 100 and 3600000");
+        }
+        if !(1..=1 << 30).contains(&self.sandbox_folder_bytes) {
+            return fail("sandbox_folder_bytes must be between 1 and 1073741824");
+        }
+        if self.sandbox_log.len() > 4096 {
+            return fail("sandbox_log is not a valid file name");
+        }
         if self.file_dir.len() > 4096 || self.file_dir.contains(' ') {
             return fail("file_dir is not a valid folder name");
         }
@@ -221,6 +278,20 @@ mod tests {
     fn the_file_in_the_config_folder_holds_the_defaults() {
         let text = include_str!("../../../config/ulp.cfg");
         assert_eq!(UlpSettings::parse(text).unwrap(), UlpSettings::default());
+    }
+
+    #[test]
+    fn the_text_of_the_settings_reads_back_to_the_same_values() {
+        let s = UlpSettings {
+            max_steps: 77,
+            file_dir: "run".to_owned(),
+            sandbox_wall_ms: 500,
+            sandbox_log: "log.jsonl".to_owned(),
+            ..UlpSettings::default()
+        };
+        assert_eq!(UlpSettings::parse(&s.to_text()).unwrap(), s);
+        let d = UlpSettings::default();
+        assert_eq!(UlpSettings::parse(&d.to_text()).unwrap(), d);
     }
 
     #[test]
@@ -282,6 +353,9 @@ mod tests {
             "max_files = 10001",
             "grid_unit = 4",
             "grid_distance_nm = 0",
+            "sandbox_wall_ms = 99",
+            "sandbox_wall_ms = 3600001",
+            "sandbox_folder_bytes = 0",
         ] {
             let e = UlpSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

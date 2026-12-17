@@ -62,6 +62,9 @@ pub struct ReadPcb {
     /// the setting `legacy_formats` is on; otherwise they are counted as not read and this is
     /// empty.
     pub net_classes: Vec<NetClassLimits>,
+    /// The names of the nets that each class of `net_classes` holds (`add_net`), in the same
+    /// order; the vector has as many items as `net_classes`.
+    pub net_class_nets: Vec<Vec<String>>,
     /// What was kept, changed and dropped.
     pub quality: QualityReport,
     /// What was found, in order.
@@ -1490,6 +1493,7 @@ pub fn read_pcb(
     let max = settings.max_items;
     let mut seen = 0usize;
     let mut net_classes: Vec<NetClassLimits> = Vec::new();
+    let mut net_class_nets: Vec<Vec<String>> = Vec::new();
     let mut class_members = 0usize;
     for child in root.args() {
         let Some(head) = child.head() else {
@@ -1551,7 +1555,13 @@ pub fn read_pcb(
             },
             "net_class" if settings.legacy_formats => match child.arg_text(0) {
                 Some(name) if net_classes.len() < max => {
-                    class_members += child.children("add_net").count();
+                    let members: Vec<String> = child
+                        .children("add_net")
+                        .filter_map(|n| n.arg_text(0))
+                        .map(str::to_owned)
+                        .collect();
+                    class_members += members.len();
+                    net_class_nets.push(members);
                     net_classes.push(NetClassLimits {
                         name: name.to_owned(),
                         clearance_nm: length_arg(child.child("clearance")),
@@ -1586,7 +1596,7 @@ pub fn read_pcb(
         r.footprint_extras,
     );
     ctx.keep("net classes", net_classes.len());
-    ctx.lose("net class members (add_net)", class_members);
+    ctx.keep("net class members (add_net)", class_members);
     ctx.keep("layers", r.board.layers.len());
     ctx.keep("nets", r.board.nets.len());
     ctx.keep("footprints", r.board.footprints.len());
@@ -1603,6 +1613,7 @@ pub fn read_pcb(
         version,
         generator,
         net_classes,
+        net_class_nets,
         quality,
         diagnostics,
     })

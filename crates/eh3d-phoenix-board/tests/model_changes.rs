@@ -207,6 +207,27 @@ fn the_cutouts_of_the_outline_are_replaced_and_undone_byte_for_byte() {
 }
 
 #[test]
+fn the_arcs_of_the_outline_are_replaced_and_undone_byte_for_byte() {
+    let mut b = board(plain_pad());
+    let before = b.to_bytes().unwrap();
+    let arcs = vec![eh3d_phoenix_board::OutlineArc {
+        edge: 1,
+        sweep: Udeg::new(90_000_000).unwrap(),
+    }];
+    let mut history = History::new();
+    history
+        .execute(&mut b, Operation::SetOutlineArcs { arcs: arcs.clone() })
+        .unwrap();
+    assert_eq!(b.outline_arcs, arcs);
+    assert!(b.outline_arc_problems().is_empty());
+    assert!(history.undo(&mut b));
+    assert!(b.outline_arcs.is_empty());
+    assert_eq!(b.to_bytes().unwrap(), before);
+    let text = serde_json::to_string(&Operation::SetOutlineArcs { arcs: vec![] }).unwrap();
+    assert!(text.starts_with(r#"{"op":"set_outline_arcs""#), "{text}");
+}
+
+#[test]
 fn a_cutout_that_crosses_itself_or_a_pad_without_a_drill_that_is_not_plated_is_reported() {
     let mut b = board(plain_pad());
     // a bow tie

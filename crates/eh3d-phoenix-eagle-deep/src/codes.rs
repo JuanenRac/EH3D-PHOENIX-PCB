@@ -61,6 +61,14 @@ pub const OPTION_INVALID: &str = "PHOENIX-EAGLEX-022";
 pub const OUTPUT_FAILED: &str = "PHOENIX-EAGLEX-023";
 /// An input file cannot be read.
 pub const INPUT_UNREADABLE: &str = "PHOENIX-EAGLEX-024";
+/// A project file (`.epf`) is not valid.
+pub const PROJECT_INVALID: &str = "PHOENIX-EAGLEX-025";
+/// A design block (`.dbl`) is not valid.
+pub const DESIGN_BLOCK_INVALID: &str = "PHOENIX-EAGLEX-026";
+/// A footprint or symbol could not be replaced by its master without losing a pad or a pin.
+pub const RELINK_REFUSED: &str = "PHOENIX-EAGLEX-027";
+/// The rule check after a relink found more than the one before.
+pub const RELINK_RULES_WORSE: &str = "PHOENIX-EAGLEX-028";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -375,6 +383,58 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "入力ファイルを読み取れません",
             "无法读取输入文件",
             "Não é possível ler o ficheiro de entrada",
+        ],
+    ),
+    (
+        PROJECT_INVALID,
+        [
+            "Project file is not valid",
+            "El fichero de proyecto no es válido",
+            "Die Projektdatei ist ungültig",
+            "Le fichier de projet n'est pas valide",
+            "Il file di progetto non è valido",
+            "プロジェクトファイルが無効です",
+            "项目文件无效",
+            "O ficheiro de projeto não é válido",
+        ],
+    ),
+    (
+        DESIGN_BLOCK_INVALID,
+        [
+            "Design block is not valid",
+            "El bloque de diseño no es válido",
+            "Der Entwurfsblock ist ungültig",
+            "Le bloc de conception n'est pas valide",
+            "Il blocco di progetto non è valido",
+            "デザインブロックが無効です",
+            "设计块无效",
+            "O bloco de projeto não é válido",
+        ],
+    ),
+    (
+        RELINK_REFUSED,
+        [
+            "Item cannot be replaced by its master without losing a pad or a pin",
+            "Un elemento no se puede sustituir por su maestro sin perder un pad o un pin",
+            "Ein Element kann nicht durch sein Master-Element ersetzt werden, ohne ein Pad oder einen Pin zu verlieren",
+            "Un élément ne peut pas être remplacé par son maître sans perdre une pastille ou une broche",
+            "Un elemento non può essere sostituito dal suo master senza perdere un pad o un pin",
+            "パッドまたはピンを失わずにマスターへ置き換えることができない項目です",
+            "该项目无法在不丢失焊盘或引脚的情况下替换为主项目",
+            "Um item não pode ser substituído pelo seu mestre sem perder um pad ou um pino",
+        ],
+    ),
+    (
+        RELINK_RULES_WORSE,
+        [
+            "The rule check after the relink finds more than the one before",
+            "La comprobación de reglas tras el reenlace encuentra más que la anterior",
+            "Die Regelprüfung nach dem Neuverknüpfen findet mehr als die vorherige",
+            "La vérification des règles après le relien trouve plus que la précédente",
+            "Il controllo delle regole dopo il ricollegamento trova più del precedente",
+            "再リンク後のルールチェックで、前より多くの違反が見つかりました",
+            "重新链接后的规则检查发现的问题比之前更多",
+            "A verificação de regras após a religação encontra mais do que a anterior",
         ],
     ),
 ];

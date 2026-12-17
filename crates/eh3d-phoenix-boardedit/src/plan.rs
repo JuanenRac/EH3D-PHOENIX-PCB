@@ -415,6 +415,11 @@ pub fn plan(
             *join_tolerance_nm,
             settings.as_deref(),
         ),
+        EditOp::OutlineArc {
+            cutout,
+            edge,
+            sweep_udeg,
+        } => crate::outline_arc_edit::plan_outline_arc(board, *cutout, *edge, *sweep_udeg),
         EditOp::MoveItems { moves } => crate::group::plan_moves(board, env, moves),
         EditOp::DeleteItems { items } => crate::group::plan_delete(board, env, items),
         EditOp::Select { .. }

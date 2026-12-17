@@ -44,9 +44,14 @@ fn the_net_classes_are_read_with_the_setting_on() {
     };
     assert_eq!(count(&read.quality.kept, "net classes"), Some(3));
     assert_eq!(
-        count(&read.quality.dropped, "net class members (add_net)"),
+        count(&read.quality.kept, "net class members (add_net)"),
         Some(3)
     );
+    // the nets of each class are kept in the order of the class
+    assert_eq!(read.net_class_nets.len(), 3);
+    assert_eq!(read.net_class_nets[0], ["GND"]);
+    assert_eq!(read.net_class_nets[1], ["VCC", "+5V"]);
+    assert!(read.net_class_nets[2].is_empty());
     // the class without a name is a finding and is left out
     assert!(read
         .diagnostics

@@ -159,6 +159,16 @@ pub enum LibText {
     Prototype,
     /// The hint of the keys.
     Shortcuts,
+    /// The title of the group of items selected.
+    Selection,
+    /// The button that selects every item.
+    SelectAll,
+    /// The button that moves the items selected.
+    Move,
+    /// The button that copies the items selected.
+    Copy,
+    /// The label of the shift of a move or a copy.
+    Shift,
     /// A library was opened.
     NoteOpened,
     /// A library was saved.
@@ -198,7 +208,7 @@ pub enum LibText {
 }
 
 /// Every text with its eight translations, in the order of the variants.
-const TABLE: [(LibText, [&str; 8]); 90] = [
+const TABLE: [(LibText, [&str; 8]); 95] = [
     (
         LibText::Title,
         [
@@ -1125,14 +1135,79 @@ const TABLE: [(LibText, [&str; 8]); 90] = [
     (
         LibText::Shortcuts,
         [
-            "Del delete · R turn · Ctrl+Z undo · Ctrl+Y redo · Esc cancel · click to place",
-            "Supr borrar · R girar · Ctrl+Z deshacer · Ctrl+Y rehacer · Esc cancelar · clic para colocar",
-            "Entf löschen · R drehen · Strg+Z rückgängig · Strg+Y wiederholen · Esc abbrechen · Klick zum Platzieren",
-            "Suppr supprimer · R pivoter · Ctrl+Z annuler · Ctrl+Y rétablir · Échap annuler · clic pour placer",
-            "Canc elimina · R ruota · Ctrl+Z annulla · Ctrl+Y ripeti · Esc annulla · clic per posizionare",
-            "Del 削除 · R 回転 · Ctrl+Z 元に戻す · Ctrl+Y やり直す · Esc 中止 · クリックで配置",
-            "Del 删除 · R 旋转 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Esc 取消 · 单击放置",
-            "Del apagar · R rodar · Ctrl+Z anular · Ctrl+Y refazer · Esc cancelar · clique para colocar",
+            "Del delete · R turn · Ctrl+Z undo · Ctrl+Y redo · Esc cancel · click to place · Shift+click adds to the selection",
+            "Supr borrar · R girar · Ctrl+Z deshacer · Ctrl+Y rehacer · Esc cancelar · clic para colocar · Mayús+clic añade a la selección",
+            "Entf löschen · R drehen · Strg+Z rückgängig · Strg+Y wiederholen · Esc abbrechen · Klick zum Platzieren · Umschalt+Klick erweitert die Auswahl",
+            "Suppr supprimer · R pivoter · Ctrl+Z annuler · Ctrl+Y rétablir · Échap annuler · clic pour placer · Maj+clic ajoute à la sélection",
+            "Canc elimina · R ruota · Ctrl+Z annulla · Ctrl+Y ripeti · Esc annulla · clic per posizionare · Maiusc+clic aggiunge alla selezione",
+            "Del 削除 · R 回転 · Ctrl+Z 元に戻す · Ctrl+Y やり直す · Esc 中止 · クリックで配置 · Shift+クリックで選択に追加",
+            "Del 删除 · R 旋转 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Esc 取消 · 单击放置 · Shift+单击加入选择",
+            "Del apagar · R rodar · Ctrl+Z anular · Ctrl+Y refazer · Esc cancelar · clique para colocar · Shift+clique junta à seleção",
+        ],
+    ),
+    (
+        LibText::Selection,
+        [
+            "Selected items",
+            "Elementos seleccionados",
+            "Ausgewählte Elemente",
+            "Éléments sélectionnés",
+            "Elementi selezionati",
+            "選択した項目",
+            "选中的项目",
+            "Elementos selecionados",
+        ],
+    ),
+    (
+        LibText::SelectAll,
+        [
+            "Select all",
+            "Seleccionar todo",
+            "Alles auswählen",
+            "Tout sélectionner",
+            "Seleziona tutto",
+            "すべて選択",
+            "全选",
+            "Selecionar tudo",
+        ],
+    ),
+    (
+        LibText::Move,
+        [
+            "Move",
+            "Mover",
+            "Verschieben",
+            "Déplacer",
+            "Sposta",
+            "移動",
+            "移动",
+            "Mover",
+        ],
+    ),
+    (
+        LibText::Copy,
+        [
+            "Copy",
+            "Copiar",
+            "Kopieren",
+            "Copier",
+            "Copia",
+            "コピー",
+            "复制",
+            "Copiar",
+        ],
+    ),
+    (
+        LibText::Shift,
+        [
+            "Shift x, y (mm)",
+            "Desplazamiento x, y (mm)",
+            "Versatz x, y (mm)",
+            "Décalage x, y (mm)",
+            "Spostamento x, y (mm)",
+            "ずらし量 x, y (mm)",
+            "偏移 x, y (mm)",
+            "Deslocamento x, y (mm)",
         ],
     ),
     (

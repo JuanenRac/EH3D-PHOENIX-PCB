@@ -34,6 +34,8 @@
 //!   footprints as a `.kicad_mod` file when the setting `legacy_formats` is on;
 //! * [`legacy_board_model`]: the boards of KiCad 4 and 5 (`.brd`, `PCBNEW-BOARD`) read into the
 //!   board model;
+//! * [`legacy_sch_model`]: a schematic of KiCad 4 or 5 read into the schematic of the model, with
+//!   its parts, places, wires and the nets that were computed;
 //! * [`legacy_sch`], [`legacy_net`], [`legacy_cmp`], [`legacy_pro`] and [`legacy_brd`]: the schematics
 //!   (`.sch`, with their sheets), the netlists (`.net`), the footprint assignments (`.cmp`), the
 //!   projects (`.pro`) and the boards (`.brd`, checked and counted) of KiCad 5 and before,
@@ -74,6 +76,7 @@ pub mod legacy_net;
 pub mod legacy_parts;
 pub mod legacy_pro;
 pub mod legacy_sch;
+pub mod legacy_sch_model;
 pub mod legacy_sch_nets;
 mod legacy_text;
 pub mod models3d;
@@ -109,6 +112,7 @@ pub use legacy_pro::{read_legacy_project, LegacyProject};
 pub use legacy_sch::{
     read_legacy_schematic, read_legacy_schematic_tree, LegacySchematic, LegacySheet,
 };
+pub use legacy_sch_model::{legacy_schematic_to_model, LegacySchematicModel};
 pub use legacy_sch_nets::{
     legacy_schematic_nets, LegacySchematicNet, LegacySchematicNets, LegacySymbolLibrary,
 };

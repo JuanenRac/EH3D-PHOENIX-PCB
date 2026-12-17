@@ -16,7 +16,7 @@ A bus may expand to at most 4096 members. A name with a prefix (`CPU_D[0..7]`) i
 
 ## The objects
 
-* `Bus`: a name (`spec`), the sheet and an anchor point where it is drawn.
+* `Bus`: a name (`spec`), the sheet, an anchor point where it is drawn and, optionally, the points it is drawn through after the anchor (`path`, set by `draw_bus`; empty for a bus that is only a mark).
 * `BusEntry`: a bus, a member and a point of the sheet of the bus. It acts as a net label of the name of the member: a wire that ends at its point is on the net of the member, and two entries of one member join their nets. In a hierarchy the member is local to its instance like any label (`docs/HIERARCHY.md`).
 * `BusAlias`: a name and the list of items. Replacing an alias changes what the buses that use it expand to.
 
@@ -24,7 +24,7 @@ None is written when a schematic has none of them.
 
 ## Operations
 
-`place_bus`, `remove_bus` (with its entries), `add_bus_entry`, `remove_bus_entry`, `set_bus_alias` (creates the alias or replaces the one of that name) and `remove_bus_alias`. They are `EditOp` variants like all the others (all or nothing, one step for undo and redo, ids that do not depend on the clock). A name that does not expand, or a member that the bus does not have, is refused with `PHOENIX-SCH-010`.
+`place_bus`, `draw_bus` (the points of its line, replaced as a whole), `remove_bus` (with its entries), `add_bus_entry`, `remove_bus_entry`, `set_bus_alias` (creates the alias or replaces the one of that name) and `remove_bus_alias`. They are `EditOp` variants like all the others (all or nothing, one step for undo and redo, ids that do not depend on the clock). A name that does not expand, or a member that the bus does not have, is refused with `PHOENIX-SCH-010`.
 
 ## Checks
 
@@ -36,4 +36,4 @@ The panel of the schematic editor has the tools *Bus* (type the name, click wher
 
 ## Not done
 
-The list is in `docs/NOT_YET.md`. In short: the bus drawing is a mark at the anchor, with no wire along it; a bus entry is a point and not a diagonal piece with a size; a bus has no direction; the KiCad reader reads a bus label and the entries that end on a member label into these objects and the KiCad writer writes them (the bus as its label and a line from the anchor through the ends of its entries, the entry as a `bus_entry` with the label of its member), and the EAGLE reader reads a `bus` into a bus of the sheet for each vector in its name (`D[0..7]`, `A[0..3],B[0..3]`, `BUS:A[0..3]`), anchored where its first wire starts and expanded to its members, with an entry at the end of each net of the sheet that has the name of a member and ends on a wire of the bus; the wires and labels of the bus, the names in a bus that are not vectors, buses without a wire and names that cannot be expanded are counted (`PHOENIX-EAGLE-022`), and the EAGLE writer reports the buses and entries it does not write (`PHOENIX-EAGLE-021`).
+The list is in `docs/NOT_YET.md`. In short: the bus drawing is a line through the points of its `path` that the EAGLE and KiCad writers write (the readers keep the anchor only, and the window draws a mark); a bus entry is a point and not a diagonal piece with a size; a bus has no direction; the KiCad reader reads a bus label and the entries that end on a member label into these objects and the KiCad writer writes them (the bus as its label and a line from the anchor through the ends of its entries, the entry as a `bus_entry` with the label of its member), and the EAGLE reader reads a `bus` into a bus of the sheet for each vector in its name (`D[0..7]`, `A[0..3],B[0..3]`, `BUS:A[0..3]`), anchored where its first wire starts and expanded to its members, with an entry at the end of each net of the sheet that has the name of a member and ends on a wire of the bus; the wires and labels of the bus, the names in a bus that are not vectors, buses without a wire and names that cannot be expanded are counted (`PHOENIX-EAGLE-022`), and the EAGLE writer writes each vector bus as a `bus` with a line from its anchor through its path and the point of each entry, and a short net named as its member for each entry (the reader takes the entry back from it), and reports the buses that are groups or aliases, which EAGLE has no form for (`PHOENIX-EAGLE-021`).

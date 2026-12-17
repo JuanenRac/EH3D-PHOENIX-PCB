@@ -375,6 +375,7 @@ fn read_bus(
                 sheet,
                 at: anchor,
                 spec: text.to_owned(),
+                path: Vec::new(),
             },
         );
         let member_set: BTreeSet<&str> = members.iter().map(String::as_str).collect();

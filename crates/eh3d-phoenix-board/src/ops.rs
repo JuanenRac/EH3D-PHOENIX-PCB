@@ -170,6 +170,11 @@ pub enum Operation {
         /// The corners.
         outline: Vec<Point>,
     },
+    /// Replaces the arcs of the board outline (`Board::outline_arcs`); the corners stay.
+    SetOutlineArcs {
+        /// The arcs, each the sweep of one edge of the outline.
+        arcs: Vec<crate::outline_arc::OutlineArc>,
+    },
     /// Replaces the interior cutouts of the board outline, each a closed polygon.
     SetOutlineCutouts {
         /// The cutouts.
@@ -499,6 +504,10 @@ impl Board {
                 // number of corners is not checked here; the planner of the editor checks it
                 let before = std::mem::replace(&mut self.outline, outline.clone());
                 Ok(Operation::SetOutline { outline: before })
+            }
+            Operation::SetOutlineArcs { arcs } => {
+                let before = std::mem::replace(&mut self.outline_arcs, arcs.clone());
+                Ok(Operation::SetOutlineArcs { arcs: before })
             }
             Operation::SetOutlineCutouts { cutouts, arcs } => {
                 let before = std::mem::replace(&mut self.outline_cutouts, cutouts.clone());

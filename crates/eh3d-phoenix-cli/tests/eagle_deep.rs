@@ -324,3 +324,159 @@ fn the_bill_and_the_placement_follow_a_variant() {
     assert!(lite.contains("variant: LITE, not fitted: 1\n"), "{lite}");
     assert!(lite.contains("top: 2 part(s)"), "{lite}");
 }
+
+const DESIGN_BLOCK: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE eagle SYSTEM \"eagle.dtd\">\n<eagle version=\"9.5.2\">\n<designblock>\n<description>A stage</description>\n<attributes><attribute name=\"LAYERS\" value=\"2: 1, 16\"/></attributes>\n<drawings>\n<drawing>\n<layers><layer number=\"1\" name=\"Top\" color=\"4\" fill=\"1\" visible=\"no\" active=\"no\"/></layers>\n<schematic><parts><part name=\"R1\"/></parts><sheets><sheet/></sheets></schematic>\n<board><plain/><elements/><signals><signal name=\"GND\"/></signals></board>\n</drawing>\n</drawings>\n</designblock>\n</eagle>\n";
+
+#[test]
+fn a_project_file_and_a_design_block_are_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let epf = temp(
+        dir.path(),
+        "p.epf",
+        "[Eagle]\nVersion=\"09 05 02\"\nPlatform=\"Windows\"\n[Win_1]\nType=\"Board Editor\"\nFile=\"a.brd\"\n[Desktop]\nWindow=\"Win_1\"\nWindow=\"Win_7\"\n",
+    );
+    let (code, out, err) = call(&["eagle-convert", "project", epf.as_str()]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Win_1: Board Editor, file a.brd"), "{out}");
+    assert!(
+        err.contains("PHOENIX-EAGLEX-025") && err.contains("Win_7"),
+        "{err}"
+    );
+    let bad = temp(dir.path(), "bad.epf", "[Globals]\nA=1\n");
+    let (code, _, err) = call(&["eagle-convert", "project", bad.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-EAGLEX-025"), "{err}");
+
+    let block = temp(dir.path(), "b.dbl", DESIGN_BLOCK);
+    let (code, out, err) = call(&["eagle-convert", "design-block", block.as_str()]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("schematic of 1 parts on 1 sheets, board of 0 elements and 1 signals"),
+        "{out}"
+    );
+    assert!(!dir.path().join("b_out.brd").exists());
+}
+
+#[test]
+fn a_design_block_is_written_as_ordinary_files_that_are_never_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let block = temp(dir.path(), "b.dbl", DESIGN_BLOCK);
+    let base = dir.path().join("made").to_str().unwrap().to_owned();
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "design-block",
+        "--out",
+        base.as_str(),
+        block.as_str(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    let brd = std::fs::read_to_string(dir.path().join("made.brd")).unwrap();
+    let sch = std::fs::read_to_string(dir.path().join("made.sch")).unwrap();
+    assert!(brd.contains("<board>") && !brd.contains("<schematic>"));
+    assert!(sch.contains("<schematic>") && !sch.contains("<board>"));
+    // the board file is an EAGLE file that the other commands read
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "layers",
+        dir.path().join("made.brd").to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Top"), "{out}");
+    // a second run refuses and writes nothing new
+    let (code, _, err) = call(&[
+        "eagle-convert",
+        "design-block",
+        "--out",
+        base.as_str(),
+        block.as_str(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
+    let notblock = temp(dir.path(), "n.dbl", "<eagle><drawing/></eagle>");
+    let (code, _, err) = call(&["eagle-convert", "design-block", notblock.as_str()]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-EAGLEX-026"), "{err}");
+}
+
+fn master_library(pad_width: &str, pad_x: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE eagle SYSTEM \"eagle.dtd\">\n<eagle version=\"9.6.2\">\n<drawing>\n<library>\n<packages>\n<package name=\"R0805\">\n<smd name=\"1\" x=\"-{pad_x}\" y=\"0\" dx=\"{pad_width}\" dy=\"1.3\" layer=\"1\" roundness=\"0\"/>\n<smd name=\"2\" x=\"{pad_x}\" y=\"0\" dx=\"{pad_width}\" dy=\"1.3\" layer=\"1\" roundness=\"0\"/>\n</package>\n<package name=\"PIN2\">\n<pad name=\"9\" x=\"0\" y=\"0\" drill=\"0.8\" diameter=\"1.6\" shape=\"square\"/>\n</package>\n</packages>\n</library>\n</drawing>\n</eagle>\n"
+    )
+}
+
+const RULES_JSON: &str =
+    "{\"format\":\"phoenix-rules/1\",\"name\":\"t\",\"rules\":{\"min_clearance_nm\":200000,\"min_edge_clearance_nm\":2000000}}";
+
+#[test]
+fn a_relink_replaces_the_footprints_and_keeps_the_parts_and_the_nets() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = corpus("two_resistors.brd");
+    let rules = temp(dir.path(), "rules.json", RULES_JSON);
+    let master = temp(dir.path(), "master.lbr", &master_library("1.2", "1"));
+    let target = dir.path().join("relinked.brd").to_str().unwrap().to_owned();
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 item(s) replaced, 1 refused"), "{out}");
+    assert!(out.contains("rule errors: 0 before, 0 after"), "{out}");
+    // the footprint with a pad too few for the board is named and left as it was
+    assert!(
+        err.contains("PHOENIX-EAGLEX-027") && err.contains("hand/PIN2"),
+        "{err}"
+    );
+    let text = std::fs::read_to_string(&target).unwrap();
+    assert!(text.contains("dx=\"1.2\""));
+    assert!(text.contains("<element name=\"R2\" library=\"hand\" package=\"R0805\" value=\"4k7\" x=\"18\" y=\"10\" rot=\"R90\"/>"));
+    assert!(text.contains("<contactref element=\"R1\" pad=\"1\"/>"));
+    // a file that exists is never replaced
+    let (code, _, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
+}
+
+#[test]
+fn a_relink_that_breaks_a_rule_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = corpus("two_resistors.brd");
+    let rules = temp(dir.path(), "rules.json", RULES_JSON);
+    // pads so far from the middle that they come within 2 mm of the edge of the board
+    let master = temp(dir.path(), "master.lbr", &master_library("1", "9"));
+    let target = dir.path().join("never.brd").to_str().unwrap().to_owned();
+    let (code, out, err) = call(&[
+        "eagle-convert",
+        "relink",
+        "--library",
+        master.as_str(),
+        "--rules",
+        rules.as_str(),
+        "--out",
+        target.as_str(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(err.contains("PHOENIX-EAGLEX-028"), "{err}");
+    assert!(out.contains("nothing was written"), "{out}");
+    assert!(!Path::new(&target).exists());
+    // the master is required
+    let (code, _, _) = call(&["eagle-convert", "relink", board.as_str()]);
+    assert_eq!(code, 2);
+}

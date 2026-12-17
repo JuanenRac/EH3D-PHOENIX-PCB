@@ -85,6 +85,7 @@ mod kicad;
 mod kicad_export;
 mod kicad_import;
 mod kicad_legacy_import;
+mod kicad_rules;
 mod kit;
 pub mod kit_codes;
 pub mod launch;
@@ -121,6 +122,7 @@ mod stencil;
 mod testpoints;
 mod thermal;
 mod ulp;
+mod ulp_sandbox;
 mod view;
 pub mod window_args;
 #[cfg(feature = "gui")]

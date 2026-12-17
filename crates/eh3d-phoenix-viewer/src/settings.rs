@@ -249,6 +249,9 @@ pub struct ViewerSettings {
     pub drc_sort: DrcSort,
     /// Whether the step to the next problem goes round past the last one.
     pub drc_wrap: bool,
+    /// Whether the window of all the tools may start the program `phoenix` as a process of its
+    /// own to list and run the commands; off, it starts nothing.
+    pub run_commands_in_window: bool,
     /// The folder the editor of the settings files reads them from.
     pub rules_config_dir: String,
     /// The most halvings on each side with which the editor of the settings files looks for the
@@ -416,6 +419,7 @@ impl Default for ViewerSettings {
             drc_hidden_categories: Vec::new(),
             drc_sort: DrcSort::Severity,
             drc_wrap: true,
+            run_commands_in_window: true,
             rules_config_dir: "config".to_string(),
             rules_probe_steps: 80,
             rules_probe_span: 1.0e15,
@@ -758,6 +762,7 @@ impl ViewerSettings {
                     })?;
                 }
                 "drc_wrap" => s.drc_wrap = flag(value, line, key)?,
+                "run_commands_in_window" => s.run_commands_in_window = flag(value, line, key)?,
                 "rules_config_dir" => {
                     if value.is_empty() {
                         return Err(invalid(line, format!("{key}: must not be empty")));
@@ -955,6 +960,19 @@ mod tests {
         }
         let error = ViewerSettings::parse("\n\nbad").unwrap_err();
         assert!(error.detail.starts_with("line 3"), "{}", error.detail);
+    }
+
+    #[test]
+    fn the_window_may_start_phoenix_unless_the_switch_is_off() {
+        assert!(ViewerSettings::default().run_commands_in_window);
+        let off = ViewerSettings::parse("run_commands_in_window = false\n").unwrap();
+        assert!(!off.run_commands_in_window);
+        assert_eq!(
+            ViewerSettings::parse("run_commands_in_window = maybe")
+                .unwrap_err()
+                .code,
+            SETTINGS_INVALID
+        );
     }
 
     #[test]

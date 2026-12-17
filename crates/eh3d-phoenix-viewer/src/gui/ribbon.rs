@@ -593,6 +593,12 @@ impl App {
             self.sch = schematic_gui::start(workspace);
         }
         self.fit_pending = true;
+        // the groups of an editor and the other groups do not fit in one row at 1920 pixels
+        let now = self.ribbon_view;
+        if now.while_editing() != now {
+            self.ribbon_view_before_editor = Some(now);
+            self.ribbon_view = now.while_editing();
+        }
         self.show_panel(panels::id::BOARD_VIEW);
     }
 
@@ -608,6 +614,12 @@ impl App {
         self.brd = None;
         self.sch = None;
         self.fit_pending = true;
+        if let Some(before) = self.ribbon_view_before_editor.take() {
+            // only when the person did not choose another view meanwhile
+            if self.ribbon_view == before.while_editing() {
+                self.ribbon_view = before;
+            }
+        }
     }
 
     /// The tools of the document while no editor has it.

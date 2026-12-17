@@ -40,6 +40,7 @@ use crate::legacy_brd::check_legacy_board;
 use crate::legacy_mod::scaled;
 use crate::legacy_text::{over, strict_text, tokens, LineReader};
 use crate::pcb::{chain_edge, shape_path, Shape as EdgeShape};
+use crate::project::NetClassLimits;
 use crate::settings::KicadSettings;
 
 /// The number of the edge layer.
@@ -54,6 +55,10 @@ pub struct LegacyBoardRead {
     pub board: Board,
     /// The unit of the lengths of the file: `decimil` or `mm`.
     pub unit: String,
+    /// The net classes of the file (`$NCLASS`), with the limits they give, in nanometres.
+    pub net_classes: Vec<NetClassLimits>,
+    /// The names of the nets that each class of `net_classes` holds, in the same order.
+    pub net_class_nets: Vec<Vec<String>>,
     /// What was kept, changed and left out.
     pub quality: QualityReport,
     /// What was found, in order.
@@ -198,6 +203,8 @@ struct Setup {
     class_drill: BTreeMap<String, i64>,
     mask: Option<i64>,
     paste: Option<i64>,
+    /// The classes, with their limits, and the nets of each.
+    classes: Vec<(NetClassLimits, Vec<String>)>,
 }
 
 /// A footprint of the model that placed copies share: its id, its pads and their ids.
@@ -1167,17 +1174,39 @@ fn setup_of(blocks: &[Block<'_>]) -> (i128, u32, Setup) {
         paste: setup
             .and_then(|b| length(b, "Pad2PasteClearance"))
             .filter(|v| *v != 0),
+        classes: Vec::new(),
     };
     for class in blocks.iter().filter(|b| b.name == "NCLASS") {
-        let Some(drill) = length(class, "ViaDrill") else {
+        let nets: Vec<String> = class
+            .lines
+            .iter()
+            .filter(|(_, line)| key(line) == "AddNet")
+            .filter_map(|(_, line)| quoted(line))
+            .collect();
+        let name = class
+            .lines
+            .iter()
+            .find(|(_, line)| key(line) == "Name")
+            .and_then(|(_, line)| quoted(line))
+            .unwrap_or_default();
+        let drill = length(class, "ViaDrill");
+        if !name.is_empty() {
+            out.classes.push((
+                NetClassLimits {
+                    name,
+                    clearance_nm: length(class, "Clearance"),
+                    track_width_nm: length(class, "TrackWidth"),
+                    via_diameter_nm: length(class, "ViaDia"),
+                    via_drill_nm: drill,
+                },
+                nets.clone(),
+            ));
+        }
+        let Some(drill) = drill else {
             continue;
         };
-        for (_, line) in &class.lines {
-            if key(line) == "AddNet" {
-                if let Some(net) = quoted(line) {
-                    out.class_drill.insert(net, drill);
-                }
-            }
+        for net in nets {
+            out.class_drill.insert(net, drill);
         }
     }
     (per_unit, layers, out)
@@ -1299,10 +1328,14 @@ pub fn read_legacy_board(
     ctx.keep("tracks", r.board.tracks.len());
     ctx.keep("vias", r.board.vias.len());
     ctx.keep("zones", r.board.zones.len());
+    ctx.keep("net classes", r.setup.classes.len());
     let (diagnostics, quality) = ctx.finish();
+    let (net_classes, net_class_nets) = r.setup.classes.iter().cloned().unzip();
     Ok(LegacyBoardRead {
         board: r.board,
         unit: if per_unit == 2_540 { "decimil" } else { "mm" }.to_owned(),
+        net_classes,
+        net_class_nets,
         quality,
         diagnostics,
     })

@@ -280,3 +280,108 @@ fn the_old_boards_of_the_private_folder_become_boards_or_are_refused_with_a_code
         "no board of the older format was read, the folder kicad holds none"
     );
 }
+
+#[test]
+fn the_net_classes_of_a_board_are_written_as_a_rule_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = path_in(dir.path(), "a.brd");
+    let classes = "$NCLASS\nName \"Default\"\nClearance 0.2\nTrackWidth 0.25\nViaDia 0.8\nViaDrill 0.4\nAddNet \"GND\"\n$EndNCLASS\n$NCLASS\nName \"Power\"\nClearance 0.3\nTrackWidth 0.5\nAddNet \"VCC\"\n$EndNCLASS\n";
+    fs::write(
+        &input,
+        WHOLE.replace("$EQUIPOT", &format!("{classes}$EQUIPOT")),
+    )
+    .unwrap();
+    let board = path_in(dir.path(), "board.json");
+    let rules = path_in(dir.path(), "rules.json");
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--to-board",
+        &board,
+        "--rules",
+        &rules,
+        &input,
+    ]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("1 net classes listed"), "{out}");
+    let written = fs::read_to_string(&rules).unwrap();
+    let file = eh3d_phoenix_rules::RuleFile::from_json(&written).unwrap();
+    assert_eq!(file.values.min_track_width.get(), 250_000);
+    assert_eq!(file.classes.classes()[0].name, "Power");
+    assert_eq!(file.classes.classes()[0].nets, ["VCC"]);
+    // an existing rule file is never replaced, and --rules needs --to-board
+    let (code, _, err) = command(&[
+        "kicad-legacy-import",
+        "--to-board",
+        &path_in(dir.path(), "other.json"),
+        "--rules",
+        &rules,
+        &input,
+    ]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, _) = command(&["kicad-legacy-import", "--rules", &rules, &input]);
+    assert_eq!(code, 2);
+}
+
+const SCH_LIB: &str = "EESchema-LIBRARY Version 2.4\nDEF R R 0 0 N Y 1 F N\nDRAW\nX ~ 1 0 150 50 D 50 50 1 1 P\nX ~ 2 0 -150 50 U 50 50 1 1 P\nENDDRAW\nENDDEF\n#End Library\n";
+
+fn sch_component(reference: &str, x: i64) -> String {
+    format!(
+        "$Comp\nL Device:R {reference}\nU 1 1 {reference}\nP {x} 1000\nF 0 \"{reference}\" H {x} 1000 50 0000 C CNN\nF 1 \"1k\" H {x} 1000 50 0000 C CNN\n\t1    {x} 1000\n\t1    0    0    -1\n$EndComp\n"
+    )
+}
+
+#[test]
+fn a_schematic_is_written_into_the_design_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!(
+        "EESchema Schematic File Version 4\n{}{}Wire Wire Line\n\t1000 850 3000 850\n$EndSCHEMATC\n",
+        sch_component("R1", 1000),
+        sch_component("R2", 3000)
+    );
+    let input = path_in(dir.path(), "a.sch");
+    fs::write(&input, text).unwrap();
+    let lib = path_in(dir.path(), "a.lib");
+    fs::write(&lib, SCH_LIB).unwrap();
+    let target = path_in(dir.path(), "schematic.json");
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--json",
+        "--symbols",
+        &lib,
+        "--to-schematic",
+        &target,
+        &input,
+    ]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        report["schematic"]["schema"],
+        "phoenix-kicad-legacy-to-schematic/1"
+    );
+    assert_eq!(report["schematic"]["kept"]["parts"], 2);
+    let model: Value = serde_json::from_str(&fs::read_to_string(&target).unwrap()).unwrap();
+    assert_eq!(model["parts"].as_object().unwrap().len(), 2);
+    assert_eq!(model["nets"].as_object().unwrap().len(), 1);
+    // an existing file is never replaced
+    let (code, _, err) = command(&["kicad-legacy-import", "--to-schematic", &target, &input]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("already exists") || err.contains("exists"),
+        "{err}"
+    );
+    // without the libraries there are no nets, which is said and gives exit code 1
+    let other = path_in(dir.path(), "no_nets.json");
+    let (code, out, _) = command(&["kicad-legacy-import", "--to-schematic", &other, &input]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("no nets: give the symbol libraries"), "{out}");
+    // a board is refused
+    let brd = path_in(dir.path(), "b.brd");
+    fs::write(&brd, WHOLE).unwrap();
+    let (code, _, _) = command(&[
+        "kicad-legacy-import",
+        "--to-schematic",
+        &path_in(dir.path(), "x.json"),
+        &brd,
+    ]);
+    assert_eq!(code, 2);
+}

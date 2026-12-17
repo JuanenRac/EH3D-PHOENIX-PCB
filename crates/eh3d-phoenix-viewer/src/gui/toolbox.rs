@@ -20,6 +20,7 @@ use super::{dim, App};
 use crate::cfg_edit::CfgEditor;
 use crate::cfg_kinds::KINDS;
 use crate::command_notices::{notices_of, CommandNotices, NET_LIMIT_FILE};
+use crate::commandform::{fields_of, FieldKind, Form};
 use crate::commandlist::{parse_listing, split_arguments, Entry};
 use crate::panels;
 
@@ -52,6 +53,36 @@ const ARGUMENTS: Words = Words([
     "引数（使い方のとおり。引用符で空白を保持）",
     "参数（按用法填写；引号保留空格）",
     "Argumentos (como na utilização; as aspas mantêm os espaços)",
+]);
+const NO_RUN: Words = Words([
+    "The window does not start commands: run_commands_in_window is false in config/viewer.cfg",
+    "La ventana no ejecuta órdenes: run_commands_in_window es false en config/viewer.cfg",
+    "Das Fenster startet keine Befehle: run_commands_in_window ist in config/viewer.cfg false",
+    "La fenêtre ne lance aucune commande : run_commands_in_window vaut false dans config/viewer.cfg",
+    "La finestra non avvia comandi: run_commands_in_window è false in config/viewer.cfg",
+    "ウィンドウはコマンドを起動しません：config/viewer.cfg の run_commands_in_window が false です",
+    "窗口不启动命令：config/viewer.cfg 中 run_commands_in_window 为 false",
+    "A janela não inicia comandos: run_commands_in_window é false em config/viewer.cfg",
+]);
+const FIELDS: Words = Words([
+    "Fields of the command (* is required)",
+    "Campos de la orden (* es obligatorio)",
+    "Felder des Befehls (* ist erforderlich)",
+    "Champs de la commande (* est obligatoire)",
+    "Campi del comando (* è obbligatorio)",
+    "コマンドの項目（* は必須）",
+    "命令的字段（* 为必填）",
+    "Campos do comando (* é obrigatório)",
+]);
+const MISSING: Words = Words([
+    "Still empty",
+    "Falta rellenar",
+    "Noch leer",
+    "Encore vide",
+    "Ancora vuoto",
+    "未入力",
+    "尚未填写",
+    "Ainda vazio",
 ]);
 const RUN: Words = Words([
     "Run",
@@ -140,6 +171,10 @@ pub(super) struct Toolbox {
     chosen: Option<String>,
     usage: String,
     arguments: String,
+    /// The fields of the command, read from its usage; no fields: the line of arguments is used.
+    form: Form,
+    /// Whether the window may start `phoenix` (`run_commands_in_window`).
+    allowed: bool,
     running: Option<Receiver<String>>,
     answer: String,
     notices: CommandNotices,
@@ -148,7 +183,10 @@ pub(super) struct Toolbox {
 }
 
 /// The program that is running, when it is `phoenix` (a test or another host is never started).
-fn program() -> Option<Command> {
+fn program(allowed: bool) -> Option<Command> {
+    if !allowed {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     if exe.file_stem()?.to_str()? != "phoenix" {
         return None;
@@ -184,8 +222,8 @@ fn answer_of(mut command: Command) -> (String, String) {
     }
 }
 
-fn help(words: &[&str], lang: &str) -> Option<String> {
-    let mut command = program()?;
+fn help(words: &[&str], lang: &str, allowed: bool) -> Option<String> {
+    let mut command = program(allowed)?;
     command.arg("help").args(words).args(["--lang", lang]);
     Some(answer_of(command).1)
 }
@@ -193,7 +231,8 @@ fn help(words: &[&str], lang: &str) -> Option<String> {
 impl Toolbox {
     fn choose(&mut self, name: &str, lang: &str) {
         self.chosen = Some(name.to_string());
-        self.usage = help(&[name], lang).unwrap_or_default();
+        self.usage = help(&[name], lang, self.allowed).unwrap_or_default();
+        self.form = Form::new(fields_of(&self.usage, name));
         self.arguments.clear();
         self.answer.clear();
         self.notices = CommandNotices::default();
@@ -206,13 +245,16 @@ impl App {
     /// Opens the window of the tools at a command, or at the list of what does not exist yet.
     pub(super) fn open_toolbox(&mut self, command: Option<&str>, tab: Tab) {
         let lang = panels::view_lang(self.lang).code();
-        let listing = help(&[], lang).unwrap_or_default();
+        let allowed = self.settings.run_commands_in_window;
+        let listing = help(&[], lang, allowed).unwrap_or_default();
         let mut toolbox = Toolbox {
             tab,
             commands: parse_listing(&listing),
             chosen: None,
             usage: String::new(),
             arguments: String::new(),
+            form: Form::default(),
+            allowed,
             running: None,
             answer: String::new(),
             notices: CommandNotices::default(),
@@ -313,13 +355,61 @@ fn notices_box(ui: &mut egui::Ui, form: &mut Toolbox, words: eh3d_view::texts::L
     }
 }
 
+/// A box for each field of the command: a check box for a flag, a text box for an option with a
+/// value and for an argument that stands alone.
+fn fields_form(ui: &mut egui::Ui, form: &mut Form, words: eh3d_view::texts::Lang) {
+    ui.label(dim(FIELDS.get(words)));
+    egui::ScrollArea::vertical()
+        .id_salt("all_tools_fields")
+        .max_height(150.0)
+        .show(ui, |ui| {
+            egui::Grid::new("all_tools_form")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    for (field, value) in form.fields.iter().zip(form.values.iter_mut()) {
+                        let star = if field.required { " *" } else { "" };
+                        match &field.kind {
+                            FieldKind::Flag => {
+                                ui.label(
+                                    egui::RichText::new(format!("{}{star}", field.name))
+                                        .monospace(),
+                                );
+                                let mut on = value == "1";
+                                if ui.checkbox(&mut on, "").changed() {
+                                    *value = if on { "1" } else { "0" }.to_owned();
+                                }
+                            }
+                            FieldKind::Value(what) => {
+                                ui.label(
+                                    egui::RichText::new(format!("{} {what}{star}", field.name))
+                                        .monospace(),
+                                );
+                                ui.add(egui::TextEdit::singleline(value).desired_width(380.0));
+                            }
+                            FieldKind::Positional => {
+                                ui.label(
+                                    egui::RichText::new(format!("<{}>{star}", field.name))
+                                        .monospace(),
+                                );
+                                ui.add(egui::TextEdit::singleline(value).desired_width(380.0));
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
 fn commands_tab(
     ui: &mut egui::Ui,
     form: &mut Toolbox,
     words: eh3d_view::texts::Lang,
     unsaved: bool,
 ) {
-    if form.commands.is_empty() {
+    if !form.allowed {
+        ui.label(dim(NO_RUN.get(words)));
+    } else if form.commands.is_empty() {
         ui.label(dim(NO_PROGRAM.get(words)));
     }
     ui.horizontal_top(|ui| {
@@ -362,19 +452,30 @@ fn commands_tab(
                 .show(ui, |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(&form.usage).monospace()).extend());
                 });
-            ui.label(dim(ARGUMENTS.get(words)));
-            ui.add(egui::TextEdit::singleline(&mut form.arguments).desired_width(660.0));
+            let by_field = !form.form.fields.is_empty();
+            if by_field {
+                fields_form(ui, &mut form.form, words);
+            } else {
+                ui.label(dim(ARGUMENTS.get(words)));
+                ui.add(egui::TextEdit::singleline(&mut form.arguments).desired_width(660.0));
+            }
             if unsaved {
                 ui.colored_label(ui.visuals().warn_fg_color, UNSAVED.get(words));
             }
-            let arguments = split_arguments(&form.arguments);
+            let arguments = if by_field {
+                form.form.ready().then(|| form.form.arguments())
+            } else {
+                split_arguments(&form.arguments)
+            };
             ui.horizontal(|ui| {
                 let ready = arguments.is_some() && form.running.is_none();
                 if ui
                     .add_enabled(ready, egui::Button::new(RUN.get(words)))
                     .clicked()
                 {
-                    if let (Some(arguments), Some(mut command)) = (&arguments, program()) {
+                    if let (Some(arguments), Some(mut command)) =
+                        (&arguments, program(form.allowed))
+                    {
                         command.arg(&name).args(arguments);
                         let (send, receive) = channel();
                         let exit = EXIT.get(words);
@@ -388,8 +489,15 @@ fn commands_tab(
                         form.running = Some(receive);
                     }
                 }
-                if arguments.is_none() {
+                if arguments.is_none() && !by_field {
                     ui.label(dim(QUOTE.get(words)));
+                }
+                if by_field && !form.form.ready() {
+                    ui.label(dim(format!(
+                        "{}: {}",
+                        MISSING.get(words),
+                        form.form.missing().join(", ")
+                    )));
                 }
                 if form.running.is_some() {
                     ui.spinner();

@@ -478,6 +478,7 @@ pub(crate) fn run(
         | EditOp::RemoveSheetPort { .. }
         | EditOp::MoveToSheet { .. }
         | EditOp::PlaceBus { .. }
+        | EditOp::DrawBus { .. }
         | EditOp::RemoveBus { .. }
         | EditOp::AddBusEntry { .. }
         | EditOp::RemoveBusEntry { .. }

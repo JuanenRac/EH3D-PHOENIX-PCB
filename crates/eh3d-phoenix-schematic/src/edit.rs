@@ -555,6 +555,14 @@ pub enum EditOp {
         /// The name of the bus.
         spec: String,
     },
+    /// Draws a bus along points after its anchor (the ones it had are replaced; no points make it
+    /// a mark at its anchor again).
+    DrawBus {
+        /// The bus.
+        bus: Id,
+        /// The points after the anchor, in order.
+        path: Vec<Point>,
+    },
     /// Removes a bus and its entries.
     RemoveBus {
         /// The bus.

@@ -172,6 +172,11 @@ pub struct Bus {
     pub at: Point,
     /// The name of the bus: a vector, a group or the name of an alias.
     pub spec: String,
+    /// The points the bus is drawn through after its anchor, in order; empty for a bus that is
+    /// only a mark at its anchor. A bus entry sits on one of the pieces from the anchor through
+    /// these points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<Point>,
 }
 
 /// A member taken out of a bus at a point of its sheet.

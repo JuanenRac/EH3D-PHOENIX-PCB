@@ -103,6 +103,9 @@ pub mod measure;
 pub mod ops;
 pub mod ops_file;
 mod outline;
+mod outline_arc_edit;
+#[cfg(test)]
+mod outline_arc_edit_tests;
 #[cfg(test)]
 mod outline_tests;
 pub mod pair_check;

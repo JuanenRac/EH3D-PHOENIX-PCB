@@ -336,6 +336,8 @@ fn make(
     Ok(LegacyBoardRead {
         board,
         unit: "mm".to_owned(),
+        net_classes: Vec::new(),
+        net_class_nets: Vec::new(),
         quality,
         diagnostics,
     })

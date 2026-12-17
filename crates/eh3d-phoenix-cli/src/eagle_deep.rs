@@ -16,16 +16,19 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 
-use eh3d_phoenix_eagle::xml::{parse, Limits};
+use eh3d_phoenix_eagle::xml::{parse, write_document, Limits};
 use eh3d_phoenix_eagle_deep::codes::{
-    INPUT_UNREADABLE, NOT_EAGLE_FILE, OPTION_INVALID, OUTPUT_FAILED,
+    INPUT_UNREADABLE, NOT_EAGLE_FILE, OPTION_INVALID, OUTPUT_FAILED, PROJECT_INVALID,
+    RELINK_REFUSED, RELINK_RULES_WORSE,
 };
 use eh3d_phoenix_eagle_deep::dru::DruFile;
 use eh3d_phoenix_eagle_deep::{
     cam_to_profile, check_eagle, decode_text, dru_to_rules, lines, read_layers, read_variants,
     rule_file_to_dru, standard_table, CamJob, DeepError, Finding, LayerMap, Severity, VariantView,
 };
-use eh3d_phoenix_rules::{Lang, RuleFile};
+use eh3d_phoenix_eagle_deep::{relink, DesignBlock, Epf, RelinkKind};
+use eh3d_phoenix_rules::{Lang, RuleFile, RuleValues};
+use std::collections::BTreeMap;
 
 /// The layer map that is read when `--layers` is not given and the file exists.
 const DEFAULT_LAYERS: &str = "config/eagle_layers.cfg";
@@ -41,6 +44,9 @@ phoenix eagle-convert cam-to-profile [--name NAME] [--layers FILE] [--out FILE] 
 phoenix eagle-convert layers [--layers FILE] [--lang CODE] [file.brd|file.sch|file.lbr]
 phoenix eagle-convert variants [--variant NAME] [--lang CODE] <file.brd|file.sch>
 phoenix eagle-convert xml [--out FILE.brd] [--lang CODE] <binary-board.brd>
+phoenix eagle-convert relink --library MASTER.lbr [--library-name NAME] [--rules FILE] [--out FILE] [--lang CODE] <file.brd|file.sch>
+phoenix eagle-convert project [--lang CODE] <file.epf>
+phoenix eagle-convert design-block [--out BASE] [--lang CODE] <file.dbl>
 
   eagle-check   reads an EAGLE file and tells what a rewrite keeps: it writes the XML tree and reads
                 it again to prove that nothing changes, and it names (with the codes
@@ -63,6 +69,21 @@ phoenix eagle-convert xml [--out FILE.brd] [--lang CODE] <binary-board.brd>
                 with the report of what was not read as it is (binary schematics are not read)
   eagle-convert variants       the variants and attributes of a schematic or board; with --variant the
                 parts that are not fitted in it and the values it changes
+  eagle-convert relink         replace and relink: the footprints of the copy of the libraries in a
+                board (the symbols in a schematic) are replaced by the item of the same name in
+                the master library (.lbr), every placed part keeping its place, value and nets; an
+                item that would lose a pad or pin in use stays as it was (PHOENIX-EAGLEX-027);
+                for a board the rules (--rules FILE, else the design rules of the board) are
+                checked before and after and nothing is written when the check after finds more
+                errors (PHOENIX-EAGLEX-028, exit code 2); --library-name limits it to one library
+                of the file; without --out nothing is written
+  eagle-convert project        a project file (.epf) of EAGLE: the version, the libraries the
+                project used, the files its editors have open and its windows
+  eagle-convert design-block   a design block (.dbl): its description, attributes and the parts,
+                sheets, elements and signals of each drawing; with --out BASE each schematic is
+                written as BASE.sch and each board as BASE.brd (BASE_2.sch ... for the next
+                drawings), as ordinary files that the other commands read; a file that exists is
+                never replaced
   --layers      the roles of the user layers (default: config/eagle_layers.cfg when it exists)
   --name        the name of the rule set or of the export profile
   --out         write the result to a new file (an existing file is never replaced); without it the
@@ -155,6 +176,9 @@ struct Options {
     base: Option<String>,
     variant: Option<String>,
     out: Option<String>,
+    library: Option<String>,
+    library_name: Option<String>,
+    rules: Option<String>,
     files: Vec<String>,
 }
 
@@ -167,6 +191,9 @@ fn parse_options(args: &[&str]) -> Result<Options, DeepError> {
         base: None,
         variant: None,
         out: None,
+        library: None,
+        library_name: None,
+        rules: None,
         files: Vec::new(),
     };
     let mut iter = args.iter();
@@ -187,6 +214,9 @@ fn parse_options(args: &[&str]) -> Result<Options, DeepError> {
             "--base" => o.base = Some(value("--base needs a file")?),
             "--variant" => o.variant = Some(value("--variant needs a name")?),
             "--out" => o.out = Some(value("--out needs a file")?),
+            "--library" => o.library = Some(value("--library needs a file")?),
+            "--library-name" => o.library_name = Some(value("--library-name needs a name")?),
+            "--rules" => o.rules = Some(value("--rules needs a file")?),
             other if other.starts_with("--") => {
                 return Err(DeepError::new(
                     OPTION_INVALID,
@@ -276,10 +306,15 @@ pub(crate) fn eagle_convert_command(
     if what == "xml" {
         return xml_command(&o, out, err);
     }
+    if what == "relink" {
+        return relink_command(&o, out, err);
+    }
     let result = match what {
         "dru-to-rules" => dru_to_rules_command(&o),
         "rules-to-dru" => rules_to_dru_command(&o),
         "cam-to-profile" => cam_command(&o),
+        "project" => project_command(&o),
+        "design-block" => return design_block_command(&o, out, err),
         "layers" => layers_command(&o),
         "variants" => variants_command(&o),
         other => Err(DeepError::new(
@@ -382,6 +417,200 @@ fn cam_command(o: &Options) -> Done {
     let name = o.name.clone().unwrap_or_else(|| "from-cam".to_owned());
     let done = cam_to_profile(&job, &name, &map);
     Ok((done.profile_json, done.findings))
+}
+
+/// The proven errors of a board file by code, with the rules of the file or of `--rules`.
+fn error_counts(
+    text: &str,
+    rules: &eh3d_phoenix_rules::RuleValues,
+) -> Result<BTreeMap<&'static str, usize>, DeepError> {
+    let mut ids = eh3d_phoenix_kicad::sequential_ids()
+        .map_err(|e| DeepError::new(NOT_EAGLE_FILE, e.to_string()))?;
+    let read = eh3d_phoenix_eagle_board::read_board_with_limits(
+        text,
+        &mut ids,
+        &crate::limits::active().eagle,
+    )
+    .map_err(|d| DeepError::new(NOT_EAGLE_FILE, d.message))?;
+    let report = eh3d_phoenix_rules::check_board(&read.board, rules);
+    let mut counts = BTreeMap::new();
+    for finding in &report.confirmed {
+        if finding.severity == eh3d_phoenix_rules::Severity::Error {
+            *counts.entry(finding.code).or_insert(0) += 1;
+        }
+    }
+    Ok(counts)
+}
+
+/// `eagle-convert relink`.
+fn relink_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let run = || -> Result<(String, Vec<Finding>, bool), DeepError> {
+        let path = one_file(o)?;
+        let master_path = o
+            .library
+            .as_deref()
+            .ok_or_else(|| bad("--library needs the master library (.lbr)"))?;
+        let kind = if path.to_ascii_lowercase().ends_with(".sch") {
+            RelinkKind::Schematic
+        } else {
+            RelinkKind::Board
+        };
+        let text = read_input(path)?;
+        let parse_file = |name: &str, text: &str| {
+            parse(text, &Limits::default())
+                .map_err(|e| DeepError::new(NOT_EAGLE_FILE, format!("{name}: {e}")))
+        };
+        let mut file = parse_file(path, &text)?;
+        let master = parse_file(master_path, &read_input(master_path)?)?;
+        let done = relink(&mut file, &master, kind, o.library_name.as_deref());
+        let mut findings: Vec<Finding> = done
+            .items
+            .iter()
+            .filter(|i| !i.replaced)
+            .map(|i| {
+                Finding::new(
+                    RELINK_REFUSED,
+                    Severity::Warning,
+                    Some(&format!("{}/{}", i.library, i.name)),
+                    i.detail.clone(),
+                )
+            })
+            .collect();
+        let mut report = format!(
+            "{} item(s) replaced, {} refused, {} without a master of the same name\n",
+            done.replaced(),
+            done.refused(),
+            done.without_master
+        );
+        for item in done.items.iter().filter(|i| i.replaced) {
+            report.push_str(&format!(
+                "replaced {}/{}: {}\n",
+                item.library, item.name, item.detail
+            ));
+        }
+        let relinked = write_document(&file);
+        let mut verified = true;
+        if kind == RelinkKind::Board {
+            let rules = match &o.rules {
+                Some(rules_path) => {
+                    RuleFile::from_json(&read_input(rules_path)?)
+                        .map_err(|e| DeepError::new(INPUT_UNREADABLE, e.to_string()))?
+                        .values
+                }
+                None => {
+                    RuleValues::from_eagle_board(&text)
+                        .map_err(|e| DeepError::new(INPUT_UNREADABLE, e.to_string()))?
+                        .0
+                }
+            };
+            let before = error_counts(&text, &rules)?;
+            let after = error_counts(&relinked, &rules)?;
+            let total = |m: &BTreeMap<&'static str, usize>| m.values().sum::<usize>();
+            report.push_str(&format!(
+                "rule errors: {} before, {} after\n",
+                total(&before),
+                total(&after)
+            ));
+            for (code, count) in &after {
+                if *count > before.get(code).copied().unwrap_or(0) {
+                    verified = false;
+                    findings.push(Finding::new(
+                        RELINK_RULES_WORSE,
+                        Severity::Error,
+                        Some(code),
+                        format!(
+                            "{count} after, {} before",
+                            before.get(code).copied().unwrap_or(0)
+                        ),
+                    ));
+                }
+            }
+        }
+        match (&o.out, verified) {
+            (Some(target), true) => {
+                write_new(target, &relinked)?;
+                report.push_str(&format!("written: {target}\n"));
+            }
+            (Some(_), false) => report.push_str("nothing was written\n"),
+            (None, _) => {}
+        }
+        Ok((report, findings, verified))
+    };
+    match run() {
+        Ok((report, findings, verified)) => {
+            let _ = out.write_all(report.as_bytes());
+            let _ = err.write_all(lines(&findings, o.lang).as_bytes());
+            if verified {
+                0
+            } else {
+                2
+            }
+        }
+        Err(error) => {
+            if error.code == OPTION_INVALID {
+                let _ = err.write_all(USAGE.as_bytes());
+            }
+            fail(err, &error, o.lang)
+        }
+    }
+}
+
+fn project_command(o: &Options) -> Done {
+    let epf = Epf::parse(&read_input(one_file(o)?)?)?;
+    let findings = epf
+        .missing_windows()
+        .iter()
+        .map(|name| {
+            Finding::new(
+                PROJECT_INVALID,
+                Severity::Warning,
+                Some(name),
+                "the desktop names a window that has no section",
+            )
+        })
+        .collect();
+    Ok((epf.to_text(), findings))
+}
+
+/// `eagle-convert design-block`: the report, and with `--out` the ordinary files of each drawing.
+fn design_block_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let block = one_file(o)
+        .and_then(read_input)
+        .and_then(|text| DesignBlock::parse(&text));
+    let block = match block {
+        Ok(block) => block,
+        Err(error) => return fail(err, &error, o.lang),
+    };
+    let _ = out.write_all(block.to_text().as_bytes());
+    let Some(base) = &o.out else {
+        return 0;
+    };
+    // everything is made before anything is written, so that a refusal leaves no half set
+    let mut files: Vec<(String, String)> = Vec::new();
+    for index in 0..block.drawings.len() {
+        let suffix = if index == 0 {
+            String::new()
+        } else {
+            format!("_{}", index + 1)
+        };
+        if let Some(text) = block.schematic_file(index) {
+            files.push((format!("{base}{suffix}.sch"), text));
+        }
+        if let Some(text) = block.board_file(index) {
+            files.push((format!("{base}{suffix}.brd"), text));
+        }
+    }
+    if let Some((path, _)) = files.iter().find(|(p, _)| Path::new(p).exists()) {
+        let error = DeepError::new(OUTPUT_FAILED, format!("{path} exists"));
+        return fail(err, &error, o.lang);
+    }
+    for (path, text) in &files {
+        if let Err(error) = write_new(path, text) {
+            return fail(err, &error, o.lang);
+        }
+        let _ = writeln!(out, "written: {path}");
+    }
+    0
 }
 
 fn layers_command(o: &Options) -> Done {

@@ -8,6 +8,7 @@
 //!
 //! The logic has no screen and is tested without one:
 //!
+//! * [`commandform`]: the fields of the form of a command, read from its usage;
 //! * [`commandlist`]: the commands of the program as the window offers them;
 //! * [`prim`]: the drawing primitives (lines, arcs, polygons, circles, text) in millimetres and
 //!   the geometry that goes with them (boxes, distance from a point, arcs as short lines, the
@@ -182,6 +183,7 @@ pub mod cfg_kinds;
 pub mod cfg_text;
 pub mod codes;
 pub mod command_notices;
+pub mod commandform;
 pub mod commandlist;
 pub mod console_log;
 pub mod dock_text;

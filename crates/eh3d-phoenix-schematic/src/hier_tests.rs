@@ -529,6 +529,42 @@ fn bus_design() -> (Editor, Id, Id) {
 }
 
 #[test]
+fn a_bus_is_drawn_along_points_and_one_undo_makes_it_a_mark_again() {
+    let (mut ed, _, bus) = bus_design();
+    assert!(ed.schematic().buses[&bus].path.is_empty());
+    do_op(
+        &mut ed,
+        EditOp::DrawBus {
+            bus,
+            path: vec![pt(45, 30), pt(70, 30)],
+        },
+    );
+    assert_eq!(
+        ed.schematic().buses[&bus].path,
+        vec![pt(45, 30), pt(70, 30)]
+    );
+    // a bus that is not there is refused
+    let gone = Id::from_parts(1_800_000_000_000, 1, 99).unwrap();
+    assert!(ed
+        .apply(&EditOp::DrawBus {
+            bus: gone,
+            path: Vec::new()
+        })
+        .is_err());
+    assert!(ed.undo());
+    assert!(ed.schematic().buses[&bus].path.is_empty());
+    assert!(ed.redo());
+    do_op(
+        &mut ed,
+        EditOp::DrawBus {
+            bus,
+            path: Vec::new(),
+        },
+    );
+    assert!(ed.schematic().buses[&bus].path.is_empty());
+}
+
+#[test]
 fn a_bus_entry_names_the_net_of_a_pin_like_a_label() {
     let (mut ed, _, bus) = bus_design();
     // pin 1 of R1 is at (30, 55) and pin 1 of R2 at (60, 55): the same member joins them

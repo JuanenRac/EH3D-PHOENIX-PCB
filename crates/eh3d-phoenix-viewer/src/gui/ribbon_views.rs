@@ -61,6 +61,16 @@ impl RibbonView {
         RibbonView::Make,
     ];
 
+    /// The view the ribbon takes while an editor has the document. The view of everything is too
+    /// wide for one row at 1920 pixels once the groups of an editor are in it, so it becomes the
+    /// view of drawing; the other views already show fewer groups and stay.
+    pub(super) fn while_editing(self) -> RibbonView {
+        match self {
+            RibbonView::All => RibbonView::Draw,
+            other => other,
+        }
+    }
+
     /// Whether a group is drawn in this view.
     pub(super) fn shows(self, group: Group) -> bool {
         match group {
@@ -243,6 +253,19 @@ mod tests {
             .filter(|g| g.needs_document())
             .collect();
         assert_eq!(needing, vec![Group::Mode, Group::Tools, Group::Inspect]);
+    }
+
+    /// While an editor has the document the view of everything gives way to drawing, and the others
+    /// stay as they are.
+    #[test]
+    fn the_view_of_everything_gives_way_to_drawing_while_editing() {
+        assert_eq!(RibbonView::All.while_editing(), RibbonView::Draw);
+        for view in [RibbonView::Draw, RibbonView::Check, RibbonView::Make] {
+            assert_eq!(view.while_editing(), view);
+        }
+        // what an editor needs is in the view it takes
+        assert!(RibbonView::All.while_editing().shows(Group::Tools));
+        assert!(RibbonView::All.while_editing().shows(Group::Mode));
     }
 
     /// The view that opens is the one that shows everything.

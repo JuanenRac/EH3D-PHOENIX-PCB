@@ -436,6 +436,23 @@ pub enum EditOp {
         #[serde(default)]
         settings: Option<String>,
     },
+    /// Makes the edge of the outline, or of an opening, that starts at corner `edge` an arc of
+    /// `sweep_udeg` micro-degrees (positive is counter-clockwise from the first corner to the next;
+    /// the one that was there is replaced), or a straight edge again when `sweep_udeg` is left
+    /// out (`docs/OUTLINE_ARCS.md`). The corners do not move. All or nothing, with the design rules
+    /// checked before and after.
+    OutlineArc {
+        /// The index of the opening in the cutouts of the outline; the outline itself when left
+        /// out.
+        #[serde(default)]
+        cutout: Option<u32>,
+        /// The index of the corner where the edge starts.
+        edge: u32,
+        /// The sweep in micro-degrees, above zero and below a full turn either way; none makes
+        /// the edge straight.
+        #[serde(default)]
+        sweep_udeg: Option<i64>,
+    },
     /// Adds a copper zone: a closed polygon of copper of one net on one copper layer, with its
     /// properties (`docs/BOARD_ZONES.md`). The fill is made by `zone_fill`.
     ZoneAdd {
