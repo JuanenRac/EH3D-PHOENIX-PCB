@@ -728,3 +728,130 @@ fn a_schematic_without_sheet_symbols_is_expanded_into_itself() {
     assert_eq!(x.schematic, s);
     assert_eq!(x.origin.len(), s.parts.len());
 }
+
+/// A top sheet and a child sheet it shows by one symbol, each with a bus `D[0..1]`, a resistor
+/// and the entry `D1` on pin 1 of the resistor. With `through_pins` the pin of the symbol and the
+/// port of the sheet are named `D[0..1]`.
+fn two_sheets_with_buses(through_pins: bool) -> Schematic {
+    let mut ed = Editor::new(Schematic::default());
+    let top = sheet(&mut ed, "Top");
+    let child = sheet(&mut ed, "Child");
+    place(&mut ed, top, "R", pt(30, 50), "R1", "1k");
+    place(&mut ed, child, "R", pt(30, 50), "R2", "1k");
+    let u1 = block(&mut ed, top, child, "U1", pt(60, 100));
+    for (sheet, at) in [(top, pt(45, 20)), (child, pt(45, 20))] {
+        let bus = do_op(
+            &mut ed,
+            EditOp::PlaceBus {
+                sheet,
+                at,
+                spec: "D[0..1]".into(),
+            },
+        )[0];
+        do_op(
+            &mut ed,
+            EditOp::AddBusEntry {
+                bus,
+                member: "D1".into(),
+                at: pt(30, 55),
+            },
+        );
+    }
+    if through_pins {
+        hier_pin(&mut ed, u1, "D[0..1]", PortDir::Bidirectional, pt(60, 105));
+        port(
+            &mut ed,
+            child,
+            "D[0..1]",
+            PortDir::Bidirectional,
+            pt(10, 10),
+        );
+    }
+    ed.schematic().clone()
+}
+
+fn joined_pins(s: &Schematic, cfg: &HierConfig) -> Vec<usize> {
+    let x = s.expand(cfg).unwrap();
+    let mut sizes: Vec<usize> = x.schematic.nets.values().map(|n| n.pins.len()).collect();
+    sizes.sort_unstable();
+    sizes
+}
+
+fn with_join(join: &str) -> HierConfig {
+    HierConfig::parse(&format!("bus_join = {join}")).unwrap()
+}
+
+#[test]
+fn the_members_of_a_bus_join_through_the_pins_of_a_sheet_symbol_by_the_rule_of_pins() {
+    let through = two_sheets_with_buses(true);
+    // the pin and the port are named as the bus: the member D1 is one net on both sheets
+    assert_eq!(joined_pins(&through, &with_join("pins")), vec![2]);
+    // the sheets have the same members but nothing joins them: no net of two pins
+    let apart = two_sheets_with_buses(false);
+    assert!(joined_pins(&apart, &with_join("pins"))
+        .iter()
+        .all(|n| *n < 2));
+    // a schematic that does not say where it came from follows the rule of pins
+    assert!(joined_pins(&apart, &HierConfig::default())
+        .iter()
+        .all(|n| *n < 2));
+    assert_eq!(joined_pins(&through, &HierConfig::default()), vec![2]);
+}
+
+#[test]
+fn the_members_of_a_bus_of_the_same_name_are_one_net_on_every_sheet_by_the_rule_of_name() {
+    let apart = two_sheets_with_buses(false);
+    assert_eq!(joined_pins(&apart, &with_join("name")), vec![2]);
+    // the format the schematic was read from chooses the rule when the settings say auto
+    let mut from_eagle = apart.clone();
+    from_eagle.bus_join = Some(crate::bus::BusJoin::Name);
+    assert_eq!(joined_pins(&from_eagle, &HierConfig::default()), vec![2]);
+    // the settings win over the format
+    assert!(joined_pins(&from_eagle, &with_join("pins"))
+        .iter()
+        .all(|n| *n < 2));
+    // the choice is written and read back, and only when there is one
+    let bytes = from_eagle.to_bytes().unwrap();
+    assert!(String::from_utf8(bytes.clone())
+        .unwrap()
+        .contains("bus_join"));
+    assert_eq!(Schematic::from_bytes(&bytes).unwrap(), from_eagle);
+    assert!(!String::from_utf8(apart.to_bytes().unwrap())
+        .unwrap()
+        .contains("bus_join"));
+}
+
+#[test]
+fn a_member_carried_through_two_levels_keeps_one_name() {
+    let mut ed = Editor::new(Schematic::default());
+    let top = sheet(&mut ed, "Top");
+    let mid = sheet(&mut ed, "Mid");
+    let leaf = sheet(&mut ed, "Leaf");
+    place(&mut ed, top, "R", pt(30, 50), "R1", "1k");
+    place(&mut ed, leaf, "R", pt(30, 50), "R2", "1k");
+    let a = block(&mut ed, top, mid, "A", pt(60, 100));
+    let b = block(&mut ed, mid, leaf, "B", pt(60, 100));
+    hier_pin(&mut ed, a, "D[0..1]", PortDir::Bidirectional, pt(60, 105));
+    port(&mut ed, mid, "D[0..1]", PortDir::Bidirectional, pt(10, 10));
+    hier_pin(&mut ed, b, "D[0..1]", PortDir::Bidirectional, pt(60, 105));
+    port(&mut ed, leaf, "D[0..1]", PortDir::Bidirectional, pt(10, 10));
+    for sheet in [top, leaf] {
+        let bus = do_op(
+            &mut ed,
+            EditOp::PlaceBus {
+                sheet,
+                at: pt(45, 20),
+                spec: "D[0..1]".into(),
+            },
+        )[0];
+        do_op(
+            &mut ed,
+            EditOp::AddBusEntry {
+                bus,
+                member: "D0".into(),
+                at: pt(30, 55),
+            },
+        );
+    }
+    assert_eq!(joined_pins(ed.schematic(), &with_join("pins")), vec![2]);
+}

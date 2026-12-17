@@ -366,6 +366,11 @@ impl Prim {
         }
     }
 
+    /// The centre lines of the item as straight pieces (the arcs as their chords).
+    pub(crate) fn centre_lines(&self) -> Vec<(Point, Point)> {
+        self.all().map(|(p, _)| *p).collect()
+    }
+
     /// The squared distance between the centre lines of two items (the arcs as their chords).
     pub(crate) fn distance(&self, other: &Prim) -> Option<Dist2> {
         let mut best: Option<Dist2> = None;

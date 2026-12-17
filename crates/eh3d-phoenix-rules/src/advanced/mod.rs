@@ -31,7 +31,10 @@
 //!   net and `PHOENIX-DRC-020` sharp corners of the outline;
 //! * `PHOENIX-DRC-021` the spelling of the names of the nets and `PHOENIX-DRC-022` strips of solder
 //!   mask between two openings that are narrower than a maker keeps (all seven further checks are
-//!   off in the settings that come with the program).
+//!   off in the settings that come with the program);
+//! * `PHOENIX-DRC-023` clearance in the air and creepage along the surface of the board (going
+//!   round the slots) between nets with a voltage, against a table that the person enters and
+//!   names after the standard it came from; no table comes with the program.
 //!
 //! The pairs of items that are close to each other are found with a uniform grid. The grid only
 //! chooses which pairs are compared, so the report is the one of the search that compares every
@@ -42,15 +45,17 @@
 
 mod cfg;
 mod checks;
+mod checks_creep;
 mod checks_extra;
 mod checks_mask;
 mod checks_more;
 mod checks_names;
 pub mod codes;
+mod creep_path;
 mod grid;
 mod sarif;
 
-pub use cfg::{AdvancedConfig, AdvancedError, DrillClass, IsoRow, MAX_CONFIG_BYTES};
+pub use cfg::{AdvancedConfig, AdvancedError, CreepRow, DrillClass, IsoRow, MAX_CONFIG_BYTES};
 pub use sarif::to_sarif;
 
 use eh3d_phoenix_board::Board;
@@ -164,6 +169,11 @@ pub(crate) const R_MASK_SLIVER: RuleInfo = RuleInfo {
     rank: 41,
     name: "mask_sliver",
     code: codes::MASK_SLIVER,
+};
+pub(crate) const R_CREEPAGE: RuleInfo = RuleInfo {
+    rank: 42,
+    name: "creepage",
+    code: codes::CREEPAGE,
 };
 pub(crate) const R_NOT_JUDGED: RuleInfo = RuleInfo {
     rank: 34,

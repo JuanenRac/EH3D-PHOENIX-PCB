@@ -54,6 +54,8 @@ pub const OUTLINE_CORNER: &str = "PHOENIX-DRC-020";
 pub const NET_NAME: &str = "PHOENIX-DRC-021";
 /// A strip of solder mask between two openings that is narrower than mask_sliver_min_nm.
 pub const MASK_SLIVER: &str = "PHOENIX-DRC-022";
+/// Copper of two nets with a voltage between them closer, in the air or along the surface of the board going round the slots, than the table the person entered asks.
+pub const CREEPAGE: &str = "PHOENIX-DRC-023";
 
 /// Every code with its English title, in order.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -96,6 +98,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (
         MASK_SLIVER,
         "Solder mask strip too narrow between two openings",
+    ),
+    (
+        CREEPAGE,
+        "Clearance or creepage between nets under the table entered for the standard",
     ),
 ];
 
@@ -384,6 +390,19 @@ const TITLES: &[(&str, [&str; 8])] = &[
             "2つの開口部の間のソルダーマスクが細すぎる",
             "两个开口之间的阻焊条太窄",
             "Tira de máscara de soldadura demasiado estreita entre duas aberturas",
+        ],
+    ),
+    (
+        CREEPAGE,
+        [
+            "Clearance or creepage between nets under the table entered for the standard",
+            "Distancia en el aire o línea de fuga entre redes por debajo de la tabla introducida para la norma",
+            "Luftstrecke oder Kriechstrecke zwischen Netzen unter der für die Norm eingegebenen Tabelle",
+            "Distance dans l'air ou ligne de fuite entre réseaux sous la table saisie pour la norme",
+            "Distanza in aria o distanza di dispersione tra reti sotto la tabella inserita per la norma",
+            "規格用に入力した表を下回るネット間の空間距離または沿面距離",
+            "网络之间的电气间隙或爬电距离小于为标准输入的表",
+            "Distância no ar ou linha de fuga entre redes abaixo da tabela introduzida para a norma",
         ],
     ),
 ];

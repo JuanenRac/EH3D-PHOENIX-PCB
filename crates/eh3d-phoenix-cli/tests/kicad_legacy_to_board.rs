@@ -385,3 +385,37 @@ fn a_schematic_is_written_into_the_design_model() {
     ]);
     assert_eq!(code, 2);
 }
+
+#[test]
+fn a_netlist_is_written_as_a_schematic_with_its_nets() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = path_in(dir.path(), "a.net");
+    fs::write(&input, NET).unwrap();
+    let target = path_in(dir.path(), "schematic.json");
+    let (code, out, err) = command(&[
+        "kicad-legacy-import",
+        "--json",
+        "--to-schematic",
+        &target,
+        &input,
+    ]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["schematic"]["kept"]["parts"], 2);
+    assert_eq!(report["schematic"]["kept"]["nets"], 1);
+    let model: Value = serde_json::from_str(&fs::read_to_string(&target).unwrap()).unwrap();
+    assert_eq!(model["parts"].as_object().unwrap().len(), 2);
+    let nets = model["nets"].as_object().unwrap();
+    assert_eq!(nets.len(), 1);
+    let net = nets.values().next().unwrap();
+    assert_eq!(net["name"], "/IN");
+    assert_eq!(net["pins"].as_array().unwrap().len(), 2);
+    // an existing file is never replaced
+    let (code, _, _) = command(&["kicad-legacy-import", "--to-schematic", &target, &input]);
+    assert_eq!(code, 2);
+    // a netlist needs no symbol library: nothing says the nets are missing
+    let again = path_in(dir.path(), "again.json");
+    let (code, out, _) = command(&["kicad-legacy-import", "--to-schematic", &again, &input]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("no nets"), "{out}");
+}

@@ -148,6 +148,35 @@ pub(crate) fn slug(name: &str) -> String {
     }
 }
 
+/// What the writer of a layer needs, from the profile.
+pub(crate) fn layer_spec(
+    profile: &Profile,
+    layer: Id,
+    kind: LayerKind,
+    file_function: Option<Vec<String>>,
+    format: eh3d_parser_gerber::CoordinateFormat,
+) -> LayerFileSpec {
+    LayerFileSpec {
+        layer,
+        kind,
+        file_function,
+        polarity: polarity(kind),
+        format,
+        mask_expansion: profile.gerber.mask_expansion_nm,
+        paste_shrink: profile.gerber.paste_shrink_nm,
+        zone_thermal: ZoneThermal {
+            spokes: profile.gerber.zone_thermal_spokes,
+            non_round: profile.gerber.zone_thermal_non_round,
+            gap_nm: profile.gerber.zone_thermal_gap_nm,
+            spoke_width_nm: profile.gerber.zone_thermal_spoke_width_nm,
+        },
+        zone_island_min_area_nm2: profile.gerber.zone_island_min_area_nm2,
+        zone_cut_island_removal: profile.gerber.zone_cut_island_removal,
+        zone_edge_clearance: profile.gerber.zone_edge_clearance_nm,
+        x2: profile.gerber.x2.clone(),
+    }
+}
+
 fn side_name(side: Side) -> &'static str {
     match side {
         Side::Top => "Top",
@@ -155,7 +184,7 @@ fn side_name(side: Side) -> &'static str {
     }
 }
 
-fn file_function(board: &Board, kind: LayerKind, layer: Id) -> Option<Vec<String>> {
+pub(crate) fn file_function(board: &Board, kind: LayerKind, layer: Id) -> Option<Vec<String>> {
     let side = board.layers.get(&layer).and_then(|l| l.side);
     let on_side = |what: &str| side.map(|s| vec![what.to_owned(), side_name(s).to_owned()]);
     match kind {
@@ -302,25 +331,7 @@ pub fn build(board: &Board, profile: &Profile) -> Result<FabSet, ExportError> {
                 LayerKind::Outline | LayerKind::Documentation => {}
             }
         }
-        let spec = LayerFileSpec {
-            layer: **id,
-            kind: layer.kind,
-            file_function: function,
-            polarity: polarity(layer.kind),
-            format,
-            mask_expansion: profile.gerber.mask_expansion_nm,
-            paste_shrink: profile.gerber.paste_shrink_nm,
-            zone_thermal: ZoneThermal {
-                spokes: profile.gerber.zone_thermal_spokes,
-                non_round: profile.gerber.zone_thermal_non_round,
-                gap_nm: profile.gerber.zone_thermal_gap_nm,
-                spoke_width_nm: profile.gerber.zone_thermal_spoke_width_nm,
-            },
-            zone_island_min_area_nm2: profile.gerber.zone_island_min_area_nm2,
-            zone_cut_island_removal: profile.gerber.zone_cut_island_removal,
-            zone_edge_clearance: profile.gerber.zone_edge_clearance_nm,
-            x2: profile.gerber.x2.clone(),
-        };
+        let spec = layer_spec(profile, **id, layer.kind, function, format);
         let (output, mut found) = write_layer(board, &spec, profile.gerber.outline_width_nm)
             .map_err(|e| match e {
                 LayerError::Field(f) => ExportError::Attribute(format!("{}: {f}", layer.name)),

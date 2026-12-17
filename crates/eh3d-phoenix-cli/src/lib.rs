@@ -65,6 +65,7 @@ mod corpus;
 mod design;
 mod dxf_export;
 mod dxf_import;
+mod eagle_cam_run;
 mod eagle_deep;
 mod eagle_footprints;
 mod eagle_import;

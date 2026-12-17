@@ -211,6 +211,64 @@ fn a_cam_job_becomes_a_profile_that_the_export_accepts() {
 }
 
 #[test]
+fn a_cam_job_is_run_on_a_board_and_a_section_of_several_layers_is_one_file() {
+    let job = data("job_full.cam");
+    let board = corpus("two_resistors.brd");
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("files").to_str().unwrap().to_owned();
+    let args = [
+        "eagle-convert",
+        "cam-run",
+        "--board",
+        board.as_str(),
+        "--out",
+        target.as_str(),
+        job.as_str(),
+    ];
+    let (code, out, err) = call(&args);
+    assert!(code == 0 || code == 1, "{code} {out}{err}");
+    let read = |ext: &str| {
+        let path = Path::new(&target).join(format!("two_resistors.{ext}"));
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}\n{out}{err}", path.display()))
+    };
+    for ext in ["cmp", "sol", "plc", "dim", "drd"] {
+        assert!(
+            out.contains(&format!("two_resistors.{ext}")),
+            "{ext}: {out}"
+        );
+        assert!(!read(ext).is_empty());
+    }
+    // the section of the silkscreen names the outline (20) and the legend (21): one file with both
+    let silk = read("plc");
+    let outline = read("dim");
+    assert!(silk.starts_with("G04 EH3D writer profile"));
+    // every line of the outline file is in the file of the section, and it says it is a union
+    let drawn: Vec<&str> = outline.lines().filter(|l| l.ends_with("D01*")).collect();
+    assert!(drawn.len() >= 4, "{outline}");
+    for line in &drawn {
+        assert!(silk.lines().any(|l| l == *line), "{line}");
+    }
+    assert!(out.contains("Layers written into one file"), "{out}");
+    // what the board model does not have, the devices that are not written and the options not
+    // respected are named
+    assert!(err.contains("PHOENIX-EAGLEX-009"), "{err}");
+    assert!(err.contains("PHOENIX-EAGLEX-010"), "{err}");
+    assert!(!Path::new(&target).join("two_resistors.plt").exists());
+    // a folder that exists is never written into, and the board and the folder are needed
+    let (again, _, err) = call(&args);
+    assert_eq!(again, 2, "{err}");
+    let (missing, _, _) = call(&[
+        "eagle-convert",
+        "cam-run",
+        "--out",
+        target.as_str(),
+        job.as_str(),
+    ]);
+    assert_eq!(missing, 2);
+}
+
+#[test]
 fn the_layers_and_the_variants_are_listed() {
     let (code, out, _) = call(&["eagle-convert", "layers"]);
     assert_eq!(code, 0);

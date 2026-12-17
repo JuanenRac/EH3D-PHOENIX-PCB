@@ -1135,14 +1135,14 @@ const TABLE: [(LibText, [&str; 8]); 95] = [
     (
         LibText::Shortcuts,
         [
-            "Del delete · R turn · Ctrl+Z undo · Ctrl+Y redo · Esc cancel · click to place · Shift+click adds to the selection",
-            "Supr borrar · R girar · Ctrl+Z deshacer · Ctrl+Y rehacer · Esc cancelar · clic para colocar · Mayús+clic añade a la selección",
-            "Entf löschen · R drehen · Strg+Z rückgängig · Strg+Y wiederholen · Esc abbrechen · Klick zum Platzieren · Umschalt+Klick erweitert die Auswahl",
-            "Suppr supprimer · R pivoter · Ctrl+Z annuler · Ctrl+Y rétablir · Échap annuler · clic pour placer · Maj+clic ajoute à la sélection",
-            "Canc elimina · R ruota · Ctrl+Z annulla · Ctrl+Y ripeti · Esc annulla · clic per posizionare · Maiusc+clic aggiunge alla selezione",
-            "Del 削除 · R 回転 · Ctrl+Z 元に戻す · Ctrl+Y やり直す · Esc 中止 · クリックで配置 · Shift+クリックで選択に追加",
-            "Del 删除 · R 旋转 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Esc 取消 · 单击放置 · Shift+单击加入选择",
-            "Del apagar · R rodar · Ctrl+Z anular · Ctrl+Y refazer · Esc cancelar · clique para colocar · Shift+clique junta à seleção",
+            "Del delete · R turn · Ctrl+Z undo · Ctrl+Y redo · Esc cancel · click to place · Shift+click adds to the selection · Shift+drag a rectangle (left to right: what is inside; right to left: what it touches)",
+            "Supr borrar · R girar · Ctrl+Z deshacer · Ctrl+Y rehacer · Esc cancelar · clic para colocar · Mayús+clic añade a la selección · Mayús+arrastrar un rectángulo (de izquierda a derecha: lo que queda dentro; de derecha a izquierda: lo que toca)",
+            "Entf löschen · R drehen · Strg+Z rückgängig · Strg+Y wiederholen · Esc abbrechen · Klick zum Platzieren · Umschalt+Klick erweitert die Auswahl · Umschalt+Ziehen eines Rechtecks (von links nach rechts: was ganz darin liegt; von rechts nach links: was es berührt)",
+            "Suppr supprimer · R pivoter · Ctrl+Z annuler · Ctrl+Y rétablir · Échap annuler · clic pour placer · Maj+clic ajoute à la sélection · Maj+glisser un rectangle (de gauche à droite : ce qui est entièrement dedans ; de droite à gauche : ce qu'il touche)",
+            "Canc elimina · R ruota · Ctrl+Z annulla · Ctrl+Y ripeti · Esc annulla · clic per posizionare · Maiusc+clic aggiunge alla selezione · Maiusc+trascina un rettangolo (da sinistra a destra: ciò che sta tutto dentro; da destra a sinistra: ciò che tocca)",
+            "Del 削除 · R 回転 · Ctrl+Z 元に戻す · Ctrl+Y やり直す · Esc 中止 · クリックで配置 · Shift+クリックで選択に追加 · Shift+ドラッグで矩形選択（左から右：完全に内側のもの、右から左：触れるもの）",
+            "Del 删除 · R 旋转 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Esc 取消 · 单击放置 · Shift+单击加入选择 · Shift+拖动矩形（从左到右：完全在内的项目；从右到左：与之相交的项目）",
+            "Del apagar · R rodar · Ctrl+Z anular · Ctrl+Y refazer · Esc cancelar · clique para colocar · Shift+clique junta à seleção · Shift+arrastar um retângulo (da esquerda para a direita: o que fica dentro; da direita para a esquerda: o que toca)",
         ],
     ),
     (

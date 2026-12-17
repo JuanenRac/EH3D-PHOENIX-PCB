@@ -84,6 +84,9 @@ mod advanced_tests;
 mod arc;
 #[cfg(test)]
 mod arc_tests;
+pub mod arc_tool;
+#[cfg(test)]
+mod arc_tool_tests;
 pub mod assist;
 pub mod codes;
 mod copper;

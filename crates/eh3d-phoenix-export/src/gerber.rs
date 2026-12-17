@@ -1335,6 +1335,11 @@ pub enum LayerError {
     Attributes,
     /// Pours of different nets lie over each other with nothing to say which keeps its copper.
     PoursOverlap(String),
+    /// Several layers were asked for one file and more than one of them clears copper (a pour with
+    /// a keep-away): the clearing of one would erase the others. The text names the layers.
+    ClearsMixed(String),
+    /// No layer was given for the file (a defect of the caller).
+    NoLayer,
 }
 
 impl std::fmt::Display for LayerError {
@@ -1345,6 +1350,11 @@ impl std::fmt::Display for LayerError {
             LayerError::Field(e) => write!(f, "{e}"),
             LayerError::Attributes => f.write_str("the attribute commands do not fit the file"),
             LayerError::PoursOverlap(why) => f.write_str(&overlap_message(why)),
+            LayerError::ClearsMixed(names) => write!(
+                f,
+                "layers that clear copper cannot share a file ({names}); write them in files of their own"
+            ),
+            LayerError::NoLayer => f.write_str("no layer was given for the file"),
         }
     }
 }
@@ -1375,12 +1385,65 @@ pub fn write_layer(
     spec: &LayerFileSpec,
     outline_width: i64,
 ) -> Result<(GerberOutput, Vec<Diagnostic>), LayerError> {
+    write_layers(board, std::slice::from_ref(spec), outline_width)
+}
+
+/// Writes the union of several layers as one file, which is what an output job of the old
+/// workflow does when a section names several layers: everything the file of each layer draws,
+/// one after the other, in one image. The coordinate format and the attributes are the ones of the
+/// first layer, and the file has no `.FileFunction` or `.FilePolarity` of its own (they name one
+/// layer). A layer that clears copper (a pour with a keep-away) goes first, because its clearing
+/// would erase what was drawn before it; when more than one layer clears, the union is refused
+/// (`PHOENIX-EXPORT-029`). With one layer the file is the one of [`write_layer`].
+pub fn write_layers(
+    board: &Board,
+    specs: &[LayerFileSpec],
+    outline_width: i64,
+) -> Result<(GerberOutput, Vec<Diagnostic>), LayerError> {
+    let Some(first) = specs.first() else {
+        return Err(LayerError::NoLayer);
+    };
     let mut diagnostics = Vec::new();
-    let mut fault: Option<String> = None;
-    let draws = collect(board, spec, outline_width, &mut diagnostics, &mut fault);
-    if let Some(why) = fault {
-        return Err(LayerError::PoursOverlap(why));
+    let mut sets: Vec<(Vec<Drawn>, bool, &str)> = Vec::new();
+    for spec in specs {
+        let mut fault: Option<String> = None;
+        let drawn = collect(board, spec, outline_width, &mut diagnostics, &mut fault);
+        if let Some(why) = fault {
+            return Err(LayerError::PoursOverlap(why));
+        }
+        let clears = drawn
+            .iter()
+            .any(|(d, _)| matches!(d, Draw::Polarity(Polarity::Clear)));
+        let name = board
+            .layers
+            .get(&spec.layer)
+            .map_or("?", |l| l.name.as_str());
+        sets.push((drawn, clears, name));
     }
+    let clearing: Vec<&str> = sets
+        .iter()
+        .filter(|(_, clears, _)| *clears)
+        .map(|(_, _, name)| *name)
+        .collect();
+    if clearing.len() > 1 {
+        return Err(LayerError::ClearsMixed(clearing.join(", ")));
+    }
+    if specs.len() > 1 {
+        diagnostics.push(codes::diagnostic(
+            codes::LAYERS_MERGED,
+            Severity::Info,
+            &format!("{} layers in one file", specs.len()),
+        ));
+    }
+    // the layer that clears goes first (a stable sort keeps the order of the others)
+    sets.sort_by_key(|(_, clears, _)| !*clears);
+    let draws: Vec<Drawn> = sets.into_iter().flat_map(|(drawn, _, _)| drawn).collect();
+    let mut one = first.clone();
+    if specs.len() > 1 {
+        one.file_function = None;
+        one.polarity = None;
+    }
+    let spec = &one;
     let mut keys: Vec<Ap> = draws
         .iter()
         .filter_map(|(d, _)| match d {

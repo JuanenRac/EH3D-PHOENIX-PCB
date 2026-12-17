@@ -326,6 +326,9 @@ pub struct HierConfig {
     pub local_labels: bool,
     /// The names that are global even as labels.
     pub global_nets: BTreeSet<String>,
+    /// How the members of a bus join between sheets: `None` follows the format the schematic was
+    /// read from (`Schematic::bus_join`, by pins when it has none).
+    pub bus_join: Option<crate::bus::BusJoin>,
     /// The deepest nesting.
     pub max_depth: usize,
     /// The most instances.
@@ -371,6 +374,7 @@ impl HierConfig {
             net_separator: "/".to_owned(),
             local_labels: true,
             global_nets: BTreeSet::new(),
+            bus_join: None,
             max_depth: 1,
             max_instances: 1,
         }
@@ -430,6 +434,14 @@ impl HierConfig {
                         .filter(|n| !n.is_empty())
                         .map(str::to_owned)
                         .collect();
+                }
+                "bus_join" => {
+                    self.bus_join = match value {
+                        "auto" => None,
+                        "pins" => Some(crate::bus::BusJoin::Pins),
+                        "name" => Some(crate::bus::BusJoin::Name),
+                        _ => return Err(bad()),
+                    };
                 }
                 "max_depth" => {
                     let n: usize = value.parse().map_err(|_| bad())?;

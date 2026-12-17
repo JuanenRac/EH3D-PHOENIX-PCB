@@ -156,6 +156,30 @@ pub struct AdvancedConfig {
     /// The distance from copper to the board edge of the layers that have a limit of their own,
     /// by the name of the layer, in nanometres.
     pub copper_edge_layers: BTreeMap<String, i64>,
+    /// Level of the clearance and creepage by path check.
+    pub creepage_level: Option<Severity>,
+    /// The name of the standard the rows of `creepage_row` were taken from, as the person who
+    /// entered them wrote it (free text, shown in the findings).
+    pub creepage_standard: String,
+    /// Whether the person who entered the rows says they were checked against the standard. Off:
+    /// every finding says the figures are to be confirmed.
+    pub creepage_confirmed: bool,
+    /// The rows of the table, by rising voltage; none comes with the program.
+    pub creepage_rows: Vec<CreepRow>,
+    /// A cutout whose narrowest width is at least this is followed along its walls by the
+    /// creepage path; a narrower one is crossed. 0 follows none.
+    pub creepage_slot_follow_nm: i64,
+}
+
+/// One row of the table of clearance and creepage by voltage that the person entered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreepRow {
+    /// The highest voltage of the row, in volts.
+    pub up_to_volts: i64,
+    /// The clearance in air, in nanometres.
+    pub clearance_nm: i64,
+    /// The creepage along the surface, in nanometres.
+    pub creepage_nm: i64,
 }
 
 fn fail(line: usize, message: String) -> AdvancedError {
@@ -247,6 +271,11 @@ impl AdvancedConfig {
             mask_sliver_min_nm: 0,
             mask_sliver_expansion_nm: 0,
             copper_edge_layers: BTreeMap::new(),
+            creepage_level: None,
+            creepage_standard: String::new(),
+            creepage_confirmed: false,
+            creepage_rows: Vec::new(),
+            creepage_slot_follow_nm: 0,
         }
     }
 
@@ -339,7 +368,7 @@ impl AdvancedConfig {
                 .split_once('=')
                 .ok_or_else(|| fail(line, "not key = value".to_owned()))?;
             let (key, value) = (key.trim(), value.trim());
-            if key != "iso_row" && !seen.insert(key.to_owned()) {
+            if key != "iso_row" && key != "creepage_row" && !seen.insert(key.to_owned()) {
                 return Err(fail(line, format!("the key {key} is written twice")));
             }
             let bad = || fail(line, format!("the value of {key} is not valid"));
@@ -439,6 +468,39 @@ impl AdvancedConfig {
                 "mask_sliver_level" => self.mask_sliver_level = level()?,
                 "mask_sliver_min_nm" => self.mask_sliver_min_nm = nm()?,
                 "mask_sliver_expansion_nm" => self.mask_sliver_expansion_nm = nm()?,
+                "creepage_level" => self.creepage_level = level()?,
+                "creepage_standard" => {
+                    if value.len() > 200 || value.chars().any(char::is_control) {
+                        return Err(bad());
+                    }
+                    self.creepage_standard = value.to_owned();
+                }
+                "creepage_confirmed" => {
+                    self.creepage_confirmed = parse_switch(value).ok_or_else(bad)?
+                }
+                "creepage_slot_follow_nm" => self.creepage_slot_follow_nm = nm()?,
+                "creepage_row" => {
+                    let numbers: Option<Vec<i64>> = value
+                        .split_whitespace()
+                        .map(|t| parse_int(t, 0, MAX_NM))
+                        .collect();
+                    let numbers = numbers.filter(|n| n.len() == 3).ok_or_else(bad)?;
+                    if self
+                        .creepage_rows
+                        .last()
+                        .is_some_and(|last| last.up_to_volts >= numbers[0])
+                    {
+                        return Err(fail(
+                            line,
+                            "the rows of the table of creepage must rise in voltage".to_owned(),
+                        ));
+                    }
+                    self.creepage_rows.push(CreepRow {
+                        up_to_volts: numbers[0],
+                        clearance_nm: numbers[1],
+                        creepage_nm: numbers[2],
+                    });
+                }
                 _ => {
                     if let Some(net) = key.strip_prefix("voltage.") {
                         if net.is_empty() {

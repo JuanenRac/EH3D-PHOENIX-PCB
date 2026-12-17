@@ -330,6 +330,34 @@ fn on_piece(p: Point, a: Point, b: Point) -> bool {
     cross == 0 && px >= ax.min(bx) && px <= ax.max(bx) && py >= ay.min(by) && py <= ay.max(by)
 }
 
+/// The line of a bus from its anchor: the far end of each wire in turn, following the wires that
+/// meet end to end (a wire that starts where the last one ended, either way round), and how many
+/// wires are not on that line (branches and pieces that touch nothing).
+fn chain_path(wires: &[(Point, Point)], anchor: Point) -> (Vec<Point>, usize) {
+    let mut used = vec![false; wires.len()];
+    let mut path = Vec::new();
+    let mut here = anchor;
+    while let Some((i, far)) = wires.iter().enumerate().find_map(|(i, (a, b))| {
+        if used[i] {
+            None
+        } else if *a == here {
+            Some((i, *b))
+        } else if *b == here {
+            Some((i, *a))
+        } else {
+            None
+        }
+    }) {
+        used[i] = true;
+        if far == here {
+            continue;
+        }
+        path.push(far);
+        here = far;
+    }
+    (path, used.iter().filter(|u| !**u).count())
+}
+
 /// Reads a `bus` of a sheet: a bus of the model for each vector in its name, and an entry for each
 /// net of the sheet with the name of a member that ends on a wire of the bus.
 fn read_bus(
@@ -355,6 +383,12 @@ fn read_bus(
         note("bus without a wire", notes);
         return;
     };
+    let (path, off_line) = chain_path(&wires, anchor);
+    if off_line > 0 {
+        *notes
+            .entry("bus wire off the line of its anchor".to_owned())
+            .or_insert(0) += off_line;
+    }
     // a name with a colon names the bus itself; the members follow it
     let full = bus.attr("name").unwrap_or("");
     let list = full.split_once(':').map_or(full, |(_, rest)| rest);
@@ -369,13 +403,14 @@ fn read_bus(
             continue;
         };
         let id = new_id();
+        s.bus_join = Some(eh3d_phoenix_schematic::BusJoin::Name);
         s.buses.insert(
             id,
             Bus {
                 sheet,
                 at: anchor,
                 spec: text.to_owned(),
-                path: Vec::new(),
+                path: path.clone(),
             },
         );
         let member_set: BTreeSet<&str> = members.iter().map(String::as_str).collect();
@@ -895,6 +930,17 @@ mod direction_tests {
         // the anchor is where the first wire starts: (0, 0) and (50, 0) in millimetres
         let anchor = s.buses[&d].at;
         assert_eq!((anchor.x_nm.get(), anchor.y_nm.get()), (0, 0));
+        // the line of the bus follows its wire: one more point, where the wire ends
+        let line = |bus: &Bus| -> Vec<(i64, i64)> {
+            bus.path
+                .iter()
+                .map(|p| (p.x_nm.get(), p.y_nm.get()))
+                .collect()
+        };
+        assert_eq!(line(&s.buses[&d]), [(0, 20_000_000)]);
+        let a = s.buses.values().find(|b| b.spec == "A[0..1]").unwrap();
+        assert_eq!(line(a), [(50_000_000, 10_000_000)]);
+        assert_eq!(s.bus_join, Some(eh3d_phoenix_schematic::BusJoin::Name));
         // D1 ends on the bus at its first end, D2 at its second end; D3 and D7 do not touch it
         // (D7 is not a member in any case) and A0 ends on the second bus
         let mut entries: Vec<(String, i64, i64)> = s
@@ -914,6 +960,24 @@ mod direction_tests {
         assert!(s.bus_entries.values().all(|e| s.buses.contains_key(&e.bus)));
         // the nets stay what they were
         assert_eq!(s.nets.len(), 5);
+    }
+
+    #[test]
+    fn the_line_of_a_bus_follows_wires_that_meet_either_way_round_and_leaves_branches_out() {
+        let at = |x: i64, y: i64| Point::from_nm(x * 1_000_000, y * 1_000_000).unwrap();
+        let wires = [
+            (at(0, 0), at(0, 10)),
+            (at(20, 10), at(0, 10)), // drawn the other way round
+            (at(20, 10), at(20, 30)),
+            (at(5, 5), at(6, 6)), // touches nothing
+        ];
+        let (path, off) = chain_path(&wires, at(0, 0));
+        assert_eq!(path, [at(0, 10), at(20, 10), at(20, 30)]);
+        assert_eq!(off, 1);
+        // a wire of no length does not loop
+        let (path, off) = chain_path(&[(at(1, 1), at(1, 1))], at(1, 1));
+        assert!(path.is_empty());
+        assert_eq!(off, 0);
     }
 
     fn entries_with(limits: &EagleLimits) -> (Vec<String>, Vec<String>) {

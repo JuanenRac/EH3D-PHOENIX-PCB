@@ -75,6 +75,20 @@ pub const CUT_OFF_LEFT_OUT: &str = "PHOENIX-EXPORT-027";
 /// A pour is too large to look for copper that is cut off: it is written as it is.
 pub const CUT_OFF_NOT_SEARCHED: &str = "PHOENIX-EXPORT-028";
 
+/// Several layers were asked for one file and more than one of them clears copper: the union is
+/// refused.
+pub const MERGE_CLEARS: &str = "PHOENIX-EXPORT-029";
+/// Several layers were written into one file; its attributes are the ones of the first layer and it
+/// has no file function of its own.
+pub const LAYERS_MERGED: &str = "PHOENIX-EXPORT-030";
+
+/// The back drill was not planned: the settings do not describe the copper stack of the board.
+pub const BACKDRILL_STACK: &str = "PHOENIX-EXPORT-031";
+/// A back drill leaves a longer stub than the settings allow, with the tolerance of the depth.
+pub const BACKDRILL_STUB: &str = "PHOENIX-EXPORT-032";
+/// A back drill would cut copper of another net on the layers it passes: it is not planned.
+pub const BACKDRILL_CUTS: &str = "PHOENIX-EXPORT-033";
+
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
     (PAD_ROTATION, "Pad rotation is not a right angle"),
@@ -114,6 +128,17 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (CUT_OFF_LEFT_OUT, "Cut off copper of a pour left out"),
     (CUT_OFF_NOT_SEARCHED, "Pour not searched for cut off copper"),
+    (MERGE_CLEARS, "Merged layers clear each other"),
+    (LAYERS_MERGED, "Layers written into one file"),
+    (
+        BACKDRILL_STACK,
+        "Back drill not planned: stack not described",
+    ),
+    (
+        BACKDRILL_STUB,
+        "Back drill leaves a longer stub than allowed",
+    ),
+    (BACKDRILL_CUTS, "Back drill would cut copper of another net"),
 ];
 
 /// Builds the diagnostic of `code` (which must be in [`REGISTRY`]) with a detail.

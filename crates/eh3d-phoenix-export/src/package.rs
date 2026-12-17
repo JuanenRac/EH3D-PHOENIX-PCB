@@ -73,6 +73,14 @@ pub enum ExportError {
         /// Which pours, and what to do.
         message: String,
     },
+    /// Several layers were asked for one file and more than one of them clears copper.
+    #[error("file {file}: {message}")]
+    LayersClear {
+        /// The name of the file.
+        file: String,
+        /// Which layers, and what to do.
+        message: String,
+    },
 }
 
 impl ExportError {
@@ -86,6 +94,7 @@ impl ExportError {
             ExportError::ProfileNotFound(_) => codes::PROFILE_NOT_FOUND,
             ExportError::Output(_) => codes::OUTPUT_FAILED,
             ExportError::ZonesOverlap { .. } => codes::ZONES_OVERLAP,
+            ExportError::LayersClear { .. } => codes::MERGE_CLEARS,
         }
     }
 

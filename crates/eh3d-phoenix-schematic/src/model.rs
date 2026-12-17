@@ -198,6 +198,10 @@ pub struct Schematic {
     /// The names given to groups of bus members, by id. Not written when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bus_aliases: BTreeMap<Id, BusAlias>,
+    /// How the members of the buses join between sheets, as the format they were read from does.
+    /// Not written when not set (a schematic made by hand follows `bus_join` of the settings).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus_join: Option<crate::bus::BusJoin>,
 }
 
 /// A reference to a part, symbol or pin that does not exist.

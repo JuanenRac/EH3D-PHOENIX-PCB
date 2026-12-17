@@ -1163,7 +1163,8 @@ fn canvas(ui: &mut egui::Ui, s: &mut LibrarySession, tool_drag: &mut bool, lang:
             if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
                 let (sx, sy) = local(p);
                 let (x, y) = s.world(sx, sy);
-                *tool_drag = s.press(x, y);
+                let shift = ui.input(|i| i.modifiers.shift);
+                *tool_drag = s.press_with(x, y, shift);
             }
         }
         if response.dragged() {
@@ -1188,7 +1189,10 @@ fn canvas(ui: &mut egui::Ui, s: &mut LibrarySession, tool_drag: &mut bool, lang:
                     let (x, y) = s.world(sx, sy);
                     s.release(x, y);
                 }
-                None => s.drag = None,
+                None => {
+                    s.drag = None;
+                    s.marquee = None;
+                }
             }
             *tool_drag = false;
         }
@@ -1285,6 +1289,24 @@ fn paint(s: &LibrarySession, painter: &egui::Painter, rect: Rect) {
             painter.line_segment([a, b], Stroke::new(1.0, ui_accent()));
         }
         painter.circle_filled(a, 3.0, ui_accent());
+    }
+    // the rectangle that selects: solid when it takes what lies wholly inside, lighter when it
+    // takes what it touches
+    if let Some((a, b)) = s.marquee {
+        let pa = pos(&view, rect, a.0 as f64 / 1e6, a.1 as f64 / 1e6);
+        let pb = pos(&view, rect, b.0 as f64 / 1e6, b.1 as f64 / 1e6);
+        let r = Rect::from_two_pos(pa, pb);
+        let (fill, line) = if a.0 <= b.0 { (0.18, 1.5) } else { (0.08, 1.0) };
+        painter.rect_filled(r, 0.0, ui_accent().gamma_multiply(fill));
+        painter.add(egui::Shape::closed_line(
+            vec![
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+            ],
+            Stroke::new(line, ui_accent()),
+        ));
     }
     // the measure, over everything
     if let Some(a) = s.measure[0] {
