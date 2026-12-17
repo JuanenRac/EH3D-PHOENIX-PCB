@@ -535,6 +535,9 @@ pub struct LibrarySession {
     pub first_click: Option<(i64, i64)>,
     /// The drag in progress.
     pub drag: Option<LibDrag>,
+    /// The rectangle being drawn to select items (a drag with the shift key that starts where
+    /// there is no item): where it started and where the pointer is now, in nanometres.
+    pub marquee: Option<((i64, i64), (i64, i64))>,
     /// The two points of the measure.
     pub measure: [Option<(i64, i64)>; 2],
     /// Where the pointer is, in nanometres.
@@ -569,6 +572,7 @@ impl LibrarySession {
             grid_nm: settings.grid_nm,
             first_click: None,
             drag: None,
+            marquee: None,
             measure: [None, None],
             cursor: None,
             view: LibView::default(),
@@ -1091,11 +1095,61 @@ impl LibrarySession {
         }
     }
 
-    /// The pointer moves while an item is dragged.
+    /// Starts a drag with the key state of the window: the drag of the item under the pointer,
+    /// or with the shift key and no item there, the rectangle that selects. False when neither
+    /// starts (the drawing is panned instead).
+    pub fn press_with(&mut self, x: i64, y: i64, shift: bool) -> bool {
+        if self.press(x, y) {
+            return true;
+        }
+        if shift && self.tool == LibTool::Select && self.target().is_some() {
+            self.marquee = Some(((x, y), (x, y)));
+            return true;
+        }
+        false
+    }
+
+    /// The pointer moves while an item is dragged or a rectangle is drawn.
     pub fn drag_to(&mut self, x: i64, y: i64) {
         if let Some(d) = self.drag.as_mut() {
             d.current = (x, y);
         }
+        if let Some((_, current)) = self.marquee.as_mut() {
+            *current = (x, y);
+        }
+    }
+
+    /// The items the rectangle from `a` to `b` takes: drawn from left to right, the items that
+    /// lie wholly inside it; drawn from right to left, every item that touches it. An item that
+    /// has no place is never taken.
+    pub fn items_in_rectangle(&self, a: (i64, i64), b: (i64, i64)) -> Vec<usize> {
+        let (min_x, max_x) = (a.0.min(b.0), a.0.max(b.0));
+        let (min_y, max_y) = (a.1.min(b.1), a.1.max(b.1));
+        let wholly = a.0 <= b.0;
+        self.items()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let r = geom::items_bounds(std::slice::from_ref(item))?;
+                let inside =
+                    r.min_x >= min_x && r.max_x <= max_x && r.min_y >= min_y && r.max_y <= max_y;
+                let touches =
+                    r.max_x >= min_x && r.min_x <= max_x && r.max_y >= min_y && r.min_y <= max_y;
+                (if wholly { inside } else { touches }).then_some(index)
+            })
+            .collect()
+    }
+
+    /// The rectangle ends: the items it takes join the selection.
+    pub fn finish_marquee(&mut self, x: i64, y: i64) {
+        self.drag_to(x, y);
+        let Some((a, b)) = self.marquee.take() else {
+            return;
+        };
+        let mut all: BTreeSet<usize> = self.selection().into_iter().collect();
+        all.extend(self.items_in_rectangle(a, b));
+        self.selected = all.pop_first();
+        self.extra = all;
     }
 
     /// The shift of the item being dragged, rounded to the grid.
@@ -1115,6 +1169,10 @@ impl LibrarySession {
 
     /// The drag ends: the item moves by the shift, as one step.
     pub fn release(&mut self, x: i64, y: i64) {
+        if self.marquee.is_some() {
+            self.finish_marquee(x, y);
+            return;
+        }
         self.drag_to(x, y);
         let delta = self.drag_delta();
         let drag = self.drag.take();
@@ -1145,6 +1203,7 @@ impl LibrarySession {
     pub fn cancel(&mut self) {
         self.first_click = None;
         self.drag = None;
+        self.marquee = None;
         self.measure = [None, None];
     }
 
@@ -2271,6 +2330,60 @@ mod tests {
         assert_eq!(s.selection(), [1]);
         s.toggle(99);
         assert_eq!(s.selection(), [1]);
+    }
+
+    #[test]
+    fn a_rectangle_takes_what_lies_inside_from_left_to_right_and_what_it_touches_from_right_to_left(
+    ) {
+        let s = session();
+        let mm = |x: f64, y: f64| ((x * 1e6) as i64, (y * 1e6) as i64);
+        // both pads and nothing else: the texts are at y = 1.2 and y = -1.2
+        assert_eq!(s.items_in_rectangle(mm(-1.5, -0.6), mm(1.5, 0.6)), [0, 1]);
+        assert_eq!(s.items_in_rectangle(mm(-1.5, -1.0), mm(-0.1, 1.0)), [0]);
+        // the corners may be given in any order of y
+        assert_eq!(s.items_in_rectangle(mm(-1.5, 0.6), mm(1.5, -0.6)), [0, 1]);
+        // a rectangle that only reaches into a pad takes it from right to left and not the other way
+        assert_eq!(s.items_in_rectangle(mm(0.5, 0.2), mm(0.0, -0.2)), [1]);
+        assert!(s.items_in_rectangle(mm(0.0, -0.2), mm(0.5, 0.2)).is_empty());
+        // a text is a point: it is taken by the rectangle that holds its place
+        assert_eq!(s.items_in_rectangle(mm(-0.5, 0.9), mm(0.5, 1.5)), [2]);
+        assert!(s.items_in_rectangle(mm(5.0, 5.0), mm(6.0, 6.0)).is_empty());
+    }
+
+    #[test]
+    fn a_drag_with_the_shift_key_from_empty_space_selects_and_adds_to_the_selection() {
+        let mut s = session();
+        let mm = |x: f64, y: f64| ((x * 1e6) as i64, (y * 1e6) as i64);
+        // without the shift key an empty place does not start anything (the drawing is panned)
+        assert!(!s.press_with(0, 3_000_000, false));
+        assert!(s.marquee.is_none());
+        // with it, and over an item, the item is dragged and no rectangle starts
+        assert!(s.press_with(-800_000, 100_000, true));
+        assert!(s.marquee.is_none() && s.drag.is_some());
+        s.cancel();
+        // the first pad is selected; a rectangle round the second adds it
+        s.click(-800_000, 100_000);
+        assert_eq!(s.selection(), [0]);
+        let start = mm(0.3, -0.7);
+        assert!(s.press_with(start.0, start.1, true));
+        assert!(s.marquee.is_some() && s.drag.is_none());
+        let end = mm(1.5, 0.7);
+        s.drag_to(end.0, end.1);
+        assert_eq!(s.marquee, Some((start, end)));
+        s.release(end.0, end.1);
+        assert!(s.marquee.is_none());
+        assert_eq!(s.selection(), [0, 1]);
+        // nothing moved
+        assert_eq!(pad_xy(&s, 1), (800_000, 0));
+        // Escape drops a rectangle that is being drawn
+        assert!(s.press_with(0, 3_000_000, true));
+        s.cancel();
+        assert!(s.marquee.is_none());
+        s.release(0, 3_000_000);
+        assert_eq!(s.selection(), [0, 1]);
+        // only the select tool draws one
+        s.tool = LibTool::Measure;
+        assert!(!s.press_with(0, 3_000_000, true));
     }
 
     #[test]
