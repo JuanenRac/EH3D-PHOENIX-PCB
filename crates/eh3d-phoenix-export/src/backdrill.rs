@@ -28,6 +28,7 @@ use eh3d_phoenix_board::{Board, Id, LayerKind, Segment};
 use eh3d_phoenix_model::Point;
 
 use crate::codes;
+use crate::fab::{FabFile, FabSet, FileRole};
 
 /// The largest settings file that is read, in bytes.
 pub const MAX_BACKDRILL_BYTES: usize = 1 << 16;
@@ -58,6 +59,9 @@ pub struct BackDrillSettings {
     pub copper_z_nm: Vec<i64>,
     /// The distance that the back drill keeps from copper of other nets, in nanometres.
     pub clearance_nm: i64,
+    /// True to write the back drill files with `phoenix export` when no file is named on the
+    /// command line. Off in the file that comes with the program.
+    pub on_export: bool,
 }
 
 /// A settings file that cannot be used.
@@ -122,6 +126,13 @@ impl BackDrillSettings {
                 "max_stub_after_nm" => s.max_stub_after_nm = one()?,
                 "board_thickness_nm" => s.board_thickness_nm = one()?,
                 "clearance_nm" => s.clearance_nm = one()?,
+                "on_export" => {
+                    s.on_export = match value {
+                        "yes" | "true" => true,
+                        "no" | "false" => false,
+                        _ => return Err(bad(line, "on_export is yes or no")),
+                    }
+                }
                 "copper_z_nm" => {
                     let list: Option<Vec<i64>> = value.split_whitespace().map(nm_of).collect();
                     let list = list
@@ -551,6 +562,36 @@ pub fn files(plan: &BackDrillPlan) -> Vec<BackDrillFile> {
     out
 }
 
+/// The name of the file of a back drill in a folder: side and depth, so a name never repeats.
+fn file_name(file: &BackDrillFile) -> String {
+    format!(
+        "backdrill_{}_{}um.drl",
+        if file.side == DrillSide::Top {
+            "top"
+        } else {
+            "bottom"
+        },
+        file.depth_nm / 1000
+    )
+}
+
+/// Plans the back drills of `board` and adds their files to `set` (role `BackDrill`, so the
+/// manifest holds their SHA-256 sums); what the plan found wrong goes to the diagnostics of `set`.
+/// Returns how many files were added. Nothing is added when the settings list no net.
+pub fn add_to_set(set: &mut FabSet, board: &Board, settings: &BackDrillSettings) -> usize {
+    let plan = plan(board, settings);
+    set.diagnostics.extend(plan.diagnostics.iter().cloned());
+    let drill_files = files(&plan);
+    for file in &drill_files {
+        set.files.push(FabFile {
+            path: format!("layers/{}", file_name(file)),
+            bytes: file.text.clone().into_bytes(),
+            role: FileRole::BackDrill,
+        });
+    }
+    drill_files.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,6 +766,54 @@ mod tests {
         assert!(a[1].text.contains("X5.000000Y5.000000"));
         assert!(a[1].text.contains("to be confirmed with the maker"));
         assert!(a[1].text.starts_with("M48\n") && a[1].text.ends_with("M30\n"));
+    }
+
+    #[test]
+    fn the_files_go_into_the_set_and_its_manifest() {
+        let board = board();
+        let mut set = FabSet {
+            name: "t".to_owned(),
+            writer_profile: "p".to_owned(),
+            files: Vec::new(),
+            diagnostics: Vec::new(),
+        };
+        let added = add_to_set(&mut set, &board, &settings(""));
+        assert_eq!(added, 2);
+        assert!(set.files.iter().all(|f| f.role == FileRole::BackDrill));
+        let names: Vec<&str> = set.files.iter().map(|f| f.folder_name()).collect();
+        assert_eq!(
+            names,
+            ["backdrill_top_150um.drl", "backdrill_bottom_1150um.drl"]
+        );
+        let manifest = String::from_utf8(set.manifest().unwrap()).unwrap();
+        assert!(
+            manifest.contains("backdrill_bottom_1150um.drl"),
+            "{manifest}"
+        );
+        // no net listed: nothing is added
+        let mut empty = set.clone();
+        empty.files.clear();
+        assert_eq!(
+            add_to_set(&mut empty, &board, &BackDrillSettings::built_in()),
+            0
+        );
+        assert!(empty.files.is_empty());
+    }
+
+    #[test]
+    fn the_export_switch_is_off_in_the_file_of_the_program_and_strict() {
+        assert!(!BackDrillSettings::built_in().on_export);
+        assert!(
+            BackDrillSettings::parse("on_export = yes\n")
+                .unwrap()
+                .on_export
+        );
+        assert!(
+            !BackDrillSettings::parse("on_export = no\n")
+                .unwrap()
+                .on_export
+        );
+        assert!(BackDrillSettings::parse("on_export = maybe\n").is_err());
     }
 
     #[test]

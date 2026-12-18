@@ -64,7 +64,9 @@ A drilled pad is plated when its field `plated` is true (the default) and its pa
 * Copper of another net on a layer that the drill passes, closer than the radius of the drill plus `clearance_nm`, stops that hole (`PHOENIX-EXPORT-033`, an error).
 * `files` writes one Excellon file for each side and depth, with the tools in rising diameter and the holes by Y and X, so the same plan gives the same bytes. The depth is a comment of the file: a controlled-depth hole is taken in the way that each maker says, and there is no standard file function for it, so the syntax is to be confirmed with the maker before a board is ordered.
 
-It is a prototype tried on boards made by hand only. The command line and the export profiles do not call it yet, blind and buried vias are not back drilled, the barrel of a via is not cut at the stop of the drill in the checks of the rules, and no file has been taken by a maker.
+`phoenix export --back-drill FILE` plans the back drills with the settings file `FILE` and writes their files into the folder of the export, with the Gerber and drill files and with their SHA-256 sums in `manifest.json` (the files are called `backdrill_top_<depth>um.drl` and `backdrill_bottom_<depth>um.drl`; what the plan found wrong is a note of the command). Without the option the switch is off: the command reads `config/backdrill.cfg` when it exists and writes back drill files only if that file says `on_export = yes`, which the file that comes with the program does not. The files are not read back against the board (a back drill is a second hole of a via that the model already has) and the `.eh3dproj` package of `--eh3dproj` is made from the board and the profile alone, so it does not hold them.
+
+It is a prototype tried on boards made by hand only. The export profiles do not call it, blind and buried vias are not back drilled, the barrel of a via is not cut at the stop of the drill in the checks of the rules, and no file has been taken by a maker.
 
 ## Placement and bill of materials
 

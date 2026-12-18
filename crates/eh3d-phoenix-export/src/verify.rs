@@ -500,6 +500,8 @@ pub fn verify(board: &Board, profile: &Profile, set: &FabSet) -> Vec<Diagnostic>
             }
             FileRole::Placement => check_placement(board, profile, file, &mut out),
             FileRole::Bom => check_bom(board, profile, file, &mut out),
+            // the back drill files are not holes of the model: their plan judges them
+            FileRole::BackDrill => {}
         }
     }
     for (plated_file, model) in [

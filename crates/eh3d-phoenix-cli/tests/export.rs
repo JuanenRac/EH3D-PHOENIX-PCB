@@ -365,3 +365,165 @@ fn export_names_the_files_as_the_job_of_a_manufacturer_does() {
     ]);
     assert_ne!(code, 0);
 }
+
+#[test]
+fn export_adds_back_drill_files_only_when_asked() {
+    let f = Files::new();
+    let json = f.board();
+    // a board with one copper layer: the plan says so and adds nothing, and the command still works
+    let cfg = f.path("backdrill.cfg");
+    std::fs::write(
+        &cfg,
+        "nets = S\nboard_thickness_nm = 1600000\ncopper_z_nm = 20000\non_export = no\n",
+    )
+    .unwrap();
+    let out_dir = f.path("fab_bd");
+    let (code, out, err) = call(&[
+        "export",
+        "--back-drill",
+        cfg.to_str().unwrap(),
+        "--out",
+        out_dir.to_str().unwrap(),
+        json.as_str(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("6 files written"), "{out}");
+    assert!(err.contains("PHOENIX-EXPORT-031"), "{err}");
+    // a settings file that cannot be used is exit 2, and nothing is written
+    let bad = f.path("bad.cfg");
+    std::fs::write(&bad, "bogus = 1\n").unwrap();
+    let other = f.path("fab_bad");
+    let (code, _, err) = call(&[
+        "export",
+        "--back-drill",
+        bad.to_str().unwrap(),
+        "--out",
+        other.to_str().unwrap(),
+        json.as_str(),
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(!other.exists());
+    // without the option nothing of the kind is looked for here
+    let plain = f.path("fab_plain");
+    let (code, out, _) = call(&["export", "--out", plain.to_str().unwrap(), json.as_str()]);
+    assert_eq!(code, 0);
+    assert!(out.contains("6 files written"), "{out}");
+    assert!(!out.contains("backdrill"), "{out}");
+}
+
+#[test]
+fn corpus_reduce_shrinks_a_file_on_which_a_command_fails_and_tells_only_counts() {
+    let f = Files::new();
+    let lines: String = (0..30)
+        .map(|n| format!("{{\"secret_name_{n}\": {n}.75,\n"))
+        .collect();
+    let bad = f.write("bad.json", lines.as_bytes());
+    let small = f.path("small.json");
+    let fab = f.path("fab_reduce");
+    let (code, out, err) = call(&[
+        "corpus",
+        "reduce",
+        "--input",
+        bad.as_str(),
+        "--out",
+        small.to_str().unwrap(),
+        "--",
+        "export",
+        "--out",
+        fab.to_str().unwrap(),
+        "{}",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("secret_name"), "{out}");
+    assert!(out.contains("lines 30 -> 1"), "{out}");
+    let reduced = std::fs::read_to_string(&small).unwrap();
+    assert_eq!(reduced.lines().count(), 1, "{reduced}");
+    // the file written is never replaced
+    let (code, _, _) = call(&[
+        "corpus",
+        "reduce",
+        "--input",
+        bad.as_str(),
+        "--out",
+        small.to_str().unwrap(),
+        "--",
+        "export",
+        "--out",
+        fab.to_str().unwrap(),
+        "{}",
+    ]);
+    assert_eq!(code, 2);
+    // the words follow the language
+    let again = f.path("again.json");
+    let (code, out, _) = call(&[
+        "corpus",
+        "reduce",
+        "--input",
+        bad.as_str(),
+        "--out",
+        again.to_str().unwrap(),
+        "--lang",
+        "es",
+        "--",
+        "export",
+        "--out",
+        fab.to_str().unwrap(),
+        "{}",
+    ]);
+    assert_eq!(code, 0);
+    assert!(out.contains("líneas 30 -> 1"), "{out}");
+}
+
+#[test]
+fn corpus_reduce_with_an_input_that_does_not_fail_or_bad_arguments() {
+    let f = Files::new();
+    let good = f.board();
+    let fab = f.path("fab_good");
+    let small = f.path("never.json");
+    let (code, out, _) = call(&[
+        "corpus",
+        "reduce",
+        "--input",
+        good.as_str(),
+        "--out",
+        small.to_str().unwrap(),
+        "--",
+        "export",
+        "--out",
+        fab.to_str().unwrap(),
+        "{}",
+    ]);
+    assert_eq!(code, 1, "{out}");
+    assert!(!small.exists());
+    // no place for the file in the command, no command, a command that is the reducer itself
+    for args in [
+        vec![
+            "corpus",
+            "reduce",
+            "--input",
+            good.as_str(),
+            "--out",
+            "x",
+            "--",
+            "check",
+        ],
+        vec!["corpus", "reduce", "--input", good.as_str(), "--out", "x"],
+        vec![
+            "corpus",
+            "reduce",
+            "--input",
+            good.as_str(),
+            "--out",
+            "x",
+            "--",
+            "corpus",
+            "reduce",
+            "{}",
+        ],
+        vec!["corpus", "reduce", "--out", "x", "--", "check", "{}"],
+        vec!["corpus", "reduce", "--bogus", "--", "check", "{}"],
+    ] {
+        let (code, _, _) = call(&args);
+        assert_eq!(code, 2, "{args:?}");
+    }
+}

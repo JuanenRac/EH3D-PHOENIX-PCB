@@ -139,6 +139,10 @@ fn allowed() -> Vec<(&'static str, &'static str)> {
             "the sandbox of the user programs: the files of the person's folder are copied into a private folder that is new for the run (flat, regular files, within limits) and only the new or changed ones are copied back, after a check that none replaces a folder or a link",
         ),
         (
+            "crates/eh3d-phoenix-cli/src/corpus.rs",
+            "the candidate files of the case reducer (`corpus reduce`), written one over the other inside a temporary folder that is new for the run and removed at the end; the reduced file is written with `create_new`, never over a file",
+        ),
+        (
             "crates/eh3d-phoenix-route/src/autorouter.rs",
             "files of the external autorouter, in a folder that was made new for the run",
         ),

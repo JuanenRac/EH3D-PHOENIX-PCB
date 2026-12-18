@@ -329,7 +329,10 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     for file in &set.files {
         let folder = match file.role {
             FileRole::Layer { .. } => "gerber",
-            FileRole::Drill { .. } | FileRole::DrillMixed | FileRole::DrillSpan { .. } => "drill",
+            FileRole::Drill { .. }
+            | FileRole::DrillMixed
+            | FileRole::DrillSpan { .. }
+            | FileRole::BackDrill => "drill",
             FileRole::Placement | FileRole::Bom => continue,
         };
         files.push((

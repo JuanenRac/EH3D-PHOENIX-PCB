@@ -22,6 +22,7 @@
 pub mod config;
 pub mod error;
 pub mod inventory;
+pub mod reduce;
 pub mod sniff;
 pub mod suite;
 

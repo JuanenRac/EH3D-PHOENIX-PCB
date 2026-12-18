@@ -653,12 +653,14 @@ phoenix oracle list [--dir FOLDER] [--suite NAME]
 phoenix corpus run   [--dir FOLDER] [--filter TEXT] [--properties] [--settings FILE] [--out FILE] [--json] [--lang xx]
 phoenix corpus list  [--dir FOLDER] [--filter TEXT] [--settings FILE]
 phoenix corpus check [--dir FOLDER] [--settings FILE] [--lang xx]
+phoenix corpus reduce --input FILE --out FILE [--max-runs N] [--lang xx] -- COMMAND... {}...
 
   corpus        run the own corpus (small hand-written boards, schematics, libraries and
                 manufacturing files in the formats the suite reads or writes, with expectations
                 worked out by hand, adversarial files, round trips between formats and, with
                 --properties, properties on boards made from seeds), list it, or check that it
-                is consistent; nothing is written unless --out names a new file, a prototype
+                is consistent, or reduce a file on which a command fails to a smaller one that fails
+                in the same way; nothing is written unless --out names a new file, a prototype
                 that holds no file of a maker, run `phoenix corpus` alone for its options
 
 phoenix print <schematic|board|panel> [--kind svg|pdf] [--out FOLDER|FILE] [--paper A4]

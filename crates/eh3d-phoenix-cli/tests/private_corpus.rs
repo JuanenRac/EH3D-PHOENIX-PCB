@@ -237,3 +237,141 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
         unreadable,
     );
 }
+
+/// The largest sample whose rate is measured, in bytes (the libraries of EAGLE can be large).
+const RATE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The most samples of a folder and an extension whose rate is measured.
+const RATE_SAMPLES_PER_FOLDER: usize = 400;
+
+/// One row of the table of rates: how a command read the samples of one folder and extension.
+#[derive(Default)]
+struct Rate {
+    samples: usize,
+    read: usize,
+    read_with_findings: usize,
+    refused: std::collections::BTreeMap<String, usize>,
+    panics: usize,
+    slow: usize,
+    largest: u64,
+    millis: u128,
+}
+
+impl Rate {
+    /// The row as it is printed: counts, percentages and codes, never a name, a path or a hash.
+    fn row(&self, folder: &str, ext: &str, cmd: Cmd) -> String {
+        let percent = |n: usize| {
+            if self.samples == 0 {
+                0.0
+            } else {
+                100.0 * n as f64 / self.samples as f64
+            }
+        };
+        let refused: usize = self.refused.values().sum();
+        let codes: Vec<String> = self
+            .refused
+            .iter()
+            .map(|(c, n)| format!("{c}={n}"))
+            .collect();
+        format!(
+            "RATE {folder}/{ext} {cmd:?} samples={} L0={:.1}% (clean {} with findings {}) refused={refused} [{}] panics={} slow={} largest_bytes={} millis={}",
+            self.samples,
+            percent(self.read + self.read_with_findings),
+            self.read,
+            self.read_with_findings,
+            codes.join(" "),
+            self.panics,
+            self.slow,
+            self.largest,
+            self.millis
+        )
+    }
+}
+
+#[test]
+#[ignore = "needs EH3D_CORPUS"]
+fn the_rates_of_reading_the_samples_by_folder_extension_and_command() {
+    let Some(root) =
+        root_or_skip("the_rates_of_reading_the_samples_by_folder_extension_and_command")
+    else {
+        return;
+    };
+    quiet_panics();
+    let mut rows = Vec::new();
+    let mut samples = 0usize;
+    let mut unreadable = 0usize;
+    let mut panics = 0usize;
+    let mut too_big = 0usize;
+    for folder in SAMPLE_FOLDERS {
+        for ext in SAMPLE_EXTENSIONS {
+            let commands = routes(folder, ext);
+            if commands.is_empty() {
+                continue;
+            }
+            let paths = files_in(&root, folder, ext);
+            for (cmd, _) in &commands {
+                let mut rate = Rate::default();
+                for path in paths.iter().take(RATE_SAMPLES_PER_FOLDER) {
+                    let size = std::fs::metadata(path).map_or(u64::MAX, |m| m.len());
+                    if size > RATE_MAX_BYTES {
+                        too_big += 1;
+                        continue;
+                    }
+                    let Ok(bytes) = std::fs::read(path) else {
+                        unreadable += 1;
+                        continue;
+                    };
+                    let started = std::time::Instant::now();
+                    let got = outcome_of_bytes(*cmd, ext, &bytes);
+                    rate.millis += started.elapsed().as_millis();
+                    rate.samples += 1;
+                    rate.largest = rate.largest.max(size);
+                    match got {
+                        Outcome::Read(0) => rate.read += 1,
+                        Outcome::Read(_) => rate.read_with_findings += 1,
+                        Outcome::Refused(code) => *rate.refused.entry(code).or_default() += 1,
+                        Outcome::Panic => rate.panics += 1,
+                        Outcome::Slow => rate.slow += 1,
+                    }
+                }
+                if rate.samples > 0 {
+                    samples += rate.samples;
+                    panics += rate.panics;
+                    rows.push(rate.row(folder, ext, *cmd));
+                }
+            }
+        }
+    }
+    // the table of rates: counts only, so that the log can be kept (there is no threshold: the aim is the most that can be read, and each refusal is looked at by its code)
+    for row in &rows {
+        println!("{row}");
+    }
+    println!("RATE-SKIPPED larger than the limit: {too_big}");
+    assert_eq!(panics, 0, "a sample made a command panic");
+    require_samples(
+        "the_rates_of_reading_the_samples_by_folder_extension_and_command",
+        samples,
+        unreadable,
+    );
+}
+
+/// The row of a table of rates holds counts and codes only.
+#[test]
+fn a_row_of_the_table_of_rates_holds_no_name() {
+    let mut rate = Rate {
+        samples: 4,
+        read: 2,
+        read_with_findings: 1,
+        largest: 1234,
+        ..Rate::default()
+    };
+    rate.refused.insert("PHOENIX-IO-006".to_owned(), 1);
+    let row = rate.row("kicad", "kicad_pcb", Cmd::KicadRead);
+    assert_eq!(
+        row,
+        "RATE kicad/kicad_pcb KicadRead samples=4 L0=75.0% (clean 2 with findings 1) refused=1 [PHOENIX-IO-006=1] panics=0 slow=0 largest_bytes=1234 millis=0"
+    );
+    assert!(Rate::default()
+        .row("a", "b", Cmd::EagleCheck)
+        .contains("L0=0.0%"));
+}

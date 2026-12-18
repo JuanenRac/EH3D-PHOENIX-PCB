@@ -15,6 +15,7 @@ use std::path::Path;
 
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_eagle_board::read_board_with_limits;
+use eh3d_phoenix_export::backdrill::{self, BackDrillSettings};
 use eh3d_phoenix_export::messages::{localize, written};
 use eh3d_phoenix_export::{
     build, export_package_reproducible, maker_profile, verify, ExportError, Lang, Profile,
@@ -30,7 +31,7 @@ const DEFAULT_PROFILES: &str = "config/export_profiles.json";
 const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 
 pub(crate) const USAGE: &str = "\
-phoenix export [--profile NAME] [--profiles FILE] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
+phoenix export [--profile NAME] [--profiles FILE] [--back-drill FILE] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
 
   export        make the manufacturing files of a board: Gerber X2 for every layer, the drill files
                 (plated and not plated), the placement file, the bill of materials and manifest.json
@@ -41,6 +42,9 @@ phoenix export [--profile NAME] [--profiles FILE] [--lang CODE] [--eh3dproj FILE
                 jlcpcb-2l-cam, oshpark-4l-cam or isocam-cam when the default file has none of that
                 name, see docs/FAB_PROFILES.md); --profiles FILE is the JSON file that holds
                 the profiles (default: config/export_profiles.json when it exists)
+  --back-drill  also plan and write the back drill files of the nets that the settings file FILE
+                lists (see config/backdrill.cfg); without this option the default file is read
+                only when it says on_export = yes, which it does not (off), so nothing is added
   --eh3dproj    also write the files as a reproducible .eh3dproj package
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -50,6 +54,7 @@ struct Options {
     profile: String,
     profiles: Option<String>,
     package: Option<String>,
+    back_drill: Option<String>,
     lang: Lang,
     files: Vec<String>,
 }
@@ -60,6 +65,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
         profile: "generic".to_owned(),
         profiles: None,
         package: None,
+        back_drill: None,
         lang: Lang::En,
         files: Vec::new(),
     };
@@ -72,6 +78,10 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
             }
             "--profiles" => {
                 options.profiles = Some((*iter.next().ok_or("--profiles needs a file")?).to_owned())
+            }
+            "--back-drill" => {
+                options.back_drill =
+                    Some((*iter.next().ok_or("--back-drill needs a file")?).to_owned())
             }
             "--eh3dproj" => {
                 options.package = Some((*iter.next().ok_or("--eh3dproj needs a file")?).to_owned())
@@ -153,6 +163,23 @@ pub(crate) fn load_profile(name: &str, file: Option<&str>) -> Result<Profile, Ex
     }
 }
 
+/// The default settings file of the back drill, read only for its `on_export` switch.
+const DEFAULT_BACK_DRILL: &str = "config/backdrill.cfg";
+
+/// The settings of the back drill to apply: the file named with `--back-drill` (asking for it is
+/// the switch), or else the default file when it exists and says `on_export = yes`; `None` when
+/// nothing is to be written (the usual case: the switch is off).
+fn back_drill_settings(named: Option<&str>) -> Result<Option<BackDrillSettings>, String> {
+    let (path, asked) = match named {
+        Some(path) => (path, true),
+        None if Path::new(DEFAULT_BACK_DRILL).is_file() => (DEFAULT_BACK_DRILL, false),
+        None => return Ok(None),
+    };
+    let text = read_text(path)?;
+    let settings = BackDrillSettings::parse(&text).map_err(|e| format!("{path}: {e}"))?;
+    Ok((asked || settings.on_export).then_some(settings))
+}
+
 fn error_line(error: &ExportError, lang: Lang) -> String {
     let code = error.code();
     format!(
@@ -189,7 +216,7 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
             return 2;
         }
     };
-    let set = match build(&board, &profile) {
+    let mut set = match build(&board, &profile) {
         Ok(set) => set,
         Err(error) => {
             let _ = writeln!(err, "{}", error_line(&error, lang));
@@ -203,6 +230,16 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
             let _ = writeln!(err, "error {code}: {}", localize(code, &d.message, lang));
         }
         return 1;
+    }
+    match back_drill_settings(options.back_drill.as_deref()) {
+        Ok(Some(settings)) => {
+            backdrill::add_to_set(&mut set, &board, &settings);
+        }
+        Ok(None) => {}
+        Err(message) => {
+            let _ = writeln!(err, "error: {message}");
+            return 2;
+        }
     }
     if let Err(error) = set.write_folder(Path::new(out_dir)) {
         let _ = writeln!(err, "{}", error_line(&error, lang));

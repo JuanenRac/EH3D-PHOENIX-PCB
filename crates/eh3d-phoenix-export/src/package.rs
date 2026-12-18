@@ -160,6 +160,11 @@ pub fn package_of(set: &FabSet, options: &ExportOptions) -> Result<Package, Expo
                     if *buried { "buried" } else { "blind" }
                 ),
             }),
+            FileRole::BackDrill => metadata.layers.push(LayerRef {
+                path: file.path.clone(),
+                kind: PackageLayerKind::Drill,
+                name: "Back drill".to_owned(),
+            }),
             FileRole::Placement | FileRole::Bom => {}
         }
     }

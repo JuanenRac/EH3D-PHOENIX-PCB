@@ -908,7 +908,8 @@ pub fn compare_files_with(
                 }
                 files.push(imported);
             }
-            FileRole::Placement | FileRole::Bom => {}
+            // a back drill is a second hole of a via that is already in the model: not compared
+            FileRole::Placement | FileRole::Bom | FileRole::BackDrill => {}
         }
     }
     let (plated, not_plated) = holes_of(board);
