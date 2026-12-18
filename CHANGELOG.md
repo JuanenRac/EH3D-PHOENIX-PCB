@@ -16,6 +16,10 @@ All notable changes to this project are documented here.
 
 - **The test count of the eight READMEs and `docs/STATUS.md`:** 6304, counted by running `cargo test --offline --all-targets --no-fail-fast` on the whole workspace (the 6281 of before, the back drilling of the export, the case reducer, the rates of reading, the skeleton of the supply assistant and the guard of the files that the program writes: 23 tests more).
 
+- The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
+
+- The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS; the older pinned versions no longer had every crate the code needs.
+
 ## [0.2.9] - Buses joined between sheets, an Arc tool, CAM jobs, clearance and creepage against a table the person enters, back drilling and a KiCad netlist written as a schematic
 
 - **A netlist of KiCad 4 or 5 (`.net`) is written as a schematic of the design model (`phoenix kicad-legacy-import --to-schematic FILE <file.net>`, `legacy_netlist_to_model`):** one part for each component with its reference and value, one symbol for each library part, a pin for each pin number that a net names and the nets with the pins they join, with no sheet, wire or place because a netlist has no drawing; the footprint names are kept as counts and the electrical types of the pins and the net pins of a reference that is no component are counted as left out. Until now `--to-schematic` read only a `.sch`; a netlist needs no symbol library, so the notice that the nets are missing is for a `.sch` only. The net classes of a `.brd` were already written as rules (`--rules`). Tests of the conversion and of the command; tried on files written by hand only.
