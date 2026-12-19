@@ -104,9 +104,31 @@ All of them are deterministic: no date, no host and no program version, and the 
 
 The cases in `tests/oracle/sim.json` (`phoenix oracle run --suite sim`) are closed-form solutions with their sources: the 10 % to 90 % rise time of an RC circuit (`ln 9 RC`, also with `R` stepped), the cutoff of an RC low-pass (`1/(2 pi R C)`), the bandwidth and the quality factor of a series RLC band-pass circuit (`R/(2 pi L)`, `sqrt(L/C)/R`), the quality factor of a second-order low-pass with `Q = 1/sqrt(2)`, the phase margin of a two-pole loop with a Butterworth closed loop (65.53 degrees), the gain and phase margins of the loop `K/(1 + s/w0)^3`, the peak of the step response of an underdamped RLC circuit, the thermal noise `sqrt(4 k T R)` and the total noise `sqrt(kT/C)`, the mean and the deviation of a divider with tolerances against the propagation of uncertainty of the Guide to the expression of uncertainty in measurement, and the frequency and quality factor of the poles of an RC and of a series RLC circuit. Two cases wait in `tests/oracle/pending.json` with their reason: the poles of a fifth-order ladder against the handbook values, and the percentiles of a Monte Carlo study against the normal distribution.
 
-## The skeleton of the power-supply assistant
+## The power-supply assistant
 
-`eh3d_phoenix_sim::supply` is the first piece of the assistant of power supplies (requirement PPCB-023, which stays `planned`: it has a library and no command, no screen and no comparison with a real supply). A `SupplySpec` is entered whole (lowest and highest input voltage, output voltage, largest output current, ripple of the current as a part of it, ripple of the voltage, switching frequency); nothing has a default, and a number that is not finite and above zero, or a reversed input range, is refused. `topologies` lists the linear regulator, the buck, the boost and the buck-boost with the one criterion that the input range gives (it does not choose, and the dropout of a linear regulator is a figure of a data sheet that it does not know). `design_buck` works the ideal buck converter in continuous conduction by closed formulas of the textbooks: the duty cycle `Vout / Vin` at both ends of the input range, the inductance for the ripple at the highest input, the peak current of the inductor, the least output capacitance for the ripple of the voltage (the ripple that the series resistance of a capacitor adds is left out), the effective current of the input capacitor and the load current below which the converter leaves continuous conduction. Each quantity says whether it is `Calculated`, `Estimated` or `Assumed` and whether it is inside the range that the model declares (`BuckRanges`: duty cycle, ripple ratio and the lightest load that must stay continuous, which the caller gives and which are modelling assumptions, not figures of a maker); outside the range the quantity is still given, with the reason. There is no limit of power. Losses, the saturation of the inductor and the series parts are not in the model. The plan asks for two supplies built and measured before the assistant is more than a prototype; none has been.
+`eh3d_phoenix_sim::supply` and `phoenix supply` are the first pieces of the assistant of power supplies (requirement PPCB-023, a prototype: no screen and no comparison with a real supply). A specification is entered whole; nothing has a default, and a number that is not finite and above zero, a reversed input range or an unknown or missing key is refused. `topologies` lists the linear regulator, the buck, the boost and the buck-boost with the one criterion that the input range gives (it does not choose, and the dropout of a linear regulator is a figure of a data sheet that it does not know).
+
+`design_buck` works the ideal buck converter in continuous conduction by closed formulas of the textbooks: the duty cycle `Vout / Vin` at both ends of the input range, the inductance for the ripple at the highest input, the peak current of the inductor, the least output capacitance for the ripple of the voltage (the ripple that the series resistance of a capacitor adds is left out), the effective current of the input capacitor and the load current below which the converter leaves continuous conduction.
+
+`design_flyback` works an isolated flyback fed from the mains (AC-DC), sized at the lowest line and the largest load, in continuous conduction or at its boundary: the input power from the efficiency that is entered, the highest and the lowest voltage of the bulk capacitor (the lowest one as if the capacitor alone gave the power for half a period of the line, with no time to charge and no drop in the bridge), the reflected voltage from the largest duty cycle, the turns ratio, the inductance of the primary, the peak and effective currents of both windings, the voltage across the switch and the output diode, and the effective current of the output capacitor. The leakage inductance and its clamp, the core and its gap, the control loop, the input filter, the losses of each part and the safety of the isolation are not in the model.
+
+Each quantity says whether it is `Calculated`, `Estimated` or `Assumed` and whether it is inside the range that the model declares (the ranges are given by the caller and are modelling assumptions, not figures of a maker); outside the range the quantity is still given, with the reason. There is no limit of power. The plan asks for two supplies built and measured before the assistant is more than a prototype; none has been.
+
+```
+phoenix supply [--lang xx] [--json] specification.json
+```
+
+```json
+{
+  "topology": "flyback",
+  "specification": {"vac_min": 90, "vac_max": 264, "line_hz": 50, "bulk_capacitance": 1e-4,
+    "vout": 12, "iout_max": 2, "diode_drop": 0.5, "efficiency": 0.8, "switching_hz": 100000,
+    "duty_max": 0.45, "ripple_factor": 0.5},
+  "ranges": {"duty": [0.1, 0.5], "ripple_factor": [0.25, 1.0], "min_valley_ratio": 0.7}
+}
+```
+
+For a buck the file holds `"topology": "buck"`, a specification with `vin_min`, `vin_max`, `vout`, `iout_max`, `ripple_current_ratio`, `ripple_voltage` and `switching_hz`, and ranges with `duty`, `ripple_ratio` and `min_load_ratio`. Volts, amperes, farads and hertz; `vac_min` and `vac_max` are effective values. The report is written in the eight languages (`--lang`); `--json` gives the schema `phoenix-supply/1`. Exit code 0: every quantity inside its model; 3: some outside; 1: not done; 2: wrong use.
 
 ## What is left out
 

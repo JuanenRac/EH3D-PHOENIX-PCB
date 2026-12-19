@@ -122,6 +122,7 @@ mod spread;
 mod stackup_library;
 mod stats;
 mod stencil;
+mod supply;
 mod testpoints;
 mod thermal;
 mod ulp;
@@ -279,6 +280,12 @@ phoenix kicad-relink --library FOLDER|FILE.kicad_mod [--rules FILE] [--out FILE]
                 the .kicad_mod of the same name, keeping place, angle, reference, value and nets;
                 the rules are checked before and after; a prototype never opened in KiCad (run
                 `phoenix kicad-relink` alone for its options)
+
+phoenix supply [--lang xx] [--json] <specification.json>
+
+  supply        design a buck converter or a flyback from the mains from a specification file, with
+                each quantity marked as calculated, estimated or assumed and inside or outside its
+                model; a prototype compared with no real supply (run `phoenix supply` alone)
 
 phoenix sanitize [--out BASE] [--threshold N] [--config FILE] [--lang xx] [--json] <folder>
 

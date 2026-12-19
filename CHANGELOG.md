@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added (power supplies)
+
+- `phoenix supply`: designs an ideal buck converter or a flyback fed from the mains from a specification file, with every figure marked as calculated, estimated or assumed and as inside or outside its model; the report is in the eight languages. Nothing has been compared with a real supply.
+
 - **An ODB++ job too large for the limits of the net inference keeps the nets it could finish:** when `odb_board_net_max_steps` or `odb_board_net_max_contacts` was reached, no track, via or zone got a net. The sets of copper that were already whole are now given their net; only the unfinished ones stay on `ODB-NO-NET`, and `PHOENIX-GBR-027` says how many of each.
 - **The drawing of a schematic of KiCad 4 or 5 keeps its labels, junctions and buses:** `phoenix kicad-legacy-import --to-schematic` writes the labels of a sheet, the junctions, the buses and the entries of wires into them in the design model, as the reader of KiCad 6 does for buses; until now they were counted as left out. Global and hierarchical labels and sheet symbols stay counted. Tried on sheets written by hand only.
 - **Replace and relink for the boards of KiCad (`phoenix kicad-relink`):** each footprint of a `.kicad_pcb` takes the pads, drawings and attributes of the `.kicad_mod` of the same name of a library and keeps its place, angle, reference, value, path and nets. A footprint that would lose a pad in use, that is on the bottom side or that holds a zone or a group stays and is named (`PHOENIX-KICAD-019`); the rules are checked before and after and nothing is written when the check after finds more (`PHOENIX-KICAD-020`). Tried on boards written by hand only, never opened in KiCad.

@@ -18,7 +18,7 @@ This page maps what the repository has to the phases of `docs/ROADMAP.md` and to
 | F9 Library sanitizer | Inventory, matching, the plan with a confirmation code, the library editor and the comparison of two libraries | PPCB-021 | `eh3d-phoenix-sanitizer`, `eh3d-phoenix-libedit`, `eh3d-phoenix-parts` |
 | F11 Components and satellites | The server mode and the bill with costs | PPCB-027 | `eh3d-phoenix-server`, `eh3d-phoenix-bom` |
 | F12 Simulation | The circuit solver, the stack-up and transmission lines, the library of laminates from the materials database, the library of typical stack-ups, RF and signal integrity, the 2D field solver | PPCB-022, PPCB-024 | `eh3d-phoenix-sim`, `eh3d-phoenix-stackup`, `eh3d-phoenix-rf`, `eh3d-phoenix-rfgen`, `eh3d-phoenix-si`, `eh3d-phoenix-field2d` |
-| F13 Power-supply assistant | Nothing yet | PPCB-023 | |
+| F13 Power-supply assistant | `eh3d-phoenix-sim` (`supply`), `phoenix supply` | PPCB-023 | Ideal buck and mains flyback; no supply built or measured |
 | F14 Bounded assistance | Nothing yet | PPCB-025 | |
 | F15 Mechanical steps | The 3D scene, the binary glTF, the OBJ and STEP export of boxes, the fit against an enclosure, the DXF reader and writer | PPCB-026 | `eh3d-phoenix-assembly3d`, `eh3d-phoenix-dxf` |
 | Transversal | Eight languages from one source, readers with limits and writers that never replace a file | PPCB-028, PPCB-031 | `eh3d-phoenix-cli`, every crate with codes |
@@ -31,7 +31,7 @@ This page maps what the repository has to the phases of `docs/ROADMAP.md` and to
 | Automatic routing | An external router through the DSN and SES files | A native router, and the external one as an adapter that is off | `docs/AUTOROUTE_NATIVE.md`, `docs/DECISIONS.md` |
 | Scripts of the reference tool | An interpreter of its user programs | The command interpreter and the second script language; the report, the reader and the evaluator of pure computation and read-only walks are written (`docs/ULP.md`), the sandbox in a process of its own is designed, not written | `docs/adr/0011-ulp-interpreter-for-the-owner-list.md` |
 | Interface stack | A measured choice | Accepted: egui with wgpu and the window frame of the suite; the window is laid out with the frame and draws with the painter of egui on the glow backend; the canvas of wgpu is behind one interface for the engine, off by default and not yet seen on a screen | `docs/adr/0009-first-interface-stack.md` |
-| Order of F12 and F13 | The power-supply assistant with its sources before RF and signal integrity | RF, signal integrity and the field solver exist; the assistant does not | PPCB-023 |
+| Order of F12 and F13 | The power-supply assistant with its sources before RF and signal integrity | RF, signal integrity and the field solver exist; the assistant is only its first two designs | PPCB-023 |
 | Geometry numbers | Integer nanometres in the design | Integers in the design; the geometry library of the checks of Gerber files works in floating point millimetres and converts at its edge | `docs/adr/0003-integer-nanometre-coordinates.md`, `docs/adr/0007-geometry-library-and-degenerate-cases.md` |
 | Geometry benchmark | Degenerate cases and a tolerance policy | The tolerance is a setting; the benchmark is not done | `docs/adr/0007-geometry-library-and-degenerate-cases.md` |
 | Common diagnostic | One structure for every report | The model, project and board crates use it; the geometric checks of Gerber files convert to it; other finding types keep their own shape with the same code | `docs/DECISIONS.md` |

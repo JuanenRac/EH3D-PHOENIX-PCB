@@ -34,9 +34,10 @@
 //!   nets, subcircuits from `.include` files of one folder, the operating point net by net, and a
 //!   report with the codes `PHOENIX-NETLIST-001` to `012` in the eight languages;
 //! * [`supply`]: the skeleton of the power-supply assistant: a specification entered whole, a table of
-//!   topologies with the criterion of each, and the first design, an ideal buck converter in continuous
-//!   conduction, with every quantity marked as calculated, estimated or assumed and with the range of
-//!   validity of its model;
+//!   topologies with the criterion of each, and two designs, an ideal buck converter and a flyback
+//!   fed from the mains, with every quantity marked as calculated, estimated or assumed and with the
+//!   range of validity of its model;
+//! * [`supply_report`]: the text report of those designs in the eight languages;
 //! * [`sketch`]: a small schematic written as a few lines of text, for tests and reference cases;
 //! * [`filter`]: the coherence check of a ladder filter of the RF crate against its simulation;
 //! * [`output`]: deterministic CSV and JSON tables;
@@ -86,6 +87,7 @@ pub mod sketch;
 pub mod step;
 pub mod study;
 pub mod supply;
+pub mod supply_report;
 pub mod tran;
 pub mod units;
 pub mod write;

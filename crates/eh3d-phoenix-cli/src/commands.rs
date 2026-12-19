@@ -330,6 +330,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::sim::sim_command),
     },
     Command {
+        name: "supply",
+        topic: Topic::Simulation,
+        doc: "docs/SIM_ADVANCED.md",
+        summary: ["design a buck or a mains flyback supply from a specification, with the limits of each figure", "diseña una fuente reductora o flyback de red a partir de una especificación, con los límites de cada cifra", "entwirft ein Abwärts- oder Netz-Sperrwandlernetzteil aus einer Vorgabe, mit den Grenzen jedes Werts", "conçoit une alimentation abaisseuse ou flyback secteur d'après un cahier des charges, avec les limites de chaque valeur", "progetta un alimentatore buck o flyback da rete a partire da una specifica, con i limiti di ogni valore", "仕様から降圧電源または商用フライバック電源を設計し、各値の適用限界を示す", "按规格设计降压或市电反激电源，并给出每个数值的适用范围", "projeta uma fonte redutora ou flyback de rede a partir de uma especificação, com os limites de cada valor"],
+        run: Some(crate::supply::supply_command),
+    },
+    Command {
         name: "netlist",
         topic: Topic::Simulation,
         doc: "docs/NETLIST.md",
