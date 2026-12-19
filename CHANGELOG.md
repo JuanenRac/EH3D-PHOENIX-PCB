@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - Back drill files with the export, a case reducer and a table of reading rates for the corpus, and the skeleton of the power-supply assistant, with the common block of lints
+
 - **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`.
 
 - **`phoenix export --back-drill FILE` writes the back drill files with the export:** the settings file `FILE` (see `config/backdrill.cfg`) lists the nets and gives the depths, `eh3d_phoenix_export::backdrill::add_to_set` plans the back drills and adds one Excellon file for each side and depth (`backdrill_top_<depth>um.drl`, `backdrill_bottom_<depth>um.drl`, new file role `BackDrill`) to the set before it is written, so their SHA-256 sums are in `manifest.json`; what the plan found wrong (`PHOENIX-EXPORT-031` to `033`) is a note of the command, and a settings file that cannot be used is exit 2 with nothing written. The switch is off: without the option the default `config/backdrill.cfg` is read only for the new key `on_export` (`yes` or `no`, `no` in the file that comes with the program), so nothing changes unless a person turns it on. The files are not read back against the board and the `.eh3dproj` package does not hold them. Tests: the plan into a set and its manifest, the switch, and the command with the option, with a bad file and without it. Not compared with a file that a maker has taken.
