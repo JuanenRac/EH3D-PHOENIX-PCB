@@ -368,9 +368,19 @@ The messages are written in the eight languages of the suite; the registry is in
 
 `phoenix view --bench --gpu` (a build with the `wgpu` feature) draws the three synthetic boards into a picture of 1920 x 1080 and of 3840 x 2160 while the view zooms and pans, with every layer and with one, `frame_log_frames` frames each, and prints the median, the 95th and 99th percentile, the milliseconds that making the drawing again takes (what an edit costs) and whether the limit of the decision record is met. The panels, the texts and the wait for the screen are not in the numbers.
 
+Measured on one computer with integrated graphics (AMD Radeon, Vulkan), every layer on, the 95th percentile of the frame and the time to make the drawing again:
+
+| Board | Things drawn | 1920 x 1080 | 3840 x 2160 | Drawing made again | Limit |
+|---|---|---|---|---|---|
+| small | 2125 | 2.2 ms | 7.9 ms | 0.8 ms | 17 ms |
+| medium | 42512 | 3.3 ms | 10.3 ms | 2.4 ms | 17 ms |
+| large | 427061 | 13.1 ms | 23.0 ms | 33 ms | 33 ms |
+
+The window with `canvas_engine = wgpu` has been pictured on the virtual screen of a Linux runner (software graphics), where it shows the board as the painter does.
+
 ## What is not done
 
-* The window in the docking frame has been checked to build and to pass the lints and its panels, workspaces, menus and rules are tested as data, but it has never been seen in a real window. The canvas of the graphics card has been drawn off screen but never seen in a window (`phoenix view --bench --gpu` measures it, see below): the first measurement in a window is the frame time at the 95th percentile on the medium and the large boards of `phoenix view --bench`, on integrated graphics at 1080p and at 4K, with every layer on and with one layer (the report panel shows it), and the delay of a click to the lit net; the gates are 17 ms, 33 ms and 100 ms.
+* The window in the docking frame has been checked to build and to pass the lints and its panels, workspaces, menus and rules are tested as data, but it has never been seen in a real window. The canvas of the graphics card has been drawn off screen and pictured on a virtual screen but never used on a real one (`phoenix view --bench --gpu` measures it, see below): the first measurement in a window is the frame time at the 95th percentile on the medium and the large boards of `phoenix view --bench`, on integrated graphics at 1080p and at 4K, with every layer on and with one layer (the report panel shows it), and the delay of a click to the lit net; the gates are 17 ms, 33 ms and 100 ms.
 * The four panels of the modes (the library editor, the Gerber files, the 3D view and the boards) are tested as data and through frames drawn without a screen, never with a mouse. They keep the controls they had when they were the whole window, so the 3D view and the Gerber files need more room than the group of the board gives them until the person floats or moves them. Each workspace has its own arrangement, so a mode that is open when the person changes workspace is brought back there from the View menu. The pictures of the README per workspace come from the workflow `window-pictures` (run by hand); it has not been run yet.
 
 * The window is untested on any screen, any graphics card and any operating system; only its code is checked to build and pass the lints in CI. The tools, the drags and the panels have been tried through the state that drives them, never with a mouse.
