@@ -61,8 +61,9 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
   --to-schematic FILE  of a .sch or a .net (a .net has no drawing: its parts, symbols, pins and
                        nets only): write a new schematic of the design model (an existing file is
                        never replaced) with its sheets, parts, places and wires, and with
-                       --symbols the nets and the pins they use; labels, buses, junctions,
-                       no-connect marks and sheet symbols are counted as left out
+                       --symbols the nets and the pins they use; the labels of a sheet, the
+                       junctions, the buses and their entries are kept; global and hierarchical
+                       labels, no-connect marks and sheet symbols are counted as left out
   --rules FILE         with --to-board of a .brd: write the net classes of the board as a new
                        rule file (phoenix-rules/2); the class Default gives the general rules
   --cmp FILE           with --to-board of a .net or .sch: the footprint assignments to use

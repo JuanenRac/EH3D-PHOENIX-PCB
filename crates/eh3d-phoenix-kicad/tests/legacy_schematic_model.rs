@@ -103,10 +103,13 @@ fn what_the_model_has_no_place_for_is_counted() {
             .find(|i| i.category.starts_with(name))
             .map(|i| i.count)
     };
-    assert_eq!(dropped("labels"), Some(1));
-    assert_eq!(dropped("junctions"), Some(1));
     assert_eq!(dropped("fields other than"), Some(3));
-    assert_eq!(dropped("buses"), None);
+    // the label of the sheet and the junction are kept, not counted as left out
+    assert_eq!(dropped("global and hierarchical labels"), None);
+    assert_eq!(
+        (read.schematic.labels.len(), read.schematic.junctions.len()),
+        (1, 1)
+    );
 }
 
 #[test]

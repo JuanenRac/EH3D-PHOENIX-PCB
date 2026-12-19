@@ -168,7 +168,7 @@ fn property_named(node: &Node, names: &[&str]) -> Option<String> {
 }
 
 /// Whether a label names a bus (`D[0..7]`) or a group of signals (`USB{DP DM}`) and not one net.
-fn is_bus_name(text: &str) -> bool {
+pub(crate) fn is_bus_name(text: &str) -> bool {
     let vector = text.contains('[') && text.contains("..") && text.ends_with(']');
     let group = text.contains('{') && text.ends_with('}');
     vector || group

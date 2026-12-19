@@ -13,9 +13,15 @@
 //! the nets), and a symbol is the set of pins that the nets use of the symbol it names, because the
 //! drawing holds the places of the pins only in the libraries. Lengths are thousandths of an inch
 //! in the file and nanometres in the model; the y axis points down in the file and up in the model.
-//! What the model has no place for is counted and not guessed: the labels, the buses and their
-//! entries, the junctions, the no-connect marks, the sheet symbols, the fields other than the value
-//! and the footprint, and a rotation that is not a multiple of a quarter turn.
+//! The labels of a sheet (`Text Label`) and the junctions are kept, and the buses as the reader of
+//! KiCad 6 keeps them: a bus for each label that names one (`D[0..7]`) and sits on a bus line, with
+//! the line followed from the label, and an entry for each entry of a wire into a bus whose wire
+//! carries the label of a member; the members join between sheets by the rule of the sheet pins.
+//!
+//! What the model has no place for, or what is not turned into it here, is counted and not guessed:
+//! the global and hierarchical labels and the notes, the no-connect marks, the sheet symbols, the
+//! fields other than the value and the footprint, and a rotation that is not a multiple of a
+//! quarter turn.
 
 use std::collections::BTreeMap;
 
@@ -23,12 +29,16 @@ use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use eh3d_phoenix_schematic::{
-    NetPin, Part, Pin, Placement, Schematic, SchematicNet, Sheet, Symbol, Wire,
+    expand_spec, Bus, BusEntry, BusJoin, Junction, NetLabel, NetPin, Part, Pin, Placement,
+    Schematic, SchematicNet, Sheet, Symbol, Wire,
 };
 
 use crate::conv::Ctx;
-use crate::legacy_sch::{LegacyLineKind, LegacySchematic};
+use crate::legacy_sch::{
+    LegacyLabelKind, LegacyLineKind, LegacySchematic, LegacySegment, LegacySheet, Mil,
+};
 use crate::legacy_sch_nets::{reference_in, LegacySchematicNets};
+use crate::schematic::is_bus_name;
 use crate::settings::KicadSettings;
 use eh3d_phoenix_board::Id;
 
@@ -67,6 +77,159 @@ fn quarters(matrix: Option<[i64; 4]>) -> Option<i64> {
     }
 }
 
+/// Whether `p` lies on the straight piece of a segment, ends included.
+fn on_segment(p: Mil, s: &LegacySegment) -> bool {
+    let (a, b) = (s.from, s.to);
+    let cross = i128::from(b.0 - a.0) * i128::from(p.1 - a.1)
+        - i128::from(b.1 - a.1) * i128::from(p.0 - a.0);
+    cross == 0
+        && (a.0.min(b.0)..=a.0.max(b.0)).contains(&p.0)
+        && (a.1.min(b.1)..=a.1.max(b.1)).contains(&p.1)
+}
+
+/// The points the line of a bus goes through after its label, the lines it used and how many
+/// pieces lie before the label. The file holds a line as separate pieces: the piece the label
+/// sits on is followed, then each piece not yet used that starts where the line is, in the order
+/// of the file. `None` when the label sits on no bus line.
+fn bus_line(lines: &[&LegacySegment], label: Mil) -> Option<(Vec<Mil>, Vec<usize>, usize)> {
+    // a label at an end of a piece reads the piece away from it, one in the middle towards the end
+    let first = lines
+        .iter()
+        .position(|s| s.from == label || s.to == label)
+        .or_else(|| lines.iter().position(|s| on_segment(label, s)))?;
+    let mut end = if lines[first].to == label {
+        lines[first].from
+    } else {
+        lines[first].to
+    };
+    let before = usize::from(lines[first].from != label && lines[first].to != label);
+    let mut used = vec![first];
+    let mut points = vec![end];
+    while let Some(next) = lines
+        .iter()
+        .enumerate()
+        .position(|(i, s)| !used.contains(&i) && (s.from == end || s.to == end))
+    {
+        end = if lines[next].from == end {
+            lines[next].to
+        } else {
+            lines[next].from
+        };
+        used.push(next);
+        points.push(end);
+    }
+    Some((points, used, before))
+}
+
+/// The buses and the bus entries of one sheet, put in the schematic.
+fn add_buses(sheet: &LegacySheet, sheet_id: Id, schematic: &mut Schematic, ctx: &mut Ctx) {
+    let lines: Vec<&LegacySegment> = sheet
+        .segments
+        .iter()
+        .filter(|s| s.kind == LegacyLineKind::Bus)
+        .collect();
+    let mut on_a_bus = vec![false; lines.len()];
+    let mut buses: Vec<(Id, Vec<String>)> = Vec::new();
+    for label in &sheet.labels {
+        if label.kind == LegacyLabelKind::Notes || !is_bus_name(&label.text) {
+            continue;
+        }
+        let found = bus_line(&lines, label.at);
+        match (point(label.at), expand_spec(&label.text, &BTreeMap::new())) {
+            (Some(at), Ok(members)) => {
+                let (points, used, before) = found.unwrap_or_default();
+                for i in used {
+                    on_a_bus[i] = true;
+                }
+                let path: Vec<Point> = points.iter().map_while(|p| point(*p)).collect();
+                if path.len() < points.len() {
+                    ctx.lose("bus line points outside the range of the model", 1);
+                }
+                if before > 0 {
+                    ctx.lose("pieces of a bus line before its label", before);
+                }
+                let id = ctx.id();
+                schematic.bus_join = Some(BusJoin::Pins);
+                schematic.buses.insert(
+                    id,
+                    Bus {
+                        sheet: sheet_id,
+                        at,
+                        spec: label.text.clone(),
+                        path,
+                    },
+                );
+                buses.push((id, members));
+                ctx.keep("buses", 1);
+            }
+            _ => ctx.lose("bus labels that cannot be expanded", 1),
+        }
+    }
+    let unlabelled = on_a_bus.iter().filter(|used| !**used).count();
+    if unlabelled > 0 {
+        ctx.lose("pieces of bus lines with no bus label", unlabelled);
+    }
+    // the text of the first label at each place and the far ends of the wires of each place
+    let mut label_at: BTreeMap<Mil, &str> = BTreeMap::new();
+    for l in &sheet.labels {
+        if l.kind != LegacyLabelKind::Notes && !is_bus_name(&l.text) {
+            label_at.entry(l.at).or_insert(l.text.as_str());
+        }
+    }
+    let mut wire_ends: BTreeMap<Mil, Vec<Mil>> = BTreeMap::new();
+    for s in sheet
+        .segments
+        .iter()
+        .filter(|s| s.kind == LegacyLineKind::Wire)
+    {
+        wire_ends.entry(s.from).or_default().push(s.to);
+        wire_ends.entry(s.to).or_default().push(s.from);
+    }
+    let member_at = |p: Mil| {
+        label_at.get(&p).copied().or_else(|| {
+            wire_ends
+                .get(&p)
+                .and_then(|ends| ends.iter().find_map(|q| label_at.get(q).copied()))
+        })
+    };
+    // the first bus that has each member
+    let mut bus_of: BTreeMap<&str, Id> = BTreeMap::new();
+    for (bus, members) in &buses {
+        for m in members {
+            bus_of.entry(m.as_str()).or_insert(*bus);
+        }
+    }
+    for segment in &sheet.segments {
+        match segment.kind {
+            LegacyLineKind::BusEntry => ctx.lose("entries of a bus into a bus", 1),
+            LegacyLineKind::WireEntry => {
+                let found = [segment.to, segment.from]
+                    .into_iter()
+                    .find_map(|p| member_at(p).map(|name| (p, name)));
+                let Some((place, member)) = found else {
+                    ctx.lose("bus entries with no net label at their end", 1);
+                    continue;
+                };
+                let (Some(bus), Some(at)) = (bus_of.get(member), point(place)) else {
+                    ctx.lose("bus entries whose member is in no bus of the sheet", 1);
+                    continue;
+                };
+                let id = ctx.id();
+                schematic.bus_entries.insert(
+                    id,
+                    BusEntry {
+                        bus: *bus,
+                        at,
+                        member: member.to_owned(),
+                    },
+                );
+                ctx.keep("bus entries", 1);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Makes the schematic of the model from the sheets that were read. `nets` are the nets computed
 /// with the symbol libraries; without them the schematic has no nets and the symbols have no pins.
 pub fn legacy_schematic_to_model(
@@ -86,8 +249,7 @@ pub fn legacy_schematic_to_model(
     let mut symbols: BTreeMap<String, Id> = BTreeMap::new();
     let mut parts: BTreeMap<String, (Id, Id)> = BTreeMap::new();
     let (mut turned, mut moved_off, mut other_fields) = (0usize, 0usize, 0usize);
-    let (mut labels, mut buses, mut junctions, mut no_connects, mut sheet_symbols) =
-        (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut labels, mut no_connects, mut sheet_symbols) = (0usize, 0usize, 0usize);
     for sheet in &legacy.sheets {
         let sheet_id = ctx.id();
         let title = if sheet.name.is_empty() {
@@ -170,12 +332,45 @@ pub fn legacy_schematic_to_model(
                     }
                     _ => ctx.lose("wires outside the range of the model", 1),
                 },
-                LegacyLineKind::Notes => {}
-                _ => buses += 1,
+                // the buses and their entries are read below
+                _ => {}
             }
         }
-        labels += sheet.labels.len();
-        junctions += sheet.junctions.len();
+        add_buses(sheet, sheet_id, &mut schematic, &mut ctx);
+        for label in &sheet.labels {
+            if label.kind != LegacyLabelKind::Notes && is_bus_name(&label.text) {
+                continue;
+            }
+            match (label.kind, point(label.at)) {
+                (LegacyLabelKind::Local, Some(at)) => {
+                    let id = ctx.id();
+                    schematic.labels.insert(
+                        id,
+                        NetLabel {
+                            sheet: sheet_id,
+                            at,
+                            name: label.text.clone(),
+                        },
+                    );
+                }
+                _ => labels += 1,
+            }
+        }
+        for junction in &sheet.junctions {
+            match point(*junction) {
+                Some(at) => {
+                    let id = ctx.id();
+                    schematic.junctions.insert(
+                        id,
+                        Junction {
+                            sheet: sheet_id,
+                            at,
+                        },
+                    );
+                }
+                None => ctx.lose("junctions outside the range of the model", 1),
+            }
+        }
         no_connects += sheet.no_connects.len();
         sheet_symbols += sheet.sheet_refs.len();
     }
@@ -234,13 +429,13 @@ pub fn legacy_schematic_to_model(
     ctx.keep("pins (the ones the nets use)", pin_ids.len());
     ctx.keep("nets", joined);
     ctx.keep("wires", schematic.wires.len());
+    ctx.keep("labels of a sheet", schematic.labels.len());
+    ctx.keep("junctions", schematic.junctions.len());
     ctx.lose("net pins of a reference that is no part", unknown_pins);
     ctx.lose(
-        "labels (their text names the nets that were computed)",
+        "global and hierarchical labels and notes (the text of the first two names the nets that were computed)",
         labels,
     );
-    ctx.lose("buses and the entries into them", buses);
-    ctx.lose("junctions", junctions);
     ctx.lose("no-connect marks", no_connects);
     ctx.lose("sheet symbols", sheet_symbols);
     ctx.lose(
@@ -258,5 +453,33 @@ pub fn legacy_schematic_to_model(
         footprint_names,
         quality,
         diagnostics,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::legacy_sch::read_legacy_schematic;
+
+    const SHEET: &str = "EESchema Schematic File Version 4\nEELAYER 30 0\nEELAYER END\n$Descr A4 11693 8268\n$EndDescr\nWire Bus Line\n\t1000 1000 1000 2000\nWire Bus Line\n\t1000 2000 3000 2000\nWire Wire Line\n\t1100 1100 1500 1100\nEntry Wire Line\n\t1000 1000 1100 1100\nText Label 1000 1000 0 50 ~ 0\nD[0..3]\nText Label 1500 1100 0 50 ~ 0\nD2\nText GLabel 500 500 0 50 Input ~ 0\nVCC\nConnection ~ 1500 1100\n$EndSCHEMATC\n";
+
+    #[test]
+    fn the_labels_the_junctions_and_the_buses_are_kept() {
+        let settings = KicadSettings::default();
+        let sheet = read_legacy_schematic(SHEET.as_bytes(), &settings).unwrap();
+        let legacy = LegacySchematic {
+            sheets: vec![sheet],
+            ..LegacySchematic::default()
+        };
+        let mut ids = crate::sequential_ids().unwrap();
+        let read = legacy_schematic_to_model(&legacy, None, "test", &settings, &mut ids);
+        let s = &read.schematic;
+        assert_eq!((s.buses.len(), s.bus_entries.len()), (1, 1), "{s:?}");
+        assert_eq!((s.labels.len(), s.junctions.len()), (1, 1), "{s:?}");
+        assert_eq!(s.bus_join, Some(BusJoin::Pins));
+        let bus = s.buses.values().next().unwrap();
+        // the line is followed from the label through both pieces
+        assert_eq!(bus.path.len(), 2);
+        assert_eq!(s.bus_entries.values().next().unwrap().member, "D2");
     }
 }
