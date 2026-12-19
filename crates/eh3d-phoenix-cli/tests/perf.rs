@@ -165,7 +165,7 @@ fn bad_arguments_and_files_are_refused_with_their_codes() {
     let f = files();
     let bad_key = f.write("bad.cfg", "cells = 3\n");
     let (code, _, err) = call(&["perf", &f.board, "--config", &bad_key]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SPATIAL-001"), "{err}");
     let (code, _, err) = call(&["perf", &f.board, "--nope"]);
     assert_eq!(code, 2);
@@ -183,7 +183,7 @@ fn bad_arguments_and_files_are_refused_with_their_codes() {
         .to_string_lossy()
         .into_owned();
     let (code, _, err) = call(&["perf", &missing, "--lang", "pt"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SPATIAL-005"), "{err}");
     assert!(err.contains("ficheiro"), "{err}");
 }

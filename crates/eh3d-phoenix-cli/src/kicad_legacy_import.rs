@@ -20,11 +20,11 @@
 //! `config/kicad.cfg` (or the file given with `--config`), and every finding is listed with its
 //! code (`PHOENIX-KICAD-nnn`, in the language of `--lang`).
 //!
-//! Exit codes: 0 the file was read and nothing was found, 1 the file was read but findings were
+//! Exit codes: 0 the file was read and nothing was found, 3 the file was read but findings were
 //! made (a sheet that is missing, a line that cannot be used, a count that differs) or, with
-//! `--to-board`, something of the file is not in the board, 2 the
-//! arguments, the file (empty, cut, in UTF-16 or Latin-1, over a limit, of another kind) or the
-//! settings are unusable.
+//! `--to-board`, something of the file is not in the board (warnings only), 1 the file (empty,
+//! cut, in UTF-16 or Latin-1, over a limit, of another kind), the settings or an output could not
+//! be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -79,7 +79,7 @@ phoenix kicad-legacy-import [--config FILE] [--json] [--lang CODE] [--to-board F
   --lang CODE          the messages in en, es, de, fr, it, ja, zh or pt
 
 The text must be UTF-8 (a byte order mark is taken off); UTF-16 and Latin-1 are refused.
-Exit codes: 0 read, 1 read with findings or with something left out of the board, 2 unusable
+Exit codes: 0 read, 3 read with findings or with something left out of the board, 1 unusable
 arguments, file or settings.
 ";
 
@@ -824,7 +824,7 @@ pub(crate) fn kicad_legacy_import_command(
         Ok(settings) => settings,
         Err(message) => {
             let _ = writeln!(err, "error {message}");
-            return 2;
+            return 1;
         }
     };
     let max = settings.max_file_bytes;
@@ -832,7 +832,7 @@ pub(crate) fn kicad_legacy_import_command(
         Ok(bytes) => bytes,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let path = Path::new(input);
@@ -852,14 +852,19 @@ pub(crate) fn kicad_legacy_import_command(
         Ok(info) => info,
         Err(error) => {
             let _ = writeln!(err, "error {}", kicad_message(&error, language));
-            return 2;
+            return 1;
         }
     };
     let nets = match schematic_nets(&info, &options, &settings, (lang, language)) {
         Ok(nets) => nets,
         Err(message) => {
             let _ = writeln!(err, "error {message}");
-            return 2;
+            // an option that does not fit the input is wrong use; the rest is work not done
+            return if message.contains(OPTION_INVALID) {
+                2
+            } else {
+                1
+            };
         }
     };
     // the board is made, and its text is known, before anything is written
@@ -873,14 +878,14 @@ pub(crate) fn kicad_legacy_import_command(
                     "error {}",
                     refused(&format!("{target} already exists"))
                 );
-                return 2;
+                return 1;
             }
             let langs = (lang, language);
             match board_of(&bytes, &info, &options, &settings, langs, nets.as_ref()) {
                 Ok((made, text)) => Some((made, target.clone(), text)),
                 Err(message) => {
                     let _ = writeln!(err, "error {message}");
-                    return 2;
+                    return 1;
                 }
             }
         }
@@ -888,7 +893,7 @@ pub(crate) fn kicad_legacy_import_command(
     if let Some((_, target, text)) = &board {
         if let Err(error) = write_new(target, text, &options.inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     let mut schematic_line = String::new();
@@ -911,13 +916,13 @@ pub(crate) fn kicad_legacy_import_command(
                 "error {}",
                 GbrError::new(OPTION_INVALID, why).message(lang)
             );
-            return 2;
+            return 1;
         }
         let mut ids = match sequential_ids() {
             Ok(ids) => ids,
             Err(e) => {
                 let _ = writeln!(err, "error {}", kicad_message(&e, language));
-                return 2;
+                return 1;
             }
         };
         let name = Path::new(input)
@@ -931,13 +936,13 @@ pub(crate) fn kicad_legacy_import_command(
             LegacyInfo::Netlist(netlist) => {
                 legacy_netlist_to_model(netlist, name, &settings, &mut ids)
             }
-            _ => return 2,
+            _ => return 1,
         };
         let bytes = match made.schematic.to_bytes() {
             Ok(bytes) => bytes,
             Err(e) => {
                 let _ = writeln!(err, "error cannot write the schematic: {e:?}");
-                return 2;
+                return 1;
             }
         };
         let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -945,7 +950,7 @@ pub(crate) fn kicad_legacy_import_command(
         forbidden.extend(options.to_board.clone());
         if let Err(error) = write_new(target, &text, &forbidden) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
         let list = |items: &[eh3d_phoenix_kicad::QualityItem]| -> BTreeMap<String, usize> {
             items
@@ -998,7 +1003,7 @@ pub(crate) fn kicad_legacy_import_command(
         forbidden.extend(options.to_board.clone());
         if let Err(error) = write_new(target, &made_rules.file.to_json(), &forbidden) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
         rules_line = format!(
             "rules written to {target}: {} net classes listed, the class Default gave the general rules\n",
@@ -1039,13 +1044,16 @@ pub(crate) fn kicad_legacy_import_command(
     let _ = out.write_all(text.as_bytes());
     let partial = board.as_ref().is_some_and(|(made, _, _)| made.is_partial());
     let incomplete = nets.as_ref().is_some_and(|n| !n.is_whole());
-    i32::from(
-        info.finding_count() > 0
-            || partial
-            || incomplete
-            || schematic_partial
-            || !rules_notes.is_empty(),
-    )
+    if info.finding_count() > 0
+        || partial
+        || incomplete
+        || schematic_partial
+        || !rules_notes.is_empty()
+    {
+        3
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]

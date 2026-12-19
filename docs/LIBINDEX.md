@@ -66,7 +66,7 @@ The hash of the content of an item is the SHA-256 of its name and of its drawing
 phoenix libindex <folder> [--json] [--out INDEX.json] [--config FILE] [--lang xx]
 ```
 
-Without options it prints the quality report as text (`--lang` writes the titles in `en`, `es`, `de`, `fr`, `it`, `ja`, `zh` or `pt`) and says that it was a dry run. `--json` prints the index instead. `--out` writes the index to a new file that must end in `.json`. The exit code is 0 when the index was made, whatever the report says, and 2 when it could not be (a folder that cannot be read, a bad option or settings file, an output file that exists).
+Without options it prints the quality report as text (`--lang` writes the titles in `en`, `es`, `de`, `fr`, `it`, `ja`, `zh` or `pt`) and says that it was a dry run. `--json` prints the index instead. `--out` writes the index to a new file that must end in `.json`. The exit code is 0 when the index was made, whatever the report says, 1 when it could not be (a folder that cannot be read, a bad settings file, an output file that exists) and 2 for wrong use.
 
 ## What it does not do
 

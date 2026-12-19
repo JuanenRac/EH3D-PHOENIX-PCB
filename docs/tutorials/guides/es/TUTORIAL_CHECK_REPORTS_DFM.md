@@ -4,7 +4,7 @@ Se ejecutan las reglas de diseño, se guardan los hallazgos como tabla CSV y com
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las guías](README.md).
 
-1. Ejecute las reglas de un fichero de reglas y escriba los dos informes. Cada opción escribe un fichero nuevo: nunca se reemplaza uno que exista, y no se escribe nada si se rechaza alguna de las salidas (código de salida 2). La pista de la placa es más fina de lo que pide el fichero: hay un hallazgo confirmado y el código de salida es 1.
+1. Ejecute las reglas de un fichero de reglas y escriba los dos informes. Cada opción escribe un fichero nuevo: nunca se reemplaza uno que exista, y no se escribe nada si se rechaza alguna de las salidas (código de salida 1). La pista de la placa es más fina de lo que pide el fichero: hay un hallazgo confirmado y el código de salida es 1.
 
 ```console
 # test

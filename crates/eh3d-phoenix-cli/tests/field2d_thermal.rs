@@ -101,7 +101,7 @@ fn the_field_solver_takes_the_line_of_a_net_from_a_board_and_a_stackup() {
         "--net",
         "NOPE",
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-FIELD-010"), "{err}");
 }
 
@@ -141,10 +141,10 @@ fn the_field_solver_refuses_what_it_cannot_use_and_never_replaces_a_file() {
     assert_eq!(call(&["field2d", text_of(&job), "--net", "A"]).0, 2);
     assert_eq!(call(&["field2d", text_of(&job), "--refine", "fine"]).0, 2);
     assert_eq!(call(&["field2d", text_of(&job), "--lang", "xx"]).0, 2);
-    assert_eq!(call(&["field2d", "no-such-file.json"]).0, 2);
+    assert_eq!(call(&["field2d", "no-such-file.json"]).0, 1);
     let existing = write(dir.path(), "out.json", "kept");
     let (code, _, err) = call(&["field2d", text_of(&job), "--out", text_of(&existing)]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-FIELD-007"), "{err}");
     assert_eq!(fs::read_to_string(existing.as_path()).unwrap(), "kept");
     let target = dir.path().join("new.json");
@@ -221,11 +221,11 @@ fn the_thermal_command_refuses_what_it_cannot_use_and_never_replaces_a_file() {
     assert_eq!(call(&["thermal", &board()]).0, 2);
     assert_eq!(
         call(&["thermal", "--currents", text_of(&twice), &board()]).0,
-        2
+        1
     );
     assert_eq!(
         call(&["thermal", "--currents", "no-such.cfg", &board()]).0,
-        2
+        1
     );
     assert_eq!(
         call(&[
@@ -248,7 +248,7 @@ fn the_thermal_command_refuses_what_it_cannot_use_and_never_replaces_a_file() {
         text_of(&existing),
         &board(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-HEAT-010"), "{err}");
     assert_eq!(fs::read_to_string(existing.as_path()).unwrap(), "kept");
 }

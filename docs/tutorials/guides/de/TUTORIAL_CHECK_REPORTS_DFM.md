@@ -4,7 +4,7 @@ Sie führen die Entwurfsregeln aus, speichern die Befunde als CSV-Tabelle und al
 
 Führen Sie die Befehle im Hauptordner des Repositorys aus; siehe [so führen Sie die Funktionsanleitungen aus](README.md).
 
-1. Führen Sie die Regeln einer Regeldatei aus und schreiben Sie beide Berichte. Jede Option schreibt eine neue Datei: Eine vorhandene wird nie ersetzt, und es wird nichts geschrieben, wenn eine der Ausgaben abgelehnt wird (Exitcode 2). Die Leiterbahn ist dünner als verlangt: ein bestätigter Befund, Exitcode 1.
+1. Führen Sie die Regeln einer Regeldatei aus und schreiben Sie beide Berichte. Jede Option schreibt eine neue Datei: Eine vorhandene wird nie ersetzt, und es wird nichts geschrieben, wenn eine der Ausgaben abgelehnt wird (Exitcode 1). Die Leiterbahn ist dünner als verlangt: ein bestätigter Befund, Exitcode 1.
 
 ```console
 # test

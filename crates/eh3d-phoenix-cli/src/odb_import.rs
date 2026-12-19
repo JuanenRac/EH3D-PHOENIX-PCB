@@ -17,9 +17,9 @@
 //! is listed with its path and its code (`PHOENIX-GBR-nnn`, in the language of `--lang`) and the
 //! rest of the job is still reported.
 //!
-//! Exit codes: 0 done, 1 the job was read but some of its files could not be (or, with
-//! `--to-board`, something of it is not in the board), 2 the arguments, the archive (or its matrix),
-//! the board or the output are unusable.
+//! Exit codes: 0 done, 3 the board is written and something of the job is not in it (warnings
+//! only), 1 a file of the job could not be read, or the archive (or its matrix), the board or the
+//! output could not be used, 2 wrong use.
 
 use std::io::Write;
 
@@ -56,7 +56,7 @@ phoenix odb-import [--config FILE] [--step NAME] [--to-board FILE] [--json] [--l
                 their footprints, pads and nets, and the net of each track, via and zone from the
                 pad that it touches; everything that is left
                 out is listed with its code, the limits come from the settings file, and a job
-                that cannot be made into a board is refused before anything is written (exit 2)
+                that cannot be made into a board is refused before anything is written (exit 1)
   --json        print the summary as JSON
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -571,7 +571,7 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
         Ok(settings) => settings,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let limits = OdbJobLimits {
@@ -588,7 +588,7 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
         Ok(job) => job,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     // the board is made, and its bytes are known, before anything is written
@@ -599,7 +599,7 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
                 Ok(made) => made,
                 Err(error) => {
                     let _ = writeln!(err, "error {}", error.message(lang));
-                    return 2;
+                    return 1;
                 }
             };
             let bytes = made.board.to_bytes().map_err(|e| format!("{e:?}"));
@@ -609,7 +609,7 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
                 Err(why) => {
                     let error = GbrError::new(ODB_BOARD_INVALID, why);
                     let _ = writeln!(err, "error {}", error.message(lang));
-                    return 2;
+                    return 1;
                 }
             }
         }
@@ -619,7 +619,7 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
         if !options.inputs.contains(path) && std::path::Path::new(path).exists() {
             let error = GbrError::new(OPTION_INVALID, format!("{path} already exists"));
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     let mut summary = summary_json(&job, lang);
@@ -630,13 +630,13 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
     if let Some(path) = &options.out {
         if let Err(error) = write_new(path, &json_text, &options.inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     if let Some((_, path, text)) = &board {
         if let Err(error) = write_new(path, text, &options.inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     let mut text = if options.json {
@@ -649,7 +649,15 @@ pub(crate) fn odb_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
     }
     let _ = out.write_all(text.as_bytes());
     let partial = board.as_ref().is_some_and(|(made, _, _)| made.is_partial());
-    i32::from(!job.findings.is_empty() || partial)
+    // a finding of the job is a file that could not be read: not done; a board that leaves
+    // something out is done with warnings
+    if !job.findings.is_empty() {
+        1
+    } else if partial {
+        3
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]

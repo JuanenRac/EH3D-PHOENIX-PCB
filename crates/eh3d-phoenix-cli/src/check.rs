@@ -9,8 +9,8 @@
 //! SARIF, with a table of CSV and a page of HTML written on request. `check` also lists, as
 //! information, a polygon over `max_polygon_points`.
 //!
-//! Exit codes: 0 nothing is proven wrong, 1 at least one error is proven, 2 the arguments or the
-//! input are unusable.
+//! Exit codes: 0 nothing is proven wrong, 1 at least one error is proven, 1 too when the input
+//! could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -51,7 +51,7 @@ phoenix check --ipc2581 FILE [--json] [--lang CODE] [--html FILE] [--stackup-out
 phoenix check [--rules FILE | --rules-dru FILE | --dfm FILE | --dfm-profile NAME | --dfm-compare LIST] [--advanced] [--drc-config FILE] [--limits FILE] [--json | --sarif] [--csv FILE] [--html FILE] [--time] [--lang CODE] <board.brd>
 
   check         with --gerber-dfm FOLDER|ZIP: check the geometry of Gerber and Excellon files against a
-                capability profile (--profile, a name or a file); exit code 2 when the verification is not
+                capability profile (--profile, a name or a file); exit code 1 when the verification is not
                 passed (docs/GERBER_DFM.md). Otherwise, with --ipc2581 FILE: read an IPC-2581 file, or a ZIP archive that holds one, and report its
                 revision, unit, what the reader does not know and the counts (the reading mode of
                 `phoenix ipc2581`, same exit codes). Otherwise run the design rules on an EAGLE board. The limits come from FILE (a JSON rule
@@ -72,7 +72,7 @@ phoenix connectivity [--rules FILE] [--limits FILE] [--json] [--csv FILE] [--htm
                 that touches comes from the rule file
 
   --json        print the report as JSON (--sarif: the layout phoenix-drc/1). --lang CODE writes the text in en, es, de, fr, it, ja,
-                zh or pt. Exit code 0: nothing proven wrong; 1: an error is proven; 2: unusable input
+                zh or pt. Exit code 0: nothing proven wrong; 1: an error is proven; 1 also: unusable input; 2: wrong use
   --dfm FILE    check the board against the capability profile of a board maker (a text file, see
                 docs/DFM.md and config/dfm/example.cfg): its limits replace the rules of the board
                 and it also judges the copper layers, the size of the board, the largest drill and
@@ -327,7 +327,12 @@ fn finish(
     }
     if let Err(message) = write_new_files(&outputs) {
         let _ = writeln!(err, "error: {message}");
-        return 2;
+        // two outputs named alike are options that conflict
+        return if message.ends_with("is named for two outputs") {
+            2
+        } else {
+            1
+        };
     }
     let text = if options.sarif {
         to_sarif(report, options.lang)
@@ -352,9 +357,15 @@ fn usage(err: &mut dyn Write) -> i32 {
     2
 }
 
-fn fail(err: &mut dyn Write, message: &str) -> i32 {
+/// The command line was used wrongly: exit code 2.
+fn misuse(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
+}
+
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 /// `phoenix check --ipc2581 FILE`: the file is an IPC-2581 file (or a ZIP archive that holds one)
@@ -434,18 +445,18 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         return compare_dfm(list, &options, board_path, kicad, &text, out, err);
     }
     if options.dfm.is_some() && options.dfm_profile.is_some() {
-        return fail(err, "give --dfm or --dfm-profile, only one of them");
+        return misuse(err, "give --dfm or --dfm-profile, only one of them");
     }
     let dfm = match (&options.dfm, &options.dfm_profile) {
         (None, Some(name)) => {
             if options.rules.is_some() || options.rules_dru.is_some() {
-                return fail(
+                return misuse(
                     err,
                     "give --dfm-profile or --rules or --rules-dru, only one of them",
                 );
             }
             let Some(text) = builtin_profile(name) else {
-                return fail(
+                return misuse(
                     err,
                     &format!(
                         "no profile is called {name} (the profiles that come with the program: {})",
@@ -460,7 +471,7 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         }
         (Some(path), _) => {
             if options.rules.is_some() || options.rules_dru.is_some() {
-                return fail(
+                return misuse(
                     err,
                     "give --dfm or --rules or --rules-dru, only one of them",
                 );
@@ -478,7 +489,7 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         (profile.rules, NetClasses::default())
     } else {
         match (&options.rules, &options.rules_dru) {
-            (Some(_), Some(_)) => return fail(err, "give --rules or --rules-dru, not both"),
+            (Some(_), Some(_)) => return misuse(err, "give --rules or --rules-dru, not both"),
             (Some(path), None) => {
                 match read_text(path)
                     .and_then(|t| RuleFile::from_json(&t).map_err(|e| e.to_string()))
@@ -496,7 +507,7 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
                 }
                 Err(message) => return fail(err, &message),
             },
-            (None, None) if kicad => return fail(err, KICAD_NEEDS_RULES),
+            (None, None) if kicad => return misuse(err, KICAD_NEEDS_RULES),
             (None, None) => match RuleValues::from_eagle_board(&text) {
                 Ok((values, notes)) => {
                     for note in notes {
@@ -605,14 +616,14 @@ fn compare_dfm(
         || options.csv.is_some()
         || options.html.is_some()
     {
-        return fail(
+        return misuse(
             err,
             "--dfm-compare cannot be given with --rules, --rules-dru, --dfm, --dfm-profile, --advanced, --sarif, --csv or --html",
         );
     }
     let entries: Vec<&str> = list.split(',').map(str::trim).collect();
     if entries.iter().any(|e| e.is_empty()) || entries.len() < 2 || entries.len() > 8 {
-        return fail(
+        return misuse(
             err,
             "--dfm-compare needs from 2 to 8 profiles separated by commas",
         );
@@ -622,11 +633,17 @@ fn compare_dfm(
         match read_profile(entry) {
             Ok((label, profile)) => {
                 if profiles.iter().any(|(known, _)| *known == label) {
-                    return fail(err, &format!("the profile {label} is given twice"));
+                    return misuse(err, &format!("the profile {label} is given twice"));
                 }
                 profiles.push((label, profile));
             }
-            Err(message) => return fail(err, &message),
+            Err(message) => {
+                return if entry.contains(['.', '/', '\\']) {
+                    fail(err, &message)
+                } else {
+                    misuse(err, &message)
+                }
+            }
         }
     }
     let mut new_id = match id_source() {
@@ -676,19 +693,19 @@ pub(crate) fn connectivity(args: &[&str], out: &mut dyn Write, err: &mut dyn Wri
     };
     let started = Instant::now();
     if options.dfm.is_some() || options.dfm_profile.is_some() || options.dfm_compare.is_some() {
-        return fail(
+        return misuse(
             err,
             "--dfm, --dfm-profile and --dfm-compare belong to the command check, not to connectivity",
         );
     }
     if options.advanced {
-        return fail(
+        return misuse(
             err,
             "--advanced and --drc-config belong to the command check, not to connectivity",
         );
     }
     if options.rules_dru.is_some() {
-        return fail(
+        return misuse(
             err,
             "--rules-dru belongs to the command check, not to connectivity",
         );

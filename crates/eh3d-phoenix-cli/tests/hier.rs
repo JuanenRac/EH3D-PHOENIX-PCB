@@ -259,7 +259,7 @@ fn hier_takes_its_settings_from_a_file_and_refuses_a_bad_one() {
     assert!(out.contains(".U1  Divider"), "{out}");
     let bad = write(dir.path(), "bad.cfg", b"net_separator = a b\n");
     let (code, _, err) = command(&["hier", "--config", &bad, &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("net_separator"), "{err}");
     let (code, _, err) = command(&["hier"]);
     assert_eq!(code, 2);

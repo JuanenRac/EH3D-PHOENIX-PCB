@@ -11,7 +11,7 @@
 //! Nothing is written unless `--step` names a new file; an existing file is never replaced.
 //!
 //! Exit codes: 0 done and nothing is through a wall, the lid, the floor or a post, 1 something is
-//! (an error finding), 2 the arguments or the input are unusable.
+//! (an error finding), 1 too when the input could not be used, 2 wrong use.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -298,7 +298,7 @@ pub(crate) fn enclosure_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

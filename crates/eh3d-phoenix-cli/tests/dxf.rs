@@ -163,7 +163,7 @@ fn the_outline_is_written_to_a_new_file_and_never_over_one_that_exists() {
     // the same name again, the board as an output and a name that is not .json
     for bad in [out_path.clone(), f.board.clone(), f.path("out.txt")] {
         let (code, _, err) = call(&["dxf-import", &dxf, "--board", &f.board, "--out", &bad]);
-        assert_eq!(code, 2, "{bad}");
+        assert_eq!(code, 1, "{bad}");
         assert!(err.contains("PHOENIX-DXF-009"), "{err}");
     }
 }
@@ -178,17 +178,17 @@ fn a_drawing_that_cannot_give_an_outline_is_refused_and_listed() {
     d.line("EDGE", (50 * MM, 30 * MM), (0, 30 * MM));
     let dxf = f.write("open.dxf", &write_dxf(&d));
     let (code, out, err) = call(&["dxf-import", &dxf, "--board", &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(out.contains("PHOENIX-DXF-011"), "{out}");
     assert!(err.contains("PHOENIX-DXF-014"), "{err}");
     // text that is not DXF
     let junk = f.write("junk.dxf", "nothing\n");
     let (code, _, err) = call(&["dxf-import", &junk, "--board", &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DXF-003"), "{err}");
     // a file that is not there and the options that are missing
     let (code, _, err) = call(&["dxf-import", &f.path("none.dxf"), "--board", &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DXF-010"), "{err}");
     assert_eq!(call(&["dxf-import", &dxf]).0, 2);
     assert_eq!(
@@ -263,10 +263,10 @@ fn a_board_is_written_as_a_drawing_that_the_reader_gives_back() {
     );
     // never over a file that exists, never to a name that is not .dxf
     let (code, _, err) = call(&["dxf-export", "board", &f.board, "--out", &target]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DXF-009"), "{err}");
     let (code, _, err) = call(&["dxf-export", "board", &f.board, "--out", &f.path("b.txt")]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DXF-009"), "{err}");
     // the file written can be the outline of another board
     let (code, out, err) = call(&[
@@ -305,7 +305,7 @@ fn the_names_of_the_layers_come_from_the_settings_file() {
     );
     let bad = f.write("bad.cfg", "layer_outline = A/B\n");
     let (code, _, err) = call(&["dxf-export", "board", &f.board, "--config", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DXF-001"), "{err}");
 }
 
@@ -316,7 +316,7 @@ fn the_wrong_arguments_of_the_export_exit_2() {
     assert_eq!(call(&["dxf-export", "schematic", &f.board]).0, 2);
     assert_eq!(call(&["dxf-export", "board"]).0, 2);
     assert_eq!(call(&["dxf-export", "board", &f.board, "--nope"]).0, 2);
-    assert_eq!(call(&["dxf-export", "board", &f.path("none.json")]).0, 2);
+    assert_eq!(call(&["dxf-export", "board", &f.path("none.json")]).0, 1);
 }
 
 #[test]

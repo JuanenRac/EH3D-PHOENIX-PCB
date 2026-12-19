@@ -28,7 +28,7 @@ $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json build/o
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json examples/guides/open_pair.brd
 ```
 
-5. ペアの 2 つのネットだけを配線し、接続が残る計画は拒否します。`--require-complete` を付けると、接続が残ればコマンドは終了コード 2 とコード `PHOENIX-AROUTE-016` で終わります。
+5. ペアの 2 つのネットだけを配線し、接続が残る計画は拒否します。`--require-complete` を付けると、接続が残ればコマンドは終了コード 1 とコード `PHOENIX-AROUTE-016` で終わります。
 
 ```console
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json --nets D_P,D_N --require-complete examples/guides/open_pair.brd

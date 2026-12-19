@@ -8,7 +8,8 @@
 //! against the board and write them to a folder with a manifest of SHA-256 sums.
 //!
 //! Exit codes: 0 done, 1 the check found a difference between the files and the board (nothing is
-//! written), 2 the arguments, the board, the profile or the output folder are unusable.
+//! written), 1 too when the board, the profile or the output folder could not be used, 2 wrong
+//! use.
 
 use std::io::Write;
 use std::path::Path;
@@ -206,21 +207,26 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
         Ok(profile) => profile,
         Err(error) => {
             let _ = writeln!(err, "{}", error_line(&error, lang));
-            return 2;
+            // a profile that no one has is asked wrongly; a profile file that does not read is not
+            return if matches!(error, ExportError::ProfileNotFound(_)) {
+                2
+            } else {
+                1
+            };
         }
     };
     let board = match read_board_file(board_path) {
         Ok(board) => board,
         Err(message) => {
             let _ = writeln!(err, "error: {message}");
-            return 2;
+            return 1;
         }
     };
     let mut set = match build(&board, &profile) {
         Ok(set) => set,
         Err(error) => {
             let _ = writeln!(err, "{}", error_line(&error, lang));
-            return 2;
+            return 1;
         }
     };
     let differences = verify(&board, &profile, &set);
@@ -238,12 +244,12 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
         Ok(None) => {}
         Err(message) => {
             let _ = writeln!(err, "error: {message}");
-            return 2;
+            return 1;
         }
     }
     if let Err(error) = set.write_folder(Path::new(out_dir)) {
         let _ = writeln!(err, "{}", error_line(&error, lang));
-        return 2;
+        return 1;
     }
     if let Some(path) = &options.package {
         let result = export_package_reproducible(&board, &profile).and_then(|exported| {
@@ -254,7 +260,7 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
         });
         if let Err(error) = result {
             let _ = writeln!(err, "{}", error_line(&error, lang));
-            return 2;
+            return 1;
         }
     }
     let _ = writeln!(out, "{}: {out_dir}", written(set.files.len() + 1, lang));

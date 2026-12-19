@@ -118,15 +118,15 @@ fn an_unusable_limits_file_exits_2_and_names_the_problem() {
     let brd = write(&dir, "b.brd", &board_with_three_openings());
     let missing = dir.path().join("none.cfg");
     let (code, out, err) = call(&["check", "--limits", missing.to_str().unwrap(), &brd]);
-    assert_eq!(code, 2, "{out}");
+    assert_eq!(code, 1, "{out}");
     assert!(err.contains("cannot read the limits"), "{err}");
     let unknown = write(&dir, "unknown.cfg", "max_bus_checks = 5\nsurprise = 1\n");
     let (code, _, err) = call(&["check", "--limits", &unknown, &brd]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 2") && err.contains("surprise"), "{err}");
     let zero = write(&dir, "zero.cfg", "max_polygon_points = 2\n");
     let (code, _, err) = call(&["export", "--limits", &zero, &brd]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 1"), "{err}");
     let (code, _, err) = call(&["check", &brd, "--limits"]);
     assert_eq!(code, 2);

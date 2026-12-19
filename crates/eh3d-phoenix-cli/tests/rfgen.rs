@@ -123,7 +123,7 @@ fn the_board_is_written_to_a_new_json_file_and_never_over_an_existing_one() {
     assert_eq!(board.layers.len(), 2);
     let before = fs::read(target).unwrap();
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-RFGEN-014"), "{err}");
     assert_eq!(fs::read(target).unwrap(), before);
 }
@@ -288,7 +288,7 @@ fn bad_arguments_are_refused_before_anything_is_written() {
         "--freq-ghz",
         "1",
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-RFGEN-015"), "{err}");
     let (code, _, err) = command(&[
         "rfgen",

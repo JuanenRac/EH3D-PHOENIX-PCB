@@ -4,7 +4,7 @@ You run the design rules, keep the findings as a CSV table and as an HTML page g
 
 Run the commands from the root of the repository; see [how to run the guides](README.md).
 
-1. Run the rules of a rule file and write both reports. Each option writes a new file: a file that exists is never replaced, and nothing is written when one of the outputs is refused (exit code 2). The track of the board is thinner than the file asks, so there is one confirmed finding and the exit code is 1.
+1. Run the rules of a rule file and write both reports. Each option writes a new file: a file that exists is never replaced, and nothing is written when one of the outputs is refused (exit code 1). The track of the board is thinner than the file asks, so there is one confirmed finding and the exit code is 1.
 
 ```console
 # test

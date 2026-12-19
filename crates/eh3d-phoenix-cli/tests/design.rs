@@ -205,7 +205,7 @@ fn erc_settings_come_from_a_file() {
     assert!(out.contains("nothing found"), "{out}");
     let bad = f.write("bad.cfg", b"severity.nothing = error\n");
     let (code, _, err) = call(&["erc", "--config", bad.as_str(), sch.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 1"), "{err}");
 }
 
@@ -220,11 +220,12 @@ fn erc_refuses_what_it_cannot_use() {
         vec!["erc", "missing.json"],
     ] {
         let (code, _, err) = call(&args);
-        assert_eq!(code, 2, "{args:?}");
+        let wanted = if args.contains(&"missing.json") { 1 } else { 2 };
+        assert_eq!(code, wanted, "{args:?}");
         assert!(!err.is_empty());
     }
     let broken = f.write("broken.json", b"{not json");
-    assert_eq!(call(&["erc", broken.as_str()]).0, 2);
+    assert_eq!(call(&["erc", broken.as_str()]).0, 1);
 }
 
 #[test]
@@ -335,7 +336,7 @@ fn sync_never_overwrites_an_input_and_refuses_what_it_cannot_use() {
         sch.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("input"), "{err}");
     for args in [
         vec!["sync"],
@@ -343,11 +344,12 @@ fn sync_never_overwrites_an_input_and_refuses_what_it_cannot_use() {
         vec!["sync", "--lang", "xx", sch.as_str(), brd.as_str()],
         vec!["sync", "missing.json", brd.as_str()],
     ] {
-        assert_eq!(call(&args).0, 2, "{args:?}");
+        let wanted = if args.contains(&"missing.json") { 1 } else { 2 };
+        assert_eq!(call(&args).0, wanted, "{args:?}");
     }
     let cfg = f.write("bad.cfg", b"new_part_side = left\n");
     let (code, _, err) = call(&["sync", "--config", cfg.as_str(), sch.as_str(), brd.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 1"), "{err}");
 }
 

@@ -11,8 +11,8 @@
 //! drawing that are read are never written.
 //!
 //! Exit codes: 0 done and the rules prove no error on the result, 1 done and the rules prove an
-//! error on the result, 2 the arguments, the drawing, the board or the output are unusable or the
-//! operation was refused.
+//! error on the result, 1 too when the drawing, the board or the output could not be used, 2 wrong
+//! use or the operation was refused.
 
 use std::io::Write;
 use std::path::Path;
@@ -167,7 +167,7 @@ fn corners_value(points: &[eh3d_phoenix_model::Point]) -> Value {
 
 fn fail(err: &mut dyn Write, error: &DxfError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Checks the output before anything is done, so a refusal costs nothing.
@@ -288,7 +288,7 @@ pub(crate) fn dxf_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
                 let _ = writeln!(out, "{}", f.line(lang));
             }
             let _ = writeln!(err, "error: {}: {}", e.code, e.detail);
-            return 2;
+            return 1;
         }
     };
     let rule_errors = edit
@@ -303,12 +303,12 @@ pub(crate) fn dxf_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
             Ok(bytes) => bytes,
             Err(e) => {
                 let _ = writeln!(err, "error: cannot write the board: {e:?}");
-                return 2;
+                return 1;
             }
         };
         if let Err(e) = write_new(path, &bytes) {
             let _ = writeln!(err, "error: {e}");
-            return 2;
+            return 1;
         }
         written = Some(path.to_owned());
     }

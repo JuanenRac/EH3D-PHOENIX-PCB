@@ -12,7 +12,7 @@
 //! measurements or with another program.
 //!
 //! Exit codes are those of `phoenix rf`: 0 done, 1 the calculation asked for has no result (no
-//! matching network, a mask that is not met), 2 the arguments or the input are unusable.
+//! matching network, a mask that is not met), 1 too when the input could not be used, 2 wrong use.
 
 use crate::rf::{parse_sweep, Args};
 use crate::rfx_text::{
@@ -48,6 +48,12 @@ type Response = Vec<(f64, Mat2)>;
 /// for one frequency, the matrix to give in detail.
 type StabilityInput = (String, Response, Option<(f64, Mat2)>);
 
+/// Not done (a file or a value could not be used): exit code 1.
+fn refused(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
+}
+
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
@@ -82,7 +88,7 @@ fn emit(
                 s.push('\n');
                 s
             }
-            Err(e) => return Err(fail(err, &e.to_string())),
+            Err(e) => return Err(refused(err, &e.to_string())),
         }
     } else {
         text
@@ -90,7 +96,7 @@ fn emit(
     match args.get("--out") {
         Some(path) => {
             if let Err(message) = write_new(path, body.as_bytes()) {
-                return Err(fail(err, &format!("cannot write the output: {message}")));
+                return Err(refused(err, &format!("cannot write the output: {message}")));
             }
         }
         None => {
@@ -301,7 +307,7 @@ pub(crate) fn match_command(
             }
         );
         if let Err(message) = write_new(path, smith_svg(&net.trace, &title).as_bytes()) {
-            return fail(err, &format!("cannot write the picture: {message}"));
+            return refused(err, &format!("cannot write the picture: {message}"));
         }
     }
     let report = MatchReport {
@@ -459,7 +465,10 @@ pub(crate) fn filter_extended(
             };
             let series = match named {
                 Ok(s) => s,
-                Err(error) => return rf_error(err, &error, language, 2),
+                Err(error) => {
+                    let code = crate::exit::of_code(error.code());
+                    return rf_error(err, &error, language, code);
+                }
             };
             let made = snap(ladder, series)
                 .and_then(|s| snap_effect(ladder, &s.filter, settings).map(|effect| (s, effect)));
@@ -484,7 +493,7 @@ pub(crate) fn filter_extended(
     let simulated: Vec<Option<ResponsePoint>> = if args.has("--simulate") {
         match ac_response(ladder, &freqs, &SimSettings::default()) {
             Ok(points) => points.into_iter().map(Some).collect(),
-            Err(error) => return fail(err, &format!("simulation: {}", error.detail)),
+            Err(error) => return refused(err, &format!("simulation: {}", error.detail)),
         }
     } else {
         vec![None; freqs.len()]
@@ -595,11 +604,11 @@ pub(crate) fn sparams_command(
         (Some(path), None) => {
             let text = match read_limited(path, settings.max_net_bytes as u64) {
                 Ok(t) => t,
-                Err(message) => return fail(err, &message),
+                Err(message) => return refused(err, &message),
             };
             let desc = match NetDesc::parse(&text, settings) {
                 Ok(d) => d,
-                Err(error) => return rf_error(err, &error, language, 2),
+                Err(error) => return rf_error(err, &error, language, 1),
             };
             let Some(spec) = args.get("--sweep-ghz") else {
                 return fail(err, "--sweep-ghz START,STOP,POINTS is needed with --net");
@@ -633,7 +642,7 @@ pub(crate) fn sparams_command(
                     Err(error) => return rf_error(err, &error, language, 1),
                 };
                 if let Err(message) = write_new(path, text.as_bytes()) {
-                    return fail(err, &format!("cannot write the Touchstone file: {message}"));
+                    return refused(err, &format!("cannot write the Touchstone file: {message}"));
                 }
             }
             (
@@ -648,7 +657,7 @@ pub(crate) fn sparams_command(
             }
             match read_two_port(path, settings) {
                 Ok((file, data)) => (path.to_string(), file.z_ref_ohm, data),
-                Err(message) => return fail(err, &message),
+                Err(message) => return refused(err, &message),
             }
         }
         _ => return fail(err, "give --net FILE or --s2p FILE (one of them)"),
@@ -658,11 +667,11 @@ pub(crate) fn sparams_command(
         Some(path) => {
             let text = match read_limited(path, settings.max_net_bytes as u64) {
                 Ok(t) => t,
-                Err(message) => return fail(err, &message),
+                Err(message) => return refused(err, &message),
             };
             match Mask::parse(&text, settings) {
                 Ok(mask) => Some(check_mask(&mask, &data, settings)),
-                Err(error) => return rf_error(err, &error, language, 2),
+                Err(error) => return rf_error(err, &error, language, 1),
             }
         }
     };
@@ -733,7 +742,7 @@ pub(crate) fn stability_command(
         Some(path) => {
             let (file, data) = match read_two_port(path, settings) {
                 Ok(found) => found,
-                Err(message) => return fail(err, &message),
+                Err(message) => return refused(err, &message),
             };
             match freq_hz {
                 None => (path.to_string(), data, None),

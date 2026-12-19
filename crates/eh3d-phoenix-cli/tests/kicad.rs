@@ -130,7 +130,7 @@ fn the_settings_file_changes_the_limits() {
     assert!(text.contains("PHOENIX-KICAD-002"), "{text}");
     let bad = write(&dir, "bad.cfg", "max_depth = lots\n");
     let (code, _, err) = call(&["kicad-read", "--settings", &bad, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("max_depth"), "{err}");
 }
 
@@ -149,7 +149,12 @@ fn usage_errors_and_missing_files_exit_2() {
         vec!["kicad-read", missing.as_str()],
     ] {
         let (code, out, err) = call(&list);
-        assert_eq!(code, 2, "{list:?}");
+        let wanted = if list.contains(&missing.as_str()) {
+            1
+        } else {
+            2
+        };
+        assert_eq!(code, wanted, "{list:?}");
         assert!(out.is_empty(), "{list:?}");
         assert!(err.contains("error:"), "{list:?}: {err}");
     }

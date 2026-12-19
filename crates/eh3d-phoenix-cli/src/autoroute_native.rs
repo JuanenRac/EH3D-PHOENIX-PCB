@@ -10,8 +10,8 @@
 //! dry run; with `--out` the board with the routes is written to a new file, and an existing
 //! file is never replaced.
 //!
-//! Exit codes: 0 done, 2 the arguments, the input, the settings or the rules refuse it, or
-//! `--require-complete` was given and a connection is left unrouted.
+//! Exit codes: 0 done, 1 the input, the settings or the rules refuse it, or `--require-complete`
+//! was given and a connection is left unrouted, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -51,7 +51,7 @@ phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--sett
                 ordinary nets with a note in the report
   --pair-config the settings and the pairs of config/diffpairs.cfg style (the pairs of the
                 settings file are routed like those of --pairs)
-  --require-complete  refuse a plan that leaves connections unrouted (exit code 2)
+  --require-complete  refuse a plan that leaves connections unrouted (exit code 1)
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
 
@@ -215,19 +215,22 @@ fn finish(failure: Failure, lang: Lang, err: &mut dyn Write) -> i32 {
     match failure {
         Failure::Usage => {
             let _ = err.write_all(USAGE.as_bytes());
+            2
         }
         Failure::Option(error) => {
             let _ = writeln!(err, "error {}", error.message(lang.tag()));
             let _ = err.write_all(USAGE.as_bytes());
+            crate::exit::of_code(error.code)
         }
         Failure::Route(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
+            crate::exit::of_code(error.code)
         }
         Failure::Auto(error) => {
             let _ = writeln!(err, "error {}", error.message(lang.tag()));
+            crate::exit::of_code(error.code)
         }
     }
-    2
 }
 
 #[cfg(test)]
@@ -299,7 +302,7 @@ mod tests {
     fn a_board_that_cannot_be_read_is_an_error_with_a_code() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = native_command(&["definitely-not-a-file.json"], &mut out, &mut err);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         let text = String::from_utf8(err).unwrap();
         assert!(text.starts_with("error PHOENIX-ROUTE-"), "{text}");
     }

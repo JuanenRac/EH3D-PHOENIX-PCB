@@ -9,7 +9,8 @@
 //! problems of the sheet symbols, the pins, the ports and the buses. It only reads: nothing is
 //! written.
 //!
-//! Exit codes: 0 no error, 1 the report has an error, 2 the arguments or the input are unusable.
+//! Exit codes: 0 no error, 1 the report has an error, 1 too when the input could not be used, 2
+//! wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -115,7 +116,7 @@ fn problems_of(schematic: &Schematic, cfg: &HierConfig, lang: Lang) -> Vec<Probl
 
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
-    2
+    1
 }
 
 /// The command `hier`.

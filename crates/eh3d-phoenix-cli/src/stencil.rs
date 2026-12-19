@@ -7,8 +7,8 @@
 //! The command `stencil`: the solder paste stencil of a board, the Gerber files of the openings of
 //! each face and the report of every opening.
 //!
-//! It is a dry run unless `--out` names a folder, which must not exist. Exit codes: 0 done, 2 the
-//! arguments or the input are unusable.
+//! It is a dry run unless `--out` names a folder, which must not exist. Exit codes: 0 done, 1 too
+//! when the input could not be used, 2 wrong use.
 
 use std::io::Write;
 
@@ -154,7 +154,7 @@ pub(crate) fn stencil_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

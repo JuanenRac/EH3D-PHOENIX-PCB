@@ -23,12 +23,12 @@ panel 60.0 mm by 20.0 mm, 2 x 1 boards
 ~ written
 ```
 
-3. In einen vorhandenen Ordner wird nie geschrieben: Der zweite Lauf wird mit dem Code `PHOENIX-PANEL-008` und Exit-Code 2 abgelehnt.
+3. In einen vorhandenen Ordner wird nie geschrieben: Der zweite Lauf wird mit dem Code `PHOENIX-PANEL-008` und Exit-Code 1 abgelehnt.
 
 ```console
 # test
 $ phoenix panel --config examples/tutorials/panel.cfg --out build/panel examples/tutorials/kicad/demo.kicad_pcb
-# exit 2
+# exit 1
 ~~ PHOENIX-PANEL-008
 ```
 

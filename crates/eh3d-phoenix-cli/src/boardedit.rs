@@ -9,7 +9,8 @@
 //! exists.
 //!
 //! Exit codes: 0 done and the rules prove no error on the result, 1 done and the rules prove an
-//! error on the result, 2 the arguments, the input, an operation or the output are unusable.
+//! error on the result, 1 too when the input, an operation or the output could not be used, 2
+//! wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -178,9 +179,15 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
     Ok(options)
 }
 
-fn fail(err: &mut dyn Write, message: &str) -> i32 {
+/// The command line was used wrongly: exit code 2.
+fn misuse(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
+}
+
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 /// Checks the output before anything is done, so a refusal costs nothing.
@@ -359,7 +366,7 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         }
         if let (Some(a), Some(b)) = (options.zones_out.as_deref(), options.poured_out.as_deref()) {
             if same_file(a, b) {
-                return fail(err, "--zones-out and --poured-out name the same file");
+                return misuse(err, "--zones-out and --poured-out name the same file");
             }
         }
     }

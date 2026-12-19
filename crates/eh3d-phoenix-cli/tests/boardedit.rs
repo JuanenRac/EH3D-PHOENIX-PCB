@@ -141,7 +141,7 @@ fn out_writes_a_new_board_that_is_read_back_and_never_a_file_that_exists() {
     // a second run, the input as the output and a format that is not written are refused
     for target in [out_str, f.board.as_str(), "x.txt"] {
         let (code, _, err) = call(&["boardedit", "--apply", &ops, "--out", target, &f.board]);
-        assert_eq!(code, 2, "{target}");
+        assert_eq!(code, 1, "{target}");
         assert!(err.contains("PHOENIX-BEDIT-003"), "{err}");
     }
 }
@@ -160,7 +160,7 @@ fn a_refused_operation_names_its_number_and_writes_nothing() {
         out_path.to_str().unwrap(),
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BEDIT-004"), "{err}");
     assert!(err.contains("operation 2 was refused"), "{err}");
     assert!(!out_path.exists());
@@ -177,7 +177,7 @@ fn an_operation_that_adds_a_rule_error_is_refused_unless_it_is_forced() {
     let across = route_gnd(&[(20, 8), (20, 12)]);
     let ops = ops_file(&f, std::slice::from_ref(&across));
     let (code, _, err) = call(&["boardedit", "--rules", &rules, "--apply", &ops, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BEDIT-005"), "{err}");
     let forced = json!({"op": "forced", "with": across});
     let ops = ops_file(&f, &[forced]);
@@ -263,7 +263,7 @@ fn route_shove_pushes_the_neighbour_and_the_report_says_which_track_moved() {
         refused.to_str().unwrap(),
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SHOVE-005"), "{err}");
     assert!(!refused.exists());
 }
@@ -302,7 +302,7 @@ fn round_corners_puts_native_arcs_in_the_track() {
         ],
     );
     let (code, _, err) = call(&["boardedit", "--apply", &small, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ARC-001"), "{err}");
 }
 
@@ -322,6 +322,6 @@ fn the_arguments_are_checked() {
     }
     let bad = write(f.dir.path(), "bad.json", "{}");
     let (code, _, err) = call(&["boardedit", "--apply", &bad, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BEDIT-002"), "{err}");
 }

@@ -10,8 +10,8 @@
 //! The files that are read are never written. `--out` writes the JSON summary to a file that does
 //! not exist yet; an existing file, and any file that was given as an input, is refused.
 //!
-//! Exit codes: 0 done, 1 a file could not be read or the round trip found a difference, 2 the
-//! arguments, the settings or the output are unusable.
+//! Exit codes: 0 done, 1 a file could not be read or the round trip found a difference, 1 too when
+//! the settings or the output could not be used, 2 wrong use.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -161,8 +161,9 @@ fn load_profile(options: &Options) -> Result<Profile, GbrError> {
         };
     };
     let text = small_text(path)?;
-    let set = ProfileSet::from_json(&text)
-        .map_err(|e| GbrError::new(OPTION_INVALID, e.diagnostic().message))?;
+    let set = ProfileSet::from_json(&text).map_err(|e| {
+        crate::exit::not_done(GbrError::new(OPTION_INVALID, e.diagnostic().message))
+    })?;
     set.get(name)
         .cloned()
         .map_err(|e| GbrError::new(OPTION_INVALID, e.diagnostic().message))
@@ -303,7 +304,7 @@ pub(crate) fn gerber_import_command(
         Ok(settings) => settings,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     if let Some(board_path) = &options.roundtrip {
@@ -321,13 +322,13 @@ pub(crate) fn gerber_import_command(
             format!("{missing}: it does not exist or cannot be read"),
         );
         let _ = writeln!(err, "error {}", error.message(lang));
-        return 2;
+        return 1;
     }
     let entries = match collect(&options.inputs, &settings) {
         Ok(entries) => entries,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let set = read_all(&entries, &settings);
@@ -335,7 +336,7 @@ pub(crate) fn gerber_import_command(
     if let Some(path) = &options.out {
         if let Err(error) = write_new(path, &json_text, &options.inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     let text = if options.json {
@@ -359,21 +360,21 @@ fn roundtrip_command(
         Ok(profile) => profile,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return crate::exit::of_code(error.code);
         }
     };
     let board = match read_board_file(board_path) {
         Ok(board) => board,
         Err(message) => {
             let _ = writeln!(err, "error: {message}");
-            return 2;
+            return 1;
         }
     };
     let trip = match round_trip(&board, &profile, settings) {
         Ok(trip) => trip,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let mut value = summary_json(&trip.imported);
@@ -383,7 +384,7 @@ fn roundtrip_command(
         let inputs = [board_path.to_owned()];
         if let Err(error) = write_new(path, &json_text, &inputs) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     if options.json {

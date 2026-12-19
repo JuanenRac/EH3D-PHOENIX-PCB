@@ -9,7 +9,7 @@
 //! folder and as the only folder where it may read and write files, and with its three pipes as the
 //! only channels. The parent copies the files of the folder the person named into the private folder
 //! before the run (flat, regular files only, within limits) and copies back only the files that are
-//! new or changed after a run that ended with an exit code of 0 or 2, then removes the private
+//! new or changed after a child that ended with an exit code of 0 or 2 (a run that passed or not), then removes the private
 //! folder. The parent stops the child when it goes over the time on the wall clock or writes more
 //! than the output limit, and writes one line of JSON to a log (the hash of the program, the
 //! parameters and the result).

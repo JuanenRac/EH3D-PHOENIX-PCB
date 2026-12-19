@@ -146,7 +146,7 @@ fn bom_costs_the_parts_and_the_boards_and_writes_new_files_only() {
     // the files exist now: nothing is replaced and nothing new is written
     let before = names(dir.path());
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-015"), "{err}");
     assert_eq!(names(dir.path()), before);
     assert!(fs::read_to_string(csv).unwrap().contains("R1 R2,2,10k"));
@@ -175,7 +175,7 @@ fn bom_refuses_what_it_cannot_use() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-BOM-014"), "{err}");
     let (code, _, err) = command(&["bom", "--lang", "pt", "missing.json"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-BOM-016: Não é possível ler um ficheiro de entrada"),
         "{err}"
@@ -183,7 +183,7 @@ fn bom_refuses_what_it_cannot_use() {
     let bad = dir.path().join("prices.csv");
     fs::write(&bad, "supplier,mpn\nS,X\n").unwrap();
     let (code, _, err) = command(&["bom", "--prices", bad.to_str().unwrap(), board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-003"), "{err}");
     let (code, _, err) = command(&["bom", "--boards", "0", board.as_str()]);
     assert_eq!(code, 2);
@@ -276,7 +276,7 @@ fn assembly3d_builds_the_scene_checks_it_and_writes_new_files_only() {
     // a second run replaces nothing
     let before = names(dir.path());
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-3D-015"), "{err}");
     assert_eq!(names(dir.path()), before);
 }
@@ -319,7 +319,7 @@ R0603,r.step,-2,-1
     assert_eq!(json["asset"]["extras"]["profile"], "phoenix-board-glb/1");
     // a second run replaces nothing
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-3D-015"), "{err}");
 }
 
@@ -357,7 +357,7 @@ fn assembly3d_refuses_what_it_cannot_use() {
         models.to_str().unwrap(),
         board.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-3D-008"), "{err}");
     // a model that is not a STEP file leaves its components out with a finding and no error
     fs::write(&models, "footprint,model\nR0603,bad.step\n").unwrap();
@@ -429,7 +429,7 @@ R1    10k    R       R0603    Acme  AC-1\n",
     let upside = dir.path().join("upside.csv");
     fs::write(&upside, "references\nR9-R2\n").unwrap();
     let (code, _, err) = command(&["bom", "--import", upside.to_str().unwrap(), board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-023"), "{err}");
     // a name that is not a format lists the formats
     let (code, _, err) = command(&[
@@ -496,7 +496,7 @@ fn an_imported_bill_completes_the_parts_and_is_compared_with_the_board() {
     );
     // a file that exists is never replaced
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-015"), "{err}");
     // the options of the import need --import
     let (code, _, err) = command(&["bom", "--parts-out", "x.csv", board.as_str()]);
@@ -543,7 +543,7 @@ fn bom_writes_the_file_of_an_assembler_in_a_format_of_the_settings() {
         out,
         board.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-015"), "{err}");
 
     // a format of the settings file of the test

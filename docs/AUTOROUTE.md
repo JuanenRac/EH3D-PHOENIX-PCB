@@ -48,7 +48,7 @@ phoenix autoroute run [--config FILE] [--settings FILE] [--rules FILE] [--json] 
                       [--require-complete] [--execute] [--out FILE] [--ses-out FILE] <board>
 ```
 
-Every sub-command is a dry run until an output file is named: `export-dsn` prints a summary, `import-ses` prints the report, `run` prints the command it would start. An output file is written only if it does not exist yet; the input is never overwritten. Exit code 0 is done and 2 is any refusal, with its code in the language of `--lang`.
+Every sub-command is a dry run until an output file is named: `export-dsn` prints a summary, `import-ses` prints the report, `run` prints the command it would start. An output file is written only if it does not exist yet; the input is never overwritten. Exit code 0 is done, 1 is any refusal of the input, the session or the rules and 2 is wrong use, with its code in the language of `--lang`.
 
 ## The codes
 

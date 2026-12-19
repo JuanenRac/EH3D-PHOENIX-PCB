@@ -158,13 +158,13 @@ fn route_writes_the_board_with_the_track_to_a_new_file() {
         "route", "--rules", &f.rules, "--from", "pad:U1.1", "--to", "pad:U1.2", "--out", &out,
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-018"), "{err}");
     let (code, _, err) = command(&[
         "route", "--rules", &f.rules, "--from", "pad:U1.1", "--to", "pad:U1.2", "--out", &f.board,
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-018"), "{err}");
     assert_eq!(fs::read(&f.board).unwrap(), original);
 }
@@ -241,13 +241,13 @@ fn errors_have_codes_in_the_language_asked_for() {
     let (code, _, err) = command(&[
         "route", "--rules", &f.rules, "--from", "pad:X9.1", "--to", "pad:U1.2", &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-003"), "{err}");
     let (code, _, err) = command(&[
         "route", "--rules", &f.rules, "--lang", "pt", "--from", "pad:X9.1", "--to", "pad:U1.2",
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("O elemento a ligar não foi encontrado"),
         "{err}"
@@ -305,7 +305,9 @@ fn bad_arguments_and_bad_files_exit_2() {
         vec!["ratsnest", "--json"],
     ] {
         let (code, out, err) = command(&list);
-        assert_eq!((code, out.is_empty()), (2, true), "{list:?}");
+        let unread = list.contains(&settings.as_str()) || list.contains(&missing.as_str());
+        let wanted = if unread { 1 } else { 2 };
+        assert_eq!((code, out.is_empty()), (wanted, true), "{list:?}");
         assert!(!err.is_empty(), "{list:?}");
     }
 }

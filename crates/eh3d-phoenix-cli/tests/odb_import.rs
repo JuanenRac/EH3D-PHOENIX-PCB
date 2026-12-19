@@ -160,7 +160,7 @@ fn a_step_can_be_chosen_and_the_summary_written_to_a_new_file_only() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(dir.path(), "demo.tar", &tar(&job_files()));
     let (code, _, err) = command(&["odb-import", "--step", "nope", path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-GBR-020") && err.contains("nope"),
         "{err}"
@@ -173,10 +173,10 @@ fn a_step_can_be_chosen_and_the_summary_written_to_a_new_file_only() {
         serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
     assert_eq!(written["job"]["name"], "demo");
     let (code, _, err) = command(&["odb-import", "--out", out.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-018"), "{err}");
     let (code, _, err) = command(&["odb-import", "--out", path.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("is one of the inputs"), "{err}");
 }
 
@@ -195,11 +195,11 @@ fn the_arguments_and_the_files_that_are_not_usable_are_exit_2() {
         .to_string_lossy()
         .into_owned();
     let (code, _, err) = command(&["odb-import", missing.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-015"), "{err}");
     let folder = dir.path().to_string_lossy().into_owned();
     let (code, _, err) = command(&["odb-import", folder.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-015"), "{err}");
     let (code, _, err) = command(&["odb-import", "a.tgz", "b.tgz"]);
     assert_eq!(code, 2);
@@ -225,7 +225,7 @@ fn archives_that_are_empty_cut_damaged_or_not_archives_are_refused_without_a_pan
     for (name, bytes) in &cases {
         let path = write(dir.path(), name, bytes);
         let (code, text, err) = command(&["odb-import", path.as_str()]);
-        assert_eq!(code, 2, "{name}: {text}{err}");
+        assert_eq!(code, 1, "{name}: {text}{err}");
         assert!(err.contains("error PHOENIX-GBR-"), "{name}: {err}");
     }
 }
@@ -253,7 +253,7 @@ fn a_matrix_in_another_coding_or_with_a_mark_or_a_nul_is_refused_or_read_by_the_
     ] {
         let path = write(dir.path(), name, &with(&matrix));
         let (code, _, err) = command(&["odb-import", path.as_str()]);
-        assert_eq!(code, 2, "{name}");
+        assert_eq!(code, 1, "{name}");
         assert!(
             err.contains("PHOENIX-GBR-020") && err.contains(word),
             "{name}: {err}"
@@ -362,10 +362,10 @@ fn the_size_a_packed_file_may_unpack_to_comes_from_the_settings_file() {
     assert_eq!(v["unpacked"].as_array().unwrap().len(), 0);
     let bad = write(dir.path(), "bad.cfg", b"odb_z_max_output_bytes = 0\n");
     let (code, _, err) = command(&["odb-import", "--config", bad.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-"), "{err}");
     let (code, _, _) = command(&["odb-import", "--config", "nope.cfg", path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
 }
 
 const CLEAN_MATRIX: &str = "STEP {\n COL=1\n NAME=pcb\n}\nLAYER {\n ROW=1\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=top\n}\nLAYER {\n ROW=2\n CONTEXT=BOARD\n TYPE=SIGNAL\n NAME=bottom\n}\n";
@@ -494,7 +494,7 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
         path.as_str(),
     ];
     let (code, _, err) = command(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-023"), "{err}");
     assert!(!board_exists(&board) && !board_exists(&summary));
     // a coordinate that is not a number leaves the profile out
@@ -506,7 +506,7 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
     }
     let path = write(dir.path(), "nan.tar", &tar(&files));
     let (code, _, err) = command(&["odb-import", "--to-board", board.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-023"), "{err}");
     assert!(!board_exists(&board));
     // a symbol that has no shape in the board
@@ -518,7 +518,7 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
     }
     let path = write(dir.path(), "symbol.tar", &tar(&files));
     let (code, _, err) = command(&["odb-import", "--to-board", board.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-GBR-021") && err.contains("hex120"),
         "{err}"
@@ -538,7 +538,7 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
         board.as_str(),
         path.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-003"), "{err}");
     assert!(!board_exists(&board));
     // a symbol that has no shape is skipped when the settings say so
@@ -556,7 +556,7 @@ fn a_job_that_cannot_be_a_board_writes_nothing_and_is_exit_2() {
         board.as_str(),
         path.as_str(),
     ]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 3, "{err}");
     assert!(
         text.contains("a symbol that has no shape in the board: 1"),
         "{text}"
@@ -570,11 +570,11 @@ fn a_board_is_never_written_over_a_file_or_over_the_archive() {
     let path = write(dir.path(), "clean.tar", &tar(&clean_files()));
     let existing = write(dir.path(), "board.json", b"keep");
     let (code, _, err) = command(&["odb-import", "--to-board", existing.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-018"), "{err}");
     assert_eq!(fs::read(&existing).unwrap(), b"keep");
     let (code, _, err) = command(&["odb-import", "--to-board", path.as_str(), path.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("is one of the inputs"), "{err}");
     // the summary and the board are two files
     let (code, _, err) = command(&[
@@ -597,6 +597,6 @@ fn a_board_is_never_written_over_a_file_or_over_the_archive() {
         fresh.as_str(),
         path.as_str(),
     ]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(!board_exists(&fresh));
 }

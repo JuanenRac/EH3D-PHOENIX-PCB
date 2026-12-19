@@ -8,9 +8,9 @@
 //! and writers, list it, or check that it is consistent.
 //!
 //! Exit codes: 0 every piece is as its expectation says (a refusal that was expected counts as
-//! right), 1 a piece differs or failed, or the corpus is not consistent, 2 the arguments or the
-//! folder are unusable. The command starts no other program and writes nothing unless `--out`
-//! names a new file; an existing file is never replaced.
+//! right), 1 a piece differs or failed, or the corpus is not consistent, 1 too when the folder
+//! could not be used, 2 wrong use. The command starts no other program and writes nothing unless
+//! `--out` names a new file; an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -254,7 +254,7 @@ fn reduce_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
     let (input, output) = (input.unwrap_or_default(), output.unwrap_or_default());
     let mut fail = |error: SuiteError| {
         let _ = writeln!(err, "error: {}", error.message(lang));
-        2
+        1
     };
     let size = match std::fs::metadata(&input) {
         Ok(m) => m.len(),
@@ -349,7 +349,7 @@ pub(crate) fn corpus_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

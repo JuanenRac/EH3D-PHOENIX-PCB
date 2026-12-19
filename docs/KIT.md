@@ -16,7 +16,7 @@ phoenix kit info [--lang xx] [--json] <identifier>
 phoenix kit copy [--all] --out FOLDER [<identifier>...]
 ```
 
-`list` shows the pieces (`TYPE` is `library`, `board`, `schematic`, `program`, `rules`, `dfm` or `export-profile`), `info` the licence, the origin, the formats and the files with their SHA-256 of one piece, and `copy` copies pieces under `--out` with the folders of the kit. A copy checks the SHA-256 of every file first, writes new files only and copies nothing when one destination is already there. `--kit FOLDER` names another kit, `--config` reads the limits (`config/kit.cfg`). The exit code is 0 when done and 2 otherwise, with a code `PHOENIX-KIT-<NNN>` (`docs/ERROR_CODES.md`).
+`list` shows the pieces (`TYPE` is `library`, `board`, `schematic`, `program`, `rules`, `dfm` or `export-profile`), `info` the licence, the origin, the formats and the files with their SHA-256 of one piece, and `copy` copies pieces under `--out` with the folders of the kit. A copy checks the SHA-256 of every file first, writes new files only and copies nothing when one destination is already there. `--kit FOLDER` names another kit, `--config` reads the limits (`config/kit.cfg`). The exit code is 0 when done, 1 when it could not be done and 2 for wrong use, with a code `PHOENIX-KIT-<NNN>` (`docs/ERROR_CODES.md`).
 
 ## What is in it
 

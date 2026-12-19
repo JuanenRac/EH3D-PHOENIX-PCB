@@ -13,8 +13,8 @@
 //! written. The copper, the solder mask, the paste, the legend and the drills of every copy are
 //! made by the export of the suite with an export profile.
 //!
-//! Exit codes: 0 done, 2 the arguments, the settings, the boards, the layout or the output are
-//! unusable.
+//! Exit codes: 0 done, 1 a finding of the layout is an error, or the settings, the boards, the
+//! layout or the output could not be used, 2 wrong use.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -181,10 +181,10 @@ fn load_fab_rules(options: &Options, name: &str) -> Result<(FabConfig, usize), P
             FabConfig::parse(&std::fs::read_to_string(path).map_err(bad)?)?
         }
         None => {
-            return Err(PanelError::new(
+            return Err(crate::exit::misused(PanelError::new(
                 SETTINGS_INVALID,
                 "--fab-rules needs config/panel_fab.cfg or --fab-config FILE",
-            ))
+            )))
         }
     };
     match config.rules.iter().position(|r| r.name == name) {
@@ -217,25 +217,41 @@ fn load_settings(options: &Options) -> Result<PanelSettings, PanelError> {
             }
             let text = std::fs::read_to_string(path).map_err(bad)?;
             match &options.template {
-                Some(name) => PanelSettings::parse_template(&text, name)?,
+                // a name that a readable file does not have is wrong use
+                Some(name) => PanelSettings::parse_template(&text, name).map_err(|e| {
+                    if PanelSettings::parse(&text).is_ok() {
+                        crate::exit::misused(e)
+                    } else {
+                        e
+                    }
+                })?,
                 None => PanelSettings::parse(&text)?,
             }
         }
         None if options.template.is_some() => {
-            return Err(PanelError::new(
+            return Err(crate::exit::misused(PanelError::new(
                 SETTINGS_INVALID,
                 "--template needs a settings file that has templates",
-            ))
+            )))
         }
         None => PanelSettings::default(),
     };
+    // when the settings were good and --columns or --rows spoils them, the value is the mistake
+    let spoilt_here =
+        (options.columns.is_some() || options.rows.is_some()) && settings.validate().is_ok();
     if let Some(columns) = options.columns {
         settings.columns = columns;
     }
     if let Some(rows) = options.rows {
         settings.rows = rows;
     }
-    settings.validate()?;
+    settings.validate().map_err(|e| {
+        if spoilt_here {
+            crate::exit::misused(e)
+        } else {
+            e
+        }
+    })?;
     Ok(settings)
 }
 
@@ -299,7 +315,7 @@ fn build_panel(
     notes.append(&mut panel.notes);
     panel.notes = notes;
     let profile = load_profile(&options.profile, options.profiles.as_deref())
-        .map_err(|e| PanelError::new(OPTION_INVALID, e.to_string()))?;
+        .map_err(|e| crate::exit::not_done(PanelError::new(OPTION_INVALID, e.to_string())))?;
     let layers = panel_layers(boards, &panel, settings, &profile)?;
     Ok(Built {
         plan: panel,
@@ -330,7 +346,7 @@ pub(crate) fn panel_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         Ok(settings) => settings,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return crate::exit::of_code(error.code);
         }
     };
     let mut boards: Vec<Board> = Vec::new();
@@ -339,7 +355,7 @@ pub(crate) fn panel_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
             Ok(board) => boards.push(board),
             Err(message) => {
                 let _ = writeln!(err, "error: {message}");
-                return 2;
+                return 1;
             }
         }
     }
@@ -351,7 +367,7 @@ pub(crate) fn panel_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         Some(Ok(found)) => Some(found),
         Some(Err(error)) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return crate::exit::of_code(error.code);
         }
         None => None,
     };
@@ -359,13 +375,13 @@ pub(crate) fn panel_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         Ok(built) => built,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return crate::exit::of_code(error.code);
         }
     };
     if let Some(folder) = &options.out {
         if let Err(error) = write_files(folder, &built.files) {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     }
     let judged = fab.as_ref().map(|(config, index)| {

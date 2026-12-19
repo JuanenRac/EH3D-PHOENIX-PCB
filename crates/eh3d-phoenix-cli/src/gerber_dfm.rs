@@ -9,8 +9,8 @@
 //! maker (spacing, width, annular ring in the worst case, copper at the edge, mask bridge, legend
 //! over pads, via in pad, floating copper).
 //!
-//! Exit codes of this mode: 0 the files pass, 2 the verification is not passed (at least one error
-//! finding), 1 the command could not run (unusable arguments or input).
+//! Exit codes of this mode: 0 the files pass, 1 the verification is not passed (at least one error
+//! finding) or the command could not run (unusable input), 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -226,7 +226,7 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             if passed {
                 0
             } else {
-                2
+                1
             }
         }
         Err(message) => {
@@ -269,11 +269,11 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_that_breaks_the_profile_exits_with_2_and_one_that_passes_with_0() {
+    fn a_folder_that_breaks_the_profile_exits_with_1_and_one_that_passes_with_0() {
         let (dir, profile) = folder_with_board();
         let folder = dir.path().join("gerbers").to_string_lossy().into_owned();
         let (code, out, err) = run(&["--gerber-dfm", &folder, "--profile", &profile]);
-        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(code, 1, "{out}{err}");
         assert!(out.starts_with("FAIL"), "{out}");
         assert!(out.contains("PHOENIX-GDF-002"), "{out}");
         let (code, out, _) = run(&[
@@ -284,7 +284,7 @@ mod tests {
             "--lang",
             "pt",
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(out.starts_with("REPROVADO"), "{out}");
         std::fs::write(&profile, "name = test maker\nmin_track_width_nm = 90000\n").unwrap();
         let (code, out, err) = run(&["--gerber-dfm", &folder, "--profile", &profile]);
@@ -306,7 +306,7 @@ mod tests {
             "--csv",
             &csv,
         ]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 1, "{err}");
         let value: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(value["passed"], false);
         assert_eq!(value["format"], "phoenix-gerber-dfm/1");

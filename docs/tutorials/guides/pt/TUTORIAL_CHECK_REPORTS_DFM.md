@@ -4,7 +4,7 @@ Executam-se as regras de projeto, guardam-se os resultados como tabela CSV e com
 
 Execute os comandos a partir da raiz do repositório; veja [como executar os guias](README.md).
 
-1. Execute as regras de um ficheiro de regras e escreva os dois relatórios. Cada opção escreve um ficheiro novo: nunca se substitui um que exista, e não se escreve nada se uma das saídas for recusada (código de saída 2). A pista da placa é mais fina do que o ficheiro pede: um resultado confirmado e o código de saída é 1.
+1. Execute as regras de um ficheiro de regras e escreva os dois relatórios. Cada opção escreve um ficheiro novo: nunca se substitui um que exista, e não se escreve nada se uma das saídas for recusada (código de saída 1). A pista da placa é mais fina do que o ficheiro pede: um resultado confirmado e o código de saída é 1.
 
 ```console
 # test

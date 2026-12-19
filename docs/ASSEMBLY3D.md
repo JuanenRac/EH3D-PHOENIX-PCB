@@ -77,7 +77,7 @@ phoenix assembly3d [--config FILE] --models FILE [--stackup FILE] [--obj FILE] [
                    [--glb FILE] [--json-file FILE] [--json] [--lang CODE] <board>
 ```
 
-It is a dry run: without `--obj`, `--step`, `--glb` and `--json-file` nothing is written, and the text report goes to the screen (`--json` prints the JSON instead). Each of the three options writes a new file; a file that exists is never replaced, the input included, and when one of them exists none is written. The default settings file is `config/assembly3d.cfg` when it exists. Exit codes: 0 done, 1 a check found an error, 2 the arguments or the input are unusable.
+It is a dry run: without `--obj`, `--step`, `--glb` and `--json-file` nothing is written, and the text report goes to the screen (`--json` prints the JSON instead). Each of the three options writes a new file; a file that exists is never replaced, the input included, and when one of them exists none is written. The default settings file is `config/assembly3d.cfg` when it exists. Exit codes: 0 done, 1 a check found an error or an input or an output could not be used, 2 wrong use.
 
 ## The export
 

@@ -30,7 +30,7 @@ The board is the polygon of its outline and its thickness; each component is the
 * **Posts** (`PHOENIX-ENCL-008` to `010`): a component whose box enters the cylinder of a post by more than `min_overlap_nm` of `config/assembly3d.cfg`, in the plane and in height, is an error (a component on the top side is above the post and does not meet it); a post with no hole of the board (a via or the drill of a pad) within the tolerance of its centre, or with a hole smaller than the one the screw needs, is a warning; a post whose centre is not under the board is a warning.
 * **Least clearances** (`PHOENIX-ENCL-011`): always reported, as information, to the walls, the lid, the floor and the posts. A negative number means that something is through.
 
-The findings of one code are limited to `max_findings`; the rest are counted. The errors come first and the report is the same every time. Exit code: 0 nothing is through, 1 an error finding, 2 the arguments or the input are unusable.
+The findings of one code are limited to `max_findings`; the rest are counted. The errors come first and the report is the same every time. Exit code: 0 nothing is through, 1 an error finding or an input or an output that could not be used, 2 wrong use.
 
 ## `phoenix enclosure`
 

@@ -9,8 +9,8 @@
 //! file. Nothing is ever written over a file that exists or over an input file, and nothing is
 //! fetched from a network.
 //!
-//! Exit codes: 0 done, 1 `check` found an error or `show` did not find the part, 2 the arguments,
-//! the settings, the files or the output are unusable.
+//! Exit codes: 0 done, 1 `check` found an error or `show` did not find the part, 1 too when the
+//! settings, the files or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -411,14 +411,14 @@ pub(crate) fn parts_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         Ok(settings) => settings,
         Err(e) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            return 2;
+            return 1;
         }
     };
     match run_inner(&options, &settings, lang, out, err) {
         Ok(code) => code,
         Err(e) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }

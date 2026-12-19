@@ -11,7 +11,7 @@
 //! writes that copy to a NEW folder; neither the folder that was read nor a folder that exists is
 //! ever written.
 //!
-//! Exit codes: 0 done, 2 the arguments, the settings, the folder or the output are unusable.
+//! Exit codes: 0 done, 1 the settings, the folder or the output could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -246,7 +246,7 @@ pub(crate) fn sanitize_command(args: &[&str], out: &mut dyn Write, err: &mut dyn
         Ok(()) => 0,
         Err((e, lang)) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }

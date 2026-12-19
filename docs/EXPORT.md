@@ -141,7 +141,7 @@ A file that cannot be read is `PHOENIX-EXPORT-018`; a difference is `PHOENIX-EXP
 phoenix export [--profile NAME] [--profiles FILE] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
 ```
 
-`<board>` is an EAGLE board (`.brd`) or the JSON board of a project (`.json`). `--profiles` defaults to `config/export_profiles.json` when that file exists; without a file only `generic` (the defaults) is known. `--lang` writes the messages in en, es, de, fr, it, ja, zh or pt. Exit codes: 0 done, 1 the check found a difference (nothing is written), 2 an argument, the board, the profile or the output folder is unusable.
+`<board>` is an EAGLE board (`.brd`) or the JSON board of a project (`.json`). `--profiles` defaults to `config/export_profiles.json` when that file exists; without a file only `generic` (the defaults) is known. `--lang` writes the messages in en, es, de, fr, it, ja, zh or pt. Exit codes: 0 done, 1 the check found a difference (nothing is written) or the board, the profile file or the output folder could not be used, 2 wrong use (a profile name that no one has included).
 
 ## Codes
 

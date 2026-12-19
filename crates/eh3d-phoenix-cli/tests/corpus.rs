@@ -135,7 +135,7 @@ fn the_json_report_is_written_to_a_new_file_and_never_over_one() {
     assert_eq!(json["format"], "phoenix-corpus-report/1");
     assert_eq!(json["counts"]["ok"], 1);
     let (code, _, err) = command(&["corpus", "run", "--dir", path, "--out", out_path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-CORPUS-010"), "{err}");
     let (_, json_text, _) = command(&["corpus", "run", "--dir", path, "--json"]);
     assert!(json_text.starts_with("{\n"), "{json_text}");
@@ -170,10 +170,10 @@ fn bad_arguments_and_folders_give_exit_two() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-CORPUS-009"), "{err}");
     let (code, _, err) = command(&["corpus", "run", "--dir", "no-such-folder-here"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-CORPUS-001"), "{err}");
     let (code, _, err) = command(&["corpus", "run", "--settings", "no-such-file.cfg"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-CORPUS-011"), "{err}");
     let (code, _, err) = command(&["corpus", "run", "--lang", "xx"]);
     assert_eq!(code, 2);

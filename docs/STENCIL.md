@@ -47,7 +47,7 @@ The same board and settings always give the same bytes. The Gerber files carry t
 phoenix stencil [--config FILE] [--profile NAME] [--profiles FILE] [--lang CODE] [--out FOLDER] <board>
 ```
 
-It is a dry run: it prints the number of openings, how many were split, how many are below a ratio and how many were taken away, and the findings. With `--out` it writes the files to a folder that does not exist yet; an existing folder is never touched (`PHOENIX-STENCIL-009`). Exit code 0 is done and 2 is any refusal. The codes `PHOENIX-STENCIL-001` to `011` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
+It is a dry run: it prints the number of openings, how many were split, how many are below a ratio and how many were taken away, and the findings. With `--out` it writes the files to a folder that does not exist yet; an existing folder is never touched (`PHOENIX-STENCIL-009`). Exit code 0 is done, 1 is any refusal and 2 is wrong use. The codes `PHOENIX-STENCIL-001` to `011` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
 
 ## What it does not do
 

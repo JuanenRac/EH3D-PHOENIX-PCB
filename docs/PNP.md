@@ -57,7 +57,7 @@ phoenix pnp [--config FILE] [--maker NAME] [--parts FILE] [--dnp R1,R2,...]
             [--assembler NAME [--assembler-config FILE]] [--lang CODE] [--out FOLDER] <board>
 ```
 
-It is a dry run: it prints the number of parts of each face and the findings. With `--out` it writes the files to a folder that does not exist yet; an existing folder is never touched (`PHOENIX-PCBPNP-009`). Exit code 0 is done and 2 is any refusal. The codes `PHOENIX-PCBPNP-001` to `011` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
+It is a dry run: it prints the number of parts of each face and the findings. With `--out` it writes the files to a folder that does not exist yet; an existing folder is never touched (`PHOENIX-PCBPNP-009`). Exit code 0 is done, 1 is any refusal and 2 is wrong use. The codes `PHOENIX-PCBPNP-001` to `011` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
 
 ## The file of an assembler
 

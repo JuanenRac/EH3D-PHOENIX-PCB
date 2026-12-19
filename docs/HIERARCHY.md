@@ -50,7 +50,7 @@ The members of a bus join between sheets by the rule of the format (`bus_join` i
 
 ## Command and window
 
-`phoenix hier [--config FILE] [--json] [--lang xx] <schematic>` prints the sheets and symbols, the instances, the nets by hierarchical name with the instances where they have a pin, and the problems. It only reads. Exit code 0 without errors, 1 when the report has an error, 2 for unusable input.
+`phoenix hier [--config FILE] [--json] [--lang xx] <schematic>` prints the sheets and symbols, the instances, the nets by hierarchical name with the instances where they have a pin, and the problems. It only reads. Exit code 0 without errors, 1 when the report has an error or the input is unusable, 2 for wrong use.
 
 The schematic editor window (`schematic_hier`, `schematic_hier_gui`) shows a row of tabs with the sheets in the order of the tree (a sheet shown N times once, with its number of instances), draws the symbols, their pins and the ports of the sheet, opens the sheet a symbol shows with a double click and goes back with a button. Its texts are in the eight languages. The logic is tested without a screen; the window has never been seen on one.
 

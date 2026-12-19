@@ -145,7 +145,7 @@ The board is an EAGLE `.brd` file or the JSON of the model. The operations are a
 * All or nothing: the first operation that is refused ends the run, names its number and writes nothing (`PHOENIX-BEDIT-004` to `PHOENIX-BEDIT-011`; a file that cannot be read is `PHOENIX-BEDIT-002`).
 * `--pair-config` and `--pairs` give the settings and the pairs for the pair operations (`docs/DIFFPAIRS.md`): the settings file (default `config/diffpairs.cfg` when it exists) and a JSON file of pairs.
 * `--rules` is the JSON rule file (`docs/RULES.md`); without it an EAGLE board gives its own design rules and any other board is checked only for shorts.
-* Exit codes: 0 done and the rules prove no error on the result, 1 done and they prove an error (one that was there before, or one that a forced operation added), 2 the arguments, the input, an operation or the output are unusable.
+* Exit codes: 0 done and the rules prove no error on the result, 1 done and they prove an error (one that was there before, or one that a forced operation added), (1 too when the input, an operation or the output could not be used), 2 wrong use.
 
 ## The window
 

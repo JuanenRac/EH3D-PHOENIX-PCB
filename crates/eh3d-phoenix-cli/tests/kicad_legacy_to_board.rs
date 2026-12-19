@@ -56,12 +56,12 @@ fn a_board_is_written_and_the_report_says_so() {
     // an existing file is never replaced
     let before = fs::read(&target).unwrap();
     let (code, _, err) = command(&["kicad-legacy-import", "--to-board", &target, &input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("already exists"), "{err}");
     assert_eq!(fs::read(&target).unwrap(), before);
     // nor is the input written over
     let (code, _, _) = command(&["kicad-legacy-import", "--to-board", &input, &input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(fs::read_to_string(&input).unwrap(), WHOLE);
 }
 
@@ -80,7 +80,7 @@ fn what_is_left_out_makes_the_exit_code_one() {
         &target,
         &input,
     ]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 3, "{out}");
     assert!(out.contains("not in the board: 1"), "{out}");
     assert!(Path::new(&target).is_file());
 }
@@ -97,7 +97,7 @@ fn unusable_inputs_write_nothing() {
         let input = path_in(dir.path(), name);
         fs::write(&input, bytes).unwrap();
         let (code, _, err) = command(&["kicad-legacy-import", "--to-board", &target, &input]);
-        assert_eq!(code, 2, "{name}: {err}");
+        assert_eq!(code, 1, "{name}: {err}");
         assert!(!Path::new(&target).exists(), "{name}");
     }
     let (code, _, _) = command(&["kicad-legacy-import", "--to-board"]);
@@ -129,7 +129,7 @@ fn a_netlist_gives_components_pads_and_nets_and_says_what_is_missing() {
         &target,
         &net,
     ]);
-    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    assert_eq!((code, err.as_str()), (3, ""), "{out}");
     let value: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(value["board"]["kept"]["components"], 2);
     assert_eq!(value["board"]["kept"]["pad nets"], 1);
@@ -150,7 +150,7 @@ fn a_netlist_gives_components_pads_and_nets_and_says_what_is_missing() {
         &other,
         &brd,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(!Path::new(&other).exists());
 }
 
@@ -190,7 +190,7 @@ fn the_nets_of_a_schematic_reach_a_board_with_pads_of_an_eagle_library() {
         &sch,
     ]);
     // there is no outline, so the board is not whole
-    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    assert_eq!((code, err.as_str()), (3, ""), "{out}");
     let value: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(value["board"]["kept"]["components"], 2);
     assert_eq!(value["board"]["kept"]["pad nets"], 2);
@@ -212,7 +212,7 @@ fn the_nets_of_a_schematic_reach_a_board_with_pads_of_an_eagle_library() {
         &other,
         &sch,
     ]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(!Path::new(&other).exists());
 }
 
@@ -317,7 +317,7 @@ fn the_net_classes_of_a_board_are_written_as_a_rule_file() {
         &rules,
         &input,
     ]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     let (code, _, _) = command(&["kicad-legacy-import", "--rules", &rules, &input]);
     assert_eq!(code, 2);
 }
@@ -364,15 +364,15 @@ fn a_schematic_is_written_into_the_design_model() {
     assert_eq!(model["nets"].as_object().unwrap().len(), 1);
     // an existing file is never replaced
     let (code, _, err) = command(&["kicad-legacy-import", "--to-schematic", &target, &input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("already exists") || err.contains("exists"),
         "{err}"
     );
-    // without the libraries there are no nets, which is said and gives exit code 1
+    // without the libraries there are no nets, which is said and gives exit code 3
     let other = path_in(dir.path(), "no_nets.json");
     let (code, out, _) = command(&["kicad-legacy-import", "--to-schematic", &other, &input]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 3, "{out}");
     assert!(out.contains("no nets: give the symbol libraries"), "{out}");
     // a board is refused
     let brd = path_in(dir.path(), "b.brd");
@@ -412,7 +412,7 @@ fn a_netlist_is_written_as_a_schematic_with_its_nets() {
     assert_eq!(net["pins"].as_array().unwrap().len(), 2);
     // an existing file is never replaced
     let (code, _, _) = command(&["kicad-legacy-import", "--to-schematic", &target, &input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     // a netlist needs no symbol library: nothing says the nets are missing
     let again = path_in(dir.path(), "again.json");
     let (code, out, _) = command(&["kicad-legacy-import", "--to-schematic", &again, &input]);

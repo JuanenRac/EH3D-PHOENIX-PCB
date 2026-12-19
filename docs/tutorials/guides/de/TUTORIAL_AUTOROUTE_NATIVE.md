@@ -28,7 +28,7 @@ $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json build/o
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json examples/guides/open_pair.brd
 ```
 
-5. Verdrahten Sie nur die beiden Netze des Paars und lehnen Sie einen Plan ab, der eine Verbindung offen lässt: Mit `--require-complete` endet der Befehl mit Exitcode 2 und dem Code `PHOENIX-AROUTE-016`, wenn eine Verbindung übrig bleibt.
+5. Verdrahten Sie nur die beiden Netze des Paars und lehnen Sie einen Plan ab, der eine Verbindung offen lässt: Mit `--require-complete` endet der Befehl mit Exitcode 1 und dem Code `PHOENIX-AROUTE-016`, wenn eine Verbindung übrig bleibt.
 
 ```console
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json --nets D_P,D_N --require-complete examples/guides/open_pair.brd

@@ -12,8 +12,8 @@
 //! a new file (an existing file is never replaced, and an input is never overwritten), together with
 //! the files that `WRITE` asked for when the settings allow them. Nothing runs a program.
 //!
-//! Exit codes: 0 done, 1 the script was not carried out (its diagnostics are printed), 2 the
-//! arguments or the input are unusable.
+//! Exit codes: 0 done, 1 the script was not carried out (its diagnostics are printed), 1 too when
+//! the input could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -189,7 +189,7 @@ fn load_settings(path: Option<&str>) -> Result<ScriptSettings, Diag> {
 
 fn fail(err: &mut dyn Write, diag: &Diag, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", diag.message(lang));
-    2
+    crate::exit::of_code(diag.code)
 }
 
 fn usage(err: &mut dyn Write) -> i32 {
@@ -392,7 +392,7 @@ fn run_second(
             Ok(db) => Some(db),
             Err(e) => {
                 let _ = writeln!(err, "error: {}", e.message(lang));
-                return 2;
+                return 1;
             }
         },
     };
@@ -701,10 +701,10 @@ fn run_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Version::Other(word) => {
             return fail(
                 err,
-                &Diag::plain(
+                &crate::exit::not_done(Diag::plain(
                     OPTION_INVALID,
                     format!("{word} is not a version of the script language this program knows"),
-                ),
+                )),
                 lang,
             )
         }

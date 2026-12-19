@@ -28,7 +28,7 @@ $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json build/o
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json examples/guides/open_pair.brd
 ```
 
-5. 只给这一对的两个网络布线，并拒绝仍留有未连通连接的方案：加上 `--require-complete` 后，若还有连接未布通，命令以退出码 2 和代码 `PHOENIX-AROUTE-016` 结束。
+5. 只给这一对的两个网络布线，并拒绝仍留有未连通连接的方案：加上 `--require-complete` 后，若还有连接未布通，命令以退出码 1 和代码 `PHOENIX-AROUTE-016` 结束。
 
 ```console
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json --nets D_P,D_N --require-complete examples/guides/open_pair.brd

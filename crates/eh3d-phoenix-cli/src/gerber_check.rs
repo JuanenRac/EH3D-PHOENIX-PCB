@@ -8,7 +8,7 @@
 //! what is wrong with codes `PHOENIX-GX2-<NNN>`.
 //!
 //! The files are only read. Exit codes: 0 done and no error found (warnings do not count), 1 a
-//! file has an error or could not be read, 2 the arguments or the settings are unusable.
+//! file has an error or could not be read, 1 too when the settings could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -105,14 +105,14 @@ pub(crate) fn gerber_check_command(args: &[&str], out: &mut dyn Write, err: &mut
         Ok(settings) => settings,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let entries = match collect(&options.inputs, &settings) {
         Ok(entries) => entries,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return 1;
         }
     };
     let results: Vec<(String, Checked)> = entries

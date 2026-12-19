@@ -239,13 +239,13 @@ phoenix view --panel [--panel-config FILE] [--settings FILE] [--lang xx] [<board
 phoenix view --panel --summary [--panel-config FILE] [--settings FILE] [--lang xx] <board>[,<board>...]
 ```
 
-* `view` opens the window. The window is behind the `gui` feature, which is off by default: `cargo run --release -p eh3d-phoenix-cli --features gui -- view FILE` (or `phoenix` with no arguments, below, which opens it with a start screen). A build without it explains this (code `PHOENIX-VIEW-008`, exit code 2). A file can also be typed in the path box or dropped on the window.
+* `view` opens the window. The window is behind the `gui` feature, which is off by default: `cargo run --release -p eh3d-phoenix-cli --features gui -- view FILE` (or `phoenix` with no arguments, below, which opens it with a start screen). A build without it explains this (code `PHOENIX-VIEW-008`, exit code 1). A file can also be typed in the path box or dropped on the window.
 * `--summary` prints what the file holds without a window: the primitives, the items and the nets, the primitives of each layer and the size in millimetres.
-* `--snapshot OUT.svg` writes the scene of the file as an SVG picture without a window: the same layers, in the same drawing order and with the colours of the window (the dark theme of the settings, on its background colour), one group `layer-N` for each visible layer that has something to draw, in millimetres, with the y axis turned to run down. It is deterministic (the same file and settings give the same bytes), works for a board and a schematic, and is the way to look at the drawing without a screen. The output must be a new file: an existing file, the input itself and a path that may not be written (`PHOENIX-SEC-001`) are refused with exit code 2. Highlights, selection and measures are not drawn, only the layers; the module is `snapshot` of the viewer crate.
+* `--snapshot OUT.svg` writes the scene of the file as an SVG picture without a window: the same layers, in the same drawing order and with the colours of the window (the dark theme of the settings, on its background colour), one group `layer-N` for each visible layer that has something to draw, in millimetres, with the y axis turned to run down. It is deterministic (the same file and settings give the same bytes), works for a board and a schematic, and is the way to look at the drawing without a screen. The output must be a new file: an existing file, the input itself and a path that may not be written (`PHOENIX-SEC-001`) are refused (exit code 1, and 2 for the path that may not be written). Highlights, selection and measures are not drawn, only the layers; the module is `snapshot` of the viewer crate.
 * `--bench` runs the benchmark below.
 * `--panel` opens the window of the panel of boards (above); with `--summary` it prints the measures of the panel. `--panel-config` is the settings file of the panel (`config/panel.cfg` shows every key).
 
-Exit codes: 0 done, 2 the arguments, the settings or the input are unusable.
+Exit codes: 0 done, 1 the settings or the input are unusable, 2 wrong use.
 
 ## How it is built
 

@@ -161,7 +161,7 @@ fn out_writes_a_new_file_and_never_an_existing_one_or_an_input() {
         f.dir.path().join("x.txt").to_str().unwrap().to_owned(),
     ] {
         let (code, _, err) = call(&["schedit", "--apply", &ops, "--out", &refused, &f.schematic]);
-        assert_eq!(code, 2, "{refused}");
+        assert_eq!(code, 1, "{refused}");
         assert!(err.contains("PHOENIX-SCHEDIT-003"), "{err}");
     }
 }
@@ -186,7 +186,7 @@ fn a_refused_operation_writes_nothing_and_names_its_number() {
         new_file.to_str().unwrap(),
         &f.schematic,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("operation 2 was refused"), "{err}");
     assert!(!new_file.exists());
@@ -232,6 +232,6 @@ fn an_eagle_file_can_be_the_output_and_bad_arguments_exit_2() {
         assert_eq!((code, out.is_empty()), (2, true), "{list:?}");
     }
     let (code, _, err) = call(&["schedit", "--apply", &ops, "/nonexistent/in.json"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("cannot read"), "{err}");
 }

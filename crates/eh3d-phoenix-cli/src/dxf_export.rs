@@ -9,7 +9,7 @@
 //! pads on layers of their own, and the silkscreen if asked. It is a dry run unless `--out` names a
 //! file that does not exist yet; a file that exists is never written over.
 //!
-//! Exit codes: 0 done, 2 the arguments, the settings, the input or the output are unusable.
+//! Exit codes: 0 done, 1 the settings, the input or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
@@ -489,7 +489,7 @@ fn stem(path: &str) -> String {
 
 fn fail(err: &mut dyn Write, error: &DxfError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn drawing_of(options: &Options, settings: &DxfSettings) -> Result<Drawing, DxfError> {

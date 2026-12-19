@@ -252,10 +252,12 @@ impl Cmd {
     }
 
     /// Whether an exit code of the command says that the file was refused (the commands do not all use the code 1 in the same way).
-    pub fn refuses(self, exit: i32) -> bool {
+    pub fn refuses(self, exit: i32, errors: &str) -> bool {
         match self {
             Cmd::GerberImport | Cmd::KicadRead | Cmd::KicadImport => exit != 0,
-            Cmd::LegacyImport | Cmd::EagleCheck | Cmd::Ipc2581 | Cmd::OdbImport => exit == 2,
+            Cmd::LegacyImport | Cmd::EagleCheck | Cmd::Ipc2581 | Cmd::OdbImport => {
+                exit == 2 || (exit == 1 && errors.starts_with("error"))
+            }
         }
     }
 }
@@ -288,17 +290,18 @@ pub fn outcome(cmd: Cmd, file: &str) -> Outcome {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = eh3d_phoenix_cli::run(&args, &mut out, &mut err);
-        let mut said = String::from_utf8_lossy(&err).into_owned();
+        let errors = String::from_utf8_lossy(&err).into_owned();
+        let mut said = errors.clone();
         said.push_str(&String::from_utf8_lossy(&out));
-        (exit, said)
+        (exit, errors, said)
     }));
     if started.elapsed() > TIME_LIMIT {
         return Outcome::Slow;
     }
     match result {
         Err(_) => Outcome::Panic,
-        Ok((exit, said)) if cmd.refuses(exit) => Outcome::Refused(code_of(&said)),
-        Ok((exit, _)) => Outcome::Read(exit),
+        Ok((exit, errors, said)) if cmd.refuses(exit, &errors) => Outcome::Refused(code_of(&said)),
+        Ok((exit, _, _)) => Outcome::Read(exit),
     }
 }
 

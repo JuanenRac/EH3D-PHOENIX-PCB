@@ -28,7 +28,7 @@ $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json build/o
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json examples/guides/open_pair.brd
 ```
 
-5. Instradate solo le due reti della coppia e rifiutate un piano che lascia una connessione aperta: con `--require-complete` il comando termina con codice di uscita 2 e il codice `PHOENIX-AROUTE-016` se resta qualche connessione.
+5. Instradate solo le due reti della coppia e rifiutate un piano che lascia una connessione aperta: con `--require-complete` il comando termina con codice di uscita 1 e il codice `PHOENIX-AROUTE-016` se resta qualche connessione.
 
 ```console
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --pairs examples/guides/pair_dp_dn.json --nets D_P,D_N --require-complete examples/guides/open_pair.brd

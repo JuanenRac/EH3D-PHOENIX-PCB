@@ -10,7 +10,7 @@
 //!
 //! Exit codes: 0 the file was read (the report says what was changed or left out), 1 the file
 //! could not be read (a damaged file, a file of another kind, a limit of the settings; the report
-//! says which), 2 the arguments or the files are unusable.
+//! says which), 1 too when the files could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -30,7 +30,7 @@ phoenix kicad-read [--settings FILE] [--lang xx] [--redacted] <file>
               (.kicad_pro); the report lists what was kept, changed and left out, the findings
               with their codes and the fidelity level. --redacted prints only counts and codes.
               The limits come from FILE (config/kicad.cfg); --lang is one of en, es, de, fr, it,
-              ja, zh, pt. Exit code 0: read; 1: could not be read; 2: unusable input
+              ja, zh, pt. Exit code 0: read; 1: could not be read; 2: wrong use
 ";
 
 /// The largest settings file that is read, in bytes.
@@ -52,6 +52,12 @@ pub(crate) fn load_settings(
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     KicadSettings::parse(&text).map_err(|e| e.message(language))
+}
+
+/// Not done (a file or a value could not be used): exit code 1.
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 fn usage(err: &mut dyn Write, message: &str) -> i32 {
@@ -112,20 +118,20 @@ pub(crate) fn kicad_read(args: &[&str], out: &mut dyn Write, err: &mut dyn Write
     };
     let settings = match load_settings(settings_path, language) {
         Ok(settings) => settings,
-        Err(message) => return usage(err, &message),
+        Err(message) => return fail(err, &message),
     };
     let path = Path::new(file);
     let max = settings.max_file_bytes;
     let size = match std::fs::metadata(path) {
         Ok(m) => m.len(),
-        Err(e) => return usage(err, &format!("cannot read {file}: {e}")),
+        Err(e) => return fail(err, &format!("cannot read {file}: {e}")),
     };
     if size > max {
-        return usage(err, &format!("{file} is {size} bytes, the limit is {max}"));
+        return fail(err, &format!("{file} is {size} bytes, the limit is {max}"));
     }
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
-        Err(e) => return usage(err, &format!("cannot read {file}: {e}")),
+        Err(e) => return fail(err, &format!("cannot read {file}: {e}")),
     };
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut loader = |name: &str| -> Option<Vec<u8>> {

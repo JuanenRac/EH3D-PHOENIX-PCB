@@ -36,7 +36,7 @@ phoenix route [--settings FILE] [--rules FILE] [--layer NAME] [--mode around|sto
               [--lang CODE] --from ELEMENT --to ELEMENT [--out FILE] <board>
 ```
 
-`<board>` is an EAGLE board or the JSON board of a project. `--rules` is a rule file (`phoenix-rules/1` or `/2`, with net classes); an EAGLE board gives its own design rules when the option is left out, and a JSON board without rules is routed with the width, the edge of the board and the copper of other nets only, which the command says. `route` prints the plan; with `--out FILE` it writes the board with the new tracks and vias to a new file, and an existing file (the input included) is never replaced. Exit code 0: done (for `route`, the track reaches the second element); 1: the track stopped in front of an obstacle; 2: the arguments, the input or the route are unusable.
+`<board>` is an EAGLE board or the JSON board of a project. `--rules` is a rule file (`phoenix-rules/1` or `/2`, with net classes); an EAGLE board gives its own design rules when the option is left out, and a JSON board without rules is routed with the width, the edge of the board and the copper of other nets only, which the command says. `route` prints the plan; with `--out FILE` it writes the board with the new tracks and vias to a new file, and an existing file (the input included) is never replaced. Exit code 0: done (for `route`, the track reaches the second element); 1: the track stopped in front of an obstacle; 1 too when the input or the route are unusable; 2: wrong use.
 
 ## Settings
 

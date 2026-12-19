@@ -8,7 +8,7 @@
 //! boards.
 //!
 //! Exit codes: 0 done, 1 the bill has an error finding (a component whose footprint is not on the
-//! board), 2 the arguments or the input are unusable. Nothing is written unless `--csv`,
+//! board), 1 too when the input could not be used, 2 wrong use. Nothing is written unless `--csv`,
 //! `--json-file` or `--html` name a new file; an existing file is never replaced, and none is
 //! written when one of them exists.
 
@@ -283,7 +283,7 @@ fn load_assembler_settings(path: Option<&str>) -> Result<AssemblerSettings, BomE
 
 fn fail(err: &mut dyn Write, error: &BomError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Checks that none of the outputs exists or is named twice, then writes each as a new file.
@@ -296,10 +296,10 @@ fn write_new_files(files: &[(&str, String)]) -> Result<(), BomError> {
             ));
         }
         if files[..i].iter().any(|(other, _)| other == path) {
-            return Err(BomError::new(
+            return Err(crate::exit::misused(BomError::new(
                 OUTPUT_FAILED,
                 format!("{path} is named for two outputs"),
-            ));
+            )));
         }
     }
     for (path, text) in files {
@@ -353,7 +353,7 @@ fn bom(options: &Options, out: &mut dyn Write) -> Result<i32, BomError> {
     if let Some(name) = &options.variant {
         let source = options.variant_file.as_deref().unwrap_or(board_path);
         let view = crate::eagle_deep::variant_view(source, name, options.lang)
-            .map_err(|message| BomError::new(OPTION_INVALID, message))?;
+            .map_err(|message| crate::exit::not_done(BomError::new(OPTION_INVALID, message)))?;
         let applied = eh3d_phoenix_eagle_deep::apply_to_board(&mut board, &view);
         variant_note = format!(
             "variant: {name}, left out: {}, values changed: {}

@@ -4,7 +4,7 @@ Si eseguono le regole di progetto, si conservano i riscontri come tabella CSV e 
 
 Eseguite i comandi dalla radice del repository; vedere [come eseguire le guide](README.md).
 
-1. Eseguite le regole di un file di regole e scrivete i due rapporti. Ogni opzione scrive un file nuovo: uno esistente non viene mai sostituito e non si scrive nulla se una delle uscite è rifiutata (codice di uscita 2). La pista della scheda è più sottile di quanto chiede il file: un riscontro confermato e il codice di uscita è 1.
+1. Eseguite le regole di un file di regole e scrivete i due rapporti. Ogni opzione scrive un file nuovo: uno esistente non viene mai sostituito e non si scrive nulla se una delle uscite è rifiutata (codice di uscita 1). La pista della scheda è più sottile di quanto chiede il file: un riscontro confermato e il codice di uscita è 1.
 
 ```console
 # test

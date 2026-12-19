@@ -10,9 +10,10 @@
 //! A schematic is an EAGLE `.sch` file or the JSON of the design model (`design/schematic.json`);
 //! a board is an EAGLE `.brd` file or the JSON of the model (`design/board.json`).
 //!
-//! Exit codes of `erc`: 0 no error is proven, 1 at least one error is proven, 2 the arguments or
-//! the input are unusable. Exit codes of `sync`: 0 the documents agree or the package was applied,
-//! 1 a dry run found changes to make, 2 the arguments or the input are unusable.
+//! Exit codes of `erc`: 0 no error is proven, 1 at least one error is proven, 1 too when the input
+//! could not be used, 2 wrong use. Exit codes of `sync`: 0 the documents agree or the package was
+//! applied, 1 a dry run found changes to make, 1 too when the input could not be used, 2 wrong
+//! use.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -158,9 +159,15 @@ fn usage(err: &mut dyn Write) -> i32 {
     2
 }
 
-fn fail(err: &mut dyn Write, message: &str) -> i32 {
+/// The command line was used wrongly: exit code 2.
+fn misuse(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
+}
+
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 pub(crate) fn has_extension(path: &str, wanted: &str) -> bool {
@@ -325,7 +332,7 @@ pub(crate) fn erc(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
     let mut config = config;
     for line in options.erc_lines.iter().flat_map(|text| text.lines()) {
         if let Err(error) = config.merge(line) {
-            return fail(err, &format!("{line}: {error}"));
+            return misuse(err, &format!("{line}: {error}"));
         }
     }
     config
@@ -381,19 +388,19 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         return usage(err);
     };
     if !options.erc_lines.is_empty() || !options.power_flags.is_empty() {
-        return fail(
+        return misuse(
             err,
             "--advanced, --severity, --matrix and --power-flag are options of erc",
         );
     }
     if options.diff && (options.apply || options.package || options.backward) {
-        return fail(
+        return misuse(
             err,
             "--diff only compares: it does not go with --apply, --package or --backward",
         );
     }
     if options.apply && options.out.is_none() {
-        return fail(
+        return misuse(
             err,
             "--apply needs --out FILE: the input files are never overwritten",
         );

@@ -6,8 +6,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The command `phoenix rf`: Touchstone files, impedance matching and ladder filters.
 //!
-//! Exit codes: 0 done, 1 the calculation asked for has no result (no matching network, a
-//! frequency outside the file), 2 the arguments or the input are unusable.
+//! Exit codes: 0 done, 1 the calculation asked for has no result (no matching network, a frequency
+//! outside the file), 1 too when the input could not be used, 2 wrong use.
 
 use eh3d_phoenix_rf::filter::{design, prototype, Approximation, Band, Position};
 use eh3d_phoenix_rf::matching::{l_match, quarter_wave, stub_match, StubKind, Termination};
@@ -183,6 +183,12 @@ fn usage(err: &mut dyn Write) -> i32 {
     2
 }
 
+/// Not done (a file or a value could not be used): exit code 1.
+fn refused(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
+}
+
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
@@ -224,7 +230,7 @@ pub fn rf(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     };
     let settings = match read_settings(parsed.get("--settings")) {
         Ok(settings) => settings,
-        Err(message) => return fail(err, &format!("cannot use the settings: {message}")),
+        Err(message) => return refused(err, &format!("cannot use the settings: {message}")),
     };
     match command {
         "touchstone" => touchstone(&parsed, &settings, language, out, err),
@@ -251,29 +257,29 @@ fn touchstone(
         Err(message) => return fail(err, &message),
     };
     let Some(ports) = ports_from_name(path) else {
-        return fail(
+        return refused(
             err,
             "the number of ports comes from the extension of the name (.s1p, .s2p, ...)",
         );
     };
     let length = match std::fs::metadata(path) {
         Ok(meta) => meta.len(),
-        Err(e) => return fail(err, &format!("cannot read the file: {e}")),
+        Err(e) => return refused(err, &format!("cannot read the file: {e}")),
     };
     if length > settings.max_file_bytes {
-        return fail(
+        return refused(
             err,
             &format!("the file is larger than {} bytes", settings.max_file_bytes),
         );
     }
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
-        Err(e) => return fail(err, &format!("cannot read the file: {e}")),
+        Err(e) => return refused(err, &format!("cannot read the file: {e}")),
     };
     let text = String::from_utf8_lossy(&bytes);
     let file = match Touchstone::parse(&text, ports, settings) {
         Ok(file) => file,
-        Err(error) => return rf_error(err, &error, language, 2),
+        Err(error) => return rf_error(err, &error, language, 1),
     };
     match touchstone_report(&file, freq, settings) {
         Ok(report) => {
@@ -365,7 +371,7 @@ fn filter(
         "chebyshev" => Approximation::Chebyshev,
         "bessel" => Approximation::Bessel,
         "legendre" | "elliptic" => {
-            return fail(
+            return refused(
                 err,
                 "this approximation is not implemented: it needs a published table that is not in the tool yet",
             )

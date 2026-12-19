@@ -133,7 +133,7 @@ fn the_exit_code_of_the_program_is_the_one_of_the_run() {
     let scene = Scene::new();
     let program = scene.program("exit(2);\n");
     let run = scene.sandbox(&[], &program);
-    assert_eq!(run.code, 2, "{}", run.err);
+    assert_eq!(run.code, 1, "{}", run.err);
     scene.nothing_left_behind();
 }
 

@@ -6,7 +6,7 @@ First, read-only readers of three binary files of Altium Designer: board documen
 cargo run -p eh3d-phoenix-altium --example pcbdoc -- board.PcbDoc [board.json]
 ```
 
-The example prints the counts and what was not carried, and writes the board as JSON when a second path is given (an existing file is never replaced). Exit code 2 means the file was refused.
+The example prints the counts and what was not carried, and writes the board as JSON when a second path is given (an existing file is never replaced). Exit code 1 means the file was refused.
 
 ## The command
 
@@ -17,7 +17,7 @@ phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] 
 
 The kind of file is told by its extension (any other than `.PcbLib` and `.SchDoc` is read as a board). It reads the file, prints the report and, with `--to-board FILE` (a board or a library) or `--to-schematic FILE` (a sheet), writes the board or the schematic of the design model as canonical JSON to a file that does not exist yet (an existing file, and the input, are refused before anything is written). The report has the counts, what was left out or changed, each with its code and how many (`PHOENIX-ALTIUM-007` and `PHOENIX-ALTIUM-008`), and always the list of what this reader does not read (below), in the language of `--lang` (en, es, de, fr, it, ja, zh or pt). `--json` prints the same as one document (`phoenix-altium-to-board/1`, `phoenix-altium-library/1` or `phoenix-altium-to-schematic/1`). `--settings FILE` takes the limits; without it `config/altium.cfg` is used when it exists.
 
-Exit codes: 0 the file was read and nothing of the file was left out or changed, 1 it was read but something was left out or changed (the report says what), 2 the arguments, the file, the limits or the output are unusable (the code `PHOENIX-ALTIUM-nnn` is printed). Every command that reads a board file (`check`, `export`, `bom`, `fabpack`, `ratsnest`, `kicad-export`, `connectivity`, `sync` and the others) also takes a `.PcbDoc`; they note on the error stream that part of the file is not read and send you to this command for the report. A `.PcbDoc` carries no design rules that the tool reads, so `check` needs `--rules`. A command that takes a board refuses a library, a schematic or a project with `PHOENIX-ALTIUM-004`; so does `altium-import` with an integrated or schematic library (`.IntLib`, `.SchLib`), a project (`.PrjPcb`) and a file that is not what its extension says.
+Exit codes: 0 the file was read and nothing of the file was left out or changed, 3 it was read but something was left out or changed (warnings only, the report says what), 1 the file, the limits or the output could not be used, 2 wrong use (the code `PHOENIX-ALTIUM-nnn` is printed). Every command that reads a board file (`check`, `export`, `bom`, `fabpack`, `ratsnest`, `kicad-export`, `connectivity`, `sync` and the others) also takes a `.PcbDoc`; they note on the error stream that part of the file is not read and send you to this command for the report. A `.PcbDoc` carries no design rules that the tool reads, so `check` needs `--rules`. A command that takes a board refuses a library, a schematic or a project with `PHOENIX-ALTIUM-004`; so does `altium-import` with an integrated or schematic library (`.IntLib`, `.SchLib`), a project (`.PrjPcb`) and a file that is not what its extension says.
 
 In the window the file opens with `phoenix view board.PcbDoc` and enters a project (`.eh3d`) through Import; the panel of the document says how many things were left out and lists what the reader does not read.
 

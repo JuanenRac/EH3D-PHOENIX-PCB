@@ -9,9 +9,9 @@
 //! names and the pins, and the pins as a CSV file.
 //!
 //! Exit codes: 0 done and nothing differs, 1 a comparison found differences or the lint found
-//! something, 2 the arguments, the input or the output are unusable. Nothing is written unless
-//! `--out` or `--csv` names a new file: the text goes to the output stream, and an existing file
-//! is never replaced.
+//! something, 1 too when the input or the output could not be used, 2 wrong use. Nothing is
+//! written unless `--out` or `--csv` names a new file: the text goes to the output stream, and an
+//! existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -271,10 +271,10 @@ fn check_outputs(options: &Options) -> Result<(), NetsError> {
     let paths: Vec<&String> = options.out.iter().chain(options.csv.iter()).collect();
     if let [a, b] = paths.as_slice() {
         if a == b {
-            return Err(NetsError::new(
+            return Err(crate::exit::misused(NetsError::new(
                 OUTPUT_FAILED,
                 "--out and --csv name the same file",
-            ));
+            )));
         }
     }
     for path in paths {
@@ -301,7 +301,7 @@ fn write_new(path: &str, text: &str) -> Result<(), NetsError> {
 
 fn fail(err: &mut dyn Write, error: &NetsError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(column(lang)));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn table_json(table: &NetTable) -> serde_json::Value {

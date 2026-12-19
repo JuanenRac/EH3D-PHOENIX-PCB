@@ -29,7 +29,7 @@ fn run_window(args: &[String]) -> i32 {
 #[cfg(not(feature = "gui"))]
 fn run_window(_args: &[String]) -> i32 {
     // `choose_mode` never asks for the window in a build without it
-    2
+    1
 }
 
 fn main() {

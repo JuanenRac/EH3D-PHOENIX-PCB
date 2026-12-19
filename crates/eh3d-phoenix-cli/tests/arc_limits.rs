@@ -171,7 +171,7 @@ fn a_value_of_the_arcs_out_of_its_range_exits_2_and_names_the_line() {
     ] {
         let bad = write(&dir, "bad.cfg", text.as_bytes());
         let (code, out, err) = call(&["dxf-export", "board", &board, "--limits", &bad]);
-        assert_eq!(code, 2, "{text}: {out}");
+        assert_eq!(code, 1, "{text}: {out}");
         assert!(err.contains(line) && err.contains(key), "{text}: {err}");
     }
 }

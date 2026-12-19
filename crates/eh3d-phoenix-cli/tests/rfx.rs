@@ -216,7 +216,7 @@ fn the_picture_is_written_once_and_never_over_a_file() {
     let text = std::fs::read_to_string(&svg).unwrap();
     assert!(text.starts_with("<svg ") && text.trim_end().ends_with("</svg>"));
     let (code, _, err) = call(&args);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("cannot write"), "{err}");
     assert_eq!(std::fs::read_to_string(&svg).unwrap(), text);
     // a number that is not a network of the list
@@ -260,7 +260,7 @@ fn the_output_file_is_new_and_a_pi_network_below_the_l_q_has_no_result() {
     assert_eq!((code, printed.is_empty()), (0, true), "{err}");
     let value: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
     assert_eq!(value["format"], "phoenix-rf-match/1");
-    assert_eq!(call(&args).0, 2);
+    assert_eq!(call(&args).0, 1);
     // a Q below the one of the L network (1 for 50 and 100 ohm) has no network
     let (code, _, err) = call(&[
         "rf",
@@ -490,7 +490,7 @@ fn the_simulated_response_agrees_with_the_abcd_response() {
 fn the_approximations_without_a_table_are_refused_by_name() {
     for family in ["legendre", "elliptic"] {
         let (code, _, err) = call(&["rf", "filter", family, "3", "lowpass", "--fc-ghz", "0.1"]);
-        assert_eq!(code, 2, "{family}");
+        assert_eq!(code, 1, "{family}");
         assert!(err.contains("not implemented"), "{err}");
     }
 }
@@ -561,7 +561,7 @@ fn the_response_of_a_network_is_written_as_a_touchstone_file_that_reads_back() {
         "--s2p-out",
         &out,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("cannot write"), "{err}");
 }
 
@@ -570,7 +570,7 @@ fn bad_descriptions_and_masks_name_the_line() {
     let dir = tempfile::tempdir().unwrap();
     let bad_net = write(&dir, "bad.txt", "series L 10n\nshunt C two\n");
     let (code, _, err) = call(&["rf", "sparams", "--net", &bad_net, "--sweep-ghz", "0.1,1,3"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-RF-011") && err.contains("line 2"),
         "{err}"
@@ -587,7 +587,7 @@ fn bad_descriptions_and_masks_name_the_line() {
         "--mask",
         &bad_mask,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-RF-012") && err.contains("line 2"),
         "{err}"
@@ -605,7 +605,7 @@ fn bad_descriptions_and_masks_name_the_line() {
             "1,2,3"
         ])
         .0,
-        2
+        1
     );
     assert_eq!(
         call(&["rf", "sparams", "--net", &net, "--s2p", "x.s2p"]).0,

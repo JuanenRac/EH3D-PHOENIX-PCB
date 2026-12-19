@@ -23,12 +23,12 @@ panel 60.0 mm by 20.0 mm, 2 x 1 boards
 ~ written
 ```
 
-3. On n'écrit jamais dans un dossier qui existe : la deuxième exécution est refusée avec le code `PHOENIX-PANEL-008` et le code de sortie 2.
+3. On n'écrit jamais dans un dossier qui existe : la deuxième exécution est refusée avec le code `PHOENIX-PANEL-008` et le code de sortie 1.
 
 ```console
 # test
 $ phoenix panel --config examples/tutorials/panel.cfg --out build/panel examples/tutorials/kicad/demo.kicad_pcb
-# exit 2
+# exit 1
 ~~ PHOENIX-PANEL-008
 ```
 

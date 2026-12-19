@@ -16,8 +16,9 @@
 //! This module also holds the reader that lets the commands which take a board accept a
 //! `.PcbDoc` file.
 //!
-//! Exit codes: 0 done and nothing of the file was left out or changed, 1 done, but something was
-//! left out or changed, 2 the arguments, the settings, the file or the output are unusable.
+//! Exit codes: 0 done and nothing of the file was left out or changed, 3 done, but something was
+//! left out or changed (warnings only), 1 the settings, the file or the output could not be used,
+//! 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -327,7 +328,7 @@ pub(crate) fn altium_import_command(
         Ok(limits) => limits,
         Err(error) => {
             let _ = writeln!(err, "error: {error}");
-            return 2;
+            return 1;
         }
     };
     let sheet = input.to_ascii_lowercase().ends_with(".schdoc");
@@ -348,7 +349,7 @@ pub(crate) fn altium_import_command(
         Ok(report) => report,
         Err(error) => {
             let _ = writeln!(err, "error: {error}");
-            return 2;
+            return 1;
         }
     };
     // the bytes are known, and the output is checked, before anything is written
@@ -357,7 +358,7 @@ pub(crate) fn altium_import_command(
             Ok(bytes) => bytes,
             Err(e) => {
                 let _ = writeln!(err, "error: {}", unusable(e.clone()));
-                return 2;
+                return 1;
             }
         };
         if crate::design::same_file(path, input) || Path::new(path).exists() {
@@ -366,11 +367,11 @@ pub(crate) fn altium_import_command(
                 "error: {}",
                 unusable(format!("{path} exists or is the input; give a new file"))
             );
-            return 2;
+            return 1;
         }
         if let Err(error) = write_board_file(path, bytes) {
             let _ = writeln!(err, "error: {error}");
-            return 2;
+            return 1;
         }
     }
     let written = target.as_deref();
@@ -380,7 +381,11 @@ pub(crate) fn altium_import_command(
         report_text(&report, written, lang)
     };
     let _ = out.write_all(text.as_bytes());
-    i32::from(!report.findings.is_empty())
+    if report.findings.is_empty() {
+        0
+    } else {
+        3
+    }
 }
 
 #[cfg(test)]

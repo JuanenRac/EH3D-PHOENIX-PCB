@@ -10,7 +10,7 @@
 //! every pair. The same board and settings always give the same report.
 //!
 //! Exit codes: 0 done, 1 the settings would not let the index be built (`PHOENIX-SPATIAL-002` or
-//! `003`), 2 the arguments or the input are unusable.
+//! `003`), 1 too when the input could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -115,7 +115,7 @@ fn load_config(path: Option<&str>) -> Result<SpatialConfig, SpatialError> {
 
 fn fail(err: &mut dyn Write, error: &SpatialError, tag: &str) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(tag));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// What the board holds, for the report.

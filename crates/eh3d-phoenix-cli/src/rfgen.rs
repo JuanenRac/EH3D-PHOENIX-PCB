@@ -8,9 +8,9 @@
 //! a board, with the report of what was calculated.
 //!
 //! Exit codes: 0 done, 1 the structure was made (with the gate of the settings off) and the rule
-//! check finds a new error, 2 the arguments, the input or the design are unusable. The input board
-//! is never overwritten: the board with the structure is written only to `--out`, and only if that
-//! file does not exist yet.
+//! check finds a new error, 1 too when the input or the design could not be used, 2 wrong use. The
+//! input board is never overwritten: the board with the structure is written only to `--out`, and
+//! only if that file does not exist yet.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -306,7 +306,7 @@ pub(crate) fn rfgen_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         Ok(done) => done,
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            return 2;
+            return crate::exit::of_code(error.code);
         }
     };
     match (&options.out, as_json) {
@@ -329,7 +329,7 @@ pub(crate) fn rfgen_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
             };
             if let Err(error) = bytes.and_then(|b| write_new(path, &b)) {
                 let _ = writeln!(err, "error {}", error.message(lang));
-                return 2;
+                return 1;
             }
         }
         _ => {

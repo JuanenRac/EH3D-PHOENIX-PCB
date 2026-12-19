@@ -16,8 +16,8 @@
 //! `--mc` with `--seed` (Monte Carlo over the tolerances), `--sens` (sensitivity of the measures
 //! to a parameter), and on an AC sweep `--noise`, `--poles` and `--figures`.
 //!
-//! Exit codes: 0 done, 1 the simulation disagrees with the RF filter (`--check-filter`), 2 the
-//! arguments, the settings or the input are unusable or the circuit cannot be solved.
+//! Exit codes: 0 done, 1 the simulation disagrees with the RF filter (`--check-filter`), 1 too
+//! when the settings or the input could not be used, 2 wrong use or the circuit cannot be solved.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -715,7 +715,7 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
                 err,
                 "error: the netlist of the schematic has errors (listed above); nothing was simulated"
             );
-            return Ok(2);
+            return Ok(1);
         }
         read_generated(&prepared.generated, Some(&prepared.folder), &settings)?
     } else {
@@ -875,7 +875,20 @@ pub(crate) fn sim_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
                 .and_then(|tag| Lang::from_tag(tag))
                 .unwrap_or(Lang::En);
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            // an analysis, a step or a measure written on the command line that does not make
+            // sense is wrong use; the same in the netlist file is work not done
+            let asked = |names: &[&str]| args.iter().any(|a| names.contains(a));
+            let wrong_use = match e.code {
+                "PHOENIX-SIM-012" => asked(&["--dc", "--tran", "--ac"]),
+                "PHOENIX-SIM-025" => asked(&["--step"]),
+                "PHOENIX-SIM-026" => asked(&["--step", "--measure"]),
+                _ => false,
+            };
+            if wrong_use {
+                2
+            } else {
+                crate::exit::of_code(e.code)
+            }
         }
     }
 }

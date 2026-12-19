@@ -160,7 +160,7 @@ fn out_writes_one_svg_for_each_page_to_a_new_folder_and_never_over_it() {
         "the project is the name of the file"
     );
     let (code, _, err) = call(&["print", "board", "--out", name, json.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PRINT-005"), "{err}");
 }
 
@@ -223,7 +223,7 @@ fn a_pdf_is_written_to_one_new_file_and_passes_its_own_check() {
         name,
         json.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PRINT-005"), "{err}");
     assert_eq!(std::fs::read(&file).unwrap(), bytes, "nothing was replaced");
 }
@@ -252,7 +252,7 @@ fn the_layers_the_scale_and_the_dimensions_follow_the_options() {
     assert!(!text.contains("top_copper"), "{text}");
     assert!(text.contains(">5:1</text>"), "{text}");
     let (code, _, err) = call(&["print", "board", "--scale", "50", json.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PRINT-003"), "{err}");
 
     let cfg = f.path("print.cfg");
@@ -309,6 +309,6 @@ fn text_a_pdf_cannot_show_is_reported_and_a_missing_file_is_refused() {
     assert!(out.contains("warning PHOENIX-PRINT-007"), "{out}");
     let missing = f.path("nothing.brd");
     let (code, _, err) = call(&["print", "board", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-VIEW-001"), "{err}");
 }

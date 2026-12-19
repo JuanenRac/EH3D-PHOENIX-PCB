@@ -103,16 +103,16 @@ fn out_writes_a_new_file_and_never_an_input_or_a_file_that_exists() {
     assert!(op.contains("v(out),7.5e0"), "{op}");
     // it exists now, so it is not written over
     let (code, _, err) = command(&["netlist", &file, "--out", target]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETLIST-012"), "{err}");
     assert_eq!(fs::read_to_string(target).unwrap(), text);
     // the input is not written over, and a design format is not written
     let (code, _, err) = command(&["netlist", &file, "--out", &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETLIST-012"), "{err}");
     let other = dir.path().join("other.json");
     let (code, _, err) = command(&["netlist", &file, "--out", other.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETLIST-012"), "{err}");
     assert!(!other.exists());
 }
@@ -165,7 +165,7 @@ fn a_table_of_models_changes_the_netlist_and_a_bad_table_is_refused_with_its_lin
         "refdes R = resistor\nrefdes V = flux\n",
     );
     let (code, _, err) = command(&["netlist", &file, "--models", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETLIST-001"), "{err}");
     assert!(err.contains("line 2"), "{err}");
 }
@@ -230,7 +230,7 @@ fn sim_takes_a_schematic_and_chains_the_netlist_to_the_solver() {
     // an error of the report stops the simulation before it starts
     let loose = write(dir.path(), "loose.json", &schematic_json(true));
     let (code, out, err) = command(&["sim", "--schematic", &loose, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("PHOENIX-NETLIST-010"), "{err}");
     // a schematic and a netlist together are refused
@@ -248,7 +248,7 @@ fn the_arguments_are_checked() {
     assert_eq!(code, 2);
     assert!(err.contains("unknown option"), "{err}");
     let (code, _, err) = command(&["netlist", "missing.json"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("missing.json"), "{err}");
     let (code, _, err) = command(&["netlist", "--lang", "xx", "a.json"]);
     assert_eq!(code, 2);

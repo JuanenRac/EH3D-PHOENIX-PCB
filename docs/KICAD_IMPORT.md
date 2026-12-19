@@ -23,11 +23,11 @@ It is a **dry run**: it prints the report and writes nothing. `--out FILE.json` 
 
 * for a single schematic or board, `FILE.json` holds the model (the JSON of the board or the schematic, the file the other commands read);
 * for a project, `FILE.board.json` and `FILE.schematic.json` are written beside the name given (the part that could not be read is listed as not written);
-* the name must end in `.json`; anything else, an input, or a name that exists is refused before anything is read, with `PHOENIX-KICAD-016` and exit code 2.
+* the name must end in `.json`; anything else, an input, or a name that exists is refused before anything is read, with `PHOENIX-KICAD-016` and exit code 1.
 
 `--json` prints one document (`phoenix-kicad-import/1`) with the board and the schematic models, the net classes and rules of the project file in nanometres, the report of each file and the findings; the same input gives the same document. `--settings FILE` takes the limits of the readers (`config/kicad.cfg`) and `--lang` writes the titles of the findings in en, es, de, fr, it, ja, zh or pt.
 
-Exit codes: 0 something was read (the report says what was changed or left out), 1 nothing could be read, 2 the arguments, the files or the output are unusable.
+Exit codes: 0 something was read (the report says what was changed or left out), 1 nothing could be read or the files or the output could not be used, 2 wrong use.
 
 ## The report
 

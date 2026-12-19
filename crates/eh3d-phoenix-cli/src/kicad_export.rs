@@ -10,7 +10,7 @@
 //! A dry run unless `--out` is given; it never writes over an input or over a file that exists.
 //!
 //! Exit codes: 0 done (the report may list changes), 1 the files written do not read back the
-//! same, 2 the arguments, the input or the output are unusable.
+//! same, 1 too when the input or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -85,6 +85,12 @@ struct Options {
     out: Option<String>,
     board: Option<String>,
     words: Vec<String>,
+}
+
+/// Not done (a file or a value could not be used): exit code 1.
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 fn usage(err: &mut dyn Write, message: &str) -> i32 {
@@ -263,7 +269,7 @@ fn refuse(err: &mut dyn Write, language: Language, reason: &str) -> i32 {
     let code = REFUSED;
     let title = export_title(code, language).unwrap_or("");
     let _ = writeln!(err, "error {code}: {title}: {reason}");
-    2
+    1
 }
 
 /// The command.
@@ -286,11 +292,11 @@ pub(crate) fn kicad_export(args: &[&str], out: &mut dyn Write, err: &mut dyn Wri
     };
     let settings = match load_settings(options.settings.as_deref()) {
         Ok(settings) => settings,
-        Err(message) => return usage(err, &message),
+        Err(message) => return fail(err, &message),
     };
     let export = match make_export(target, input, options.board.as_deref(), &settings) {
         Ok(export) => export,
-        Err(message) => return usage(err, &message),
+        Err(message) => return fail(err, &message),
     };
 
     let mut written: Vec<String> = Vec::new();
@@ -521,7 +527,7 @@ mod tests {
         let text = std::fs::read_to_string(&written).unwrap();
         assert!(text.starts_with("(kicad_pcb"));
         let (code, _, err) = run(&["board", &f.board, "--out", &f.folder]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-KICADX-005"), "{err}");
         assert_eq!(std::fs::read_to_string(&written).unwrap(), text);
     }
@@ -535,7 +541,7 @@ mod tests {
         assert_eq!(code, 0, "{out}");
         assert!(Path::new(&target).is_file());
         let (code, _, err) = run(&["board", &f.board, "--out", &f.board]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-KICADX-005"), "{err}");
         assert!(tiny_board().to_bytes().unwrap() == std::fs::read(&f.board).unwrap());
     }
@@ -595,7 +601,7 @@ mod tests {
             "--out",
             &target.to_string_lossy(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-KICADX-005"), "{err}");
         let (code, out, _) = run(&["schematic", &f.schematic, "--out", &f.folder]);
         assert_eq!(code, 0, "{out}");
@@ -633,7 +639,8 @@ mod tests {
             ],
         ] {
             let (code, _, err) = run(&args);
-            assert_eq!(code, 2, "{args:?}");
+            let unread = args.iter().any(|a| a.starts_with("no-such"));
+            assert_eq!(code, if unread { 1 } else { 2 }, "{args:?}");
             assert!(err.contains("error"), "{args:?}");
         }
     }

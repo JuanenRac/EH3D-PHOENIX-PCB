@@ -237,7 +237,7 @@ fn annotate_applies_to_a_new_file_only_with_the_code_of_the_plan() {
         sch.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ANNOT-011"), "{err}");
     assert!(!std::path::Path::new(&out_path).exists());
 
@@ -272,7 +272,7 @@ fn annotate_applies_to_a_new_file_only_with_the_code_of_the_plan() {
         sch.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("exists already"), "{err}");
     let (code, _, err) = call(&[
         "annotate",
@@ -284,7 +284,7 @@ fn annotate_applies_to_a_new_file_only_with_the_code_of_the_plan() {
         sch.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("input"), "{err}");
 
     // the copy agrees with the board: only what the board does not have is left, and ignored
@@ -369,7 +369,7 @@ fn annotate_reads_its_settings_from_a_file_and_refuses_what_it_cannot_use() {
         sch.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 1"), "{err}");
     for args in [
         vec!["annotate"],
@@ -386,7 +386,8 @@ fn annotate_reads_its_settings_from_a_file_and_refuses_what_it_cannot_use() {
             brd.as_str(),
         ],
     ] {
-        assert_eq!(call(&args).0, 2, "{args:?}");
+        let wanted = if args.contains(&"missing.json") { 1 } else { 2 };
+        assert_eq!(call(&args).0, wanted, "{args:?}");
     }
 }
 

@@ -7,9 +7,9 @@
 //! The command `si`: signal integrity estimates of a board (crosstalk between parallel tracks,
 //! terminations and reflections, the eye diagram and the return path).
 //!
-//! Exit codes: 0 done, 1 a threshold of the settings is exceeded by an error finding, 2 the
-//! arguments or the input are unusable. Nothing is written unless `--out` names a new file; an
-//! existing file is never replaced.
+//! Exit codes: 0 done, 1 a threshold of the settings is exceeded by an error finding, 1 too when
+//! the input could not be used, 2 wrong use. Nothing is written unless `--out` names a new file;
+//! an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -126,7 +126,7 @@ fn load_settings(path: Option<&str>) -> Result<SiSettings, SiError> {
 
 fn fail(err: &mut dyn Write, error: &SiError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Writes a new file. An existing file is never replaced.

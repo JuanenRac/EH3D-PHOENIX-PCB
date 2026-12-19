@@ -11,7 +11,7 @@
 //! exists is ever written over, and the files that are read are never written. The settings are
 //! those of `config/print.cfg`, changed by the options.
 //!
-//! Exit codes: 0 done, 2 the arguments, the settings, the input or the output are unusable.
+//! Exit codes: 0 done, 1 the settings, the input or the output could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -141,8 +141,10 @@ fn parse_options(args: &[&str]) -> Result<Options, PrintError> {
 fn build_config(options: &Options) -> Result<PrintConfig, PrintError> {
     let bad = |what: &str| PrintError::new(OPTION_INVALID, what.to_owned());
     let mut cfg = match options.config.as_deref() {
-        Some(path) => read_file(Path::new(path))?,
-        None if Path::new(DEFAULT_FILE).is_file() => read_file(Path::new(DEFAULT_FILE))?,
+        Some(path) => read_file(Path::new(path)).map_err(crate::exit::not_done)?,
+        None if Path::new(DEFAULT_FILE).is_file() => {
+            read_file(Path::new(DEFAULT_FILE)).map_err(crate::exit::not_done)?
+        }
         None => PrintConfig::default(),
     };
     if let Some(text) = &options.paper {
@@ -185,7 +187,8 @@ fn build_contents(
 ) -> Result<(String, Vec<Content>), PrintError> {
     let refused = |text: String| PrintError::new(OPTION_INVALID, text);
     let viewer = ViewerSettings::default();
-    let described = |e: eh3d_phoenix_viewer::ViewError| refused(e.message(lang));
+    let described =
+        |e: eh3d_phoenix_viewer::ViewError| crate::exit::not_done(refused(e.message(lang)));
     if options.subject == Subject::Panel {
         let paths: Vec<String> = match (&options.boards, options.files.as_slice()) {
             (Some(list), []) => list.clone(),
@@ -305,7 +308,7 @@ pub(crate) fn print_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         }
         Err(error) => {
             let _ = writeln!(err, "error {}", error.message(lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

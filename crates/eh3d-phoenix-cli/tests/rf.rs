@@ -68,16 +68,16 @@ fn touchstone_errors_have_their_exit_codes_and_languages() {
     let bad = write(&dir, "bad.s1p", "# GHz S RI\n1 0.5 oops\n");
     let no_ports = write(&dir, "amp.txt", AMPLIFIER);
     let (code, _, err) = call(&["rf", "touchstone", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-RF-002") && err.contains("line 2"),
         "{err}"
     );
     let (code, _, err) = call(&["rf", "touchstone", &bad, "--lang", "es"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("error de sintaxis"), "{err}");
     let (code, _, err) = call(&["rf", "touchstone", &no_ports]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("extension"));
     // a frequency outside the file has no result
     let (code, _, err) = call(&["rf", "touchstone", &good, "--freq-ghz", "5"]);
@@ -88,7 +88,7 @@ fn touchstone_errors_have_their_exit_codes_and_languages() {
     assert!(err.contains("not a number"));
     let missing = dir.path().join("absent.s2p");
     let (code, _, _) = call(&["rf", "touchstone", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn the_settings_file_changes_the_limits() {
     let good = write(&dir, "amp.s2p", AMPLIFIER);
     let settings = write(&dir, "rf.cfg", "max_points = 1\n");
     let (code, _, err) = call(&["rf", "touchstone", &good, "--settings", &settings]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-RF-009"), "{err}");
     let filter_limit = write(&dir, "order.cfg", "max_filter_order = 2\n");
     let (code, _, err) = call(&[
@@ -115,7 +115,7 @@ fn the_settings_file_changes_the_limits() {
     assert!(err.contains("PHOENIX-RF-009"), "{err}");
     let broken = write(&dir, "broken.cfg", "nonsense\n");
     let (code, _, err) = call(&["rf", "touchstone", &good, "--settings", &broken]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("settings"));
 }
 

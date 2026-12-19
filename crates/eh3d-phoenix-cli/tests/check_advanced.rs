@@ -226,7 +226,7 @@ fn a_settings_file_that_is_not_valid_is_refused_with_its_code() {
         rules.as_str(),
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(out.is_empty());
     assert!(
         err.contains("PHOENIX-DRC-015") && err.contains("line 1"),

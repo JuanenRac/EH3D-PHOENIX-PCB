@@ -8,7 +8,7 @@ The crate `eh3d-phoenix-boarddiff` and the command `phoenix boarddiff` compare t
 phoenix boarddiff [--config FILE] [--csv FILE] [--json] [--lang CODE] <old board> <new board>
 ```
 
-Each board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. The command writes nothing unless `--csv` names a new file (see below). The exit code is 0 when the boards do not differ in anything that was compared, 1 when they do, and 2 when the arguments or an input are unusable.
+Each board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. The command writes nothing unless `--csv` names a new file (see below). The exit code is 0 when the boards do not differ in anything that was compared, 1 when they do or an input or an output could not be used, and 2 for wrong use.
 
 ## What is compared
 

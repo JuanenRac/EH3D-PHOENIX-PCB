@@ -163,7 +163,7 @@ fn pnp_writes_the_centres_of_each_face_to_a_new_folder_only() {
     assert_eq!(json["not_fitted"][0], "R2");
 
     let (code, _, err) = command(&["pnp", "--out", target, board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PCBPNP-009"), "{err}");
 }
 
@@ -250,10 +250,10 @@ fn stencil_writes_the_openings_and_the_report_to_a_new_folder_only() {
     assert!(top.contains("X2200000Y3000000D03*\n"));
 
     let (code, _, err) = command(&["stencil", "--out", target, board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-STENCIL-009"), "{err}");
     let (code, _, err) = command(&["stencil", "--config", "nothing.cfg", board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-FABPACK-008"), "{err}");
 }
 
@@ -311,7 +311,7 @@ fn fabpack_writes_a_deterministic_zip_that_reads_back_and_never_replaces() {
     assert!(top_bom.contains("R1 R2,2,8,10k,R0603"), "{top_bom}");
 
     let (code, _, err) = command(&["fabpack", "--out", one.to_str().unwrap(), board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-FABPACK-004"), "{err}");
     assert_eq!(fs::read(&one).unwrap(), bytes);
 
@@ -334,7 +334,8 @@ fn the_commands_refuse_what_they_cannot_use() {
         vec!["pnp", "missing.json"],
     ] {
         let (code, _, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}: {err}");
+        let wanted = if args.contains(&"missing.json") { 1 } else { 2 };
+        assert_eq!(code, wanted, "{args:?}: {err}");
         assert!(!err.is_empty(), "{args:?}");
     }
 }

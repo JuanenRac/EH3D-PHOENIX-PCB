@@ -84,11 +84,11 @@ It is a prototype tried on boards made by hand: the paths are on one layer at a 
 * JSON, the same two lists with the codes (`phoenix-check/1`);
 * `--sarif`, a JSON layout like SARIF named `phoenix-drc/1`: `rules` (the codes that appear, with name and title), and `results` with `ruleId`, `level` (`note`, `warning` or `error`), `kind` (`fail` for a proven finding, `review` for an inconclusive one), `message`, `location` (the name and `at_nm`) and `properties` (`measured_nm`, `limit_nm`, `detail`). It is not the OASIS SARIF and no SARIF reader has been tried on it.
 
-Exit code: 0 when nothing is proven wrong, 1 when a finding of level `error` is proven, 2 when the input is unusable.
+Exit code: 0 when nothing is proven wrong, 1 when a finding of level `error` is proven or the input could not be used, 2 for wrong use.
 
 ### Tables by category
 
-`--csv FILE` and `--html FILE` (of `phoenix check` and `phoenix connectivity`, with any of the forms above) also write the report for people who sort it in a spreadsheet or read it in a browser. Each writes a new file: a file that exists is never replaced, two outputs may not share a name, and nothing is written when one of them is refused (exit code 2).
+`--csv FILE` and `--html FILE` (of `phoenix check` and `phoenix connectivity`, with any of the forms above) also write the report for people who sort it in a spreadsheet or read it in a browser. Each writes a new file: a file that exists is never replaced, two outputs may not share a name, and nothing is written when one of them is refused (exit code 1).
 
 * The CSV header is `list,category,severity,code,title,location,x_nm,y_nm,measured_nm,limit_nm,detail`. One row per finding, the proven ones first (`list` is `confirmed` or `inconclusive`). `category`, `severity` and `list` keep their English keys in every language so a script can read them; only `title` is in the language of `--lang`. A text cell that a spreadsheet would run as a formula gets a quote mark in front, and a cell with a comma, a quote or a line break is quoted.
 * The HTML page has no script and no outside file and escapes every text that comes from the board. It starts with a summary of the proven and inconclusive findings of each category, then a table for each category that has findings. The headings are in the language of `--lang`.

@@ -23,12 +23,12 @@ panel 60.0 mm by 20.0 mm, 2 x 1 boards
 ~ written
 ```
 
-3. 绝不会向已存在的文件夹写入：第二次运行会被拒绝，代码为 `PHOENIX-PANEL-008`，退出码为 2。
+3. 绝不会向已存在的文件夹写入：第二次运行会被拒绝，代码为 `PHOENIX-PANEL-008`，退出码为 1。
 
 ```console
 # test
 $ phoenix panel --config examples/tutorials/panel.cfg --out build/panel examples/tutorials/kicad/demo.kicad_pcb
-# exit 2
+# exit 1
 ~~ PHOENIX-PANEL-008
 ```
 

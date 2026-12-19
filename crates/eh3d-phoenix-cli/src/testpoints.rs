@@ -8,9 +8,9 @@
 //! point reaches and the test points that are too small, too close to each other or too close to
 //! the edge of the board.
 //!
-//! Exit codes: 0 done, 1 a finding of the report is an error, 2 the arguments or the input are
-//! unusable. Nothing is written unless `--out` names a new file: the report goes to the output stream,
-//! and an existing file is never replaced.
+//! Exit codes: 0 done, 1 a finding of the report is an error, 1 too when the input could not be
+//! used, 2 wrong use. Nothing is written unless `--out` names a new file: the report goes to the
+//! output stream, and an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -117,7 +117,7 @@ fn write_new(path: &str, text: &str) -> Result<(), TestPointError> {
 
 fn fail(err: &mut dyn Write, error: &TestPointError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn testpoints(options: &Options, out: &mut dyn Write) -> Result<i32, TestPointError> {

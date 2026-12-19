@@ -126,7 +126,7 @@ fn the_fill_is_written_to_a_new_file_and_never_over_an_old_one() {
     let text = fs::read_to_string(fill).unwrap();
     assert!(text.contains("phoenix-zone-fill/1"), "{text}");
     let (again, _, err) = command(&["zones", "fill", "--config", &config, "--out", fill, &path]);
-    assert_eq!(again, 2);
+    assert_eq!(again, 1);
     assert!(err.contains("PHOENIX-ZONE-016"), "{err}");
     assert_eq!(fs::read_to_string(fill).unwrap(), text);
 }
@@ -205,10 +205,10 @@ fn bad_arguments_and_bad_input_exit_with_two() {
     assert_eq!(command(&["zones", "fill", "--fill", "x", &path]).0, 2);
     assert_eq!(command(&["zones", "check", "--out", "x", &path]).0, 2);
     let missing = dir.path().join("none.json");
-    assert_eq!(command(&["zones", "fill", missing.to_str().unwrap()]).0, 2);
+    assert_eq!(command(&["zones", "fill", missing.to_str().unwrap()]).0, 1);
     let bad = write_text(dir.path(), "bad.cfg", "colour = red\n");
     let (code, _, err) = command(&["zones", "fill", "--config", &bad, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ZONE-001"), "{err}");
 }
 
@@ -279,7 +279,7 @@ fn the_report_is_written_to_a_new_file_only() {
     let text = fs::read_to_string(target).unwrap();
     assert!(text.contains("\"total_nm\": 10600000"), "{text}");
     let (again, _, err) = command(&["lengths", "--out", target, &path]);
-    assert_eq!(again, 2);
+    assert_eq!(again, 1);
     assert!(err.contains("PHOENIX-LEN-015"), "{err}");
     let (json_code, json_out, _) = command(&["lengths", "--json", &path]);
     assert_eq!(json_code, 0);
@@ -296,10 +296,10 @@ fn bad_arguments_of_lengths_exit_with_two() {
     assert_eq!(command(&["lengths", "--groups"]).0, 2);
     let bad = write_text(dir.path(), "bad.json", "{}");
     let (code, _, err) = command(&["lengths", "--groups", &bad, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LEN-002"), "{err}");
     let missing = dir.path().join("none.json");
-    assert_eq!(command(&["lengths", missing.to_str().unwrap()]).0, 2);
+    assert_eq!(command(&["lengths", missing.to_str().unwrap()]).0, 1);
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn the_lengths_are_written_as_a_csv_table_to_a_new_file_only() {
     assert_eq!(&d1[..3], ["D1", "10600000", "10600000"]);
     // a file that exists is never replaced, and both outputs may not be the same file
     let (again, _, _) = command(&["lengths", "--csv", target, &path]);
-    assert_eq!(again, 2);
+    assert_eq!(again, 1);
     assert_eq!(fs::read_to_string(target).unwrap(), text);
     let json = dir.path().join("same.out");
     let json = json.to_str().unwrap();

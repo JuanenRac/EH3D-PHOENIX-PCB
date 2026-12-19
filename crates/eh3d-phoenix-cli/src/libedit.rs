@@ -11,8 +11,8 @@
 //! A binary library of EAGLE versions 3 to 5 is read too, with the report of what was not read as
 //! it is; it is never written, so `--out` gives an XML library.
 //!
-//! Exit codes: 0 done and the check of the library finds no error, 1 done and it finds an error,
-//! 2 the arguments, the input, an operation or the output are unusable.
+//! Exit codes: 0 done and the check of the library finds no error, 1 done and it finds an error, 1
+//! too when the input, an operation or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -52,7 +52,7 @@ phoenix libedit --compare NEW.lbr [--config FILE] [--json] [--lang xx] <old libr
              the master candidate; they are never applied by this command
   --config   the settings (config/libedit.cfg shows every key)
   --json     print the report as JSON. --lang xx writes the check in en, es, de, fr, it, ja, zh or
-             pt. Exit code: 0 no error found, 1 the check finds an error, 2 unusable input
+             pt. Exit code: 0 no error found, 1 the check finds an error or unusable input, 2 wrong use
 ";
 
 pub(crate) const FOOTPRINT_USAGE: &str = "\
@@ -341,7 +341,7 @@ pub(crate) fn libedit_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(code) => code,
         Err((e, lang)) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }
@@ -434,7 +434,14 @@ fn footprint_inner(
         Some(path) => FootprintConfig::parse(&read_small(path).map_err(fail)?).map_err(fail)?,
         None => FootprintConfig::builtin(),
     };
-    let made = generate(family, &options.params, &cfg).map_err(fail)?;
+    // the parameters are those of the command line: one that does not make sense is wrong use
+    let made = generate(family, &options.params, &cfg).map_err(|e| {
+        fail(if e.code == eh3d_phoenix_libedit::codes::PARAM_INVALID {
+            crate::exit::misused(e)
+        } else {
+            e
+        })
+    })?;
     let settings = LibSettings::default();
     let mut library = match &options.into {
         Some(path) => {
@@ -535,7 +542,7 @@ pub(crate) fn footprint_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         Ok(code) => code,
         Err((e, lang)) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }

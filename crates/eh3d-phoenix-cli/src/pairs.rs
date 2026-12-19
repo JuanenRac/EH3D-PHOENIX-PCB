@@ -8,8 +8,8 @@
 //! uncoupled stretch, the lengths, the vias, the width and, with a stack-up, the impedance). It is
 //! a dry run: nothing is ever written.
 //!
-//! Exit codes: 0 no error is proven, 1 a check of a pair is proven broken, 2 the arguments or the
-//! input are unusable.
+//! Exit codes: 0 no error is proven, 1 a check of a pair is proven broken, 1 too when the input
+//! could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -40,7 +40,7 @@ phoenix pairs [--config FILE] [--pairs FILE] [--stackup FILE] [--json] [--lang C
                 the settings file with the same name
   --stackup     a stack-up job file (the file of `phoenix stackup`) for the differential impedance
   --json        print the report as JSON. --lang CODE writes the titles in en, es, de, fr, it, ja,
-                zh or pt. Exit code: 0 no error proven, 1 an error is proven, 2 unusable input
+                zh or pt. Exit code: 0 no error proven, 1 an error is proven or unusable input, 2 wrong use
 ";
 
 struct Options {
@@ -120,7 +120,7 @@ pub(crate) fn load_pair_config(
 
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
-    2
+    1
 }
 
 /// The command `pairs`.

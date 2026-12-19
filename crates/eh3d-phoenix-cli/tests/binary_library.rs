@@ -67,7 +67,7 @@ fn a_damaged_binary_library_is_refused_with_its_code() {
     let bytes = builder::sample().bytes();
     fs::write(&binary, &bytes[..200]).unwrap();
     let (code, _, err) = call(&["libedit", binary.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEBIN-004"), "{err}");
 }
 

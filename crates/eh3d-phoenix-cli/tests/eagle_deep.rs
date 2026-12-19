@@ -59,7 +59,7 @@ fn eagle_check_reports_the_rewrite_and_what_the_model_would_lose() {
         corpus("nothing.cfg").as_str(),
         file.as_str(),
     ]);
-    assert_eq!(code, 2, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("PHOENIX-EAGLEX-024"), "{err}");
 
     let dir = tempfile::tempdir().unwrap();
@@ -101,7 +101,7 @@ fn eagle_check_reports_the_rewrite_and_what_the_model_would_lose() {
 #[test]
 fn eagle_check_refuses_what_is_not_an_eagle_file_with_a_code() {
     let (code, _, err) = call(&["eagle-check", corpus("not_eagle.brd").as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-021"), "{err}");
     let (code, _, err) = call(&["eagle-check", "--nothing", corpus("not_eagle.brd").as_str()]);
     assert_eq!(code, 2);
@@ -128,7 +128,7 @@ fn eagle_check_reads_a_binary_library_and_says_what_it_did_not_read() {
     let broken = folder.path().join("cut.lbr");
     std::fs::write(&broken, damaged).unwrap();
     let (code, _, err) = call(&["eagle-check", broken.to_str().unwrap()]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn a_design_rule_file_becomes_a_rule_file_and_back() {
         target.as_str(),
         rules.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
     assert_eq!(std::fs::read_to_string(target.as_str()).unwrap(), text);
 }
@@ -257,7 +257,7 @@ fn a_cam_job_is_run_on_a_board_and_a_section_of_several_layers_is_one_file() {
     assert!(!Path::new(&target).join("two_resistors.plt").exists());
     // a folder that exists is never written into, and the board and the folder are needed
     let (again, _, err) = call(&args);
-    assert_eq!(again, 2, "{err}");
+    assert_eq!(again, 1, "{err}");
     let (missing, _, _) = call(&[
         "eagle-convert",
         "cam-run",
@@ -304,7 +304,7 @@ fn the_layers_and_the_variants_are_listed() {
         "NOPE",
         corpus("variants_board.brd").as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-011"), "{err}");
     let (code, _, err) = call(&["eagle-convert", "nothing", "x"]);
     assert_eq!(code, 2);
@@ -340,7 +340,7 @@ fn check_takes_the_limits_from_an_eagle_design_rule_file() {
     assert!(err.contains("not both"), "{err}");
     let bad = temp(dir.path(), "bad.dru", "msWidth\n");
     let (code, _, err) = call(&["check", "--rules-dru", bad.as_str(), board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-001"), "{err}");
     let (code, _, err) = call(&[
         "connectivity",
@@ -368,7 +368,7 @@ fn the_bill_and_the_placement_follow_a_variant() {
     assert!(!lite.contains("R1"), "{lite}");
     assert!(lite.contains("R2"), "{lite}");
     let (code, _, err) = call(&["bom", "--variant", "NOPE", board.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-011"), "{err}");
     let (code, _, err) = call(&["bom", "--variant-file", board.as_str(), board.as_str()]);
     assert_eq!(code, 2);
@@ -402,7 +402,7 @@ fn a_project_file_and_a_design_block_are_reported() {
     );
     let bad = temp(dir.path(), "bad.epf", "[Globals]\nA=1\n");
     let (code, _, err) = call(&["eagle-convert", "project", bad.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-025"), "{err}");
 
     let block = temp(dir.path(), "b.dbl", DESIGN_BLOCK);
@@ -448,11 +448,11 @@ fn a_design_block_is_written_as_ordinary_files_that_are_never_replaced() {
         base.as_str(),
         block.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
     let notblock = temp(dir.path(), "n.dbl", "<eagle><drawing/></eagle>");
     let (code, _, err) = call(&["eagle-convert", "design-block", notblock.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-026"), "{err}");
 }
 
@@ -507,7 +507,7 @@ fn a_relink_replaces_the_footprints_and_keeps_the_parts_and_the_nets() {
         target.as_str(),
         board.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEX-023"), "{err}");
 }
 
@@ -530,7 +530,7 @@ fn a_relink_that_breaks_a_rule_writes_nothing() {
         target.as_str(),
         board.as_str(),
     ]);
-    assert_eq!(code, 2, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("PHOENIX-EAGLEX-028"), "{err}");
     assert!(out.contains("nothing was written"), "{out}");
     assert!(!Path::new(&target).exists());

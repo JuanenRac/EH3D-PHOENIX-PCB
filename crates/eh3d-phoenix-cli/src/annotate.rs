@@ -11,7 +11,7 @@
 //! it to a NEW file: neither an input file nor a file that already exists is ever written.
 //!
 //! Exit codes: 0 nothing to apply and nothing that clashes, or the copy was written; 1 a dry run
-//! found changes to apply or conflicts; 2 the arguments or the input are unusable.
+//! found changes to apply or conflicts, or an input or an output could not be used; 2 wrong use.
 
 use std::io::Write;
 
@@ -99,9 +99,15 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
     Ok(options)
 }
 
-fn fail(err: &mut dyn Write, message: &str) -> i32 {
+/// The command line was used wrongly: exit code 2.
+fn misuse(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
     2
+}
+
+fn fail(err: &mut dyn Write, message: &str) -> i32 {
+    let _ = writeln!(err, "error: {message}");
+    1
 }
 
 /// Writes a file that must not exist yet.
@@ -130,16 +136,16 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
         return 2;
     };
     if options.apply && (options.out.is_none() || options.confirm.is_none()) {
-        return fail(
+        return misuse(
             err,
             "--apply needs --out FILE and --confirm CODE: run without --apply first and read the plan; the code is printed with it",
         );
     }
     if !options.apply && (options.out.is_some() || options.board_out.is_some()) {
-        return fail(err, "--out and --board-out need --apply");
+        return misuse(err, "--out and --board-out need --apply");
     }
     if options.board_out.is_some() && options.out.is_none() {
-        return fail(err, "--board-out needs --out");
+        return misuse(err, "--board-out needs --out");
     }
     for path in [&options.out, &options.board_out].into_iter().flatten() {
         if same_file(path, schematic_path) || same_file(path, board_path) {
@@ -157,7 +163,7 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
     }
     if let (Some(a), Some(b)) = (&options.out, &options.board_out) {
         if same_file(a, b) {
-            return fail(err, "--out and --board-out are the same file");
+            return misuse(err, "--out and --board-out are the same file");
         }
     }
     let mut settings = match &options.config {
@@ -198,7 +204,7 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
         return i32::from(!plan.is_empty());
     }
     let (Some(confirm), Some(out_path)) = (&options.confirm, &options.out) else {
-        return fail(err, "--apply needs --out FILE and --confirm CODE");
+        return misuse(err, "--apply needs --out FILE and --confirm CODE");
     };
     let mut changed = schematic.clone();
     if let Err(error) = plan.apply_to_schematic(&mut changed, &mut SchematicHistory::new(), confirm)

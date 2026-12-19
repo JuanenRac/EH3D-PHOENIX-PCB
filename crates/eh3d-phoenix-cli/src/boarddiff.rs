@@ -7,9 +7,9 @@
 //! The command `boarddiff`: the comparison of two revisions of a board, listing what the new one
 //! has that the old one has not, what it lost and what it changed.
 //!
-//! Exit codes: 0 the boards do not differ in anything compared, 1 they differ, 2 the arguments or
-//! the input are unusable. Nothing is written unless `--csv` names a new file: the report goes to
-//! the output stream, and an existing file is never replaced.
+//! Exit codes: 0 the boards do not differ in anything compared, 1 they differ or an input or an
+//! output could not be used, 2 wrong use. Nothing is written unless `--csv` names a new file: the
+//! report goes to the output stream, and an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -117,7 +117,7 @@ fn write_new(path: &str, text: &str) -> Result<(), DiffError> {
 
 fn fail(err: &mut dyn Write, error: &DiffError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn boarddiff(options: &Options, out: &mut dyn Write) -> Result<i32, DiffError> {

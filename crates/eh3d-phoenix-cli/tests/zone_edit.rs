@@ -165,7 +165,7 @@ fn an_operation_that_is_refused_stops_the_run_with_its_code() {
     );
     let ops = write_text(dir.path(), "ops.json", &outside);
     let (code, _, err) = command(&["zones", "fill", "--config", &config, "--edit", &ops, &board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BZONE-004"), "{err}");
 }
 
@@ -216,7 +216,7 @@ fn boardedit_keeps_the_zone_data_and_the_poured_board_in_new_files_and_the_expor
         &ops,
         &board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("exists"), "{err}");
     assert_eq!(fs::read(&board).unwrap(), board_bytes());
     // the data goes back in: an editor that starts from it keeps the fill

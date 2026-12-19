@@ -7,11 +7,11 @@
 //! The command `ipc2581`: a board as an IPC-2581 file, and with `--read` an IPC-2581 file read and
 //! reported (see `ipc2581_read`).
 //!
-//! Exit codes: 0 done, 2 the arguments, the input or the output are unusable. Nothing is written
-//! unless `--out` or `--d356` names a file. A file that exists is never replaced unless `--overwrite` is
-//! given; then the new file is made next to it with a name that was free, and moved over the old
-//! one, so a failure leaves the old file as it was. The input board, a link and a folder are
-//! never replaced.
+//! Exit codes: 0 done, 1 the input or the output could not be used, 2 wrong use. Nothing is
+//! written unless `--out` or `--d356` names a file. A file that exists is never replaced unless
+//! `--overwrite` is given; then the new file is made next to it with a name that was free, and
+//! moved over the old one, so a failure leaves the old file as it was. The input board, a link and
+//! a folder are never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -60,7 +60,7 @@ phoenix ipc2581 --read FILE [--to-board FILE] [--config FILE] [--html FILE]
   --to-board FILE
                 with --read: turn the first step with a profile into a board of the design model
                 and write it to a new file (a file that exists is never replaced); what is left
-                out is listed with its code; exit 0 all carried, 1 written but something is left
+                out is listed with its code; exit 0 all carried, 3 written but something is left
                 out, 2 nothing written
   --json        print the summary as JSON
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
@@ -175,7 +175,7 @@ fn load_settings(path: Option<&str>) -> Result<Ipc2581Settings, Ipc2581Error> {
 
 fn fail(err: &mut dyn Write, error: &Ipc2581Error, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Creates a file that must not exist and writes the text into it.

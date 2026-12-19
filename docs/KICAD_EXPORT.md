@@ -43,10 +43,10 @@ phoenix kicad-export [--settings FILE] [--lang xx] [--json] [--board FILE] [--ou
 * The input is a JSON file of the design model, an EAGLE file or a KiCad file. `placa`, `esquema` and `biblioteca` are accepted for `board`, `schematic` and `library`.
 * `library` takes a board (one `.kicad_mod` for each footprint) or a schematic (one `.kicad_sym`).
 * `--board` gives the footprints a schematic refers to, so that the part gets `Library:Name` in its footprint field.
-* A dry run unless `--out` is given: the files and the report are printed and nothing is written. `--out` is a folder, or the file itself when there is exactly one file of that kind to write. The input is never overwritten and neither is a file that exists (`PHOENIX-KICADX-005`, exit code 2); the files are created with the rule that they must not exist.
+* A dry run unless `--out` is given: the files and the report are printed and nothing is written. `--out` is a folder, or the file itself when there is exactly one file of that kind to write. The input is never overwritten and neither is a file that exists (`PHOENIX-KICADX-005`, exit code 1); the files are created with the rule that they must not exist.
 * `--lang` writes the titles of the findings in en, es, de, fr, it, ja, zh or pt; `--json` prints the report as JSON.
 
-Exit codes: 0 done, 1 a file does not read back the same, 2 the arguments, the input or the output are unusable.
+Exit codes: 0 done, 1 a file does not read back the same or the input or the output could not be used, 2 wrong use.
 
 ## Findings
 

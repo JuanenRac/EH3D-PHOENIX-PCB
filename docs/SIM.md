@@ -91,7 +91,7 @@ phoenix sim [--config FILE] [--lang xx] --check-filter FAMILY ORDER BAND F1 [F2]
 * The analysis is `--op`, `--dc SRC START STOP STEP`, `--ac KIND N F1 F2`, `--tran STEP STOP [--uic] [--adaptive] [--method be|trap]` or `--netlist` (prints the netlist and stops); without one, the first `.op`, `.dc`, `.ac` or `.tran` line of the netlist is run.
 * `--model FILE` reads a file of `.model` and `.subckt` lines before the netlist; the file is only read.
 * Numbers take the suffixes of SPICE (`1k`, `10meg`, `4.7u`).
-* Exit code 0 when done, 1 when `--check-filter` finds a difference above the tolerances, 2 when the arguments, the settings, the input or the circuit are unusable.
+* Exit code 0 when done, 1 when `--check-filter` finds a difference above the tolerances, 1 too when the settings, the input or the circuit are unusable, 2 for wrong use.
 
 ## Settings and codes
 

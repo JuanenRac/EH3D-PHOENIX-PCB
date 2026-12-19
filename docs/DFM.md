@@ -89,7 +89,7 @@ Every finding is an error and makes the exit code 1, except `PHOENIX-DFM-006`, w
 * the codes that only some of the profiles find, with the profiles that do;
 * the profiles with the fewest errors.
 
-With `--json` the same is written as `phoenix-dfm-compare/1`: `any_passes`, `profiles` (`name`, `verified`, `passes`, `errors`, `warnings`, `information`, `inconclusive`), `codes` (each with its `counts` by profile), `only_on_some` and `fewest_errors`. The same board and profiles give the same bytes. The exit code is 0 when at least one profile accepts the board, 1 when none does and 2 when the input is unusable. It cannot be given with `--rules`, `--rules-dru`, `--dfm`, `--dfm-profile`, `--advanced`, `--sarif`, `--csv` or `--html`, and it belongs to `check`, not to `connectivity`.
+With `--json` the same is written as `phoenix-dfm-compare/1`: `any_passes`, `profiles` (`name`, `verified`, `passes`, `errors`, `warnings`, `information`, `inconclusive`), `codes` (each with its `counts` by profile), `only_on_some` and `fewest_errors`. The same board and profiles give the same bytes. The exit code is 0 when at least one profile accepts the board, 1 when none does or the input could not be used, and 2 for wrong use. It cannot be given with `--rules`, `--rules-dru`, `--dfm`, `--dfm-profile`, `--advanced`, `--sarif`, `--csv` or `--html`, and it belongs to `check`, not to `connectivity`.
 
 It compares figures, not makers: a profile that is not verified (`verified = false`, as the profiles that come with the program are) gives what its file says and not what the maker builds, so the comparison is no recommendation of a maker and no price. The library is `compare_profiles` of `eh3d-phoenix-rules`, which reads reports that were made already.
 

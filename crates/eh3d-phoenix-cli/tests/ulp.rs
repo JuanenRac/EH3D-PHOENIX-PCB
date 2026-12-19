@@ -205,7 +205,10 @@ fn a_mistake_in_the_arguments_or_the_files_exits_with_two() {
         vec!["ulp", "check", missing],
     ] {
         let (code, out, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}: {out}{err}");
+        let unread = [bad_cfg.as_str(), bad_list.as_str(), missing]
+            .iter()
+            .any(|f| args.contains(f));
+        assert_eq!(code, if unread { 1 } else { 2 }, "{args:?}: {out}{err}");
         assert!(err.contains("error: PHOENIX-ULP-"), "{args:?}: {err}");
     }
 }
@@ -216,7 +219,7 @@ fn a_program_that_is_too_large_is_refused_before_it_is_read() {
     let cfg = write(dir.path(), "ulp.cfg", "max_source_bytes = 20\n");
     let big = write(dir.path(), "big.ulp", GOOD);
     let (code, _, err) = command(&["ulp", "check", "--config", &cfg, &big]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ULP-004"), "{err}");
 }
 
@@ -303,7 +306,7 @@ fn a_run_whose_output_is_not_the_expected_one_exits_with_two() {
     let program = example("math_table.ulp");
     let wrong = write(dir.path(), "wrong.expected", "other text\n");
     let (code, out, err) = command(&["ulp", "run", "--expect", &wrong, &program]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(out.contains("gcd(84, 36) = 12"), "{out}");
     assert!(err.contains("PHOENIX-ULP-041"), "{err}");
     // a file with the line ends of Windows is the same text
@@ -325,7 +328,7 @@ fn a_program_that_ends_with_a_number_other_than_zero_exits_with_two() {
         "printf(\"checked\\n\");\nif (1 + 1 == 2) exit(3);\nprintf(\"not here\\n\");\n",
     );
     let (code, out, err) = command(&["ulp", "run", &fails]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert_eq!(out, "checked\n");
     assert!(err.contains("exit code 3"), "{err}");
     let fine = write(
@@ -379,7 +382,12 @@ fn a_program_that_cannot_run_exits_with_one_and_prints_nothing() {
         ),
     ] {
         let (code, out, err) = command(&args);
-        assert_eq!(code, 1, "{args:?}: {out}{err}");
+        let wanted = if code_in_message == "PHOENIX-ULP-002" {
+            2
+        } else {
+            1
+        };
+        assert_eq!(code, wanted, "{args:?}: {out}{err}");
         assert!(out.is_empty(), "{args:?} printed {out:?}");
         assert!(err.contains(code_in_message), "{args:?}: {err}");
     }
@@ -531,7 +539,7 @@ fn a_run_writes_only_into_the_folder_it_is_given_and_takes_arguments_and_a_clock
     );
     // a bad time is refused before the run
     let (code, _, _) = command(&["ulp", "run", "--time", "soon", &program]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 2);
     // outside the folder: refused
     let escape = write(
         dir.path(),

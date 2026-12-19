@@ -223,7 +223,7 @@ fn check_takes_the_limits_from_the_design_rules_of_the_board() {
     let text = write_board(&board()).text;
     let plain = f.write("plain.brd", &text);
     let (code, _, err) = call(&["check", plain.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("design rules") && err.contains("--rules"),
         "{err}"
@@ -263,17 +263,17 @@ fn bad_arguments_and_bad_files_exit_2() {
         rules.as_str(),
         missing.to_str().unwrap(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("cannot read"));
     let broken = f.write("broken.brd", "not xml");
     assert_eq!(
         call(&["check", "--rules", rules.as_str(), broken.as_str()]).0,
-        2
+        1
     );
     let bad_rules = f.write("bad.json", "{}");
     assert_eq!(
         call(&["check", "--rules", bad_rules.as_str(), brd.as_str()]).0,
-        2
+        1
     );
 }
 
@@ -354,7 +354,7 @@ fn check_writes_the_findings_as_csv_and_html_and_never_replaces_a_file() {
         csv_name,
         brd.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("never replaced"), "{err}");
     assert_eq!(std::fs::read_to_string(&csv).unwrap(), table);
     // the same name for both outputs is refused before anything is written
@@ -413,7 +413,7 @@ fn check_against_a_capability_profile_judges_the_limits_and_the_layers() {
     // a profile with a bad line is refused with its line
     let bad = f.write("bad.cfg", "\nmax_holes = many\n");
     let (code, _, err) = call(&["check", "--dfm", bad.as_str(), brd.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("line 2"), "{err}");
 }
 
@@ -550,7 +550,7 @@ fn dfm_compare_takes_the_profiles_that_come_with_the_program() {
     assert_eq!(code, 2);
     assert!(err.contains("from 2 to 8 profiles"), "{err}");
     let (code, _, err) = call(&["check", "--dfm-compare", "jlcpcb,JLCPCB.cfg", brd.as_str()]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     let (code, _, err) = call(&["check", "--dfm-compare", "pcbway,pcbway", brd.as_str()]);
     assert_eq!(code, 2);
     assert!(err.contains("is given twice"), "{err}");

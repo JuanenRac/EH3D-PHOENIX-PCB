@@ -16,7 +16,7 @@ phoenix si <crosstalk|reflect|eye|check> [--stackup FILE] [--net NAME] [--config
 * `eye`: a simplified eye diagram of each net: height, width and jitter.
 * `check`: all of them, the return path of the tracks and the stubs of the vias. The exit code is 1 when a finding is an error.
 
-`--stackup` takes a stack-up job file (the file of `phoenix stackup`, with the materials of the layers); without it the defaults of `config/si.cfg` stand in for the line and the report says so. `--net` limits the report to one net: it is the aggressor in `crosstalk` and the line in `reflect` and `eye`. The command is a dry run: nothing is written unless `--out` names a new file for the JSON report, and an existing file is never replaced. Exit codes: 0 done, 1 an error finding, 2 the arguments or the input are unusable. The text of the messages is in eight languages (`--lang`); the report is the same every time.
+`--stackup` takes a stack-up job file (the file of `phoenix stackup`, with the materials of the layers); without it the defaults of `config/si.cfg` stand in for the line and the report says so. `--net` limits the report to one net: it is the aggressor in `crosstalk` and the line in `reflect` and `eye`. The command is a dry run: nothing is written unless `--out` names a new file for the JSON report, and an existing file is never replaced. Exit codes: 0 done, 1 an error finding or an input that could not be used, 2 wrong use. The text of the messages is in eight languages (`--lang`); the report is the same every time.
 
 ## What comes from where
 

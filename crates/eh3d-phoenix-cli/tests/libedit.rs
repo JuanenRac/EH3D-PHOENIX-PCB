@@ -125,7 +125,7 @@ fn operations_make_a_new_library_with_a_copy_of_the_original() {
     assert_eq!(backups.len(), 1);
     // a second run does not replace the file that exists
     let (code, _, err) = call(&["libedit", "--apply", &ops, "--out", &out_path, &library]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LIB-025"), "{err}");
 }
 
@@ -183,7 +183,7 @@ fn copies_and_moves_of_several_items_make_a_library_that_reads_back() {
 fn the_input_is_never_written_over() {
     let (_dir, library) = setup();
     let (code, _, err) = call(&["libedit", "--out", &library, &library]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LIB-025"), "{err}");
     assert_eq!(fs::read_to_string(&library).unwrap(), LIBRARY);
 }
@@ -199,7 +199,7 @@ fn an_operation_that_is_refused_names_its_number_and_changes_nothing() {
     .unwrap();
     let out_path = path_of(dir.path(), "out.lbr");
     let (code, _, err) = call(&["libedit", "--apply", &ops, "--out", &out_path, &library]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("operation 2"), "{err}");
     assert!(err.contains("PHOENIX-LIB-022"), "{err}");
     assert!(!Path::new(&out_path).exists());
@@ -277,7 +277,12 @@ fn bad_arguments_and_files_exit_2() {
         vec!["libedit", &library, &library],
     ] {
         let (code, _, err) = call(&list);
-        assert_eq!(code, 2, "{list:?}: {err}");
+        let wanted = if list.contains(&"/no/such/file.lbr") {
+            1
+        } else {
+            2
+        };
+        assert_eq!(code, wanted, "{list:?}: {err}");
         assert!(err.contains("PHOENIX-LIB-0"), "{list:?}: {err}");
     }
     let board = path_of(dir.path(), "board.brd");
@@ -287,7 +292,7 @@ fn bad_arguments_and_files_exit_2() {
     )
     .unwrap();
     let (code, _, err) = call(&["libedit", &board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LIB-020"), "{err}");
 }
 
@@ -323,7 +328,7 @@ fn a_footprint_is_made_from_parameters_and_written_only_on_request() {
         "--out",
         &second,
     ]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(err.contains("PHOENIX-LIB-022"), "{err}");
     let (code, _, err) = call(&[
         "footprint",
@@ -348,7 +353,7 @@ fn a_footprint_is_made_from_parameters_and_written_only_on_request() {
         "--out",
         &second,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LIB-025"), "{err}");
 }
 
@@ -479,7 +484,7 @@ fn the_tolerance_of_the_settings_hides_a_small_shift_and_the_json_has_a_format()
         &path_of(dir.path(), "no.cfg"),
         &library,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-LIB-020"), "{err}");
 }
 
@@ -517,7 +522,12 @@ fn a_comparison_takes_no_edit_and_both_libraries() {
         vec!["libedit", "--compare", "/no/such/file.lbr", &library],
     ] {
         let (code, out, err) = call(&list);
-        assert_eq!((code, out.as_str()), (2, ""), "{list:?}");
+        let wanted = if list.contains(&"/no/such/file.lbr") {
+            1
+        } else {
+            2
+        };
+        assert_eq!((code, out.as_str()), (wanted, ""), "{list:?}");
         assert!(err.contains("PHOENIX-LIB-0"), "{list:?}: {err}");
     }
     assert!(!Path::new(&out_file).exists());

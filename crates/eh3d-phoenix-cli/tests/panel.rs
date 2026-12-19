@@ -172,10 +172,10 @@ fn out_writes_the_layers_of_every_copy_to_a_new_folder() {
     assert_eq!(top.matches("D03*").count(), 4 + 3, "{top}");
     // a folder that exists is never written into, and the board is never written
     let (code, _, err) = call(&["panel", "--out", name, json.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PANEL-008"), "{err}");
     let (code, _, err) = call(&["panel", "--lang", "es", "--out", name, json.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("El fichero de salida no está permitido"),
         "{err}"
@@ -259,7 +259,7 @@ fn a_v_score_line_too_close_to_copper_is_refused() {
     );
     let near = f.write("near.json", &with_via.to_bytes().unwrap());
     let (code, _, err) = call(&["panel", "--config", cfg.as_str(), near.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PANEL-015"), "{err}");
     // a clearance of 0 turns the check off
     let off = f.write(
@@ -293,7 +293,8 @@ fn arguments_and_boards_that_cannot_be_used_exit_2() {
         vec!["panel", "/nonexistent/board.json"],
     ] {
         let (code, out, err) = call(&args);
-        assert_eq!(code, 2, "{args:?}");
+        let unread = args.iter().any(|a| a.starts_with("/nonexistent"));
+        assert_eq!(code, if unread { 1 } else { 2 }, "{args:?}");
         assert!(out.is_empty(), "{args:?}");
         assert!(!err.is_empty(), "{args:?}");
     }
@@ -304,7 +305,7 @@ fn arguments_and_boards_that_cannot_be_used_exit_2() {
     );
     let list = format!("{json},{json}");
     let (code, _, err) = call(&["panel", "--config", cfg.as_str(), "--boards", list.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PANEL-014"), "{err}");
 }
 
@@ -471,7 +472,7 @@ fn the_options_of_the_rules_are_refused_by_name() {
         &bad,
         json.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-PANEL-001") && err.contains("unknown key unknown_key"),
         "{err}"

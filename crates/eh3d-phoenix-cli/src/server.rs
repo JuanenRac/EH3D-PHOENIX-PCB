@@ -8,8 +8,9 @@
 //! its plugin `pcb` and the report of the station is read back.
 //!
 //! Exit codes: 0 done (a dry run, or a report whose verdict is a pass), 1 the verdict of the
-//! server is not a pass, 2 the arguments, the input or the link are unusable. Nothing is sent
-//! unless `allow_network` is true in the settings and `--send` is given; nothing is written.
+//! server is not a pass, 1 too when the input or the link could not be used, 2 wrong use. Nothing
+//! is sent unless `allow_network` is true in the settings and `--send` is given; nothing is
+//! written.
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -180,7 +181,7 @@ fn load_settings(path: Option<&str>) -> Result<ServerSettings, ServerError> {
 
 fn fail(err: &mut dyn Write, error: &ServerError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Prints a report and gives the exit code that goes with it.
@@ -221,11 +222,12 @@ fn write_new(path: &str, bytes: &[u8]) -> Result<(), ServerError> {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
                 ServerError::new(OUTPUT_EXISTS, path.to_owned())
             } else {
-                ServerError::new(OPTION_INVALID, format!("{path}: {e}"))
+                crate::exit::not_done(ServerError::new(OPTION_INVALID, format!("{path}: {e}")))
             }
         })?;
-    file.write_all(bytes)
-        .map_err(|e| ServerError::new(OPTION_INVALID, format!("{path}: {e}")))
+    file.write_all(bytes).map_err(|e| {
+        crate::exit::not_done(ServerError::new(OPTION_INVALID, format!("{path}: {e}")))
+    })
 }
 
 /// Reads a file to save, at most `limit` bytes (a larger file is refused).

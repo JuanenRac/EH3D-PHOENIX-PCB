@@ -79,7 +79,7 @@ pub fn run_window(args: &[String], err: &mut dyn Write) -> i32 {
         Ok(settings) => settings,
         Err(message) => {
             report_error(&message, picture_mode, err);
-            return 2;
+            return 1;
         }
     };
     let lang = parsed

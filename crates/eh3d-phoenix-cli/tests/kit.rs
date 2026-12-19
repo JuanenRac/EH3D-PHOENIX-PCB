@@ -160,7 +160,13 @@ fn wrong_arguments_and_unknown_pieces_are_refused() {
         ),
     ] {
         let (exit, out, err) = call(&args);
-        assert_eq!((exit, out.as_str()), (2, ""), "{args:?}: {err}");
+        // a catalogue that cannot be read is work not done, the rest is wrong use
+        let wanted = if code == Some("PHOENIX-KIT-001") {
+            1
+        } else {
+            2
+        };
+        assert_eq!((exit, out.as_str()), (wanted, ""), "{args:?}: {err}");
         if let Some(code) = code {
             assert!(err.contains(code), "{args:?}: {err}");
         }
@@ -200,7 +206,7 @@ fn copy_all_gives_the_same_bytes_and_never_writes_over_a_file() {
         &target,
         "ulp-bom-csv",
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-KIT-005"), "{err}");
     assert_eq!(fs::read_to_string(&changed).unwrap(), "mine");
 }
@@ -233,7 +239,7 @@ fn a_changed_file_or_a_path_outside_the_kit_is_not_copied() {
         &target,
         "rules-default",
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-KIT-004"), "{err}");
     assert!(!out_dir.exists());
     let text = fs::read_to_string(mine.join("manifest.json"))
@@ -241,7 +247,7 @@ fn a_changed_file_or_a_path_outside_the_kit_is_not_copied() {
         .replace("rules/default.rules.json", "../outside.json");
     fs::write(mine.join("manifest.json"), text).unwrap();
     let (code, _, err) = call(&["kit", "list", "--kit", &folder]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-KIT-002"), "{err}");
 }
 

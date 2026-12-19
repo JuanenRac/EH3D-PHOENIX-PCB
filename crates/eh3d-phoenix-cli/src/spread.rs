@@ -10,8 +10,8 @@
 //! within a per cent of a target impedance.
 //!
 //! Exit codes: 0 done (and, when a target is given, the whole box of the tolerances fits), 1 it
-//! does not fit, 2 the arguments, the settings or the geometry are unusable. Nothing is read
-//! except the settings file and nothing is written.
+//! does not fit, 1 too when the settings or the geometry could not be used, 2 wrong use. Nothing
+//! is read except the settings file and nothing is written.
 
 use std::io::Write;
 use std::path::Path;
@@ -467,7 +467,7 @@ pub(crate) fn spread_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
                 let _ = err.write_all(USAGE.as_bytes());
             }
             let _ = writeln!(err, "error: {}", error.message(language));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }
@@ -723,11 +723,11 @@ mod tests {
         assert!(err.contains("--height-um is needed"), "{err}");
         // a tolerance of more than half of the width is refused by the model
         let (code, out, err) = call(&["--tol-width-um", "200"]);
-        assert_eq!((code, out.as_str()), (2, ""));
+        assert_eq!((code, out.as_str()), (1, ""));
         assert!(err.contains("PHOENIX-SPREAD-003"), "{err}");
         // a settings file that does not exist
         let (code, _, err) = call(&["--config", "no-such-file.cfg"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-SPREAD-001"), "{err}");
     }
 

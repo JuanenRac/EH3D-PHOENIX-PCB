@@ -9,8 +9,9 @@
 //! `--out` names a new file, and neither writes over an input file or over a file that exists.
 //!
 //! Exit codes of `ipc`: 0 done and nothing found, 1 the check finds something or the comparison
-//! finds a difference, 2 the arguments, the input or the output are unusable. `libindex` exits
-//! with 0 when it made the index, whatever its report says, and 2 when it could not.
+//! finds a difference, 1 too when the input or the output could not be used, 2 wrong use.
+//! `libindex` exits with 0 when it made the index, whatever its report says, and 2 when it could
+//! not.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -559,8 +560,8 @@ fn padstack_command(o: &Opts, out: &mut dyn Write) -> Result<i32, IpcError> {
     let names: Vec<String> = match (o.positional.is_empty(), o.params.is_empty()) {
         (false, true) => o.positional.clone(),
         (true, false) => {
-            let stack =
-                Padstack::from_pairs(&o.params).map_err(|e| IpcError::new(PADSTACK_INVALID, e))?;
+            let stack = Padstack::from_pairs(&o.params)
+                .map_err(|e| crate::exit::misused(IpcError::new(PADSTACK_INVALID, e)))?;
             vec![stack.name()]
         }
         (true, true) => {
@@ -663,7 +664,7 @@ pub(crate) fn ipc_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
         Ok(code) => code,
         Err((e, lang)) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }
@@ -741,7 +742,7 @@ pub(crate) fn libindex_command(args: &[&str], out: &mut dyn Write, err: &mut dyn
         Ok(code) => code,
         Err((e, lang)) => {
             let _ = writeln!(err, "error: {}", e.message(lang));
-            2
+            crate::exit::of_code(e.code)
         }
     }
 }
@@ -808,7 +809,7 @@ mod tests {
             .unwrap()
             .contains("RESC1608X55N"));
         let (code, _, err) = run(ipc_command, &args);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-IPC-027"), "{err}");
         let lbr = dir.path().join("a.lbr");
         let args = [
@@ -891,12 +892,12 @@ mod tests {
         let (code, out, _) = run(libindex_command, &args);
         assert_eq!(code, 0, "{out}");
         let (code, _, err) = run(libindex_command, &args);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-LIBIDX-027"), "{err}");
         assert_eq!(run(libindex_command, &[]).0, 2);
         assert_eq!(
             run(libindex_command, &["/nonexistent-folder-for-the-test"]).0,
-            2
+            1
         );
     }
 }

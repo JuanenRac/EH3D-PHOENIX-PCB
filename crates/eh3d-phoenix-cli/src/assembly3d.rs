@@ -7,9 +7,9 @@
 //! The command `assembly3d`: the board and its components as a 3D scene made of the models of a
 //! table, with the checks of collisions and height, and a simplified OBJ, glTF and STEP export.
 //!
-//! Exit codes: 0 done, 1 a check found an error (two components collide or one is too tall), 2
-//! the arguments or the input are unusable. Nothing is written unless `--obj`, `--step` or
-//! `--json-file` name a new file; an existing file is never replaced, and none is written when
+//! Exit codes: 0 done, 1 a check found an error (two components collide or one is too tall) or an
+//! input or an output could not be used, 2 wrong use. Nothing is written unless `--obj`, `--step`
+//! or `--json-file` name a new file; an existing file is never replaced, and none is written when
 //! one exists.
 
 use std::fs::OpenOptions;
@@ -164,7 +164,7 @@ pub(crate) fn read_model(
 }
 fn fail(err: &mut dyn Write, error: &AssemblyError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Checks that none of the outputs exists or is named twice, then writes each as a new file.
@@ -177,10 +177,10 @@ fn write_new_files(files: &[(&str, Vec<u8>)]) -> Result<(), AssemblyError> {
             ));
         }
         if files[..i].iter().any(|(other, _)| other == path) {
-            return Err(AssemblyError::new(
+            return Err(crate::exit::misused(AssemblyError::new(
                 OUTPUT_FAILED,
                 format!("{path} is named for two outputs"),
-            ));
+            )));
         }
     }
     for (path, text) in files {

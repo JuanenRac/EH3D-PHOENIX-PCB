@@ -175,7 +175,7 @@ fn the_json_report_of_the_enclosure_and_the_step_solid_with_its_hole() {
     assert_eq!(solid.matches("MANIFOLD_SOLID_BREP('board',").count(), 1);
     // an existing file is never replaced
     let (code, _, err) = call(&["enclosure", &f.board, "--enclosure", &case, "--step", &step]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ENCL-004"), "{err}");
 }
 
@@ -207,7 +207,7 @@ fn an_inner_contour_comes_from_a_drawing_next_to_the_file() {
         "contour = inner.dxf\ncontour_layer = OTHER\nheight_mm = 20\n",
     );
     let (code, _, err) = call(&["enclosure", &f.board, "--enclosure", &missing]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ENCL-014"), "{err}");
 }
 
@@ -224,9 +224,9 @@ fn the_wrong_arguments_of_the_enclosure_command_exit_2() {
     );
     let bad = f.write("bad.cfg", "box = 70x50\n");
     let (code, _, err) = call(&["enclosure", &f.board, "--enclosure", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ENCL-001"), "{err}");
     let (code, _, err) = call(&["enclosure", &f.path("none.json"), "--enclosure", &case]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ENCL-002"), "{err}");
 }

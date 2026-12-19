@@ -7,9 +7,9 @@
 //! The command `thermal`: the temperature rise that the current of each net gives to its tracks and
 //! vias, by the fit of IPC-2221 and by the convection model of EH3D-THERMAL-LAB.
 //!
-//! Exit codes: 0 done, 1 a track or a via is above the limit of the settings, 2 the arguments or
-//! the input are unusable. Nothing is written unless `--out` names a new file; an existing file is
-//! never replaced.
+//! Exit codes: 0 done, 1 a track or a via is above the limit of the settings, 1 too when the input
+//! could not be used, 2 wrong use. Nothing is written unless `--out` names a new file; an existing
+//! file is never replaced.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -587,7 +587,7 @@ pub(crate) fn thermal_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

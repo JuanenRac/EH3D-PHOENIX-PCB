@@ -13,7 +13,7 @@
 //!   session it writes. It is a dry run unless `--execute` is given, and it starts nothing at all
 //!   while `enabled = false` in the settings of the autorouter.
 //!
-//! Exit codes: 0 done, 2 the arguments, the input, the session or the rules refuse it. The input
+//! Exit codes: 0 done, 1 the input, the session or the rules refuse it, 2 wrong use. The input
 //! board is never overwritten: every output is written only to a file that does not exist yet.
 
 use std::io::Write;
@@ -113,7 +113,7 @@ fn parse_options(args: &[&str]) -> Result<Options, RouteError> {
 
 fn fail(err: &mut dyn Write, error: &RouteError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn json_text(text: &str) -> String {

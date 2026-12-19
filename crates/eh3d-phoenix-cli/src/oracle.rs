@@ -8,9 +8,9 @@
 //! list them.
 //!
 //! Exit codes: 0 every case that can run is inside its tolerance (pending cases are listed and do
-//! not count), 1 a case is outside its tolerance or failed, 2 the arguments or the input are
-//! unusable. The command starts no other program and writes nothing unless `--out` names a new
-//! file; an existing file is never replaced.
+//! not count), 1 a case is outside its tolerance or failed, 1 too when the input could not be
+//! used, 2 wrong use. The command starts no other program and writes nothing unless `--out` names
+//! a new file; an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -151,7 +151,7 @@ pub(crate) fn oracle_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

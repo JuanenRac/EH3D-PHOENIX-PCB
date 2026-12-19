@@ -7,8 +7,8 @@
 //! The command `zones`: `zones fill` fills the copper zones of a board and `zones check` measures
 //! a fill against the board and the rules.
 //!
-//! Exit codes: 0 done, 1 a rule is proven broken (`check`) or a zone could not be filled
-//! (`fill`), 2 the arguments or the input are unusable. The input is never overwritten: the file
+//! Exit codes: 0 done, 1 a rule is proven broken (`check`) or a zone could not be filled (`fill`),
+//! 1 too when the input could not be used, 2 wrong use. The input is never overwritten: the file
 //! of filled zones is written only to `--out`, and only if that file does not exist yet.
 
 use std::fs::OpenOptions;
@@ -240,7 +240,7 @@ fn try_edit(
 
 fn fail(err: &mut dyn Write, error: &ZoneError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Writes a new file. An existing file is never replaced.

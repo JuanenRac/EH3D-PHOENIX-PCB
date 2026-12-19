@@ -8,9 +8,9 @@
 //! track between two elements of a net, made by the router and checked by the rules.
 //!
 //! Exit codes: 0 done (for `route`, the track reaches the second element), 1 the track stopped in
-//! front of an obstacle, 2 the arguments, the input or the route are unusable. The input board is
-//! never overwritten: the board with the new track is written only to `--out`, and only if that
-//! file does not exist yet.
+//! front of an obstacle, 1 too when the input or the route could not be used, 2 wrong use. The
+//! input board is never overwritten: the board with the new track is written only to `--out`, and
+//! only if that file does not exist yet.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -184,7 +184,7 @@ pub(crate) fn load_board(path: &str) -> Result<Board, RouteError> {
 
 fn fail(err: &mut dyn Write, error: &RouteError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 pub(crate) fn ratsnest_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -299,7 +299,18 @@ pub(crate) fn route_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
     };
     let (mut board, plan) = match run() {
         Ok(done) => done,
-        Err(error) => return fail(err, &error, lang),
+        Err(error) => {
+            // a layer named on the command line that cannot be used is wrong use; the same
+            // code without --layer comes from the pads of the board
+            let error = if options.layer.is_some()
+                && error.code == eh3d_phoenix_route::codes::LAYER_UNUSABLE
+            {
+                crate::exit::misused(error)
+            } else {
+                error
+            };
+            return fail(err, &error, lang);
+        }
     };
     if options.out.is_none() {
         let _ = writeln!(err, "note: dry run, nothing is written (give --out FILE)");

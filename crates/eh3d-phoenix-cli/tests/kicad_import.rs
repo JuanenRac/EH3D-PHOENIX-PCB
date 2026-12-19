@@ -255,7 +255,7 @@ fn a_single_file_writes_its_model_and_never_over_an_existing_file() {
     let first = std::fs::read(out).unwrap();
     // a second run is refused: the file exists
     let (code, text, err) = call(&["kicad-import", "--out", out, board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(text.is_empty());
     assert!(err.contains("exists"), "{err}");
     assert!(
@@ -282,7 +282,7 @@ fn an_output_that_is_not_json_or_is_an_input_is_refused_before_anything_is_read(
     let board = dir.path().join("demo.kicad_pcb");
     let board = board.to_str().unwrap();
     let (code, _, err) = call(&["kicad-import", "--out", board, board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("only a .json file"), "{err}");
     let settings = write(&dir, "limits.json", "# nothing\n");
     let (code, _, err) = call(&[
@@ -293,7 +293,7 @@ fn an_output_that_is_not_json_or_is_an_input_is_refused_before_anything_is_read(
         &settings,
         board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("is an input file"), "{err}");
     assert_eq!(std::fs::read_to_string(&settings).unwrap(), "# nothing\n");
     assert_eq!(
@@ -379,7 +379,10 @@ fn usage_errors_exit_2() {
         vec!["kicad-import", empty_path.as_str()],
     ] {
         let (code, out, err) = call(&list);
-        assert_eq!(code, 2, "{list:?}");
+        let refused = [missing.as_str(), other.as_str(), empty_path.as_str()]
+            .iter()
+            .any(|f| list.contains(f));
+        assert_eq!(code, if refused { 1 } else { 2 }, "{list:?}");
         assert!(out.is_empty(), "{list:?}");
         assert!(err.contains("error:"), "{list:?}: {err}");
     }
@@ -388,13 +391,13 @@ fn usage_errors_exit_2() {
 #[test]
 fn a_file_of_an_older_kicad_format_is_refused_by_its_extension_or_by_its_content() {
     let dir = tempfile::tempdir().unwrap();
-    // by the extension: nothing is read, the command stops with the usage exit code
+    // by the extension: nothing is read, the file is refused
     for name in [
         "old.sch", "old.lib", "old.mod", "old.pro", "old.net", "old.cmp",
     ] {
         let path = write(&dir, name, "anything");
         let (code, out, err) = call(&["kicad-import", &path]);
-        assert_eq!(code, 2, "{name}");
+        assert_eq!(code, 1, "{name}");
         assert!(out.is_empty(), "{name}");
         assert!(err.contains("PHOENIX-KICAD-018"), "{name}: {err}");
     }

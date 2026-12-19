@@ -218,7 +218,7 @@ fn export_can_also_write_a_package() {
     let first = std::fs::read(&package).unwrap();
     assert!(first.starts_with(b"PK"));
     // a file that is there is never replaced, so the same call again is refused
-    assert_eq!(call(&args).0, 2);
+    assert_eq!(call(&args).0, 1);
     assert_eq!(std::fs::read(&package).unwrap(), first);
     // the same board in new places gives the very same package
     let again = f.path("again.eh3dproj");
@@ -275,12 +275,12 @@ fn export_reports_what_cannot_be_used_with_its_code_in_the_chosen_language() {
         out_str.as_str(),
         json.as_str(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EXPORT-011"), "{err}");
     // the output folder cannot be a file
     let blocker = f.write("blocker", b"x");
     let (code, _, err) = call(&["export", "--out", blocker.as_str(), json.as_str()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EXPORT-013"), "{err}");
 }
 
@@ -322,7 +322,12 @@ fn export_arguments_and_boards_that_cannot_be_used_exit_2() {
         &["export", "--out", out_str.as_str(), missing.as_str()],
     ] {
         let (code, out, err) = call(list);
-        assert_eq!((code, out.is_empty()), (2, true), "{list:?}");
+        // a file that cannot be read is work not done, the rest is wrong use
+        let unread = [broken.as_str(), missing.as_str()]
+            .iter()
+            .any(|f| list.contains(f));
+        let wanted = if unread { 1 } else { 2 };
+        assert_eq!((code, out.is_empty()), (wanted, true), "{list:?}");
         assert!(!err.is_empty(), "{list:?}");
     }
 }
@@ -401,7 +406,7 @@ fn export_adds_back_drill_files_only_when_asked() {
         other.to_str().unwrap(),
         json.as_str(),
     ]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(!other.exists());
     // without the option nothing of the kind is looked for here
     let plain = f.path("fab_plain");
@@ -452,7 +457,7 @@ fn corpus_reduce_shrinks_a_file_on_which_a_command_fails_and_tells_only_counts()
         fab.to_str().unwrap(),
         "{}",
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     // the words follow the language
     let again = f.path("again.json");
     let (code, out, _) = call(&[

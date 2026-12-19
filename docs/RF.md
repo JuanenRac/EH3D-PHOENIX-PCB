@@ -46,7 +46,7 @@ phoenix rf filter <butterworth|chebyshev|bessel> <order> <lowpass|highpass|bandp
 
 An impedance `Z` is written `50`, `50+j25`, `50-j25` or `j25`, in ohm. `--lang` is one of en, es, de, fr, it, ja, zh, pt and selects the language of the title of an error; the reports are in English. `--eps-eff` gives the physical lengths of stubs and sections on a line of that effective permittivity (take it from `phoenix stackup`).
 
-Exit codes: 0 done, 1 the calculation asked for has no result (no matching network, a frequency outside the file, a limit passed), 2 the arguments or the input are unusable (a file that cannot be read, a number that cannot be read, a settings file that is wrong).
+Exit codes: 0 done, 1 the calculation asked for has no result (no matching network, a frequency outside the file, a limit passed), 1 too when a file cannot be read or a settings file is wrong, 2 wrong use (a number that cannot be read included).
 
 Examples:
 

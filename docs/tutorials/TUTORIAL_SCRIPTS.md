@@ -48,7 +48,7 @@ $ phoenix script run examples/scripts/panelize_matrix.phs --board examples/tutor
 $ phoenix script run examples/scripts/led_matrix.phs --out build/led_board.json --board examples/tutorials/led_board.brd
 ~ written
 $ phoenix script run examples/scripts/led_matrix.phs --out build/led_board.json --board examples/tutorials/led_board.brd
-# exit 2
+# exit 1
 ~~ never replaced
 ```
 

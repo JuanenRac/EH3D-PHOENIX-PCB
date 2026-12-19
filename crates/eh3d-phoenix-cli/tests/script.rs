@@ -98,12 +98,12 @@ fn out_writes_the_new_board_once_and_never_replaces_a_file() {
 
     let written = fs::read(&target).unwrap();
     let (code, _, err) = command(&["script", "run", "--out", target_text, &script, &board_path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("never replaced"), "{err}");
     assert_eq!(fs::read(&target).unwrap(), written);
 
     let (code, _, err) = command(&["script", "run", "--out", &board_path, &script, &board_path]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert_eq!(fs::read(&board_path).unwrap(), before);
 }
 
@@ -262,13 +262,18 @@ fn unusable_arguments_and_inputs_exit_2() {
         vec!["cam-import", missing.as_str()],
     ] {
         let (code, out, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}: {err}");
+        let wanted = if args.contains(&missing.as_str()) {
+            1
+        } else {
+            2
+        };
+        assert_eq!(code, wanted, "{args:?}: {err}");
         assert!(out.is_empty(), "{args:?}: {out}");
         assert!(!err.is_empty(), "{args:?}");
     }
     let text = write_script(dir.path(), "notes.txt", "not a board");
     let (code, _, err) = command(&["script", "run", script.as_str(), text.as_str()]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
 }
 
 #[test]
@@ -278,11 +283,11 @@ fn a_script_larger_than_the_limit_is_refused() {
     let script = write_script(dir.path(), "s.scr", WIRE);
     let config = write_script(dir.path(), "script.cfg", "max_script_bytes = 5\n");
     let (code, _, err) = command(&["script", "run", "--config", &config, &script, &board_path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("larger than 5 bytes"), "{err}");
     let bad = write_script(dir.path(), "bad.cfg", "nope = 1\n");
     let (code, _, err) = command(&["script", "run", "--config", &bad, &script, &board_path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SCRIPT-001"), "{err}");
 }
 
@@ -388,7 +393,7 @@ fn the_html_report_is_written_once_to_a_new_file() {
     assert!(html.contains("sub/b.scr"));
     assert!(!html.contains(folder));
     let (code, _, err) = command(&["script", "report", "--html", page.to_str().unwrap(), folder]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert_eq!(fs::read_to_string(&page).unwrap(), html);
 }
 
@@ -432,7 +437,7 @@ fn cam_import_reports_what_was_translated_and_writes_the_profile_once() {
     assert_eq!(found.gerber.extension, "cmp");
     assert_eq!(found.drill.plated_file, "board.drd");
     let (code, _, _) = command(&["cam-import", "--out", profile.to_str().unwrap(), &job]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(fs::read_to_string(&profile).unwrap(), text);
 
     let (code, out, _) = command(&["cam-import", "--json", "--lang", "pt", &job]);
@@ -443,7 +448,7 @@ fn cam_import_reports_what_was_translated_and_writes_the_profile_once() {
 
     let empty = write_script(dir.path(), "empty.cam", "[Job]\n");
     let (code, _, err) = command(&["cam-import", &empty]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SCRIPT-023"), "{err}");
 }
 
@@ -500,7 +505,7 @@ fn out_writes_the_result_of_a_second_version_script_once() {
         "--board",
         &board_path,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("never replaced"), "{err}");
     assert_eq!(fs::read(target.as_path()).unwrap(), written);
 }

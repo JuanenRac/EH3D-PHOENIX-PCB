@@ -8,8 +8,9 @@
 //! cross section of a line by a two-dimensional field solver, set beside the closed formulas of
 //! `stackup`.
 //!
-//! Exit codes: 0 done, 1 a line could not be solved, 2 the arguments or the input are unusable.
-//! Nothing is written unless `--out` names a new file; an existing file is never replaced.
+//! Exit codes: 0 done, 1 a line could not be solved, 1 too when the input could not be used, 2
+//! wrong use. Nothing is written unless `--out` names a new file; an existing file is never
+//! replaced.
 
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
@@ -366,7 +367,7 @@ pub(crate) fn field2d_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

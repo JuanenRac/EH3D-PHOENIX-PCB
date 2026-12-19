@@ -23,12 +23,12 @@ panel 60.0 mm by 20.0 mm, 2 x 1 boards
 ~ written
 ```
 
-3. A folder that exists is never written into: the second run is refused with the code `PHOENIX-PANEL-008` and exit code 2.
+3. A folder that exists is never written into: the second run is refused with the code `PHOENIX-PANEL-008` and exit code 1.
 
 ```console
 # test
 $ phoenix panel --config examples/tutorials/panel.cfg --out build/panel examples/tutorials/kicad/demo.kicad_pcb
-# exit 2
+# exit 1
 ~~ PHOENIX-PANEL-008
 ```
 

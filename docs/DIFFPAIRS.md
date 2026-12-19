@@ -93,7 +93,7 @@ phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs
                   [--lang xx] --apply OPERATIONS.json [--out FILE] <board>
 ```
 
-* `phoenix pairs` is a dry run: it never writes. The board is an EAGLE `.brd` file or the JSON of the model. `--config` is the settings and pairs file (default `config/diffpairs.cfg` when it exists, else the built-in one), `--pairs` a JSON file of pairs, `--stackup` the job file of `phoenix stackup` for the impedance. Exit code 0 when no check is proven broken (warnings do not count), 1 when one is, 2 when the arguments or the input are unusable.
+* `phoenix pairs` is a dry run: it never writes. The board is an EAGLE `.brd` file or the JSON of the model. `--config` is the settings and pairs file (default `config/diffpairs.cfg` when it exists, else the built-in one), `--pairs` a JSON file of pairs, `--stackup` the job file of `phoenix stackup` for the impedance. Exit code 0 when no check is proven broken (warnings do not count), 1 when one is or the input could not be used, 2 for wrong use.
 * `phoenix boardedit` applies the pair operations with the rules of the command, as for the other operations.
 
 ## The window

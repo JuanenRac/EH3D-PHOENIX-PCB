@@ -52,7 +52,7 @@ When the settings refuse the grid, the copper clearance check compares every pai
 phoenix perf <board> [--config FILE] [--clearance-mm N] [--json] [--lang CODE]
 ```
 
-It reads the board and changes nothing. It prints the number of tracks, vias, zones, components and nets, the settings in use and, for the copper clearance check and for the ratsnest, the comparisons made with the index and the comparisons of every pair; for the clearance check also the items, the cells used and the size of a cell. The clearance the check is counted for is `--clearance-mm` (0.2 by default). There is no time in the report, so the same board and settings give the same bytes. `--json` prints the format `phoenix-perf/1`. Exit codes: 0 done, 1 the settings would not let the index be built, 2 the arguments or the input are unusable.
+It reads the board and changes nothing. It prints the number of tracks, vias, zones, components and nets, the settings in use and, for the copper clearance check and for the ratsnest, the comparisons made with the index and the comparisons of every pair; for the clearance check also the items, the cells used and the size of a cell. The clearance the check is counted for is `--clearance-mm` (0.2 by default). There is no time in the report, so the same board and settings give the same bytes. `--json` prints the format `phoenix-perf/1`. Exit codes: 0 done, 1 the settings would not let the index be built, 1 too when the input could not be used, 2 wrong use.
 
 ## Codes
 

@@ -9,8 +9,8 @@
 //! variants of EAGLE files, and the report of what a rewrite keeps.
 //!
 //! Exit codes: 0 done, 1 an error finding (the tree rewrite changed the file, a rule file that is
-//! not valid), 2 the arguments or the input are unusable. Nothing is written unless `--out` names a
-//! new file; an existing file is never replaced.
+//! not valid), 1 too when the input could not be used, 2 wrong use. Nothing is written unless
+//! `--out` names a new file; an existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -80,7 +80,7 @@ phoenix eagle-convert design-block [--out BASE] [--lang CODE] <file.dbl>
                 item that would lose a pad or pin in use stays as it was (PHOENIX-EAGLEX-027);
                 for a board the rules (--rules FILE, else the design rules of the board) are
                 checked before and after and nothing is written when the check after finds more
-                errors (PHOENIX-EAGLEX-028, exit code 2); --library-name limits it to one library
+                errors (PHOENIX-EAGLEX-028, exit code 1); --library-name limits it to one library
                 of the file; without --out nothing is written
   eagle-convert project        a project file (.epf) of EAGLE: the version, the libraries the
                 project used, the files its editors have open and its windows
@@ -239,7 +239,7 @@ fn parse_options(args: &[&str]) -> Result<Options, DeepError> {
 
 fn fail(err: &mut dyn Write, error: &DeepError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Delivers a result: to a new file when `--out` is given (then the findings go to the output),
@@ -448,7 +448,7 @@ fn cam_run_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32
         let converted = cam_to_profile(&job, &name, &map);
         let profile = eh3d_phoenix_export::ProfileSet::from_json(&converted.profile_json)
             .and_then(|set| set.get(&name).cloned())
-            .map_err(|e| DeepError::new(OPTION_INVALID, e.to_string()))?;
+            .map_err(|e| crate::exit::not_done(DeepError::new(OPTION_INVALID, e.to_string())))?;
         let board = crate::export::read_board_file(board_path)
             .map_err(|e| DeepError::new(INPUT_UNREADABLE, e))?;
         let stem = Path::new(board_path)
@@ -620,7 +620,7 @@ fn relink_command(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 
             if verified {
                 0
             } else {
-                2
+                1
             }
         }
         Err(error) => {

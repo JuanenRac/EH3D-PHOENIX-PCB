@@ -84,7 +84,7 @@ An unknown key or a value out of range is refused with its line (`PHOENIX-SIM-00
 phoenix sim [--config FILE] [--lang xx] [--json] [--out BASE] [--probe LIST] [--model FILE] <input> [<analysis>]
 ```
 
-`<analysis>` is `--op`, `--dc SRC START STOP STEP`, `--ac KIND N F1 F2`, `--tran STEP STOP [--uic] [--adaptive] [--method be|trap]` or `--netlist`. Nothing is written unless `--out BASE` is given (it writes `BASE.csv` and `BASE.json`, each as a temporary file and a rename). The model file and the netlist are only read. Exit code 0 when done, 2 when the arguments, the settings, the input or the circuit are unusable.
+`<analysis>` is `--op`, `--dc SRC START STOP STEP`, `--ac KIND N F1 F2`, `--tran STEP STOP [--uic] [--adaptive] [--method be|trap]` or `--netlist`. Nothing is written unless `--out BASE` is given (it writes `BASE.csv` and `BASE.json`, each as a temporary file and a rename). The model file and the netlist are only read. Exit code 0 when done, 1 when the settings, the input or the circuit are unusable, 2 for wrong use.
 
 ## Reference cases
 

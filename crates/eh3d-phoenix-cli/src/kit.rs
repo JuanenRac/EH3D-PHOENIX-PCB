@@ -9,7 +9,7 @@
 //! copies pieces to a folder of the person. Nothing is ever written over, and the kit itself is
 //! only read.
 //!
-//! Exit codes: 0 done, 2 the arguments, the catalogue, a file or the destination are unusable.
+//! Exit codes: 0 done, 1 the catalogue, a file or the destination could not be used, 2 wrong use.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
@@ -56,7 +56,7 @@ phoenix kit copy [--kit FOLDER] [--config FILE] [--all] --out FOLDER [<identifie
                 is already there. The kit is the folder of --kit, else `kit_dir` of the settings,
                 else `kit` where the program runs, else `kit` next to the program. --config reads
                 the limits (default: config/kit.cfg when it exists). Codes PHOENIX-KIT-<NNN>.
-                Exit code 0 done, 2 not done
+                Exit code 0 done, 1 not done, 2 wrong use
 ";
 
 /// Labels of `info`: licence, origin, verified, format, exports, runs on, files, yes, no, in the
@@ -618,7 +618,7 @@ fn copy(
 }
 
 fn run(options: &Options) -> Result<String, Fault> {
-    let settings = load_settings(options.config.as_deref())?;
+    let settings = load_settings(options.config.as_deref()).map_err(crate::exit::not_done)?;
     let folder = kit_folder(options.kit.as_deref(), &settings);
     let catalogue = load_catalogue(&folder, &settings)?;
     match options.mode {
@@ -658,7 +658,7 @@ pub(crate) fn kit_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
                 title(f.code, options.lang),
                 f.detail
             );
-            2
+            crate::exit::of_code(f.code)
         }
     }
 }

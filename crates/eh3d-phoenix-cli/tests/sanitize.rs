@@ -147,7 +147,7 @@ fn a_settings_file_is_read_and_a_bad_one_is_refused() {
         cfg.to_str().unwrap(),
         dir.path().to_str().unwrap(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-006"), "{err}");
 }
 
@@ -169,10 +169,10 @@ fn unusable_arguments_and_folders_give_exit_code_2_with_a_code_in_the_chosen_lan
     }
     let missing = dir.path().join("missing");
     let (code, _, err) = command(&["sanitize", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-001"), "{err}");
     let (code, _, err) = command(&["sanitize", "--lang", "es", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("No se puede leer la carpeta de bibliotecas"),
         "{err}"
@@ -229,7 +229,7 @@ fn apply_is_a_dry_run_until_it_has_the_code_and_writes_a_copy_in_a_new_folder_on
         target_s,
         &src,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-014"), "{err}");
     assert!(!target.exists());
 
@@ -261,7 +261,7 @@ fn apply_is_a_dry_run_until_it_has_the_code_and_writes_a_copy_in_a_new_folder_on
         target_s,
         &src,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-008"), "{err}");
 
     // with the permission the close footprint is drawn as the master, under its own name
@@ -321,7 +321,7 @@ fn apply_refuses_what_it_cannot_use_and_a_group_can_be_chosen() {
     assert!(!out_dir.exists());
     // a group that the plan does not have
     let (code, _, err) = command(&["sanitize", "--apply", "--group", "Z999", &src]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-015"), "{err}");
     // the group that it has: the others are none
     let (code, out, _) = command(&["sanitize", "--apply", "--group", "P001", &src]);
@@ -344,7 +344,7 @@ fn apply_refuses_what_it_cannot_use_and_a_group_can_be_chosen() {
         inside.to_str().unwrap(),
         &src,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SAN-008"), "{err}");
     assert!(!inside.exists());
 }

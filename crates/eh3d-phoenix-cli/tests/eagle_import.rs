@@ -69,7 +69,7 @@ fn a_board_is_written_once_and_an_existing_file_is_never_replaced() {
         output_text,
         input,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-EAGLE-025: No se puede escribir"),
         "{err}"
@@ -77,7 +77,7 @@ fn a_board_is_written_once_and_an_existing_file_is_never_replaced() {
     assert_eq!(std::fs::read(&output).unwrap(), before);
     // the input is never written over
     let (code, _, _) = call(&["eagle-import", "--to-board", input, input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(std::fs::read_to_string(input).unwrap(), BOARD);
 }
 
@@ -91,7 +91,7 @@ fn what_is_not_read_is_listed_and_ends_with_one() {
     );
     std::fs::write(&input, text).unwrap();
     let (code, out, _) = call(&["eagle-import", "--json", input.to_str().unwrap()]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 3, "{out}");
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(value["schema"], "phoenix-eagle-to-board/1");
     assert_eq!(value["partial"], true);
@@ -115,7 +115,7 @@ fn unusable_arguments_and_files_end_with_two_and_a_code() {
         output.to_str().unwrap(),
         input.to_str().unwrap(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLE-023"), "{err}");
     assert!(!output.exists());
 }

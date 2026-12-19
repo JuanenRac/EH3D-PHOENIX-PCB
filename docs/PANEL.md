@@ -53,7 +53,7 @@ A difference is `PHOENIX-PANEL-019` and nothing is written. A refusal of the exp
 phoenix panel [--config FILE] [--template NAME] [--fab-rules NAME] [--fab-config FILE] [--columns N] [--rows N] [--boards A,B,...] [--profile NAME] [--profiles FILE] [--json] [--lang CODE] [--out FOLDER] [<board>]
 ```
 
-It reads the board (an EAGLE `.brd`, a KiCad board or a JSON board) or the list of boards and prints a summary; it is a dry run unless `--out` names a folder. The folder must not exist (`PHOENIX-PANEL-008` otherwise), the files are never written over and the boards are never written. `--columns` and `--rows` apply to a matrix of one board. Exit code 0 is done and 2 is any refusal. The codes `PHOENIX-PANEL-001` to `021` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
+It reads the board (an EAGLE `.brd`, a KiCad board or a JSON board) or the list of boards and prints a summary; it is a dry run unless `--out` names a folder. The folder must not exist (`PHOENIX-PANEL-008` otherwise), the files are never written over and the boards are never written. `--columns` and `--rows` apply to a matrix of one board. Exit code 0 is done, 1 is any refusal and 2 is wrong use. The codes `PHOENIX-PANEL-001` to `021` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
 
 ### The rules of a maker
 

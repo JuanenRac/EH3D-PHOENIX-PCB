@@ -78,7 +78,7 @@ fn the_report_file_is_new_and_an_existing_file_is_never_replaced() {
     let written = fs::read_to_string(&target).unwrap();
     assert!(written.contains("ORACLE-RF-001"));
     let (code, _, err) = command(&["oracle", "run", "--suite", "rf", "--out", path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ORACLE-010"), "{err}");
     assert_eq!(fs::read_to_string(&target).unwrap(), written);
 }
@@ -91,7 +91,7 @@ fn bad_arguments_and_unreadable_folders_give_exit_two() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-ORACLE-009"), "{err}");
     let (code, _, err) = command(&["oracle", "run", "--dir", "no-such-folder-of-cases"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ORACLE-008"), "{err}");
     let (code, _, err) = command(&["oracle", "run", "--lang", "xx"]);
     assert_eq!(code, 2);

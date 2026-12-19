@@ -343,7 +343,7 @@ fn an_eagle_project_goes_from_the_files_to_the_package_and_back_to_the_same_numb
     assert!(
         code == 0
             && out.starts_with("panel 60.0 mm by 20.0 mm, 2 x 1 boards")
-            && again_code == 2
+            && again_code == 1
             && again_err.contains("PHOENIX-PANEL-008"),
         "stage 7 (panel): {code} {again_code}\n{out}{err}{again_err}"
     );

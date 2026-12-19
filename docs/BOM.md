@@ -87,7 +87,7 @@ phoenix bom [--config FILE] [--prices FILE] [--parts FILE] [--import FILE [--imp
             <board>
 ```
 
-It is a dry run: without `--csv`, `--json-file` and `--html` nothing is written, and the text report goes to the screen (`--json` prints the JSON instead). Each of the three options writes a new file; a file that exists is never replaced, the input included, and when one of them exists none is written. The default settings file is `config/costs.cfg` when it exists. Exit codes: 0 done, 1 the bill has an error (a component whose footprint is not on the board), 2 the arguments or the input are unusable.
+It is a dry run: without `--csv`, `--json-file` and `--html` nothing is written, and the text report goes to the screen (`--json` prints the JSON instead). Each of the three options writes a new file; a file that exists is never replaced, the input included, and when one of them exists none is written. The default settings file is `config/costs.cfg` when it exists. Exit codes: 0 done, 1 the bill has an error (a component whose footprint is not on the board), 1 too when the input or an output could not be used, 2 wrong use.
 
 ## The outputs
 

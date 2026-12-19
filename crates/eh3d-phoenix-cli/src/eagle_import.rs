@@ -12,8 +12,8 @@
 //!
 //! The files are only read, and the output is never written over a file that exists.
 //!
-//! Exit codes: 0 done, 1 the board was written but something of the files is not in it as they say
-//! it, 2 the arguments, the input, the board or the output are unusable.
+//! Exit codes: 0 done, 3 the board was written but something of the files is not in it as they say
+//! it (warnings only), 1 the input, the board or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -308,11 +308,15 @@ pub(crate) fn eagle_import_command(args: &[&str], out: &mut dyn Write, err: &mut
     match run_import(&options, lang) {
         Ok((made, text)) => {
             let _ = out.write_all(text.as_bytes());
-            i32::from(made.is_partial())
+            if made.is_partial() {
+                3
+            } else {
+                0
+            }
         }
         Err((code, why)) => {
             let _ = writeln!(err, "error {code}: {}: {why}", heading(code, lang));
-            2
+            crate::exit::of_code(code)
         }
     }
 }

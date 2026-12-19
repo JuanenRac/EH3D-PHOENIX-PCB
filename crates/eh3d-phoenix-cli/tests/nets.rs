@@ -181,7 +181,7 @@ fn the_netlist_goes_to_a_new_file_and_a_file_that_exists_is_never_replaced() {
     assert_eq!(out, format!("written: {target} (2 nets, 5 pins)\n"));
     assert_eq!(fs::read_to_string(&target).unwrap(), BOARD_NETLIST);
     let (code, out, err) = command(&["nets", "--out", &target, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(out, "");
     assert!(err.contains("PHOENIX-NETS-009"), "{err}");
     assert_eq!(fs::read_to_string(&target).unwrap(), BOARD_NETLIST);
@@ -250,7 +250,7 @@ fn a_file_with_a_problem_is_refused_with_its_code_and_line() {
     ] {
         let file = write_text(dir.path(), "bad.nets", text);
         let (exit, out, err) = command(&["nets", "--import", &file]);
-        assert_eq!((exit, out.as_str()), (2, ""), "{text}");
+        assert_eq!((exit, out.as_str()), (1, ""), "{text}");
         assert!(err.contains(code) && err.contains(line), "{err}");
     }
 }
@@ -261,18 +261,18 @@ fn the_limits_of_the_settings_refuse_a_file_that_is_too_large() {
     let file = write_text(dir.path(), "two.nets", "NET A R1.1\nNET B R2.1\n");
     let cfg = write_text(dir.path(), "one.cfg", "max_nets = 1\n");
     let (code, out, err) = command(&["nets", "--config", &cfg, "--import", &file]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("PHOENIX-NETS-006"), "{err}");
     // a file over max_input_bytes is refused before it is read in full
     let big = write_text(dir.path(), "big.nets", &"# filler line\n".repeat(200));
     let small = write_text(dir.path(), "small.cfg", "max_input_bytes = 1024\n");
     let (code, _, err) = command(&["nets", "--config", &small, "--import", &big]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-006"), "{err}");
     // a settings file with a mistake gives its line
     let wrong = write_text(dir.path(), "wrong.cfg", "# x\nmax_nets = 0\n");
     let (code, _, err) = command(&["nets", "--config", &wrong, "--import", &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-NETS-010") && err.contains("(line 2)"),
         "{err}"
@@ -417,7 +417,7 @@ fn the_json_report_of_a_comparison_goes_to_a_new_file() {
         serde_json::from_str(&fs::read_to_string(&target).unwrap()).unwrap();
     assert_eq!(written["difference_count"], 4);
     let (code, _, err) = command(&["nets", "--compare", &file, "--out", &target, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-009"), "{err}");
 }
 
@@ -458,7 +458,8 @@ fn what_cannot_be_used_stops_with_exit_code_2_and_writes_nothing() {
     ];
     for (args, expected) in cases {
         let (code, out, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}");
+        let wanted = if expected == "PHOENIX-NETS-008" { 2 } else { 1 };
+        assert_eq!(code, wanted, "{args:?}");
         assert_eq!(out, "", "{args:?}");
         assert!(err.contains(expected), "{args:?}: {err}");
     }
@@ -509,11 +510,11 @@ fn two_netlist_files_are_compared_with_each_other() {
     // a file that is not there or not valid stops the comparison
     let missing = path_in(dir.path(), "missing.nets");
     let (code, _, err) = command(&["nets", "--compare", &old, "--import", &missing]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-001"), "{err}");
     let bad = write_text(dir.path(), "bad.nets", "NET A R1\n");
     let (code, _, err) = command(&["nets", "--compare", &old, "--import", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-004"), "{err}");
 }
 
@@ -539,7 +540,7 @@ fn the_pins_are_written_as_csv_with_the_formulas_guarded() {
         .starts_with("net,part,pad\n+SIG,R1,1\n"));
     // a file that exists is never replaced
     let (code, out, err) = command(&["nets", "--csv", &target, &path]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("PHOENIX-NETS-009"), "{err}");
 }
 
@@ -558,11 +559,11 @@ fn the_netlist_and_the_csv_are_written_together_or_not_at_all() {
     // one of the two exists: nothing new is written
     let fresh = path_in(dir.path(), "b.csv");
     let (code, _, err) = command(&["nets", "--out", &netlist, "--csv", &fresh, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-009"), "{err}");
     assert!(!Path::new(&fresh).exists());
     let (code, _, _) = command(&["nets", "--out", &fresh, "--csv", &csv, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(!Path::new(&fresh).exists());
     // the same name twice
     let same = path_in(dir.path(), "same.out");
@@ -949,7 +950,7 @@ fn a_broken_kicad_netlist_is_refused_with_its_code_and_line() {
         "(export\n (nets\n  (net (code 1)\n   (node (ref R1) (pin 1)))))\n",
     );
     let (code, _, err) = command(&["nets", "--import", &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-NETS-002"), "{err}");
     assert!(err.contains("line 3"), "{err}");
 }

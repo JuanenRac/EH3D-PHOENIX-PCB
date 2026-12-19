@@ -8,8 +8,8 @@
 //! opens a window; without it the command explains how to build the window, and `--summary` and
 //! `--bench` work on any build.
 //!
-//! Exit codes: 0 done, 2 the arguments, the settings or the input are unusable (or the window
-//! was asked for in a build without it).
+//! Exit codes: 0 done, 1 the settings or the input could not be used (or the window was asked for
+//! in a build without it), 2 wrong use.
 
 use std::io::Write;
 use std::path::Path;
@@ -131,7 +131,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
 
 fn fail(err: &mut dyn Write, lang: Lang, error: &ViewError) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 fn load_settings(path: Option<&str>) -> Result<ViewerSettings, ViewError> {
@@ -242,7 +242,11 @@ pub(crate) fn view(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             }
             Err(message) => {
                 let _ = writeln!(err, "error: {message}");
-                2
+                if message.starts_with(crate::sec_codes::OUTPUT_PATH_REFUSED) {
+                    2
+                } else {
+                    1
+                }
             }
         };
     }
@@ -349,11 +353,11 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         let (code, out, err) = run_view(&["--summary", &missing]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(out.is_empty());
         assert!(err.contains("PHOENIX-VIEW-001"), "{err}");
         let (code, _, err) = run_view(&["--summary", "--lang", "es", &missing]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("No se puede leer el archivo"), "{err}");
     }
 
@@ -379,7 +383,7 @@ mod tests {
         std::fs::write(&bad, "nonsense").unwrap();
         let name = bad.to_string_lossy().into_owned();
         let (code, _, err) = run_view(&["--bench", "--settings", &name]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-VIEW-005"), "{err}");
     }
 
@@ -426,10 +430,10 @@ mod tests {
             assert!(err.contains("phoenix view"), "{args:?}");
         }
         let (code, _, err) = run_view(&["--panel", "--summary", "/nonexistent/board.json"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-VIEW-001"), "{err}");
         let (code, _, err) = run_view(&["--panel", "--summary", ""]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-VIEW-014"), "{err}");
     }
 
@@ -453,12 +457,12 @@ mod tests {
         );
         // a second run does not replace the file
         let (code, _, err) = run_view(&["--snapshot", &target_name, &name]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("cannot write"), "{err}");
         assert_eq!(std::fs::read_to_string(&target).unwrap(), svg);
         // the input is not a target
         let (code, _, err) = run_view(&["--snapshot", &name, &name]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("is the input"), "{err}");
         // a path that may not be written is refused with its code
         let (code, _, err) = run_view(&["--snapshot", "NUL", &name]);
@@ -488,7 +492,7 @@ mod tests {
             target.to_str().unwrap(),
             missing.to_str().unwrap(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("PHOENIX-VIEW-001"), "{err}");
         assert!(!target.exists());
     }
@@ -497,7 +501,7 @@ mod tests {
     #[test]
     fn without_the_gui_feature_the_window_explains_how_to_build_it() {
         let (code, out, err) = run_view(&["some.brd"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(out.is_empty());
         assert!(err.contains("PHOENIX-VIEW-008"), "{err}");
         assert!(err.contains("--features gui"), "{err}");

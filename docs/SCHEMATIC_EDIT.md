@@ -102,7 +102,7 @@ The schematic is an EAGLE `.sch` file or the JSON of the model. The operations a
 
 * It is a dry run: the operations are applied in memory, the nets are made again, the rule check is run on the result and the counts and the findings are printed. Nothing is written unless `--out` names a **new** file (`.json` for the model, `.sch` for EAGLE; the library of an EAGLE file written here has no footprints because there is no board). An input file, the file of operations and a file that exists are never written over (`PHOENIX-SCHEDIT-003`).
 * All or nothing: the first operation that is refused ends the run, names its number and writes nothing (`PHOENIX-SCHEDIT-002`).
-* Exit codes: 0 done and the rule check proves no error, 1 done and it proves an error, 2 the arguments, the input, an operation or the output are unusable.
+* Exit codes: 0 done and the rule check proves no error, 1 done and it proves an error, (1 too when the input, an operation or the output could not be used), 2 wrong use.
 
 ## The window
 

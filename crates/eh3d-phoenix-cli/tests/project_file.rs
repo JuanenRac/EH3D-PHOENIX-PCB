@@ -51,5 +51,5 @@ fn a_board_goes_into_a_project_and_comes_out_of_it() {
     assert_eq!(again.board, parts.board);
     // an existing file is never replaced
     let (code, _) = phoenix(&["boardedit", "--apply", &ops, "--out", &first, &brd]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
 }

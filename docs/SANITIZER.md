@@ -22,7 +22,7 @@ phoenix sanitize [--out BASE] [--threshold N] [--config FILE] [--lang xx] [--jso
 * `--threshold N` overrides the threshold of the settings (0 to 100).
 * `--config FILE` reads a settings file; `config/sanitizer.cfg` shows every key with its default.
 * `--lang` is one of `en`, `es`, `de`, `fr`, `it`, `ja`, `zh`, `pt` (European Portuguese) and chooses the language of the page and of the error messages.
-* Exit code 0 when done, 2 when the arguments, the settings, the folder or the output are unusable.
+* Exit code 0 when done, 1 when the settings, the folder or the output could not be used, 2 for wrong use.
 * `--apply` (with `--group`, `--allow-near`, `--confirm` and `--out`) works out and writes the copy described in "Applying the plan".
 
 ## The canonical geometric hash

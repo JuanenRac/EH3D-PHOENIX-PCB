@@ -113,7 +113,7 @@ phoenix materials show <id> [--at-ghz F] [--json]
             return 2;
         };
         let Some(db) = open(err) else {
-            return 2;
+            return 1;
         };
         let phoenix_ids: Option<HashSet<&str>> = options.phoenix.then(|| {
             db.materials_useful_for_phoenix()
@@ -218,7 +218,7 @@ phoenix materials show <id> [--at-ghz F] [--json]
             return 2;
         };
         let Some(db) = open(err) else {
-            return 2;
+            return 1;
         };
         let Some(m) = db.get(id) else {
             let _ = writeln!(err, "error: unknown material {id}");
@@ -331,7 +331,7 @@ pub(crate) fn materials_command(_args: &[&str], _out: &mut dyn Write, err: &mut 
         err,
         "error: this build has no materials database (the feature `materials` is off)"
     );
-    2
+    1
 }
 
 /// The materials named with `--material`, as samples for the job.

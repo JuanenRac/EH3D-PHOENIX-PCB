@@ -12,8 +12,8 @@
 //! used by `sim --schematic`, which does not write the netlist at all.
 //!
 //! Exit codes: 0 done and nothing stops a simulation, 1 done and the report has an error (a part
-//! without a usable model, a source in short circuit, no ground, an error of the rule check), 2
-//! the arguments, the input or the output are unusable.
+//! without a usable model, a source in short circuit, no ground, an error of the rule check), 1
+//! too when the input or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -184,7 +184,7 @@ pub(crate) fn prepare(
 
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
-    2
+    1
 }
 
 /// Checks the output before anything is done, so a refusal costs nothing.

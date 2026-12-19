@@ -157,7 +157,7 @@ fn the_stackup_is_written_as_html_and_as_a_job_file_and_never_replaces_a_file_by
     assert_eq!(value["lines"].as_array().unwrap().len(), 0);
     // a file that exists is not replaced without --overwrite
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--html", html_s]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-004"), "{err}");
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--html", html_s, "--overwrite"]);
     assert_eq!(code, 0, "{err}");
@@ -172,20 +172,20 @@ fn the_files_that_cannot_be_read_are_refused_with_a_code() {
     let dir = tempfile::tempdir().unwrap();
     let other = write_text(dir.path(), "other.xml", "<other/>");
     let (code, _, err) = command(&["ipc2581", "--read", &other]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-010"), "{err}");
     let broken = write_text(dir.path(), "broken.xml", "<IPC-2581><Content>");
     let (code, _, err) = command(&["ipc2581", "--read", &broken]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-009"), "{err}");
     let archive = dir.path().join("a.zip");
     fs::write(&archive, b"PK\x03\x04 not really an archive").unwrap();
     let (code, _, err) = command(&["ipc2581", "--read", archive.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-015"), "{err}");
     let missing = dir.path().join("none.xml");
     let (code, _, err) = command(&["ipc2581", "--read", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-003"), "{err}");
 }
 
@@ -195,20 +195,20 @@ fn the_limits_are_settings_and_a_file_over_one_is_refused_naming_the_limit() {
     let path = write_text(dir.path(), "board.xml", FILE);
     let small = write_text(dir.path(), "small.cfg", "read_max_bytes = 100\n");
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--config", &small]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-011"), "{err}");
     assert!(err.contains("read_max_bytes"), "{err}");
     let shallow = write_text(dir.path(), "shallow.cfg", "read_max_depth = 4\n");
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--config", &shallow]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-011"), "{err}");
     let few = write_text(dir.path(), "few.cfg", "read_max_items = 1\n");
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--config", &few]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-011"), "{err}");
     let bad = write_text(dir.path(), "bad.cfg", "read_max_depth = 2\n");
     let (code, _, err) = command(&["ipc2581", "--read", &path, "--config", &bad]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("read_max_depth"), "{err}");
     // without geometry the counts are the same
     let lean = write_text(dir.path(), "lean.cfg", "read_keep_geometry = false\n");
@@ -339,7 +339,7 @@ fn an_archive_with_a_name_that_leaves_the_folder_or_no_ipc2581_file_is_refused()
     let dir = tempfile::tempdir().unwrap();
     let slip = write_zip(dir.path(), "slip.zip", &[("../board.xml", FILE.as_bytes())]);
     let (code, _, err) = command(&["ipc2581", "--read", &slip]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-015"), "{err}");
     assert!(err.contains("leave the folder"), "{err}");
     let none = write_zip(
@@ -348,7 +348,7 @@ fn an_archive_with_a_name_that_leaves_the_folder_or_no_ipc2581_file_is_refused()
         &[("a.txt", b"x"), ("b.xml", b"<other/>")],
     );
     let (code, _, err) = command(&["ipc2581", "--read", &none]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-016"), "{err}");
     let cfg = write_text(dir.path(), "z.cfg", "zip_max_entries = 1\n");
     let two = write_zip(
@@ -357,7 +357,7 @@ fn an_archive_with_a_name_that_leaves_the_folder_or_no_ipc2581_file_is_refused()
         &[("a.txt", b"x"), ("b.xml", FILE.as_bytes())],
     );
     let (code, _, err) = command(&["ipc2581", "--read", &two, "--config", &cfg]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-IPC2581-015") && err.contains("limit"),
         "{err}"
@@ -389,6 +389,6 @@ fn check_ipc2581_is_the_reading_mode_with_the_same_report_and_exit_codes() {
     assert!(err.contains("cannot be given with --advanced"), "{err}");
     let missing = dir.path().join("none.xml");
     let (code, _, err) = command(&["check", "--ipc2581", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-003"), "{err}");
 }

@@ -55,7 +55,7 @@ phoenix zones fill  [--config FILE] [--rules FILE] [--zones FILE] [--out FILE] [
 phoenix zones check [--config FILE] [--rules FILE] [--zones FILE] [--fill FILE] [--json] [--lang CODE] <board>
 ```
 
-`<board>` is an EAGLE board or the JSON board of a project. `fill` is a dry run: it prints the report and writes nothing unless `--out` names a file, which must not exist (an existing file, the board included, is never replaced). `check` measures the file given with `--fill`, or, without it, the fill it makes itself. Exit code 0 when done, 1 when a zone could not be filled (`fill`) or a rule is proven broken (`check`), 2 when the arguments or the input are unusable.
+`<board>` is an EAGLE board or the JSON board of a project. `fill` is a dry run: it prints the report and writes nothing unless `--out` names a file, which must not exist (an existing file, the board included, is never replaced). `check` measures the file given with `--fill`, or, without it, the fill it makes itself. Exit code 0 when done, 1 when a zone could not be filled (`fill`) or a rule is proven broken (`check`), (1 too when the input could not be used), 2 for wrong use.
 
 The file written by `--out` has the format `phoenix-zone-fill/1`: the name of the board, the tolerance, and for each zone its id, net, layer, priority, rules, area and polygons as lists of `[x, y]` in nanometres.
 

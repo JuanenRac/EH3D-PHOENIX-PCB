@@ -8,7 +8,7 @@ The command `phoenix nets` writes the nets of a board as a small text file, read
 phoenix nets [--config FILE] [--out FILE] [--csv FILE] [--compare NETLIST] [--import NETLIST] [--lint] [--net PATTERNS] [--part REF] [--top N] [--json] [--lang CODE] [<board>]
 ```
 
-The board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. Nothing is written unless `--out` or `--csv` names a new file, which is created exclusively: a file that exists is never replaced (`PHOENIX-NETS-009`), and when two files are asked for and either exists, neither is written. The exit code is 0 when the work is done, 1 when a comparison found a difference or the lint found something and 2 when the arguments or the input are unusable.
+The board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. Nothing is written unless `--out` or `--csv` names a new file, which is created exclusively: a file that exists is never replaced (`PHOENIX-NETS-009`), and when two files are asked for and either exists, neither is written. The exit code is 0 when the work is done, 1 when a comparison found a difference or the lint found something (or the input could not be used) and 2 for wrong use.
 
 ## The format
 

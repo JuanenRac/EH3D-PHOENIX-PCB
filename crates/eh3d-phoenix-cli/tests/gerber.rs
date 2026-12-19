@@ -230,7 +230,13 @@ fn arguments_settings_and_limits_that_cannot_be_used_exit_2() {
         &["gerber-import", "--roundtrip", "absent.json"],
     ] {
         let (code, out, err) = command(list);
-        assert_eq!((code, out.is_empty()), (2, true), "{list:?}");
+        // settings that cannot be used, a limit of theirs that is passed and a file that is not
+        // there are work not done
+        let unread = [broken, config, "absent.json"]
+            .iter()
+            .any(|f| list.contains(f));
+        let wanted = if unread { 1 } else { 2 };
+        assert_eq!((code, out.is_empty()), (wanted, true), "{list:?}");
         assert!(!err.is_empty(), "{list:?}");
     }
     let (_, _, err) = command(&["gerber-import", "--config", config, copper, other]);
@@ -251,11 +257,11 @@ fn the_summary_is_written_to_a_new_file_and_never_over_an_input_or_a_file_that_e
     let written = fs::read_to_string(&out_path).unwrap();
     assert!(written.contains("\"flashes\": 1"), "{written}");
     let (code, _, err) = command(&["gerber-import", "--out", out_text, copper]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-GBR-018"), "{err}");
     assert_eq!(fs::read_to_string(&out_path).unwrap(), written);
     let (code, _, _) = command(&["gerber-import", "--out", copper, copper]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(fs::read_to_string(copper).unwrap(), COPPER);
 }
 
@@ -383,7 +389,7 @@ fn panel_files_are_written_to_a_new_folder_and_read_back_by_the_import() {
     // a second run does not replace anything
     let before = fs::read(out.join("panel_profile.gbr")).unwrap();
     let (code, _, err) = command(&["panel", "--out", out_text, board_path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PANEL-008"), "{err}");
     assert_eq!(fs::read(out.join("panel_profile.gbr")).unwrap(), before);
     assert_eq!(fs::read(&path).unwrap(), bytes);
@@ -426,7 +432,15 @@ fn a_v_score_panel_has_its_own_file_and_unusable_input_exits_2() {
         &["panel", board_path, board_path],
     ] {
         let (code, stdout, err) = command(list);
-        assert_eq!((code, stdout.is_empty()), (2, true), "{list:?}");
+        let unread = [
+            broken.to_str().unwrap(),
+            "absent.json",
+            thin_path.to_str().unwrap(),
+        ]
+        .iter()
+        .any(|f| list.contains(f));
+        let wanted = if unread { 1 } else { 2 };
+        assert_eq!((code, stdout.is_empty()), (wanted, true), "{list:?}");
         assert!(!err.is_empty(), "{list:?}");
     }
 }

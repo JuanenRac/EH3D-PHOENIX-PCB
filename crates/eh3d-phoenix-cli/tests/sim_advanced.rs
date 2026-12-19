@@ -178,7 +178,7 @@ fn a_default_tolerance_and_the_lack_of_one_are_handled() {
         "div\nV1 a 0 DC 10\nR1 a b 1k\nR2 b 0 1k\n.dc V1 10 10 1\n.measure dc vb at v(b) 10\n";
     let file = write(dir.path(), "div.cir", plain);
     let (code, _, err) = command(&["sim", &file, "--mc", "10"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-028"), "{err}");
     let (code, out, err) = command(&["sim", &file, "--mc", "10", "--tol", "R=5%"]);
     assert_eq!(code, 0, "{err}");
@@ -269,7 +269,7 @@ fn unusable_requests_give_exit_code_2_with_a_code_and_the_line() {
     assert!(err.contains("PHOENIX-SIM-026"), "{err}");
     // a measure of an analysis nobody asked for
     let (code, _, err) = command(&["sim", &file, "--measure", "tran m max v(out)"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-027"), "{err}");
     // a step that is not valid
     let (code, _, err) = command(&[
@@ -290,7 +290,7 @@ fn unusable_requests_give_exit_code_2_with_a_code_and_the_line() {
     let bad = format!("{RC_STEP}.tran 10u 1m\n.measure tran m nothing v(out)\n");
     let file = write(dir.path(), "bad.cir", &bad);
     let (code, _, err) = command(&["sim", &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-026"), "{err}");
     assert!(err.contains("line 6"), "{err}");
 }

@@ -7,9 +7,9 @@
 //! The command `lengths`: the copper length and the delay of the nets of a board, the groups of
 //! nets that must match in length and the differential pairs.
 //!
-//! Exit codes: 0 done, 1 a rule of a group or a pair is proven broken, 2 the arguments or the
-//! input are unusable. Nothing is written unless `--out` or `--csv` names a new file; an existing
-//! file is never replaced.
+//! Exit codes: 0 done, 1 a rule of a group or a pair is proven broken, 1 too when the input could
+//! not be used, 2 wrong use. Nothing is written unless `--out` or `--csv` names a new file; an
+//! existing file is never replaced.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -122,7 +122,7 @@ fn load_settings(path: Option<&str>) -> Result<LengthSettings, LengthError> {
 
 fn fail(err: &mut dyn Write, error: &LengthError, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// Writes a new file. An existing file is never replaced.

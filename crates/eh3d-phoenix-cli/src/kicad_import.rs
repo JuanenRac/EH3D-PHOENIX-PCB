@@ -13,7 +13,7 @@
 //! accept a `.kicad_pcb` or `.kicad_sch` file.
 //!
 //! Exit codes: 0 something was read (the report says what was changed or left out), 1 nothing
-//! could be read, 2 the arguments, the files or the output are unusable.
+//! could be read, 1 too when the files or the output could not be used, 2 wrong use.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ phoenix kicad-import [--settings FILE] [--lang xx] [--json] [--out FILE.json] <p
                 FILE.schematic.json beside the name given. Without it nothing is written; a file
                 that exists, or an input file, is never written over
   --settings    the limits of the readers (config/kicad.cfg); --lang is one of en, es, de, fr, it,
-                ja, zh, pt. Exit code: 0 read; 1 nothing could be read; 2 unusable input
+                ja, zh, pt. Exit code: 0 read; 1 nothing could be read or a file is unusable; 2 wrong use
 ";
 
 /// The files a command line names.
@@ -287,7 +287,7 @@ fn output_files(
 
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
-    2
+    1
 }
 
 fn usage(err: &mut dyn Write, message: &str) -> i32 {
@@ -391,11 +391,11 @@ pub(crate) fn kicad_import(args: &[&str], out: &mut dyn Write, err: &mut dyn Wri
     let language = options.lang;
     let settings = match load_settings(options.settings.as_deref(), language) {
         Ok(settings) => settings,
-        Err(message) => return usage(err, &message),
+        Err(message) => return fail(err, &message),
     };
     let inputs = match resolve(file) {
         Ok(inputs) => inputs,
-        Err(message) => return usage(err, &message),
+        Err(message) => return fail(err, &message),
     };
     let targets = match options.out.as_deref() {
         None => Vec::new(),
@@ -417,7 +417,7 @@ pub(crate) fn kicad_import(args: &[&str], out: &mut dyn Write, err: &mut dyn Wri
         if let Some(path) = path {
             match read_limited(path, max) {
                 Ok(read) => bytes[slot] = Some(read),
-                Err(message) => return usage(err, &message),
+                Err(message) => return fail(err, &message),
             }
         }
     }

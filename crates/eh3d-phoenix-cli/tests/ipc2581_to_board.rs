@@ -36,13 +36,13 @@ fn a_board_is_written_once_and_never_replaced() {
     assert_eq!(code, 0, "{text}");
     let written = fs::read(&board).unwrap();
     let (code, text) = command(&["ipc2581", "--read", input, "--to-board", board_path]);
-    assert_eq!(code, 2, "{text}");
+    assert_eq!(code, 1, "{text}");
     assert!(text.contains("PHOENIX-IPC2581-004"), "{text}");
     assert_eq!(fs::read(&board).unwrap(), written);
 }
 
 #[test]
-fn something_left_out_is_exit_1_and_a_file_with_no_profile_writes_nothing() {
+fn something_left_out_is_exit_3_and_a_file_with_no_profile_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("in.xml");
     let board = dir.path().join("board.json");
@@ -60,12 +60,12 @@ fn something_left_out_is_exit_1_and_a_file_with_no_profile_writes_nothing() {
         board_path,
     ];
     let (code, text) = command(&args);
-    assert_eq!(code, 1, "{text}");
+    assert_eq!(code, 3, "{text}");
     assert!(text.contains("PHOENIX-IPC2581-023"), "{text}");
     fs::remove_file(&board).unwrap();
     fs::write(&input, FILE.replace("Profile>", "Other>")).unwrap();
     let (code, text) = command(&args);
-    assert_eq!(code, 2, "{text}");
+    assert_eq!(code, 1, "{text}");
     assert!(text.contains("PHOENIX-IPC2581-022"), "{text}");
     assert!(!board.exists());
     let (code, _) = command(&["ipc2581", "--to-board", board_path, "x.json"]);

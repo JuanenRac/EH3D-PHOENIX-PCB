@@ -150,16 +150,17 @@ fn the_arguments_and_the_files_are_checked() {
         vec!["pairs", "--pairs", "missing.json", &f.board],
     ] {
         let (code, _, err) = call(&args);
-        assert_eq!(code, 2, "{args:?}");
+        let wanted = if args.contains(&"missing.json") { 1 } else { 2 };
+        assert_eq!(code, wanted, "{args:?}");
         assert!(!err.is_empty());
     }
     let bad = write(f.dir.path(), "bad.json", "{}");
     let (code, _, err) = call(&["pairs", "--pairs", &bad, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PAIR-001"), "{err}");
     let config = write(f.dir.path(), "pairs.cfg", "unknown = 1\n");
     let (code, _, err) = call(&["pairs", "--config", &config, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PAIR-001"), "{err}");
 }
 
@@ -203,7 +204,7 @@ fn boardedit_draws_a_pair_when_it_is_given_the_pairs() {
     assert!(out.contains("tracks: 2 -> 4"), "{out}");
     // without the pairs the pair is not known
     let (code, _, err) = call(&["boardedit", "--apply", &ops, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PAIR-011"), "{err}");
 }
 

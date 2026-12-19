@@ -7,8 +7,8 @@
 //! The command `pnp`: the pick and place files of a board, one for each face, as CSV and as JSON
 //! `phoenix-pnp/1`.
 //!
-//! It is a dry run unless `--out` names a folder, which must not exist. Exit codes: 0 done, 2 the
-//! arguments or the input are unusable.
+//! It is a dry run unless `--out` names a folder, which must not exist. Exit codes: 0 done, 1 too
+//! when the input could not be used, 2 wrong use.
 
 use std::io::Write;
 
@@ -172,18 +172,23 @@ fn load_assembler_settings(named: Option<&str>) -> Result<AssemblerSettings, Fab
         return Ok(AssemblerSettings::default());
     };
     let size = std::fs::metadata(path)
-        .map_err(|e| FabError::new(PNP_OPTION_INVALID, format!("{path}: {e}")))?
+        .map_err(|e| {
+            crate::exit::not_done(FabError::new(PNP_OPTION_INVALID, format!("{path}: {e}")))
+        })?
         .len();
     if size > 1024 * 1024 {
-        return Err(FabError::new(
+        return Err(crate::exit::not_done(FabError::new(
             PNP_OPTION_INVALID,
             format!("{path} is {size} bytes, the limit is 1048576"),
-        ));
+        )));
     }
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| FabError::new(PNP_OPTION_INVALID, format!("{path}: {e}")))?;
-    AssemblerSettings::parse(&text)
-        .map_err(|e| FabError::new(PNP_OPTION_INVALID, e.message(eh3d_phoenix_rules::Lang::En)))
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        crate::exit::not_done(FabError::new(PNP_OPTION_INVALID, format!("{path}: {e}")))
+    })?;
+    AssemblerSettings::parse(&text).map_err(|e| {
+        let message = e.message(eh3d_phoenix_rules::Lang::En);
+        crate::exit::not_done(FabError::new(PNP_OPTION_INVALID, message))
+    })
 }
 
 fn rules_lang(lang: Lang) -> eh3d_phoenix_rules::Lang {
@@ -244,7 +249,7 @@ fn pnp(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     if let Some(name) = &o.variant {
         let source = o.variant_file.as_deref().unwrap_or(board_path);
         let view = crate::eagle_deep::variant_view(source, name, rules_lang(o.lang))
-            .map_err(|message| FabError::new(PNP_OPTION_INVALID, message))?;
+            .map_err(|message| crate::exit::not_done(FabError::new(PNP_OPTION_INVALID, message)))?;
         let left_out = view.not_fitted();
         variant_note = format!(
             "variant: {name}, not fitted: {}
@@ -310,7 +315,7 @@ pub(crate) fn pnp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

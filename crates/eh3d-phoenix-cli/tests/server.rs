@@ -313,7 +313,7 @@ fn the_other_kinds_make_their_own_requests() {
     assert_eq!(j["request"]["measurements"][0]["unit"], "mm");
     // a board is not a file of measurements
     let (code, _, err) = command(&["server", "--kind", "inspect", &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SERVER-003"), "{err}");
 }
 
@@ -335,13 +335,13 @@ fn sending_needs_the_switch_the_address_the_machine_and_the_token() {
     // the switch is off: nothing is tried, even with an address
     let off = write_text(dir.path(), "off.cfg", &settings_text("127.0.0.1:9", false));
     let (code, _, err) = command(&["server", "--send", "--config", &off, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SERVER-005"), "{err}");
     assert!(!err.contains("cli-secret-token"), "{err}");
     // the switch is on and there is no address
     let none = write_text(dir.path(), "none.cfg", "allow_network = true\n");
     let (code, _, err) = command(&["server", "--send", "--config", &none, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SERVER-006"), "{err}");
     assert!(err.contains("server_address"), "{err}");
 }
@@ -430,7 +430,7 @@ fn health_and_job_need_the_switch_and_take_no_file_and_a_bad_id_is_refused() {
         vec!["server", "--job", "w-1", "--config", off.as_str()],
     ] {
         let (code, _, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}");
+        assert_eq!(code, 1, "{args:?}");
         assert!(err.contains("PHOENIX-SERVER-005"), "{args:?}: {err}");
     }
     let on = write_text(dir.path(), "on.cfg", &settings_text("127.0.0.1:9", true));
@@ -469,14 +469,14 @@ fn a_bad_option_a_bad_setting_or_a_missing_file_is_refused_with_its_code() {
     }
     let cfg = write_text(dir.path(), "bad.cfg", "poll_ms = 1\n");
     let (code, _, err) = command(&["server", "--config", &cfg, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-SERVER-001") && err.contains("poll_ms"),
         "{err}"
     );
     let missing = dir.path().join("missing.json");
     let (code, _, err) = command(&["server", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SERVER-003"), "{err}");
     assert_eq!(names(dir.path()), vec!["bad.cfg", "board.json"]);
 }
@@ -500,7 +500,7 @@ fn saving_and_loading_a_project_need_the_switch_and_say_so_in_every_language() {
             tag,
             &path,
         ]);
-        assert_eq!((code, out.as_str()), (2, ""), "{tag}");
+        assert_eq!((code, out.as_str()), (1, ""), "{tag}");
         assert!(err.contains("PHOENIX-SERVER-005"), "{tag}: {err}");
         assert!(!err.contains("cli-secret-token"), "{err}");
         assert!(!seen.contains(&err), "{tag} repeats a text");
@@ -518,7 +518,7 @@ fn saving_and_loading_a_project_need_the_switch_and_say_so_in_every_language() {
             "--lang",
             tag,
         ]);
-        assert_eq!(code, 2, "{tag}");
+        assert_eq!(code, 1, "{tag}");
         assert!(err.contains("PHOENIX-SERVER-005"), "{tag}: {err}");
     }
     // nothing was written
@@ -597,7 +597,7 @@ fn the_options_of_the_store_are_checked_before_any_connection() {
         "--config",
         &on,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SERVER-018"), "{err}");
     assert_eq!(names(dir.path()), vec!["board.json", "on.cfg"]);
 }

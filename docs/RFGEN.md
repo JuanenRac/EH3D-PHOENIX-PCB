@@ -66,7 +66,7 @@ phoenix rfgen <type> --stackup FILE --freq-ghz GHZ [--layer NAME] [--board FILE]
 
 `phoenix rfgen --list` prints the types with the parameters of each. The stack-up file is JSON with `stackup` and `materials` as in the job file of `phoenix stackup` (which is accepted as it is; its lines are ignored). `--freq-ghz` is the frequency of the design; for a filter it is the cutoff or the centre frequency, and the materials are interpolated at it. Without `--board` a new board is made with one copper layer for each copper layer of the stack-up; with it, the structure is added to a board read from an EAGLE `.brd` or a `.json` file, whose copper layers must have the names of the stack-up. With `--out` the board with the structure is written to a new file (`.json` canonical JSON, `.brd` EAGLE XML); an existing file is never replaced and without `--out` nothing is written. A parameter of the type is written `--length-mm 12.5` or `--length_mm 12.5`. `--lang` selects the language of the text of the report and of the titles of the errors.
 
-Exit codes: 0 done, 1 the structure was made (with `rules_gate = false`) and the rule check finds a new error, 2 the arguments, the input or the design are unusable.
+Exit codes: 0 done, 1 the structure was made (with `rules_gate = false`) and the rule check finds a new error, 1 too when the input or the design are unusable, 2 wrong use.
 
 Examples:
 

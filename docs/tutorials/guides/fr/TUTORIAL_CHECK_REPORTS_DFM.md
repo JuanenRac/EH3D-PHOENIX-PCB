@@ -4,7 +4,7 @@ Vous exécutez les règles de conception, conservez les constats sous forme de t
 
 Exécutez les commandes depuis la racine du dépôt ; voir [comment exécuter les guides](README.md).
 
-1. Exécutez les règles d'un fichier de règles et écrivez les deux rapports. Chaque option écrit un nouveau fichier : un fichier existant n'est jamais remplacé, et rien n'est écrit si l'une des sorties est refusée (code de sortie 2). La piste de la carte est plus fine que ce que demande le fichier : un constat confirmé et le code de sortie est 1.
+1. Exécutez les règles d'un fichier de règles et écrivez les deux rapports. Chaque option écrit un nouveau fichier : un fichier existant n'est jamais remplacé, et rien n'est écrit si l'une des sorties est refusée (code de sortie 1). La piste de la carte est plus fine que ce que demande le fichier : un constat confirmé et le code de sortie est 1.
 
 ```console
 # test

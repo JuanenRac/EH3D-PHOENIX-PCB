@@ -8,14 +8,14 @@
 //! (revisions A, B and C, as XML), reports what it holds in the eight languages and can write the
 //! stack-up as a page of HTML (`--html`) and as a job file for `phoenix stackup` (`--stackup-out`).
 //!
-//! Exit codes: 0 done, 1 a board was written and something of the file is not in it (only with
-//! `--to-board`), 2 the arguments, the input or the output are unusable. Nothing is written
-//! unless `--to-board`, `--html` or `--stackup-out` names a file, and a file that exists is never replaced
-//! unless `--overwrite` is given. The file that is read is not trusted: its size, depth, elements
-//! and items are limited by the settings (`read_max_bytes`, `read_max_depth`,
-//! `read_max_elements`, `read_max_items`). A ZIP archive is read in memory (nothing is written to a
-//! folder) with the limits `zip_max_total_bytes`, `zip_max_entries` and `zip_max_ratio`: the entry
-//! that reads as an IPC-2581 file is the one reported.
+//! Exit codes: 0 done, 3 a board was written and something of the file is not in it (only with
+//! `--to-board`), 1 too when the input or the output could not be used, 2 wrong use. Nothing is
+//! written unless `--to-board`, `--html` or `--stackup-out` names a file, and a file that exists
+//! is never replaced unless `--overwrite` is given. The file that is read is not trusted: its
+//! size, depth, elements and items are limited by the settings (`read_max_bytes`,
+//! `read_max_depth`, `read_max_elements`, `read_max_items`). A ZIP archive is read in memory
+//! (nothing is written to a folder) with the limits `zip_max_total_bytes`, `zip_max_entries` and
+//! `zip_max_ratio`: the entry that reads as an IPC-2581 file is the one reported.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -356,7 +356,7 @@ pub(crate) fn read_command(
         text.push('\n');
     }
     let _ = out.write_all(text.as_bytes());
-    Ok(i32::from(partial))
+    Ok(if partial { 3 } else { 0 })
 }
 
 #[cfg(test)]

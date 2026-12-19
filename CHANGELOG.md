@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The exit codes of `phoenix` follow the convention of the suite (a change that scripts will notice):** `0` done, `1` not done (a check that was not passed, or something that could not be read or written), `2` wrong use, `3` done with warnings only. Most refusals that ended with `2` (a file that cannot be read or is not valid, an output that exists, a settings file that is refused, `gerber_dfm` files that do not pass, `eagle-convert relink` with more errors than before, `ulp run` whose output differs, `--require-complete` with a connection left unrouted, `kit` that cannot copy, a build without the window) now end with `1`; `2` is left for what is asked wrongly (a command or an option that does not exist, a value that is missing or does not make sense, options that do not go together, a profile, piece, family, variant or material that is not there). An import that is written with something left out or approximated (`altium-import`, `eagle-import`, `kicad-legacy-import`, `ipc2581 --to-board`, `odb-import`) ends with `3` instead of `1`; `odb-import` still ends with `1` when a file of the job could not be read.
+
 ## [0.3.0] - Back drill files with the export, a case reducer and a table of reading rates for the corpus, and the skeleton of the power-supply assistant, with the common block of lints
 
 - **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`.

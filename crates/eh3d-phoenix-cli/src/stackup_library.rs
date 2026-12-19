@@ -9,8 +9,8 @@
 //! layer, a stripline on each inner one) for a width or for a target impedance, with the same
 //! report as a job file.
 //!
-//! Exit codes: 0 done, 1 a line could not be computed, 2 the arguments or the settings are
-//! unusable. The figures of the library are not verified with any maker.
+//! Exit codes: 0 done, 1 a line could not be computed, 1 too when the settings could not be used,
+//! 2 wrong use. The figures of the library are not verified with any maker.
 
 use std::io::Write;
 
@@ -85,7 +85,7 @@ pub(crate) fn library_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(lib) => lib,
         Err(error) => {
             let _ = writeln!(err, "error {}: {}", error.code(), error.message(language));
-            return 2;
+            return 1;
         }
     };
     if which == "list" {
@@ -163,7 +163,7 @@ pub(crate) fn library_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
             Ok(settings) => settings,
             Err(message) => {
                 let _ = writeln!(err, "error: cannot use the settings: {message}");
-                return 2;
+                return 1;
             }
         },
     };

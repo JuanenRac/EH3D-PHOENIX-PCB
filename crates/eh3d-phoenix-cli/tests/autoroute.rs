@@ -183,7 +183,7 @@ fn the_export_prints_a_summary_and_writes_a_new_file_only_when_asked() {
         &out,
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-018"), "{err}");
     assert_eq!(fs::read_to_string(&out).unwrap(), written);
     let (code, json, _) = command(&["autoroute", "export-dsn", "--json", &f.board]);
@@ -247,7 +247,7 @@ fn a_session_is_imported_as_a_plan_and_written_to_a_new_board() {
         &f.board,
         &ses,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-018"), "{err}");
     let (code, json, _) = command(&[
         "autoroute",
@@ -278,7 +278,7 @@ fn a_session_that_breaks_the_rules_or_leaves_work_is_refused_and_writes_nothing(
         &f.board,
         &ses,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-009"), "{err}");
     assert!(!Path::new(&out).exists());
     let partial = write(
@@ -298,7 +298,7 @@ fn a_session_that_breaks_the_rules_or_leaves_work_is_refused_and_writes_nothing(
         &f.board,
         &partial,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-010"), "{err}");
     assert!(!Path::new(&out).exists());
     let unknown = write(
@@ -314,7 +314,7 @@ fn a_session_that_breaks_the_rules_or_leaves_work_is_refused_and_writes_nothing(
         &f.board,
         &unknown,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-ROUTE-023: A sessão não corresponde à placa"),
         "{err}"
@@ -341,7 +341,7 @@ fn the_run_is_a_dry_run_and_the_program_stays_off_by_default() {
         &f.rules,
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-025"), "{err}");
 
     let program = out_path(f.dir.path(), "no-such-router");
@@ -403,7 +403,7 @@ fn a_program_that_is_not_there_is_reported_in_the_language_asked_for() {
         "pt",
         &f.board,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains(
             "PHOENIX-ROUTE-026: Não foi possível executar o encaminhador automático externo"
@@ -412,7 +412,7 @@ fn a_program_that_is_not_there_is_reported_in_the_language_asked_for() {
     );
     let bad = write(&f, "bad.cfg", "enabled = yes\n");
     let (code, _, err) = command(&["autoroute", "run", "--config", &bad, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ROUTE-024"), "{err}");
 }
 

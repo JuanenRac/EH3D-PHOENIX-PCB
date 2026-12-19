@@ -20,7 +20,7 @@ phoenix thermal --currents FILE [--stackup FILE] [--net NAME] [--settings FILE]
 
 The file of currents has one line `net = amps` for each net (`#` starts a comment); only those nets are looked at. For each one the tracks are grouped by layer and width, with the copper thickness and the placement (outer or inner layer) taken from the stack-up of `--stackup FILE` (the job file of `phoenix stackup`); a layer that is not in it takes `default_copper_um` and `default_placement` from the settings and the report says so (`PHOENIX-HEAT-008`). The vias of the net are judged at their smallest drill. The **whole current of the net** is taken through every track and every via, so a net that splits its current among parallel paths is judged on the safe side.
 
-The limit `max_rise_k` is judged by the estimate named in `limit_basis` (`ipc2221`, `convection` or `larger`); a track or a via above it is the warning `PHOENIX-HEAT-004`, and a net of the file that the board does not have is `PHOENIX-HEAT-007`. The command is a dry run: it writes nothing unless `--out` names a file, which must not exist. Exit code 0 when no track or via is above the limit, 1 when one is, 2 when the arguments or the input are unusable.
+The limit `max_rise_k` is judged by the estimate named in `limit_basis` (`ipc2221`, `convection` or `larger`); a track or a via above it is the warning `PHOENIX-HEAT-004`, and a net of the file that the board does not have is `PHOENIX-HEAT-007`. The command is a dry run: it writes nothing unless `--out` names a file, which must not exist. Exit code 0 when no track or via is above the limit, 1 when one is or the input could not be used, 2 for wrong use.
 
 ## Settings
 

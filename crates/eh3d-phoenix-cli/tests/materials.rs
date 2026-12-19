@@ -148,7 +148,7 @@ fn stackup_takes_a_material_from_the_database() {
     let path = job.to_str().unwrap();
     // without the option the material is unknown
     let (code, _, err) = call(&["stackup", path, "--freq-ghz", "10"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-STACK-003"), "{err}");
     // at 10 GHz the sheet publishes Dk
     let (code, text, err) = call(&[

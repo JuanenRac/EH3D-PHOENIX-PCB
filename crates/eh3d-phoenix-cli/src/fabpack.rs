@@ -460,7 +460,7 @@ pub(crate) fn fabpack_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "error: {}", error.message(options.lang));
-            2
+            crate::exit::of_code(error.code)
         }
     }
 }

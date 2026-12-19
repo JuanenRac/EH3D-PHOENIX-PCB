@@ -97,11 +97,11 @@ fn a_sheet_that_is_missing_makes_a_finding_and_exit_code_one() {
     let dir = tempfile::tempdir().unwrap();
     let top = write(dir.path(), "top.sch", TOP.as_bytes());
     let (code, text, err) = command(&["kicad-legacy-import", &top]);
-    assert_eq!((code, err.as_str()), (1, ""));
+    assert_eq!((code, err.as_str()), (3, ""));
     assert!(text.contains("findings 1:"), "{text}");
     assert!(text.contains("power.sch"), "{text}");
     let (code, value) = json_of(&["kicad-legacy-import", "--json", "--lang", "es", &top]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     let findings = value["findings"].as_array().unwrap();
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0]["code"], "PHOENIX-KICAD-015");
@@ -118,7 +118,7 @@ fn a_sheet_that_names_itself_is_not_entered_again() {
     let text = TOP.replace("power.sch", "top.sch");
     let top = write(dir.path(), "top.sch", text.as_bytes());
     let (code, value) = json_of(&["kicad-legacy-import", "--json", &top]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert_eq!(value["sheets"].as_array().unwrap().len(), 1);
     assert!(value["findings"][0]["message"]
         .as_str()
@@ -136,7 +136,7 @@ fn the_netlist_the_assignments_the_project_and_the_board_are_reported() {
 
     // the netlist names a part that it does not list: a finding
     let (code, v) = json_of(&["kicad-legacy-import", "--json", &net]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert_eq!(v["kind"], "netlist");
     assert_eq!(v["components"].as_array().unwrap().len(), 1);
     assert_eq!(v["components"][0]["footprint"], "Resistor_SMD:R_0603");
@@ -145,7 +145,7 @@ fn the_netlist_the_assignments_the_project_and_the_board_are_reported() {
     assert_eq!(v["nodes"], 2);
     assert_eq!(v["findings"][0]["code"], "PHOENIX-KICAD-008");
     let (code, text, _) = command(&["kicad-legacy-import", &net]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert!(
         text.contains("netlist (version D): 1 components, 1 nets, 2 nodes"),
         "{text}"
@@ -197,7 +197,7 @@ fn the_text_must_be_utf8_and_a_byte_order_mark_is_taken_off() {
     let b = write(dir.path(), "latin1.cmp", &latin1);
     for path in [&a, &b] {
         let (code, out, err) = command(&["kicad-legacy-import", path]);
-        assert_eq!((code, out.as_str()), (2, ""));
+        assert_eq!((code, out.as_str()), (1, ""));
         assert!(err.starts_with("error PHOENIX-KICAD-012: "), "{err}");
         assert!(err.contains("not accepted"), "{err}");
     }
@@ -229,7 +229,7 @@ fn files_that_are_not_of_the_older_formats_are_refused_with_exit_code_two() {
     ] {
         let path = write(dir.path(), name, bytes);
         let (code, out, err) = command(&["kicad-legacy-import", &path]);
-        assert_eq!((code, out.as_str()), (2, ""), "{name}");
+        assert_eq!((code, out.as_str()), (1, ""), "{name}");
         assert!(
             err.starts_with("error PHOENIX-KICAD-003: "),
             "{name}: {err}"
@@ -246,7 +246,7 @@ fn a_file_cut_short_is_refused_with_the_code_of_a_cut_file() {
     let cut = &TOP[..TOP.len() - "$EndSCHEMATC\n".len()];
     let path = write(dir.path(), "cut.sch", cut.as_bytes());
     let (code, out, err) = command(&["kicad-legacy-import", "--lang", "de", &path]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(
         err.starts_with(
             "error PHOENIX-KICAD-004: Die KiCad-Datei endet, bevor sie vollständig ist"
@@ -267,7 +267,7 @@ fn the_limits_come_from_the_settings_file() {
     ] {
         let config = write(dir.path(), "limits.cfg", cfg.as_bytes());
         let (code, out, err) = command(&["kicad-legacy-import", "--config", &config, &top]);
-        assert_eq!((code, out.as_str()), (2, ""), "{cfg}");
+        assert_eq!((code, out.as_str()), (1, ""), "{cfg}");
         assert!(err.contains(what) || err.contains("limit"), "{cfg}: {err}");
         fs::remove_file(&config).unwrap();
     }
@@ -279,7 +279,7 @@ fn the_limits_come_from_the_settings_file() {
         &one_sheet,
         &top,
     ]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert_eq!(value["sheets"].as_array().unwrap().len(), 1);
     assert!(value["findings"][0]["message"]
         .as_str()
@@ -287,7 +287,7 @@ fn the_limits_come_from_the_settings_file() {
         .contains("the number of sheets"));
     let bad = write(dir.path(), "bad.cfg", b"max_sheets = x\n");
     let (code, out, err) = command(&["kicad-legacy-import", "--config", &bad, &top]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("settings"), "{err}");
     let missing = dir.path().join("none.cfg");
     let (code, _, _) = command(&[
@@ -296,7 +296,7 @@ fn the_limits_come_from_the_settings_file() {
         missing.to_str().unwrap(),
         &top,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
 }
 
 #[test]
@@ -319,10 +319,10 @@ fn the_arguments_are_checked() {
     }
     let missing = dir.path().join("missing.sch");
     let (code, out, err) = command(&["kicad-legacy-import", missing.to_str().unwrap()]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("PHOENIX-GBR"), "{err}");
     let (code, _, err) = command(&["kicad-legacy-import", dir.path().to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("is not a file"), "{err}");
 }
 
@@ -334,7 +334,7 @@ fn hostile_sheet_names_are_not_followed() {
     let text = TOP.replace("power.sch", "../secret.sch");
     let path = write(&dir.path().join("inner"), "top.sch", text.as_bytes());
     let (code, value) = json_of(&["kicad-legacy-import", "--json", &path]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert_eq!(value["sheets"].as_array().unwrap().len(), 1);
     assert!(value["findings"][0]["message"]
         .as_str()

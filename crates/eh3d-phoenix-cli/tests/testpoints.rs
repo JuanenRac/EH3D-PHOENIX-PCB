@@ -239,15 +239,15 @@ fn bad_arguments_exit_with_two() {
     assert_eq!(command(&["testpoints", &path, &path]).0, 2);
     let bad = write_text(dir.path(), "bad.cfg", "probe_side = left\n");
     let (code, _, err) = command(&["testpoints", "--config", &bad, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-TP-001"), "{err}");
     let small = write_text(dir.path(), "small.cfg", "max_items = 2\n");
     let (code, _, err) = command(&["testpoints", "--config", &small, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-TP-005"), "{err}");
     let missing = dir.path().join("none.json");
     let (code, _, err) = command(&["testpoints", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-TP-003"), "{err}");
 }
 
@@ -279,7 +279,7 @@ fn the_json_report_is_written_to_a_new_file_and_never_over_an_old_one() {
     assert_eq!(json_code, 0);
     assert_eq!(json_out, text);
     let (again, _, err) = command(&["testpoints", "--out", target, &path]);
-    assert_eq!(again, 2);
+    assert_eq!(again, 1);
     assert!(err.contains("PHOENIX-TP-004"), "{err}");
     assert_eq!(fs::read_to_string(target).unwrap(), text);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);

@@ -12,12 +12,12 @@
 //! program.
 //!
 //! Exit codes of `check`: 0 every program was read without a problem, 1 some program has a
-//! problem, 2 the arguments or a file are unusable. Exit codes of `report`: 0 every program is
-//! covered, 1 some program is partly or not covered, 2 as above. Exit codes of `run`: 0 the program
-//! ran and, when `--expect` is given, its output is the expected one; 2 the verification did not
-//! pass (the output differs, or the program ended with `exit` and a number other than zero); 1 the
-//! program could not be run (bad arguments, an unreadable file, problems of reading, an error of
-//! the run or a limit).
+//! problem, 1 too when the a file could not be used, 2 wrong use. Exit codes of `report`: 0 every
+//! program is covered, 1 some program is partly or not covered, 2 as above. Exit codes of `run`: 0
+//! the program ran and, when `--expect` is given, its output is the expected one; 2 the
+//! verification did not pass (the output differs, or the program ended with `exit` and a number
+//! other than zero); 1 the program could not be run (bad arguments, an unreadable file, problems
+//! of reading, an error of the run or a limit).
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -72,7 +72,7 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 or exit with a number other than 0); 1 it could not be run
   --sandbox     run in a child process with an empty environment and a private folder (the files
                 of --dir are copied in, and the files that are new or changed are copied back
-                after a run that ends with exit code 0 or 2), stopped when it goes over
+                after a run that ends, passed or not), stopped when it goes over
                 sandbox_wall_ms or the output limit; not an operating system boundary (run only)
   --sandbox-log FILE  one line of JSON for each sandboxed run, appended to FILE (run only)
   --dir FOLDER the one folder where a run may read and write files (run only)
@@ -229,7 +229,7 @@ fn load_support(path: Option<&str>) -> Result<Support, Diag> {
 
 fn fail(err: &mut dyn Write, error: &Diag, lang: Lang) -> i32 {
     let _ = writeln!(err, "error: {}", error.message(lang));
-    2
+    crate::exit::of_code(error.code)
 }
 
 /// One program read by `check`: the lines of text and the JSON, and whether it is clean.
@@ -361,8 +361,8 @@ fn first_difference(a: &str, b: &str) -> usize {
 }
 
 /// `phoenix ulp run --sandbox`: the program runs in a child process (see `ulp_sandbox`). The exit
-/// code is the one of the child (0, 2 or 1); a stop by the sandbox (time, output, folder, child)
-/// is 1, as every run that cannot be completed.
+/// code is 0 when the child ran and 1 when its verification did not pass; a stop by the sandbox
+/// (time, output, folder, child) is 1 too, as every run that cannot be completed.
 fn run_in_sandbox(
     options: &Options,
     settings: &UlpSettings,
@@ -392,7 +392,12 @@ fn run_in_sandbox(
         Ok(finished) => {
             let _ = out.write_all(&finished.stdout);
             let _ = err.write_all(finished.stderr.as_bytes());
-            finished.code
+            // 2 is the word of the child for a verification that did not pass
+            if finished.code == 2 {
+                1
+            } else {
+                finished.code
+            }
         }
         Err(d) => {
             let _ = writeln!(err, "error: {}", d.message(options.lang));
@@ -401,8 +406,18 @@ fn run_in_sandbox(
     }
 }
 
-/// `phoenix ulp run`: exit code 0 ran (and the output is the expected one), 2 the verification did
-/// not pass, 1 it could not be run.
+/// The exit code of a run whose program or expected output did not pass. The child of the sandbox
+/// says 2 to its parent, which copies the files of a run that ended and answers 1.
+fn not_passed(options: &Options) -> i32 {
+    if options.mode == Mode::Child {
+        2
+    } else {
+        1
+    }
+}
+
+/// `phoenix ulp run`: exit code 0 ran (and the output is the expected one), 1 the verification did
+/// not pass or it could not be run, 2 the command line is wrong.
 fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let lang = options.lang;
     let stop = |err: &mut dyn Write, d: &Diag| {
@@ -485,7 +500,7 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
     let _ = out.write_all(outcome.output.as_bytes());
     if outcome.exit_code != 0 {
         let _ = writeln!(err, "exit code {}", outcome.exit_code);
-        return 2;
+        return not_passed(options);
     }
     if let Some(expected_path) = &options.expect {
         let expected = match read_expected(expected_path, settings.max_output_bytes) {
@@ -501,14 +516,13 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
                 ),
             );
             let _ = writeln!(err, "error: {}", d.message(lang));
-            return 2;
+            return not_passed(options);
         }
     }
     0
 }
 
 pub(crate) fn ulp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let run_mode = matches!(args.first(), Some(&"run" | &"sandbox-child"));
     if args.is_empty() {
         let _ = err.write_all(USAGE.as_bytes());
         return 2;
@@ -518,8 +532,12 @@ pub(crate) fn ulp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
         Err(error) => {
             let _ = err.write_all(USAGE.as_bytes());
             let code = fail(err, &error, Lang::En);
-            // a run that cannot start is 1 and not 2: 2 is the verification that did not pass
-            return if run_mode { 1 } else { code };
+            // the child of the sandbox keeps 2 for a verification that did not pass
+            return if matches!(args.first(), Some(&"sandbox-child")) {
+                1
+            } else {
+                code
+            };
         }
     };
     if matches!(options.mode, Mode::Run | Mode::Child) {

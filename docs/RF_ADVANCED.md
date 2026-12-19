@@ -85,7 +85,7 @@ phoenix rf stability (--s2p FILE [--freq-ghz F] | --s11 X --s12 X --s21 X --s22 
 
 `--load` and `--source` take an impedance as in `RF.md` (`50`, `50+j25`, `j25`). A scattering value for `--s11` and the others is `0.6@-95` (magnitude and angle in degrees) or `0.3+j0.4`. Without `--pass`, `pi` and `t` give both the low-pass and the high-pass network. `match l` without the new options prints the report of `RF.md`; with `--json`, `--svg`, `--out`, `--pass` or `--pick` it prints the extended one.
 
-The commands only read files. `--out`, `--svg` and `--s2p-out` write to a file that **does not exist yet** and never overwrite one. The text tables are in the eight languages of the suite (`--lang en|es|de|fr|it|ja|zh|pt`, European Portuguese for `pt`); the JSON has fixed English keys, is the same text every time for the same input and says `"estimate": true`. A number that is not finite is written as `null`. Exit codes: 0 done, 1 there is no result (no matching network, a mask that is not met, a limit passed), 2 the arguments or the input are unusable.
+The commands only read files. `--out`, `--svg` and `--s2p-out` write to a file that **does not exist yet** and never overwrite one. The text tables are in the eight languages of the suite (`--lang en|es|de|fr|it|ja|zh|pt`, European Portuguese for `pt`); the JSON has fixed English keys, is the same text every time for the same input and says `"estimate": true`. A number that is not finite is written as `null`. Exit codes: 0 done, 1 there is no result (no matching network, a mask that is not met, a limit passed), 1 too when the input is unusable, 2 wrong use.
 
 ```text
 phoenix rf match pi --source 50 --load 100 --freq-ghz 0.1 --q 5 --pass low --svg path.svg

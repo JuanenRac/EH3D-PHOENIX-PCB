@@ -8,7 +8,7 @@ The crate `eh3d-phoenix-testpoints` and the command `phoenix testpoints` find th
 phoenix testpoints [--config FILE] [--out FILE] [--json] [--lang CODE] <board>
 ```
 
-The board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. The report goes to the output and nothing is written unless `--out` names a new file: it gets the JSON report, created exclusively, and a file that exists is never replaced (`PHOENIX-TP-004`). The exit code is 0 when the report is made, 1 when a finding of the report is an error (see `uncovered_severity`) and 2 when the arguments or the input are unusable.
+The board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for the other commands. The report goes to the output and nothing is written unless `--out` names a new file: it gets the JSON report, created exclusively, and a file that exists is never replaced (`PHOENIX-TP-004`). The exit code is 0 when the report is made, 1 when a finding of the report is an error (see `uncovered_severity`) (or the input could not be used) and 2 for wrong use.
 
 ## What is a test point
 

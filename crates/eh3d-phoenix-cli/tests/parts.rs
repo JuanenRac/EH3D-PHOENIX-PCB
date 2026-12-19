@@ -201,7 +201,7 @@ fn import_and_export_write_new_files_only() {
     let written = fs::read_to_string(new_json).unwrap();
     assert!(written.contains("\"format\": \"phoenix-parts/1\""));
     let (code, _, err) = command(&["parts", "import", "--out", new_json, csv]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-006"), "{err}");
     assert_eq!(fs::read_to_string(new_json).unwrap(), written);
     let not_json = outputs.path().join("new.csv");
@@ -212,7 +212,7 @@ fn import_and_export_write_new_files_only() {
     let json_input = dir.path().join("parts.json");
     let json_input = json_input.to_str().unwrap();
     let (code, _, err) = command(&["parts", "import", "--out", json_input, json_input]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-006"), "{err}");
 
     // the export of the whole folder to a CSV file reads back as the same base
@@ -239,7 +239,7 @@ fn import_and_export_write_new_files_only() {
     };
     assert_eq!(strip(&first), strip(&second));
     let (code, _, err) = command(&["parts", "export", "--base", &base, "--out", copy]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-006"), "{err}");
 
     // a base with an error is not written
@@ -257,7 +257,7 @@ fn import_and_export_write_new_files_only() {
         target.to_str().unwrap(),
         dup.to_str().unwrap(),
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-003"), "{err}");
     assert!(!target.exists());
 }
@@ -269,12 +269,12 @@ fn the_command_refuses_what_it_cannot_use() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-PARTS-005"), "{err}");
     let (code, _, err) = command(&["parts", "search", "--base", "missing-folder-for-the-test"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-002"), "{err}");
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("bad.csv"), "id,colour\na,b\n").unwrap();
     let (code, _, err) = command(&["parts", "search", "--base", dir.path().to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-PARTS-003") && err.contains("unknown column colour"),
         "{err}"
@@ -282,7 +282,7 @@ fn the_command_refuses_what_it_cannot_use() {
     let cfg = dir.path().join("p.cfg");
     fs::write(&cfg, "nope = 1\n").unwrap();
     let (code, _, err) = command(&["parts", "search", "--config", cfg.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-PARTS-001"), "{err}");
 }
 
@@ -402,6 +402,6 @@ fn the_parts_without_a_match_are_listed_and_the_bill_still_comes_out() {
         "{out}"
     );
     let (code, _, err) = command(&["bom", "--parts-db", "missing-base-for-the-test", &board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BOM-016"), "{err}");
 }

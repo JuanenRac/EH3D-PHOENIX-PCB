@@ -53,11 +53,11 @@ fn a_binary_board_is_converted_with_its_report_and_never_replaced() {
 
     // the output exists now and stays as it is
     let (code, _, _) = call(&["eagle-convert", "xml", "--out", saved, binary]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert_eq!(fs::read_to_string(saved).unwrap(), xml);
     // an XML board is not a binary one
     let (code, _, err) = call(&["eagle-convert", "xml", saved]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-EAGLEBIN-001"), "{err}");
 
     // a command that takes a board reads the binary one and says that it was converted

@@ -203,7 +203,7 @@ fn a_file_that_exists_is_never_replaced_without_overwrite() {
     let path = write_board(dir.path());
     let target = write_text(dir.path(), "demo.xml", "keep me");
     let (code, _, err) = command(&["ipc2581", "--out", &target, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-004"), "{err}");
     assert!(err.contains("--overwrite"), "{err}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "keep me");
@@ -232,7 +232,7 @@ fn overwrite_never_touches_the_input_board_a_folder_or_a_side_file_in_the_way() 
     let path = write_board(dir.path());
     let before = fs::read(&path).unwrap();
     let (code, _, err) = command(&["ipc2581", "--out", &path, "--overwrite", &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("is the input board"), "{err}");
     assert_eq!(fs::read(&path).unwrap(), before);
     let folder = dir.path().join("folder");
@@ -244,13 +244,13 @@ fn overwrite_never_touches_the_input_board_a_folder_or_a_side_file_in_the_way() 
         "--overwrite",
         &path,
     ]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("not a plain file"), "{err}");
     // a name for the side file that is already taken stops the replacement
     let target = write_text(dir.path(), "demo.xml", "old");
     write_text(dir.path(), "demo.xml.new", "in the way");
     let (code, _, err) = command(&["ipc2581", "--out", &target, "--overwrite", &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-004"), "{err}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "old");
     assert_eq!(
@@ -292,11 +292,11 @@ fn the_settings_say_what_goes_into_the_file() {
     );
     let bad = write_text(dir.path(), "bad.cfg", "origination = soon\n");
     let (code, _, err) = command(&["ipc2581", "--config", &bad, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-001"), "{err}");
     let small = write_text(dir.path(), "small.cfg", "max_items = 1\n");
     let (code, _, err) = command(&["ipc2581", "--config", &small, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-005"), "{err}");
 }
 
@@ -326,7 +326,7 @@ fn bad_arguments_exit_with_two() {
     assert!(err.contains("--overwrite needs --out"), "{err}");
     let missing = dir.path().join("none.json");
     let (code, _, err) = command(&["ipc2581", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-IPC2581-003"), "{err}");
     assert_eq!(names(dir.path()), vec!["board.json"]);
 }
@@ -374,7 +374,7 @@ fn the_netlist_is_written_as_an_ipc_d356a_file_and_never_replaces_a_file_without
     assert_eq!(&lines[4][39..47], "X+009200");
     // it exists now
     let (code, _, err) = command(&["ipc2581", "--d356", &target, &path]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("--overwrite"), "{err}");
     let (code, _, _) = command(&["ipc2581", "--d356", &target, "--overwrite", &path]);
     assert_eq!(code, 0);

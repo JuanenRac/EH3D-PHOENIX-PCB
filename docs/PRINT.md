@@ -32,7 +32,7 @@ phoenix print <schematic|board|panel> [--kind svg|pdf] [--out FOLDER|FILE] [--pa
 phoenix print panel [--boards A,B,...] [--panel-config FILE] ...
 ```
 
-`esquema` and `placa` are accepted for `schematic` and `board`. Without `--out` it is a dry run: the pages, the paper, the scales and the files that would be written are reported and nothing is written. With `--out` the files are written to a folder that does not exist yet, or, when the name ends in `.svg` or `.pdf`, to one file that does not exist yet; **nothing that exists is ever replaced**, and the files that are read are never written. The options replace the lines of the settings; `--lang` chooses the language of the title block and of the messages (en, es, de, fr, it, ja, zh and pt, the last one the Portuguese of Portugal). Exit code 0 when done, 2 when the arguments, the settings, the input or the output are unusable.
+`esquema` and `placa` are accepted for `schematic` and `board`. Without `--out` it is a dry run: the pages, the paper, the scales and the files that would be written are reported and nothing is written. With `--out` the files are written to a folder that does not exist yet, or, when the name ends in `.svg` or `.pdf`, to one file that does not exist yet; **nothing that exists is ever replaced**, and the files that are read are never written. The options replace the lines of the settings; `--lang` chooses the language of the title block and of the messages (en, es, de, fr, it, ja, zh and pt, the last one the Portuguese of Portugal). Exit code 0 when done, 1 when the settings, the input or the output could not be used, 2 for wrong use.
 
 ## The settings
 

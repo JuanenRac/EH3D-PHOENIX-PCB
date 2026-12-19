@@ -8,8 +8,8 @@
 //! unless `--out` names a new file, and it never writes over an input file or over a file that
 //! exists.
 //!
-//! Exit codes: 0 done and the electrical rule check proves no error, 1 done and it proves an error,
-//! 2 the arguments, the input, an operation or the output are unusable.
+//! Exit codes: 0 done and the electrical rule check proves no error, 1 done and it proves an
+//! error, 1 too when the input, an operation or the output could not be used, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -96,7 +96,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
 
 fn fail(err: &mut dyn Write, message: &str) -> i32 {
     let _ = writeln!(err, "error: {message}");
-    2
+    1
 }
 
 /// Checks the output before anything is done, so a refusal costs nothing.

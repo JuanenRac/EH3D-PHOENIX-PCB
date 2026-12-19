@@ -172,7 +172,7 @@ fn the_report_is_written_only_to_a_new_file() {
     let value: serde_json::Value = serde_json::from_str(&written).unwrap();
     assert_eq!(value["command"], "crosstalk");
     let (code, _, err) = call(&["si", "crosstalk", "--out", target, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SI-015"), "{err}");
 }
 
@@ -195,15 +195,15 @@ fn the_arguments_and_the_files_are_checked() {
     assert_eq!(code, 2);
     assert!(err.contains("give exactly one board file"), "{err}");
     let (code, _, err) = call(&["si", "eye", "no-such-board.json"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SI-016"), "{err}");
     let (code, _, err) = call(&["si", "eye", "--net", "MISSING", &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SI-002"), "{err}");
     let (_, _, spanish) = call(&["si", "eye", "--lang", "es", "--net", "MISSING", &f.board]);
     assert!(spanish.contains("La red no está en la placa"), "{spanish}");
     let config = write(f.dir.path(), "bad.cfg", "prbs = 8\n");
     let (code, _, err) = call(&["si", "eye", "--config", &config, &f.board]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SI-001"), "{err}");
 }

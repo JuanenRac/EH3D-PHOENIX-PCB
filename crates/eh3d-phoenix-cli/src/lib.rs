@@ -46,7 +46,7 @@
 //!
 //! Exit codes: 0 done, 1 `stackup` could not compute one or more of the lines it was asked for,
 //! `check`, `connectivity` and `erc` proved an error, or `sync` or `annotate` found changes to
-//! make, 2 the arguments or the input are unusable.
+//! make, 1 too when the input could not be used, 2 wrong use.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -70,6 +70,7 @@ mod eagle_deep;
 mod eagle_footprints;
 mod eagle_import;
 mod enclosure;
+mod exit;
 mod export;
 mod fabpack;
 mod field2d;
@@ -409,7 +410,7 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 covered, and whether the evaluator runs it; run runs one program (pure
                 computation and read-only walks over a board and a schematic, with limits of
                 steps, memory and output; no file, no process, nothing written to the design)
-                and prints what it prints; exit code 0 ran, 2 the verification (--expect, or exit
+                and prints what it prints; exit code 0 ran, 1 the verification (--expect, or exit
                 with a number other than 0) did not pass, 1 it could not be run; a prototype, the
                 sandbox in a process of its own is not written, run `phoenix ulp` alone for its
                 options
@@ -735,7 +736,7 @@ phoenix kit copy [--kit FOLDER] [--config FILE] [--all] --out FOLDER [<identifie
                 programs, rule and output profiles; GPL-3.0-or-later, not verified): list shows
                 its pieces, info one of them, copy copies pieces (or --all) under --out after
                 checking their SHA-256 and never writes over a file; run `phoenix kit` alone for
-                every option; exit code 0 done, 2 not done
+                every option; exit code 0 done, 1 not done, 2 wrong use
 
 phoenix help [<topic or command>] [--lang xx]
 phoenix --help [--lang xx]
@@ -788,6 +789,7 @@ pub fn output_option_problem(args: &[String]) -> Option<String> {
 /// Run the command line with the arguments that follow the program name. Returns the exit code.
 pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     check::take_conversion_notes();
+    exit::reset();
     let code = dispatch(args, out, err);
     for note in check::take_conversion_notes() {
         let _ = writeln!(err, "{note}");
@@ -810,7 +812,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Ok(parsed) => config = parsed,
             Err(message) => {
                 let _ = writeln!(err, "error: cannot use the configuration: {message}");
-                return 2;
+                return 1;
             }
         }
         args.drain(..2);
@@ -834,7 +836,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Ok(loaded) => limits::Guard::set(loaded),
             Err(message) => {
                 let _ = writeln!(err, "error: {message}");
-                return 2;
+                return 1;
             }
         },
         None => limits::Guard::set(limits::Limits::default()),
@@ -876,7 +878,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Err(error) => {
             // the message names a path the caller gave or one below it: the caller already knows it
             let _ = writeln!(err, "error: {error}");
-            2
+            1
         }
     }
 }
@@ -953,7 +955,7 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             Ok(settings) => settings,
             Err(message) => {
                 let _ = writeln!(err, "error: cannot use the settings: {message}");
-                return 2;
+                return 1;
             }
         },
     };
@@ -969,12 +971,12 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             Ok(job) => job,
             Err(error) => {
                 let _ = writeln!(err, "error {}: {}", error.code(), error.message(language));
-                return 2;
+                return 1;
             }
         },
         Err(message) => {
             let _ = writeln!(err, "error: cannot read the job file: {message}");
-            return 2;
+            return 1;
         }
     };
     let html = match html_path {
@@ -982,13 +984,13 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         Some(path) => {
             if Path::new(path).exists() {
                 let _ = writeln!(err, "error: {path} exists and is never replaced");
-                return 2;
+                return 1;
             }
             match stackup_html(&job.stackup, language) {
                 Ok(page) => Some((path, page)),
                 Err(error) => {
                     let _ = writeln!(err, "error {}: {}", error.code(), error.message(language));
-                    return 2;
+                    return 1;
                 }
             }
         }
@@ -999,7 +1001,7 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             Ok(found) => Some(found),
             Err(error) => {
                 let _ = writeln!(err, "error: {}", error.message(language));
-                return 2;
+                return 1;
             }
         }
     } else {
@@ -1033,7 +1035,7 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             .and_then(|mut file| file.write_all(page.as_bytes()));
         if let Err(error) = written {
             let _ = writeln!(err, "error: cannot write {path}: {error}");
-            return 2;
+            return 1;
         }
     }
     let _ = out.write_all(text.as_bytes());
@@ -1060,7 +1062,7 @@ fn eagle_rate(source: &Path, copies: &Path, out: &mut dyn Write, err: &mut dyn W
         }
         Err(error) => {
             let _ = writeln!(err, "error: {error}");
-            2
+            1
         }
     }
 }
@@ -1081,13 +1083,13 @@ mod tests {
     }
 
     #[test]
-    fn the_view_command_is_reached_and_its_usage_errors_exit_2() {
+    fn the_view_command_is_reached_and_says_what_it_refuses() {
         let (code, out, err) = call(&["view", "--summary"]);
         assert_eq!(code, 2);
         assert!(out.is_empty());
         assert!(err.contains("--summary needs a file"), "{err}");
         let (code, out, _) = call(&["view", "--bench", "--settings", "/nonexistent/viewer.cfg"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(out.is_empty());
     }
 
@@ -1152,15 +1154,15 @@ mod tests {
             src.to_str().unwrap(),
             src.join("in").to_str().unwrap(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("outside"));
     }
 
     #[test]
-    fn a_missing_folder_and_a_bad_config_exit_2() {
+    fn a_missing_folder_and_a_bad_config_exit_1() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("absent");
-        assert_eq!(call(&["inventory", missing.to_str().unwrap()]).0, 2);
+        assert_eq!(call(&["inventory", missing.to_str().unwrap()]).0, 1);
         let cfg = dir.path().join("p.cfg");
         std::fs::write(&cfg, "max_files = lots\n").unwrap();
         let (code, _, err) = call(&[
@@ -1169,7 +1171,7 @@ mod tests {
             "inventory",
             dir.path().to_str().unwrap(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("configuration"));
     }
 
@@ -1187,7 +1189,7 @@ mod tests {
             "inventory",
             dir.path().to_str().unwrap(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("number of files"));
     }
 
@@ -1240,7 +1242,7 @@ mod tests {
         // A page that exists is never replaced, and nothing is computed then.
         let before = std::fs::read(&html).unwrap();
         let (code, text, err) = call(&["stackup", path, "--freq-ghz", "2", "--html", html_path]);
-        assert_eq!((code, text.is_empty()), (2, true));
+        assert_eq!((code, text.is_empty()), (1, true));
         assert!(err.contains("never replaced"), "{err}");
         assert_eq!(std::fs::read(&html).unwrap(), before);
         // The words follow --lang and the JSON on the screen is not changed.
@@ -1294,7 +1296,7 @@ mod tests {
             "--settings",
             settings.to_str().unwrap(),
         ]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 1);
         assert!(err.contains("settings"));
     }
 
@@ -1319,7 +1321,10 @@ mod tests {
             &["stackup", "--freq-ghz", "2", missing_path],
         ] {
             let (code, out, err) = call(list);
-            assert_eq!((code, out.is_empty()), (2, true), "{list:?}");
+            // a job file that cannot be used is work not done, the rest is wrong use
+            let unread = [bad_path, missing_path].iter().any(|f| list.contains(f));
+            let wanted = if unread { 1 } else { 2 };
+            assert_eq!((code, out.is_empty()), (wanted, true), "{list:?}");
             assert!(!err.is_empty(), "{list:?}");
         }
     }

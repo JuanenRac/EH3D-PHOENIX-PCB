@@ -172,7 +172,7 @@ fn a_schematic_is_translated_reported_and_simulated() {
     // a file that is not a schematic of the project format
     let other = write(dir.path(), "other.json", "{\"hello\":1}");
     let (code, _, err) = command(&["sim", &other, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-021"), "{err}");
 }
 
@@ -209,22 +209,22 @@ fn the_filter_check_agrees_and_asks_for_what_it_needs() {
 }
 
 #[test]
-fn unusable_input_gives_exit_code_2_with_a_code_and_the_line() {
+fn unusable_input_is_refused_with_a_code_and_the_line() {
     let dir = tempfile::tempdir().unwrap();
     let bad = write(dir.path(), "bad.cir", "t\nV1 a 0 1\nR1 a 0 oops\n");
     let (code, _, err) = command(&["sim", &bad, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-SIM-002") && err.contains("line 3"),
         "{err}"
     );
     let (code, _, err) = command(&["sim", "--lang", "es", &bad, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("El valor no es válido"), "{err}");
 
     let singular = write(dir.path(), "singular.cir", "t\nV1 a 0 1\nV2 a 0 2\n");
     let (code, _, err) = command(&["sim", &singular, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-009"), "{err}");
 
     let floating = write(
@@ -233,12 +233,12 @@ fn unusable_input_gives_exit_code_2_with_a_code_and_the_line() {
         "t\nV1 a 0 1\nC1 a b 1u\nR1 b c 1k\n",
     );
     let (code, _, err) = command(&["sim", &floating, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-010"), "{err}");
 
     let missing = dir.path().join("missing.cir");
     let (code, _, err) = command(&["sim", missing.to_str().unwrap(), "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-021"), "{err}");
 
     let ok = write(dir.path(), "ok.cir", DIVIDER);
@@ -254,7 +254,9 @@ fn unusable_input_gives_exit_code_2_with_a_code_and_the_line() {
         vec!["sim", ok.as_str(), "--ac", "log", "10", "1", "100"],
     ] {
         let (code, _, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}");
+        // a signal that the circuit does not have is work not done, the rest is wrong use
+        let wanted = if args.contains(&"v(zz)") { 1 } else { 2 };
+        assert_eq!(code, wanted, "{args:?}");
         assert!(err.contains("PHOENIX-SIM-"), "{args:?}: {err}");
     }
 }
@@ -296,7 +298,7 @@ fn a_dc_sweep_is_printed_and_reports_its_convergence() {
 }
 
 #[test]
-fn a_bad_sweep_gives_exit_code_2_with_a_code() {
+fn a_bad_sweep_is_refused_with_a_code() {
     let dir = tempfile::tempdir().unwrap();
     let file = write(dir.path(), "inverter.cir", MOS_INVERTER);
     for args in [
@@ -308,7 +310,13 @@ fn a_bad_sweep_gives_exit_code_2_with_a_code() {
         vec!["sim", file.as_str(), "--dc", "vin", "a", "5", "1"],
     ] {
         let (code, _, err) = command(&args);
-        assert_eq!(code, 2, "{args:?}");
+        // a source that the circuit does not have is work not done, a bad sweep is wrong use
+        let wanted = if args.contains(&"nobody") || args.contains(&"rd") {
+            1
+        } else {
+            2
+        };
+        assert_eq!(code, wanted, "{args:?}");
         assert!(err.contains("PHOENIX-SIM-"), "{args:?}: {err}");
     }
 }
@@ -354,7 +362,7 @@ fn a_file_of_models_is_read_and_an_include_stays_in_its_folder() {
     let file = write(dir.path(), "diode.cir", circuit);
     // without the file the model is missing
     let (code, _, err) = command(&["sim", &file, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-SIM-005") && err.contains("line 4"),
         "{err}"
@@ -393,7 +401,7 @@ fn a_file_of_models_is_read_and_an_include_stays_in_its_folder() {
         "diode\nV1 in 0 DC 5\n.include sub/models.lib\nR1 in d 1k\nD1 d 0 dm\n",
     );
     let (code, _, err) = command(&["sim", &outside, "--op"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-SIM-023") && err.contains("line 3"),
         "{err}"
@@ -401,7 +409,7 @@ fn a_file_of_models_is_read_and_an_include_stays_in_its_folder() {
     // a missing file of models is an input error and a schematic takes none
     let nothing = dir.path().join("nothing.lib");
     let (code, _, err) = command(&["sim", &file, "--op", "--model", nothing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-SIM-021"), "{err}");
     let (code, _, err) = command(&["sim", &file, "--op", "--model"]);
     assert_eq!(code, 2);

@@ -83,8 +83,8 @@ phoenix sim --schematic <schematic> --op | --dc SRC START STOP STEP | --ac KIND 
 
 * The electrical rule check (`docs/ERC.md`) runs first; its errors are listed as `PHOENIX-NETLIST-010` and `--no-erc` skips it.
 * `phoenix netlist` is a dry run: the netlist is printed, the report goes to the error output, and a file is written only when `--out` names a new one. It never writes over the input, the table or a file that exists, and not to a file of a design format. With `--json` the netlist and the report are one JSON object (`phoenix-netlist/1`).
-* `phoenix sim --schematic` makes the netlist in memory and runs the analysis on it. A report with an error stops the run before the solver starts and the exit code is 2. The options of the analysis are the ones of `docs/SIM.md`.
-* Exit codes of `phoenix netlist`: 0 nothing stops a simulation, 1 the report has an error, 2 the arguments, the input or the output are unusable.
+* `phoenix sim --schematic` makes the netlist in memory and runs the analysis on it. A report with an error stops the run before the solver starts and the exit code is 1. The options of the analysis are the ones of `docs/SIM.md`.
+* Exit codes of `phoenix netlist`: 0 nothing stops a simulation, 1 the report has an error or the input or the output could not be used, 2 wrong use.
 
 ## In the schematic editor
 

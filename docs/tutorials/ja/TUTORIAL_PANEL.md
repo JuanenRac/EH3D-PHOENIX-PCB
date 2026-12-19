@@ -23,12 +23,12 @@ panel 60.0 mm by 20.0 mm, 2 x 1 boards
 ~ written
 ```
 
-3. 既存のフォルダには決して書き込みません。2 回目の実行はコード `PHOENIX-PANEL-008`、終了コード 2 で拒否されます。
+3. 既存のフォルダには決して書き込みません。2 回目の実行はコード `PHOENIX-PANEL-008`、終了コード 1 で拒否されます。
 
 ```console
 # test
 $ phoenix panel --config examples/tutorials/panel.cfg --out build/panel examples/tutorials/kicad/demo.kicad_pcb
-# exit 2
+# exit 1
 ~~ PHOENIX-PANEL-008
 ```
 

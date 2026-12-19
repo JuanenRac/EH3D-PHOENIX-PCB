@@ -211,7 +211,7 @@ fn the_differences_can_be_written_as_a_table_to_a_new_file_and_never_over_one() 
     // a file that is there is kept as it is and the command stops
     fs::write(&table, "keep me").unwrap();
     let (code, out, err) = command(&["boarddiff", "--csv", table_text, &a, &b]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("PHOENIX-DIFF-018"), "{err}");
     assert_eq!(fs::read_to_string(&table).unwrap(), "keep me");
@@ -264,14 +264,14 @@ fn a_wrong_call_a_bad_setting_or_a_missing_file_is_refused_with_its_code() {
     let bad = dir.path().join("bad.cfg");
     fs::write(&bad, "move_tolerance_nm = -1\n").unwrap();
     let (code, _, err) = command(&["boarddiff", "--config", bad.to_str().unwrap(), &a, &a]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         err.contains("PHOENIX-DIFF-001") && err.contains("move_tolerance_nm"),
         "{err}"
     );
     let missing = dir.path().join("missing.json");
     let (code, _, err) = command(&["boarddiff", &a, missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-DIFF-003"), "{err}");
     assert_eq!(names(dir.path()), vec!["a.json", "bad.cfg"]);
 }

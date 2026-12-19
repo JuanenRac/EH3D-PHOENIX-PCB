@@ -56,7 +56,7 @@ fn a_board_is_read_and_the_report_says_what_was_changed_and_what_is_never_read()
     let file = put(&dir, "small.PcbDoc", &small_board("TOP"));
     let (code, out, err) = call(&["altium-import", &file]);
     // the pour gets a clearance of its own: something was changed
-    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    assert_eq!((code, err.as_str()), (3, ""), "{out}");
     assert!(out.contains("2 copper layers"), "{out}");
     assert!(out.contains("1 components with 2 pads"), "{out}");
     assert!(out.contains("PHOENIX-ALTIUM-008"), "{out}");
@@ -82,7 +82,7 @@ fn the_json_report_has_the_counts_the_findings_and_what_is_not_read() {
     let dir = tempfile::tempdir().unwrap();
     let file = put(&dir, "small.PcbDoc", &small_board("TOP"));
     let (code, out, _) = call(&["altium-import", "--json", &file]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["schema"], "phoenix-altium-to-board/1");
     assert_eq!(v["partial"], true);
@@ -126,7 +126,7 @@ fn the_board_is_written_to_a_new_file_and_never_over_a_file_that_exists() {
     let target = dir.path().join("board.json");
     let target = target.to_str().unwrap();
     let (code, out, err) = call(&["altium-import", "--to-board", target, &file]);
-    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    assert_eq!((code, err.as_str()), (3, ""), "{out}");
     assert!(out.contains("written to"), "{out}");
     let board = Board::from_bytes(&fs::read(target).unwrap()).unwrap();
     assert_eq!(board.name, "small");
@@ -134,12 +134,12 @@ fn the_board_is_written_to_a_new_file_and_never_over_a_file_that_exists() {
     // the same output again, and the input as the output, are refused and change nothing
     let before = fs::read(target).unwrap();
     let (code, _, err) = call(&["altium-import", "--to-board", target, &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
     assert_eq!(fs::read(target).unwrap(), before);
     let input_before = fs::read(&file).unwrap();
     let (code, _, err) = call(&["altium-import", "--to-board", &file, &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
     assert_eq!(fs::read(&file).unwrap(), input_before);
     // the board that was written is the same one every time
@@ -158,7 +158,7 @@ fn what_is_not_a_board_document_is_refused_with_its_code() {
         b"these are not the bytes of a compound file",
     );
     let (code, out, err) = call(&["altium-import", &words]);
-    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("PHOENIX-ALTIUM-001"), "{err}");
     let library = put(
         &dir,
@@ -166,7 +166,7 @@ fn what_is_not_a_board_document_is_refused_with_its_code() {
         &compound(&[("Library/Data", text("|A=1"))]),
     );
     let (code, _, err) = call(&["altium-import", &library]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-004"), "{err}");
     for name in [
         "parts.PcbLib",
@@ -176,12 +176,12 @@ fn what_is_not_a_board_document_is_refused_with_its_code() {
     ] {
         let other = put(&dir, name, &bare_board());
         let (code, _, err) = call(&["altium-import", &other]);
-        assert_eq!(code, 2, "{name}");
+        assert_eq!(code, 1, "{name}");
         assert!(err.contains("PHOENIX-ALTIUM-004"), "{name}: {err}");
     }
     let missing = dir.path().join("nothing.PcbDoc");
     let (code, _, err) = call(&["altium-import", missing.to_str().unwrap()]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
 }
 
@@ -209,13 +209,13 @@ fn the_limits_come_from_the_settings_file() {
     // a file larger than max_file_bytes is refused before it is read
     let small = put(&dir, "small.cfg", b"max_file_bytes = 1000\n");
     let (code, _, err) = call(&["altium-import", "--settings", &small, &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-003"), "{err}");
     assert!(err.contains("max_file_bytes"), "{err}");
     // one that is within it is read
     let roomy = put(&dir, "roomy.cfg", b"# a note\nmax_file_bytes = 1000000\n");
     let (code, _, err) = call(&["altium-import", "--settings", &roomy, &file]);
-    assert_eq!((code, err.as_str()), (1, ""));
+    assert_eq!((code, err.as_str()), (3, ""));
     for (text, line) in [
         ("max_file_bytes = 0\n", "line 1"),
         ("# a\nno_such_key = 3\n", "line 2"),
@@ -223,12 +223,12 @@ fn the_limits_come_from_the_settings_file() {
     ] {
         let bad = put(&dir, "bad.cfg", text.as_bytes());
         let (code, _, err) = call(&["altium-import", "--settings", &bad, &file]);
-        assert_eq!(code, 2, "{text}");
+        assert_eq!(code, 1, "{text}");
         assert!(err.contains("PHOENIX-ALTIUM-009"), "{text}: {err}");
         assert!(err.contains(line), "{text}: {err}");
     }
     let (code, _, err) = call(&["altium-import", "--settings", "no-such.cfg", &file]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-ALTIUM-009"), "{err}");
 }
 

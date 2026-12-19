@@ -49,7 +49,7 @@ phoenix fabpack [--profile NAME] [--profiles FILE] [--pnp-config FILE] [--stenci
                 [--dnp R1,R2,...] [--lang CODE] [--out FOLDER|FILE.zip] <board>
 ```
 
-It is a dry run: it makes the package and reads it back in memory, and prints the list of files with their size and the start of their SHA-256, the findings and the number of notes. `--out` names a destination that must not exist: a name ending in `.zip` (any case) is a zip file, anything else a new folder with the files and the manifest. An existing destination is never replaced and nothing is written then (`PHOENIX-FABPACK-004`). `--panel-boards N` sets the boards of a panel for the quantities of the panel in the bills. Exit code 0 is done and 2 is any refusal. The codes `PHOENIX-FABPACK-001` to `008` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
+It is a dry run: it makes the package and reads it back in memory, and prints the list of files with their size and the start of their SHA-256, the findings and the number of notes. `--out` names a destination that must not exist: a name ending in `.zip` (any case) is a zip file, anything else a new folder with the files and the manifest. An existing destination is never replaced and nothing is written then (`PHOENIX-FABPACK-004`). `--panel-boards N` sets the boards of a panel for the quantities of the panel in the bills. Exit code 0 is done, 1 is any refusal and 2 is wrong use. The codes `PHOENIX-FABPACK-001` to `008` are in `docs/ERROR_CODES.md` with their titles in the eight languages.
 
 ## What it does not do
 
