@@ -217,7 +217,10 @@ fn a_file_cannot_be_reached_by_walking_up_out_of_the_folder() {
             "string t;\nint n = fileread(t, \"{name}\");\nprintf(\"%d\", n);\n"
         ));
         let run = scene.sandbox(&[], &program);
-        assert_ne!(run.code, 0, "{name}: {}", run.out);
+        // On a system whose separator is the slash, a name with backslashes is one name that does not
+        // exist: the read answers -1 and nothing is read, which is as safe as a refusal.
+        let not_found = run.code == 0 && run.out.trim() == "-1";
+        assert!(run.code != 0 || not_found, "{name}: {}", run.out);
         assert!(!run.out.contains("do not read"), "{name}");
     }
     scene.nothing_left_behind();

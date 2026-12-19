@@ -17,6 +17,7 @@ All notable changes to this project are documented here.
 - **The test count of the eight READMEs and `docs/STATUS.md`:** 6304, counted by running `cargo test --offline --all-targets --no-fail-fast` on the whole workspace (the 6281 of before, the back drilling of the export, the case reducer, the rates of reading, the skeleton of the supply assistant and the guard of the files that the program writes: 23 tests more).
 
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
+- The test of the folder sandbox accepts, for a name written with backslashes on a system whose separator is the slash, the answer "not found" as well as a refusal: nothing is read either way.
 
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS; the older pinned versions no longer had every crate the code needs.
 
