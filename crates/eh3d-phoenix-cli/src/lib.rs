@@ -87,6 +87,7 @@ mod kicad;
 mod kicad_export;
 mod kicad_import;
 mod kicad_legacy_import;
+mod kicad_relink;
 mod kicad_rules;
 mod kit;
 pub mod kit_codes;
@@ -271,6 +272,13 @@ phoenix kicad-export [--settings FILE] [--lang xx] [--json] [--board FILE] [--ou
                 of a design as KiCad 8 files, with a report of what was written, changed and left
                 out; a dry run unless --out names a folder (or the one file to write), never over
                 an input or over a file that exists; a prototype never opened in KiCad
+
+phoenix kicad-relink --library FOLDER|FILE.kicad_mod [--rules FILE] [--out FILE] [--lang xx] <board.kicad_pcb>
+
+  kicad-relink  replace and relink: the footprints of a KiCad board take the pads and drawings of
+                the .kicad_mod of the same name, keeping place, angle, reference, value and nets;
+                the rules are checked before and after; a prototype never opened in KiCad (run
+                `phoenix kicad-relink` alone for its options)
 
 phoenix sanitize [--out BASE] [--threshold N] [--config FILE] [--lang xx] [--json] <folder>
 

@@ -418,6 +418,8 @@ The titles of these codes also exist in the eight languages of the suite (`title
 | PHOENIX-KICAD-016 | The output of the import is not allowed | `--out` of `phoenix kicad-import` that is not a `.json` file, is an input or already exists; nothing is read or written (an error, exit code 1) |
 | PHOENIX-KICAD-017 | The schematic and the board list different parts | a project whose schematic and board were both read and whose references differ; the finding names the references on one side only (a warning) |
 | PHOENIX-KICAD-018 | The file is in an older KiCad format that is not read | a file in one of the text formats of KiCad 5 and before (board `PCBNEW-BOARD`, schematic, symbol library and its descriptions, footprint library, project, netlist, footprint assignments), given to any KiCad reader or to `phoenix kicad-import` by its content, or by its extension (`.sch`, `.lib`, `.mod`, `.pro`, `.net`, `.cmp`, `.dcm`); the message names the kind and how to get a file that can be read (an error, exit code 1 for a file and 2 for an extension); a `.mod`, `.lib` or `.dcm` file is refused only while `legacy_formats` is 0 |
+| PHOENIX-KICAD-019 | A footprint could not be replaced by its master | `phoenix kicad-relink`: the master has no pad of a number that a net uses, the pads of one number are on different nets, the footprint is on the bottom side or holds a zone or a group, or the master is of another or a newer format; the footprint stays as it was (a warning, exit code 3) |
+| PHOENIX-KICAD-020 | The rule check finds more after the relink | `phoenix kicad-relink`: the relinked board has more proven errors of a code than the board before, so nothing is written (an error, exit code 1) |
 
 ## Library sanitizer (`eh3d-phoenix-sanitizer`, `src/codes.rs`)
 

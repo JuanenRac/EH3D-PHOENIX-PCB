@@ -42,7 +42,7 @@
 //!   read as data for review, not into the design model (`phoenix kicad-legacy-import`);
 //!   [`legacy_sch_nets`] computes the nets of a schematic with its symbol libraries; the text
 //!   must be UTF-8, and the limits of every file are read from `config/kicad.cfg`;
-//! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-018` and their
+//! * [`error`]: typed errors with the codes `PHOENIX-KICAD-001` to `PHOENIX-KICAD-020` and their
 //!   titles in the eight languages of the suite.
 //!
 //! **State: prototype.** The readers are written from the public description of the file formats
@@ -83,6 +83,7 @@ mod legacy_text;
 pub mod models3d;
 pub mod pcb;
 pub mod project;
+pub mod relink;
 pub mod schematic;
 pub mod set;
 pub mod settings;
@@ -123,6 +124,7 @@ pub use models3d::{
 };
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
+pub use relink::{read_masters, relink_board, KicadRelinkItem, KicadRelinked};
 pub use schematic::{read_schematic, read_schematic_with_sheets, ReadSchematic};
 pub use set::{read_design, DesignFiles, DesignImport};
 pub use settings::KicadSettings;

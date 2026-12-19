@@ -66,11 +66,19 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "PHOENIX-KICAD-018",
         "The file is in an older KiCad format that is not read",
     ),
+    (
+        "PHOENIX-KICAD-019",
+        "A footprint could not be replaced by its master",
+    ),
+    (
+        "PHOENIX-KICAD-020",
+        "The rule check finds more after the relink",
+    ),
 ];
 
 /// The titles of the codes in the eight languages: English, Spanish, German, French, Italian,
 /// Japanese, Chinese and European Portuguese.
-const TITLES: [(&str, [&str; 8]); 18] = [
+const TITLES: [(&str, [&str; 8]); 20] = [
     (
         "PHOENIX-KICAD-001",
         [
@@ -305,6 +313,32 @@ const TITLES: [(&str, [&str; 8]); 18] = [
             "O ficheiro está num formato antigo do KiCad que não é lido",
         ],
     ),
+    (
+        "PHOENIX-KICAD-019",
+        [
+            "A footprint could not be replaced by its master",
+            "No se pudo sustituir una huella por la de la biblioteca maestra",
+            "Ein Footprint konnte nicht durch seine Vorlage ersetzt werden",
+            "Une empreinte n'a pas pu être remplacée par son modèle",
+            "Non è stato possibile sostituire un'impronta con il modello",
+            "フットプリントをマスターに置き換えられませんでした",
+            "无法用主库封装替换该封装",
+            "Não foi possível substituir uma pegada pela da biblioteca principal",
+        ],
+    ),
+    (
+        "PHOENIX-KICAD-020",
+        [
+            "The rule check finds more after the relink",
+            "La comprobación de reglas encuentra más errores tras el reenlace",
+            "Die Regelprüfung findet nach dem Neuverknüpfen mehr Fehler",
+            "La vérification des règles trouve davantage d'erreurs après la reliaison",
+            "Il controllo delle regole trova più errori dopo il ricollegamento",
+            "再リンク後のルールチェックでエラーが増えます",
+            "重新链接后规则检查发现更多错误",
+            "A verificação de regras encontra mais erros depois de religar",
+        ],
+    ),
 ];
 
 fn column_of(language: Language) -> usize {
@@ -480,6 +514,20 @@ pub enum KicadError {
         /// What to do to get a file that can be read.
         hint: String,
     },
+    /// A footprint of a board cannot be replaced by the master of its name without guessing.
+    #[error("{what}: {reason}")]
+    RelinkRefused {
+        /// The footprint and its reference.
+        what: String,
+        /// Why it stays as it was.
+        reason: String,
+    },
+    /// The board after a relink breaks more rules than before, so it is not written.
+    #[error("{detail}")]
+    RelinkWorse {
+        /// The code and the counts.
+        detail: String,
+    },
 }
 
 impl KicadError {
@@ -504,6 +552,8 @@ impl KicadError {
             KicadError::OutputRefused { .. } => "PHOENIX-KICAD-016",
             KicadError::PartsDiffer { .. } => "PHOENIX-KICAD-017",
             KicadError::LegacyFormat { .. } => "PHOENIX-KICAD-018",
+            KicadError::RelinkRefused { .. } => "PHOENIX-KICAD-019",
+            KicadError::RelinkWorse { .. } => "PHOENIX-KICAD-020",
         }
     }
 
@@ -517,12 +567,14 @@ impl KicadError {
             | KicadError::InvalidSettings { .. }
             | KicadError::OutputRefused { .. }
             | KicadError::LegacyFormat { .. }
+            | KicadError::RelinkWorse { .. }
             | KicadError::Project { .. } => Severity::Error,
             KicadError::InvalidValue { .. }
             | KicadError::MissingReference { .. }
             | KicadError::Version { .. }
             | KicadError::ProjectFile { .. }
             | KicadError::PartsDiffer { .. }
+            | KicadError::RelinkRefused { .. }
             | KicadError::Encoding { .. } => Severity::Warning,
             KicadError::NotRead { .. }
             | KicadError::Simplified { .. }
@@ -638,6 +690,11 @@ mod tests {
                 kind: "k".into(),
                 hint: "h".into(),
             },
+            KicadError::RelinkRefused {
+                what: "w".into(),
+                reason: "r".into(),
+            },
+            KicadError::RelinkWorse { detail: "d".into() },
         ]
     }
 

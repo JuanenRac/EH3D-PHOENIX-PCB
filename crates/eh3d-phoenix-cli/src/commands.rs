@@ -190,6 +190,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::kicad_legacy_import::kicad_legacy_import_command),
     },
     Command {
+        name: "kicad-relink",
+        topic: Topic::Libraries,
+        doc: "docs/KICAD.md",
+        summary: ["replace the footprints of a KiCad board with those of a library, keeping place and nets", "sustituye las huellas de una placa de KiCad por las de una biblioteca, conservando posición y redes", "ersetzt die Footprints einer KiCad-Platine durch die einer Bibliothek; Lage und Netze bleiben", "remplace les empreintes d'une carte KiCad par celles d'une bibliothèque, en gardant places et nets", "sostituisce le impronte di una scheda KiCad con quelle di una libreria, mantenendo posizioni e reti", "位置とネットを保ったまま KiCad 基板のフットプリントをライブラリのものに置き換える", "用库中的封装替换 KiCad 电路板上的封装，保留位置和网络", "substitui as pegadas de uma placa KiCad pelas de uma biblioteca, mantendo posições e redes"],
+        run: Some(crate::kicad_relink::kicad_relink),
+    },
+    Command {
         name: "sanitize",
         topic: Topic::Libraries,
         doc: "docs/SANITIZER.md",
