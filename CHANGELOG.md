@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The workflow that takes the pictures of the window builds against the same shared repositories as the other workflows, so it compiles again.
+
 - **The viewer guide holds the first frame times of the canvas of the graphics card:** measured off screen with integrated graphics, within the limits of the decision record.
 - **The board can be drawn by the graphics card (wgpu), off by default:** a build with the `wgpu` feature and `canvas_engine = wgpu` in `config/viewer.cfg` draws the canvas of the viewer on the card: the drawing is sent once and a pan or a zoom changes only the view; the texts, the edit in progress and the measures stay with the painter of egui. The releases are built without the feature, the editors are not changed and it has not been seen in a window. The workflows test it off screen and build against the EH3D-COMMON that holds the canvas (`eh3d-gpucanvas`).
 - **`phoenix view --bench --gpu` measures the frame times of that canvas without a window:** three synthetic boards at 1920 x 1080 and 3840 x 2160, with every layer and with one, with the median, the 95th and 99th percentile and the verdict of the limits of the decision record.

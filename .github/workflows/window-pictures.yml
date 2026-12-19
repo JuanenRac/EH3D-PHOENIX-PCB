@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The tags of the sibling repositories the window is built against.
-  COMMON_REF: "71a770f1b5a3c61732e2849a18ba73da261ab3c9"
-  CORE_LIBS_REF: "v0.1.2"
+  # The sibling repositories the window is built against, the same ones as in rust.yml.
+  COMMON_REF: "e04dcb2a1e7f6b9e74a47dca6dd9b7926f87a833"
+  CORE_LIBS_REF: "v0.1.9"
 
 jobs:
   pictures:
