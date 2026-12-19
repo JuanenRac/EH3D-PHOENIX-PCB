@@ -637,7 +637,9 @@ pub fn poured_board(
             continue;
         };
         out.zones.remove(id);
-        // the fill already has the pour of the higher priority taken out of the others
+        // the pieces keep the priority of their zone, so that a zone with no fill that stays as
+        // its outline still wins or loses against them as before
+        let priority = board.zone_priority(*id);
         out.zone_priorities.remove(id);
         let relief = out.zone_reliefs.remove(id);
         for polygon in &fill.polygons {
@@ -654,6 +656,7 @@ pub fn poured_board(
             if let Some(relief) = relief {
                 out.set_zone_relief(new_id, relief);
             }
+            out.set_zone_priority(new_id, priority);
             out.zones.insert(
                 new_id,
                 Zone {

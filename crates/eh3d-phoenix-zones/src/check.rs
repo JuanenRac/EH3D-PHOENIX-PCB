@@ -26,7 +26,7 @@ use crate::fill::{
     islands, join_points, judge, keeps_apart, Ctx, FillFile, FilledZone, FILL_FORMAT,
 };
 use crate::geom::{
-    bbox, bbox_grow, bbox_overlap, inside_polygon, make_ccw, point_seg_ge, seg_seg_ge, P,
+    bbox, bbox_grow, bbox_overlap, inside_polygon, make_ccw, point_seg_ge, seg_seg_ge, separated, P,
 };
 use crate::items::collect;
 use crate::rules::ZoneRules;
@@ -250,7 +250,46 @@ pub fn check_fill(
             }
         }
     }
+    between_zones(rules, file, tol, &mut findings);
     Ok(findings)
+}
+
+/// No two filled zones of different nets on one layer may share copper or come closer than the
+/// smaller of their two clearances (the one the fill keeps at least).
+fn between_zones(rules: &ZoneRules, file: &FillFile, tol: i64, findings: &mut Vec<Finding>) {
+    let filled: Vec<(&FilledZone, Vec<Vec<P>>)> = file
+        .zones
+        .iter()
+        .filter_map(|fz| read_polygons(fz).ok().map(|p| (fz, p)))
+        .collect();
+    for (i, (a, pa)) in filled.iter().enumerate() {
+        for (b, pb) in &filled[i + 1..] {
+            if a.layer != b.layer || a.net == b.net {
+                continue;
+            }
+            let need = rules
+                .clearance(a.clearance_nm, a.net, Some(b.net))
+                .min(rules.clearance(b.clearance_nm, b.net, Some(a.net)));
+            // both sides may be rounded to the nanometre
+            let limit = i128::from(need) - 2 * i128::from(tol);
+            let close = pa.iter().any(|x| {
+                let reach = bbox_grow(bbox(x), need);
+                pb.iter().any(|y| {
+                    bbox_overlap(bbox(y), reach)
+                        && (!separated(x, y)
+                            || (0..y.len())
+                                .any(|k| !polygon_clear(x, y[k], y[(k + 1) % y.len()], limit)))
+                })
+            });
+            if close {
+                findings.push(error(
+                    CLEARANCE_VIOLATED,
+                    a.zone,
+                    format!("the fill of zone {} is closer than {} nm", b.zone, need),
+                ));
+            }
+        }
+    }
 }
 
 /// True when a finding is a proven break of a rule.

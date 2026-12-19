@@ -356,6 +356,75 @@ fn two_zones_of_different_nets_with_the_same_priority_that_overlap_are_a_warning
 }
 
 #[test]
+fn zones_of_different_nets_with_the_same_priority_never_share_copper() {
+    let mut board = base_board();
+    let a = add_zone(&mut board, 10, NET_A, square(MM, MM, 11 * MM, 11 * MM));
+    let b = add_zone(
+        &mut board,
+        11,
+        NET_B,
+        square(6 * MM, 6 * MM, 16 * MM, 16 * MM),
+    );
+    let report = run(&board);
+    // the area both ask for gets no copper, the rest of each is poured
+    assert!(!covered(&report, 8 * MM, 8 * MM));
+    assert!(covered_in(&report, a, 3 * MM, 3 * MM));
+    assert!(covered_in(&report, b, 14 * MM, 14 * MM));
+    let findings = check_fill(&board, &rules(), &settings(), &report.fill).unwrap();
+    assert!(!has_errors(&findings), "{findings:?}");
+}
+
+#[test]
+fn the_holes_of_a_zone_in_the_board_get_no_copper_and_may_hold_another_zone() {
+    let mut board = base_board();
+    let outer = add_zone(&mut board, 10, NET_A, square(MM, MM, 19 * MM, 19 * MM));
+    board.zones.get_mut(&outer).unwrap().cutouts = vec![square(5 * MM, 5 * MM, 15 * MM, 15 * MM)];
+    let report = run(&board);
+    assert!(!covered(&report, 10 * MM, 10 * MM));
+    assert!(covered_in(&report, outer, 3 * MM, 3 * MM));
+    let inner = add_zone(
+        &mut board,
+        11,
+        NET_B,
+        square(7 * MM, 7 * MM, 13 * MM, 13 * MM),
+    );
+    let report = run(&board);
+    assert!(covered_in(&report, inner, 10 * MM, 10 * MM));
+    assert!(covered_in(&report, outer, 3 * MM, 3 * MM));
+    let findings = check_fill(&board, &rules(), &settings(), &report.fill).unwrap();
+    assert!(!has_errors(&findings), "{findings:?}");
+}
+
+#[test]
+fn the_check_finds_two_fills_of_different_nets_over_each_other() {
+    let mut board = base_board();
+    add_zone(&mut board, 10, NET_A, square(MM, MM, 11 * MM, 11 * MM));
+    add_zone(
+        &mut board,
+        11,
+        NET_B,
+        square(6 * MM, 6 * MM, 16 * MM, 16 * MM),
+    );
+    let mut report = run(&board);
+    // copper of each zone over the area of the other, as an older fill file could hold it
+    for filled in &mut report.fill.zones {
+        let zone = &board.zones[&filled.zone];
+        filled.polygons = vec![zone
+            .outline
+            .iter()
+            .map(|p| [p.x_nm.get(), p.y_nm.get()])
+            .collect()];
+    }
+    let findings = check_fill(&board, &rules(), &settings(), &report.fill).unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.code == CLEARANCE_VIOLATED && f.detail.starts_with("the fill of zone")),
+        "{findings:?}"
+    );
+}
+
+#[test]
 fn a_zone_named_in_the_file_but_not_on_the_board_stops_the_fill() {
     let mut board = base_board();
     add_zone(&mut board, 10, NET_A, square(MM, MM, 19 * MM, 19 * MM));

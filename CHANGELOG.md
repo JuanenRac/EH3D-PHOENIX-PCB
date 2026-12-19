@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The fill of the zones could write copper of two nets over each other (a short circuit in the fill):** two zones of different nets with the same priority were both poured over the area they share, with only a warning. Each now keeps away from the area of the other (the warning `PHOENIX-ZONE-012` stays), the check of a fill also measures the copper of every zone against that of the zones of other nets (a clearance error, so an older fill that overlaps is found), and the poured board keeps the priority of each zone on its pieces.
+- **The fill ignored the holes of a zone that come from the board file** (the holes of a KiCad zone, the cutout polygons of EAGLE): copper was poured in them and the poured board lost them. The fill now keeps away from them.
 - The workflow that takes the pictures of the window builds against the same shared repositories as the other workflows, so it compiles again.
 
 - **The viewer guide holds the first frame times of the canvas of the graphics card:** measured off screen with integrated graphics, within the limits of the decision record.

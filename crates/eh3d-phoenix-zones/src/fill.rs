@@ -253,8 +253,16 @@ fn prepare(
         }
     };
     let mut cutouts: Vec<Vec<P>> = Vec::new();
-    for raw in entry.map_or(&[][..], |e| e.cutouts.as_slice()) {
-        let mut hole: Vec<P> = raw.iter().map(|p| (p[0], p[1])).collect();
+    // the holes of the zone in the board and those of the zone file
+    let of_board = zone
+        .cutouts
+        .iter()
+        .map(|c| c.iter().map(|p| (p.x_nm.get(), p.y_nm.get())).collect());
+    let of_file = entry
+        .map_or(&[][..], |e| e.cutouts.as_slice())
+        .iter()
+        .map(|c| c.iter().map(|p| (p[0], p[1])).collect());
+    for mut hole in of_board.chain::<Vec<Vec<P>>>(of_file.collect()) {
         crate::geom::dedupe(&mut hole);
         if hole.len() < 3 {
             return Err(failure(
@@ -755,6 +763,22 @@ fn fill_one(
     (Some(filled), stats, findings)
 }
 
+/// The convex pieces of the area a zone may pour: its outline without its cutouts.
+fn solid_pieces(z: &Resolved) -> Vec<Vec<P>> {
+    let mut solid = z.pieces.clone();
+    for hole in &z.cutouts {
+        let mut left: Vec<Vec<P>> = Vec::with_capacity(solid.len());
+        for piece in solid {
+            match subtract_convex(&piece, hole) {
+                Some(parts) => left.extend(parts),
+                None => left.push(piece),
+            }
+        }
+        solid = left;
+    }
+    solid
+}
+
 fn push_ties(prepared: &[Resolved], findings: &mut Vec<Finding>) {
     for (i, a) in prepared.iter().enumerate() {
         for b in &prepared[i + 1..] {
@@ -836,12 +860,31 @@ pub fn fill_board(
             pieces: z.pieces.clone(),
         })
         .collect();
+    // of two zones of different nets and one priority neither gives way, so each keeps away from
+    // the area of the other: the fill never writes copper that joins two nets
+    let tied: Vec<Prior> = prepared
+        .iter()
+        .map(|z| Prior {
+            net: z.net,
+            layer: z.layer,
+            priority: z.priority,
+            pieces: solid_pieces(z),
+        })
+        .collect();
     let mut zones: Vec<FilledZone> = Vec::new();
     let mut stats: Vec<ZoneStats> = Vec::new();
     for (k, z) in prepared.iter().enumerate() {
         let higher: Vec<&Prior> = priors[..k]
             .iter()
             .filter(|p| p.layer == z.layer && p.priority > z.priority)
+            .chain(
+                tied.iter()
+                    .enumerate()
+                    .filter(|(i, p)| {
+                        *i != k && p.layer == z.layer && p.priority == z.priority && p.net != z.net
+                    })
+                    .map(|(_, p)| p),
+            )
             .collect();
         let (filled, zone_stats, zone_findings) = fill_one(&ctx, z, &higher);
         if let Some(f) = filled {
