@@ -418,6 +418,29 @@ fn a_limit_stops_the_inference_and_every_piece_stays_without_a_net() {
 }
 
 #[test]
+fn the_sets_finished_before_a_limit_keep_their_net() {
+    // two tracks far apart, each on its own pad: the second contact is past the limit
+    let top = top_with("L 10 10 10 6 0 P 0\nL 20 10 20 6 0 P 0\n");
+    let job = job_with(&top, &bottom_with(""));
+    assert_eq!(
+        track_nets(&convert(&job).board),
+        vec![pair("top", "GND"), pair("top", "GND")]
+    );
+    let one = OdbBoardLimits {
+        net_max_contacts: 1,
+        ..OdbBoardLimits::default()
+    };
+    let made = with_limits(&job, &one);
+    assert_eq!(
+        track_nets(&made.board),
+        vec![pair("top", "GND"), pair("top", NO_NET)]
+    );
+    assert_eq!(details(&made, ODB_BOARD_NET_STOPPED).len(), 1);
+    assert!(made.is_partial());
+    assert_eq!(errors(&made.board), 0);
+}
+
+#[test]
 fn a_job_with_no_copper_to_name_has_nothing_to_infer() {
     // pads with nets but no track, via or zone
     let made = convert(&job_with(&top_with(""), &bottom_with("")));

@@ -26,8 +26,11 @@
 //!   and left on `ODB-NO-NET`. A set that touches no pad stays on `ODB-NO-NET`.
 //! * **Limits.** The pieces, the contacts and the steps (a pair tried, a cell of the grid filled, a
 //!   point of a polygon walked) are limited by the settings; the pieces are found with a grid of
-//!   cells, so the work is not the square of their number. When a limit is reached nothing is
-//!   given a net and `PHOENIX-GBR-027` says why.
+//!   cells, so the work is not the square of their number. The pieces that cover too many cells
+//!   are tried against all the others first, then the cells one by one. When a limit is reached
+//!   among the cells, the sets of copper whose cells were all done are whole and are given their
+//!   net; the copper of the others stays on `ODB-NO-NET`, and `PHOENIX-GBR-027` says why and how
+//!   much. A limit reached before that leaves every piece without a net.
 //!
 //! A pad of a user symbol touches at its centre only (a circle of `odb_board_fallback_pad_nm`),
 //! as the rectangle that stands for it may be larger than its copper.
@@ -805,25 +808,8 @@ fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> O
             }
         }
     }
-    let mut stopped = search.work.why.is_some();
-    // every pair is tried in one cell only: the one of its two larger first columns and rows
-    'cells: for ((gx, gy), members) in &grid {
-        if stopped {
-            break;
-        }
-        for (k, &a) in members.iter().enumerate() {
-            for &b in &members[k + 1..] {
-                if *gx != spans[a][0].max(spans[b][0]) || *gy != spans[a][1].max(spans[b][1]) {
-                    continue;
-                }
-                if !search.pair(a, b) {
-                    stopped = true;
-                    break 'cells;
-                }
-            }
-        }
-    }
-    if !stopped {
+    // the large pieces first: once they are done, a set is whole as soon as its cells are
+    if search.work.why.is_none() {
         let is_large: BTreeSet<usize> = large.iter().copied().collect();
         'large: for &l in &large {
             for j in 0..n {
@@ -836,10 +822,39 @@ fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> O
             }
         }
     }
-    if let Some(why) = search.work.why {
+    // the cell in which a limit was reached; the cells before it are done
+    let mut cut: Option<(i64, i64)> = None;
+    // every pair is tried in one cell only: the one of its two larger first columns and rows
+    if search.work.why.is_none() {
+        'cells: for ((gx, gy), members) in &grid {
+            for (k, &a) in members.iter().enumerate() {
+                for &b in &members[k + 1..] {
+                    if *gx != spans[a][0].max(spans[b][0]) || *gy != spans[a][1].max(spans[b][1]) {
+                        continue;
+                    }
+                    if !search.pair(a, b) {
+                        cut = Some((*gx, *gy));
+                        break 'cells;
+                    }
+                }
+            }
+        }
+    }
+    let why = search.work.why;
+    if let (Some(why), None) = (why, cut) {
         return Outcome::stopped(format!("{why}; no track, via or zone was given a net"));
     }
     let mut uf = search.uf;
+    // the sets with a piece in a cell that was not done may still join others
+    let mut open: BTreeSet<usize> = BTreeSet::new();
+    if let Some(cut) = cut {
+        let is_large: BTreeSet<usize> = large.iter().copied().collect();
+        for (i, it) in items.iter().enumerate() {
+            if !is_large.contains(&i) && (spans[i][2], spans[i][3]) >= cut {
+                open.insert(uf.find(it.node));
+            }
+        }
+    }
 
     // the sets: one net, or none, or two
     let mut sets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
@@ -849,7 +864,15 @@ fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> O
     }
     let mut out = Outcome::nothing();
     let mut told = 0usize;
-    for members in sets.values() {
+    let mut left = 0usize;
+    for (root, members) in &sets {
+        if open.contains(root) {
+            left += members
+                .iter()
+                .filter(|m| !matches!(nodes[**m], Node::Pad(_)))
+                .count();
+            continue;
+        }
         let mut found: BTreeSet<Id> = BTreeSet::new();
         let (mut tracks, mut vias, mut zone_count) = (0usize, 0usize, 0usize);
         for &m in members {
@@ -923,6 +946,17 @@ fn infer(board: &Board, lim: &OdbBoardLimits, enlarged: &HashSet<(Id, Id)>) -> O
                 ));
             }
         }
+    }
+    if let Some(why) = why {
+        let given = out.assign.len();
+        out.notes.push(Finding::new(
+            ODB_BOARD_NET_STOPPED,
+            Severity::Warning,
+            0,
+            format!(
+                "{why}; {given} tracks, vias and zones of the finished sets were given a net, {left} of the unfinished sets have none"
+            ),
+        ));
     }
     if told > MAX_SHORT_NOTES {
         out.notes.push(Finding::new(
