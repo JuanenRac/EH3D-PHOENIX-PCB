@@ -200,6 +200,10 @@ pub mod editmsg;
 pub mod gerber_gui;
 pub mod gerber_scene;
 pub mod gerber_text;
+#[cfg(feature = "wgpu")]
+pub mod gpu_bench;
+#[cfg(feature = "wgpu")]
+pub mod gpu_scene;
 pub mod grid;
 #[cfg(feature = "gui")]
 pub mod gui;

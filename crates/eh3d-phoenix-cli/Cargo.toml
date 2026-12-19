@@ -24,6 +24,8 @@ materials = ["eh3d-phoenix-stackup/materials", "dep:eh3d-materials"]
 # the window of the viewer, inside the program `phoenix`: without arguments it opens the start screen,
 # and `phoenix view <file>` or `phoenix <file>` opens a file (`cargo run --release -p eh3d-phoenix-cli --features gui`)
 gui = ["eh3d-phoenix-viewer/gui"]
+# the canvas on the graphics card (wgpu), off by default: `canvas_engine = wgpu` in the window and `view --bench --gpu`
+wgpu = ["eh3d-phoenix-viewer/wgpu"]
 
 [dependencies]
 eh3d-phoenix-altium = { path = "../eh3d-phoenix-altium" }

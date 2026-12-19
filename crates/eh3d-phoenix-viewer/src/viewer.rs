@@ -73,6 +73,13 @@ pub struct Viewer {
     /// The point of the drawing under the pointer, when the pointer is over the drawing.
     pub cursor: Option<P>,
     grid: Grid,
+    /// A number that no other scene of any viewer has: a drawing kept outside is made again when it changes.
+    revision: u64,
+}
+
+fn next_revision() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The order of preference among the primitives found at a point.
@@ -122,9 +129,15 @@ impl Viewer {
             measures,
             cursor: None,
             grid,
+            revision: next_revision(),
         };
         viewer.fit();
         viewer
+    }
+
+    /// The number of the scene that is shown.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// The spatial index, for the reports of the benchmark.
@@ -348,6 +361,7 @@ impl Viewer {
         }
         self.grid = Grid::build(&scene.prims, scene.bounds, &self.settings);
         self.scene = scene;
+        self.revision = next_revision();
         self.selected = selected_doc
             .filter(|doc| *doc != DocRef::None)
             .and_then(|doc| self.scene.items.iter().position(|i| i.doc == doc))

@@ -89,11 +89,15 @@ pub enum Msg {
     BenchTitle,
     /// What the benchmark measured and what it did not.
     BenchNote,
+    /// The title of the frame times of the canvas of the graphics card.
+    GpuBenchTitle,
+    /// What those times hold and what they do not.
+    GpuBenchNote,
 }
 
 impl Msg {
     /// Every text, for the tests that check the table.
-    pub const ALL: [Msg; 37] = [
+    pub const ALL: [Msg; 39] = [
         Msg::Open,
         Msg::Fit,
         Msg::Layers,
@@ -131,6 +135,8 @@ impl Msg {
         Msg::LayerLabels,
         Msg::BenchTitle,
         Msg::BenchNote,
+        Msg::GpuBenchTitle,
+        Msg::GpuBenchNote,
     ];
 
     /// The text in a language.
@@ -419,6 +425,26 @@ impl Msg {
                 "この時間は、このコンピューターでのプリミティブの準備と位置による選択のものです。画面への描画は測定していません。ウィンドウとグラフィックスカードが必要です。",
                 "这些时间是在这台计算机上准备图元和按位置选择所用的时间。屏幕绘制未测量：它需要窗口和显卡。",
                 "Estes tempos são da preparação das primitivas e da seleção por posição neste computador. O desenho no ecrã não foi medido: precisa de uma janela e de uma placa gráfica.",
+            ],
+            Msg::GpuBenchTitle => [
+                "Frame times of the canvas on the graphics card",
+                "Tiempos por fotograma del lienzo en la tarjeta gráfica",
+                "Bildzeiten der Zeichenfläche auf der Grafikkarte",
+                "Temps par image du canevas sur la carte graphique",
+                "Tempi per fotogramma della tela sulla scheda grafica",
+                "グラフィックカード上のキャンバスのフレーム時間",
+                "显卡画布的帧时间",
+                "Tempos por fotograma da área de desenho na placa gráfica",
+            ],
+            Msg::GpuBenchNote => [
+                "These times are of the drawing of the board into a picture without a window, while the view zooms and pans. The panels and the texts of the window are not counted.",
+                "Estos tiempos son del dibujo de la placa en una imagen sin ventana, mientras la vista hace zoom y se desplaza. No cuentan los paneles ni los textos de la ventana.",
+                "Diese Zeiten gelten für das Zeichnen der Platine in ein Bild ohne Fenster, während die Ansicht zoomt und verschoben wird. Die Bereiche und Texte des Fensters zählen nicht mit.",
+                "Ces temps sont ceux du dessin de la carte dans une image sans fenêtre, pendant que la vue zoome et se déplace. Les panneaux et les textes de la fenêtre ne sont pas comptés.",
+                "Questi tempi sono del disegno della scheda in un'immagine senza finestra, mentre la vista ingrandisce e si sposta. I pannelli e i testi della finestra non sono contati.",
+                "これらの時間は、ウィンドウなしで画像に基板を描画し、表示を拡大縮小・移動したときのものです。ウィンドウのパネルと文字は含まれません。",
+                "这些时间是在没有窗口的情况下将电路板绘制到图像中、同时缩放和平移视图时测得的。窗口的面板和文字不计算在内。",
+                "Estes tempos são do desenho da placa numa imagem sem janela, enquanto a vista faz zoom e se desloca. Os painéis e os textos da janela não contam.",
             ],
         }
     }

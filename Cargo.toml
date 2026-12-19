@@ -32,6 +32,8 @@ eh3d-attachpanel = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/attachpa
 eh3d-filedialog = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/filedialog" }
 # the languages of the frame
 eh3d-view = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/view", default-features = false }
+# the 2D canvas on the graphics card (wgpu), behind the feature `wgpu` of the viewer
+eh3d-gpucanvas = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/gpucanvas" }
 tempfile = "3"
 
 # the release build with the checks of overflow on, for the tests of hostile files: `cargo test --profile release-checked -p eh3d-phoenix-cli --test hostile_input` (an integer that overflows is a panic, not a wrap)

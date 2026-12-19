@@ -26,7 +26,7 @@ pub(crate) const USAGE: &str = "\
 phoenix view [--settings FILE] [--lang CODE] [<board.brd | schematic.sch | board.json | board.PcbDoc>]
 phoenix view --summary [--settings FILE] [--lang CODE] <file>
 phoenix view --snapshot OUT.svg [--settings FILE] [--lang CODE] <file>
-phoenix view --bench [--settings FILE] [--lang CODE]
+phoenix view --bench [--gpu] [--settings FILE] [--lang CODE]
 phoenix view --panel [--panel-config FILE] [--settings FILE] [--lang CODE] [<board>[,<board>...]]
 phoenix view --panel --summary [--panel-config FILE] [--settings FILE] [--lang CODE] <board>[,<board>...]
 
@@ -44,6 +44,9 @@ phoenix view --panel --summary [--panel-config FILE] [--settings FILE] [--lang C
   --bench       time the preparation of the primitives and the selection by position on three
                 synthetic boards (the sizes come from the settings); drawing on a screen is
                 not measured
+  --gpu         with --bench: the frame times of the canvas on the graphics card, drawn without a window
+                (needs a build with the wgpu feature: cargo run --release -p eh3d-phoenix-cli --features wgpu
+                -- view --bench --gpu)
   --panel       the panel of boards (the window of `phoenix panel`): the copies of the boards, the
                 frame, the tabs or V-score lines, the fiducials and the holes, with the measures
                 of the panel and the part of its area that the boards take; with --summary the
@@ -57,6 +60,7 @@ struct Options {
     settings: Option<String>,
     lang: Lang,
     bench: bool,
+    gpu: bool,
     summary: bool,
     snapshot: Option<String>,
     panel: bool,
@@ -69,6 +73,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
         settings: None,
         lang: Lang::En,
         bench: false,
+        gpu: false,
         summary: false,
         snapshot: None,
         panel: false,
@@ -79,6 +84,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
     while let Some(arg) = iter.next() {
         match *arg {
             "--bench" => options.bench = true,
+            "--gpu" => options.gpu = true,
             "--summary" => options.summary = true,
             "--snapshot" => {
                 let path = iter.next().ok_or("--snapshot needs a file to write")?;
@@ -108,6 +114,9 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
     }
     if options.bench && (options.file.is_some() || options.summary) {
         return Err("--bench takes no file and cannot be combined with --summary".to_owned());
+    }
+    if options.gpu && !options.bench {
+        return Err("--gpu needs --bench".to_owned());
     }
     if options.summary && options.file.is_none() {
         return Err("--summary needs a file".to_owned());
@@ -266,6 +275,9 @@ pub(crate) fn view(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         }
         return window_panel(files, options.panel_config.as_deref(), lang, settings, err);
     }
+    if options.gpu {
+        return gpu_bench(lang, &settings, out, err);
+    }
     if options.bench {
         return match bench::run(&settings) {
             Ok(rows) => {
@@ -286,6 +298,37 @@ pub(crate) fn view(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         };
     }
     window(options.file.as_deref(), lang, settings, err)
+}
+
+#[cfg(feature = "wgpu")]
+fn gpu_bench(
+    lang: Lang,
+    settings: &ViewerSettings,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    match eh3d_phoenix_viewer::gpu_bench::run(settings) {
+        Ok((adapter, rows)) => {
+            let text = eh3d_phoenix_viewer::gpu_bench::report(&adapter, &rows, lang);
+            let _ = out.write_all(text.as_bytes());
+            0
+        }
+        Err(error) => fail(err, lang, &error),
+    }
+}
+
+#[cfg(not(feature = "wgpu"))]
+fn gpu_bench(
+    _lang: Lang,
+    _settings: &ViewerSettings,
+    _out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let _ = writeln!(
+        err,
+        "--gpu needs a build with the wgpu feature: cargo run --release -p eh3d-phoenix-cli --features wgpu -- view --bench --gpu"
+    );
+    2
 }
 
 #[cfg(test)]
@@ -365,6 +408,7 @@ mod tests {
     fn bad_arguments_and_bad_settings_are_exit_code_two() {
         for args in [
             vec!["--bench", "file.brd"],
+            vec!["--gpu"],
             vec!["--bench", "--summary"],
             vec!["--summary"],
             vec!["--nonsense"],

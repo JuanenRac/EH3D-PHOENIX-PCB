@@ -11,6 +11,9 @@ description = "Prototype viewer and editor of boards and schematics: the drawing
 default = []
 # the window (egui on eframe, with the icon of the program and the docking frame of the suite): `cargo run --features gui -- view <file>`
 gui = ["dep:eframe", "dep:png", "dep:eh3d-filedialog", "eh3d-dock/gui", "eh3d-attachpanel/gui"]
+# the canvas on the graphics card (wgpu), off by default: with it `canvas_engine = wgpu` draws the board on the card
+# and `view --bench --gpu` measures the frame times without a window
+wgpu = ["dep:eh3d-gpucanvas", "eframe?/wgpu"]
 
 [dependencies]
 eh3d-phoenix-altium = { path = "../eh3d-phoenix-altium" }
@@ -43,6 +46,7 @@ eh3d-phoenix-testpoints = { path = "../eh3d-phoenix-testpoints" }
 eh3d-phoenix-zones = { path = "../eh3d-phoenix-zones" }
 eh3d-attachpanel.workspace = true
 eh3d-dock.workspace = true
+eh3d-gpucanvas = { workspace = true, optional = true }
 eh3d-filedialog = { workspace = true, optional = true }
 eh3d-project.workspace = true
 eh3d-view.workspace = true

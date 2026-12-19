@@ -21,7 +21,7 @@ concurrency:
 
 env:
   # The tag of each sibling repository this one is built against (name=tag, separated by spaces); a sibling that is not listed is taken at main.
-  SIBLING_REFS: "EH3D-COMMON=v0.4.9 EH3D-CORE-LIBS=v0.1.9"
+  SIBLING_REFS: "EH3D-COMMON=e04dcb2a1e7f6b9e74a47dca6dd9b7926f87a833 EH3D-CORE-LIBS=v0.1.9"
 
 jobs:
   rust:
@@ -79,7 +79,7 @@ jobs:
           workspaces: EH3D-PHOENIX-PCB
       - name: Libraries of the window
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev mesa-vulkan-drivers libvulkan1
       - name: Format
         run: cargo fmt --check
         working-directory: EH3D-PHOENIX-PCB
@@ -101,6 +101,13 @@ jobs:
       # the tests of the window draw it with no screen
       - name: Tests of the window
         run: cargo test -p eh3d-phoenix-viewer --features gui --lib --no-fail-fast gui
+        working-directory: EH3D-PHOENIX-PCB
+
+      # the canvas on the graphics card is off by default; its tests draw off screen (the software card of Mesa on Linux, WARP on Windows)
+      - name: Tests of the canvas of the graphics card
+        env:
+          EH3D_GPU_REQUIRED: "1"
+        run: cargo test -p eh3d-phoenix-viewer --features gui,wgpu --lib --no-fail-fast
         working-directory: EH3D-PHOENIX-PCB
 
       - name: Every dependency is in the third-party notices

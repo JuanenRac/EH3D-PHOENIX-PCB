@@ -8,7 +8,7 @@
 //! it is good enough, without a screen.
 //!
 //! The decision record of the interface stack chooses egui with the wgpu backend, with a canvas drawn by our
-//! own code. Until that engine is written the window draws with the painter of egui, behind the one
+//! own code. That engine is built with the feature `wgpu` and off by default; the window draws with the painter of egui, behind the one
 //! interface that both share (the trait of the window, `CanvasEngine`): changing the engine is another
 //! implementation of that trait and the setting `canvas_engine`, not a change of the viewer. This module
 //! holds the parts that need no window: the names of the engines, which of them are built, what is done
@@ -24,7 +24,7 @@ pub enum Engine {
     /// The painter of egui: it tessellates on the processor at every frame.
     #[default]
     Painter,
-    /// A callback of `egui_wgpu` fed by the primitives of the scene: not written yet.
+    /// A callback of `egui_wgpu` fed by the primitives of the scene: built with the feature `wgpu`.
     Wgpu,
 }
 
@@ -47,7 +47,7 @@ impl Engine {
 
     /// Whether the engine is part of this build.
     pub fn is_built(self) -> bool {
-        matches!(self, Engine::Painter)
+        matches!(self, Engine::Painter) || cfg!(feature = "wgpu")
     }
 }
 
@@ -188,9 +188,9 @@ mod tests {
     }
 
     #[test]
-    fn only_the_painter_is_built_and_a_request_for_another_falls_back_to_it() {
+    fn the_engine_of_the_card_is_built_only_with_its_feature_and_a_request_falls_back_without_it() {
         assert!(Engine::Painter.is_built());
-        assert!(!Engine::Wgpu.is_built());
+        assert_eq!(Engine::Wgpu.is_built(), cfg!(feature = "wgpu"));
         assert_eq!(
             choose(Engine::Painter),
             Choice {
@@ -198,13 +198,13 @@ mod tests {
                 fell_back: false
             }
         );
-        assert_eq!(
-            choose(Engine::Wgpu),
-            Choice {
-                engine: Engine::Painter,
-                fell_back: true
-            }
-        );
+        let expected = if cfg!(feature = "wgpu") {
+            (Engine::Wgpu, false)
+        } else {
+            (Engine::Painter, true)
+        };
+        let card = choose(Engine::Wgpu);
+        assert_eq!((card.engine, card.fell_back), expected);
         // whatever is asked for, the engine that is chosen is built
         for e in Engine::ALL {
             assert!(choose(e).engine.is_built());

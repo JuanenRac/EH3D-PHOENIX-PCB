@@ -106,6 +106,8 @@ trait CanvasEngine {
 }
 
 pub(crate) mod glyphs;
+#[cfg(feature = "wgpu")]
+mod gpu;
 /// The painter of egui: it tessellates the primitives on the processor at every frame.
 pub(crate) mod ribbon;
 mod ribbon_views;
@@ -133,7 +135,10 @@ fn engine_for(asked: Engine) -> (Box<dyn CanvasEngine>, bool) {
     let choice = canvas_engine::choose(asked);
     let engine: Box<dyn CanvasEngine> = match choice.engine {
         Engine::Painter => Box::new(PainterEngine),
-        // the callback of wgpu is not written, and `choose` never gives it
+        #[cfg(feature = "wgpu")]
+        Engine::Wgpu => Box::new(gpu::WgpuEngine::default()),
+        // without the feature `choose` never gives it
+        #[cfg(not(feature = "wgpu"))]
         Engine::Wgpu => Box::new(PainterEngine),
     };
     (engine, choice.fell_back)
@@ -2070,6 +2075,13 @@ fn run_with(
     }
     let options = eframe::NativeOptions {
         viewport,
+        // glow unless the person asked for the canvas of the card
+        #[cfg(feature = "wgpu")]
+        renderer: if settings.canvas_engine == Engine::Wgpu {
+            eframe::Renderer::Wgpu
+        } else {
+            eframe::Renderer::Glow
+        },
         ..Default::default()
     };
     let taking_picture = shot.is_some();
@@ -2077,6 +2089,10 @@ fn run_with(
         "EH3D-PHOENIX-PCB",
         options,
         Box::new(move |cc| {
+            #[cfg(feature = "wgpu")]
+            if let Some(state) = &cc.wgpu_render_state {
+                gpu::install(state);
+            }
             install_fonts(&cc.egui_ctx);
             // the window draws its own colours for every theme, so the toolkit keeps one
             cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
@@ -2503,21 +2519,37 @@ mod tests {
     }
 
     #[test]
-    fn the_painter_draws_when_another_engine_is_asked_for() {
+    fn the_engine_asked_for_draws_when_it_is_built_and_else_the_painter() {
+        let built = cfg!(feature = "wgpu");
         let (engine, fell_back) = engine_for(Engine::Wgpu);
-        assert!(fell_back);
-        assert_eq!(engine.engine(), Engine::Painter);
+        assert_eq!(fell_back, !built);
+        assert_eq!(engine.engine(), canvas_engine::choose(Engine::Wgpu).engine);
         let (engine, fell_back) = engine_for(Engine::Painter);
         assert!(!fell_back);
         assert_eq!(engine.engine(), Engine::Painter);
-        // a window that asked for wgpu says it in the console from the first frame
+        // a window that asked for an engine that is not built says it in the console from the first frame
         let settings = ViewerSettings {
             canvas_engine: Engine::Wgpu,
             ..ViewerSettings::default()
         };
         let win = WindowUi::ephemeral(&settings);
         let a = App::new(Lang::En, settings, win, None);
-        assert_eq!(a.console.len(), 1);
+        assert_eq!(a.console.len(), usize::from(!built));
+    }
+
+    /// The frames of the window with the canvas of the card: the shapes are made with no screen.
+    #[cfg(feature = "wgpu")]
+    #[test]
+    fn the_window_lays_out_the_board_with_the_engine_of_the_card() {
+        let settings = ViewerSettings {
+            canvas_engine: Engine::Wgpu,
+            ..ViewerSettings::default()
+        };
+        let win = WindowUi::ephemeral(&settings);
+        let mut a = App::new(Lang::En, settings, win, None);
+        a.open_example();
+        let mut h = Harness::new(a);
+        h.frames(5);
     }
 
     #[test]
