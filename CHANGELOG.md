@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now starts with the name and e-mail of the author.
+
 - The workflow that takes the pictures of the window builds against the same shared repositories as the other workflows, so it compiles again.
 
 - **The viewer guide holds the first frame times of the canvas of the graphics card:** measured off screen with integrated graphics, within the limits of the decision record.
