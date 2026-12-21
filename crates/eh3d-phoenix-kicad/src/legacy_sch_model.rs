@@ -318,22 +318,22 @@ pub fn legacy_schematic_to_model(
             }
         }
         for segment in &sheet.segments {
-            match segment.kind {
-                LegacyLineKind::Wire => match (point(segment.from), point(segment.to)) {
-                    (Some(a), Some(b)) => {
-                        let wire_id = ctx.id();
-                        schematic.wires.insert(
-                            wire_id,
-                            Wire {
-                                sheet: sheet_id,
-                                path: vec![a, b],
-                            },
-                        );
-                    }
-                    _ => ctx.lose("wires outside the range of the model", 1),
-                },
-                // the buses and their entries are read below
-                _ => {}
+            // the buses and their entries are read below
+            if segment.kind != LegacyLineKind::Wire {
+                continue;
+            }
+            match (point(segment.from), point(segment.to)) {
+                (Some(a), Some(b)) => {
+                    let wire_id = ctx.id();
+                    schematic.wires.insert(
+                        wire_id,
+                        Wire {
+                            sheet: sheet_id,
+                            path: vec![a, b],
+                        },
+                    );
+                }
+                _ => ctx.lose("wires outside the range of the model", 1),
             }
         }
         add_buses(sheet, sheet_id, &mut schematic, &mut ctx);
