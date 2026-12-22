@@ -155,11 +155,32 @@ fn sheet_loader(folder: PathBuf, max: u64) -> impl FnMut(&str) -> Option<Vec<u8>
             return None;
         }
         let full = folder.join(name.replace('\\', "/"));
-        if std::fs::metadata(&full).ok()?.len() > max {
-            return None;
-        }
-        std::fs::read(&full).ok()
+        read_sheet(&folder, &full, max)
     }
+}
+
+/// The bytes of a sheet that is a regular file inside `folder`: a link (to a file, a device, a pipe or a folder),
+/// a path that goes through a link out of the folder and a file that is longer than `max` give nothing, and the
+/// read itself stops at `max` however much the file grows while it is read.
+fn read_sheet(folder: &Path, full: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let meta = std::fs::symlink_metadata(full).ok()?;
+    if !meta.is_file() || meta.len() > max {
+        return None;
+    }
+    let inside = std::fs::canonicalize(full)
+        .ok()?
+        .starts_with(std::fs::canonicalize(folder).ok()?);
+    if !inside {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(full)
+        .ok()?
+        .take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= max).then_some(bytes)
 }
 
 /// A `.kicad_pcb` file as a board of the model, with the default limits of the readers.
@@ -503,6 +524,44 @@ mod tests {
         assert!(inputs.board.is_some());
         assert!(inputs.schematic.is_none());
         assert_eq!(inputs.absent, vec!["demo.kicad_sch".to_owned()]);
+    }
+
+    #[test]
+    fn a_sheet_is_read_only_when_it_is_a_regular_file_inside_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        std::fs::write(folder.join("a.kicad_sch"), "(kicad_sch)").unwrap();
+        std::fs::write(folder.join("big.kicad_sch"), vec![b'x'; 100]).unwrap();
+        std::fs::create_dir(folder.join("sub")).unwrap();
+        let mut load = sheet_loader(folder.to_path_buf(), 50);
+        assert_eq!(load("a.kicad_sch").as_deref(), Some(&b"(kicad_sch)"[..]));
+        assert!(load("big.kicad_sch").is_none(), "longer than the limit");
+        assert!(load("sub").is_none(), "a folder is not a sheet");
+        assert!(load("missing.kicad_sch").is_none());
+        assert!(load("../a.kicad_sch").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sheet_that_is_a_link_is_not_followed() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.kicad_sch"), "(secret)").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.kicad_sch"),
+            folder.join("link.kicad_sch"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("/dev/zero", folder.join("zero.kicad_sch")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), folder.join("dir")).unwrap();
+        let mut load = sheet_loader(folder.to_path_buf(), 1 << 20);
+        assert!(load("link.kicad_sch").is_none(), "link to a file outside");
+        assert!(load("zero.kicad_sch").is_none(), "link to a device");
+        assert!(
+            load("dir/secret.kicad_sch").is_none(),
+            "path through a link"
+        );
     }
 
     #[test]
