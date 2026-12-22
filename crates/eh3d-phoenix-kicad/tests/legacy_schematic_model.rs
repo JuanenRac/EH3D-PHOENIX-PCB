@@ -135,3 +135,64 @@ fn a_mirror_is_not_guessed_and_a_power_symbol_is_not_a_part() {
         .iter()
         .any(|i| i.category.starts_with("parts placed with a mirror") && i.count == 1));
 }
+
+const TOP_WITH_SHEETS: &str = "EESchema Schematic File Version 4\n\
+    $Sheet\nS 6000 3000 800 600\nU 5A00000A\nF0 \"power\" 50\nF1 \"power.sch\" 50\nF2 \"VIN\" I L 6000 3100 50 \n$EndSheet\n\
+    $Sheet\nS 7000 3000 800 600\nU 5A00000B\nF0 \"again\" 50\nF1 \"power.sch\" 50\n$EndSheet\n\
+    $Sheet\nS 8000 3000 800 600\nU 5A00000C\nF0 \"missing\" 50\nF1 \"nowhere.sch\" 50\n$EndSheet\n\
+    $EndSCHEMATC\n";
+
+const POWER_SHEET: &str = "EESchema Schematic File Version 4\n\
+    Text HLabel 900 1000 0 50 Input ~ 0\nVIN\n\
+    Text GLabel 900 1200 0 50 Input ~ 0\nGLOBAL\n$EndSCHEMATC\n";
+
+#[test]
+fn the_sheet_symbols_become_blocks_that_show_the_sheets_with_their_pins_and_ports() {
+    let settings = KicadSettings::default();
+    let mut loader = |name: &str| (name == "power.sch").then(|| POWER_SHEET.as_bytes().to_vec());
+    let legacy = read_legacy_schematic_tree(
+        TOP_WITH_SHEETS.as_bytes(),
+        "top.sch",
+        &settings,
+        &mut loader,
+    )
+    .unwrap();
+    let mut ids = sequential_ids().unwrap();
+    let read = legacy_schematic_to_model(&legacy, None, "demo", &settings, &mut ids);
+    let s = &read.schematic;
+    // the top sheet and the two uses of power.sch; the third symbol names a file that is not there
+    assert_eq!(s.sheets.len(), 3);
+    assert_eq!(s.sheet_blocks.len(), 2);
+    let mut names: Vec<&str> = s.sheet_blocks.values().map(|b| b.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["again", "power"]);
+    let power = s.sheet_blocks.values().find(|b| b.name == "power").unwrap();
+    // thousandths of an inch to nanometres, the corner with the smallest coordinates, y up
+    assert_eq!(power.at.x_nm.get(), 6000 * 25_400);
+    assert_eq!(power.at.y_nm.get(), -(3000 + 600) * 25_400);
+    assert_eq!(power.width.get(), 800 * 25_400);
+    assert_eq!(power.height.get(), 600 * 25_400);
+    assert_ne!(power.sheet, power.child);
+    // the pin of the symbol and the port of the sheet it shows
+    assert_eq!(s.hier_pins.len(), 1);
+    let pin = s.hier_pins.values().next().unwrap();
+    assert_eq!(
+        (pin.name.as_str(), pin.dir),
+        ("VIN", eh3d_phoenix_schematic::PortDir::Input)
+    );
+    assert_eq!(s.sheet_ports.len(), 2);
+    assert!(s.sheet_ports.values().all(|p| p.name == "VIN"));
+    let dropped = |name: &str| {
+        read.quality
+            .dropped
+            .iter()
+            .find(|i| i.category.starts_with(name))
+            .map(|i| i.count)
+    };
+    // only the symbol whose sheet was not read is left out, and the global label
+    assert_eq!(dropped("sheet symbols"), Some(1));
+    assert_eq!(dropped("global labels"), Some(2));
+    // the hierarchy is the one of the model: the top sheet is the only one that no block shows
+    let shown: Vec<_> = s.sheet_blocks.values().map(|b| b.child).collect();
+    assert_eq!(s.sheets.keys().filter(|id| !shown.contains(id)).count(), 1);
+}

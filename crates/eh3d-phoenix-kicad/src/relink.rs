@@ -10,11 +10,17 @@
 //! schematic and the nets of its pads.
 //!
 //! A footprint is replaced only when the replacement can be made without guessing: every pad that
-//! has a net keeps a pad of the same number, one number has one net, and neither side needs a
-//! rewrite of coordinates that is not made here (a footprint on the bottom side, a zone or a group
-//! inside a footprint, a board of the old `module` form against a master of the new one, a master
-//! saved by a newer version than the board). Each of those is named and the footprint stays as it
-//! was. Everything outside the footprints is the tree as it was read; the text is written again,
+//! has a net keeps a pad of the same number, one number has one net, and the master is not drawn
+//! on the bottom side, is of the same form as the board (`footprint` or the old `module`) and is
+//! not saved by a newer version than the board. Each of those is named and the footprint stays as
+//! it was.
+//!
+//! A footprint on the bottom side is replaced by the master mirrored the way the model holds a
+//! bottom footprint (x negated, the turn of each pad reversed, the layers of the front and the
+//! back exchanged, the texts mirrored). The zones of a footprint stay as drawn in the board and the
+//! zones of the master are not copied (their place on the page is not worked out here); the groups
+//! of a footprint keep the members that still exist, with the identifiers of the old drawings
+//! given to the new ones in order. Each of these is said in the detail of the footprint. Everything outside the footprints is the tree as it was read; the text is written again,
 //! so its spacing may differ. Whether the rules still pass is for the caller to check.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -110,13 +116,100 @@ fn angle_of(node: &Node) -> i64 {
         .map_or(0, |v| (v * 1.0e6).round() as i64)
 }
 
+/// The same number with the opposite sign, as text, so that no digit changes.
+fn negated(text: &str) -> String {
+    if let Some(rest) = text.strip_prefix('-') {
+        rest.to_owned()
+    } else if text.parse::<f64>().is_ok_and(|v| v == 0.0) {
+        text.to_owned()
+    } else {
+        format!("-{text}")
+    }
+}
+
+/// The layer on the other side of the board: `F.` and `B.` exchanged, any other name as it is.
+fn other_side(name: &str) -> String {
+    if let Some(rest) = name.strip_prefix("F.") {
+        format!("B.{rest}")
+    } else if let Some(rest) = name.strip_prefix("B.") {
+        format!("F.{rest}")
+    } else {
+        name.to_owned()
+    }
+}
+
+fn text_of(sx: &Sx) -> Option<&str> {
+    match sx {
+        Sx::Atom(t) | Sx::Str(t) => Some(t),
+        Sx::List(_) => None,
+    }
+}
+
+/// Mirrors a drawing of a master for the bottom side: x of every point is negated, the layers are
+/// exchanged and a text is mirrored. The `at` of pads and texts is not touched here.
+fn mirrored(sx: Sx) -> Sx {
+    let Sx::List(mut items) = sx else {
+        return sx;
+    };
+    let head = items.first().and_then(text_of).map(str::to_owned);
+    match head.as_deref() {
+        Some("start" | "end" | "center" | "mid" | "xy" | "offset" | "pos" | "angle") => {
+            if let Some(Sx::Atom(x)) = items.get_mut(1) {
+                *x = negated(x);
+            }
+        }
+        Some("layer") => {
+            if let Some(name) = items.get_mut(1) {
+                match name {
+                    Sx::Atom(n) | Sx::Str(n) => *n = other_side(n),
+                    Sx::List(_) => {}
+                }
+            }
+        }
+        Some("layers") => {
+            for name in items.iter_mut().skip(1) {
+                if let Sx::Atom(n) | Sx::Str(n) = name {
+                    *n = other_side(n);
+                }
+            }
+        }
+        Some("effects") => {
+            let mut found = false;
+            for item in &mut items {
+                if let Sx::List(inner) = item {
+                    if inner.first().and_then(text_of) == Some("justify") {
+                        found = true;
+                        if !inner.iter().any(|a| text_of(a) == Some("mirror")) {
+                            inner.push(Sx::Atom("mirror".to_owned()));
+                        }
+                    }
+                }
+            }
+            if !found {
+                items.push(Sx::List(vec![
+                    Sx::Atom("justify".to_owned()),
+                    Sx::Atom("mirror".to_owned()),
+                ]));
+            }
+        }
+        _ => {}
+    }
+    Sx::List(items.into_iter().map(mirrored).collect())
+}
+
 /// A pad or a text of a master with the angle of the placed footprint added to its own: a board
-/// holds these angles from the page, a library from the footprint.
-fn turned(node: &Node, footprint_udeg: i64) -> Sx {
+/// holds these angles from the page, a library from the footprint. On the bottom side x is
+/// negated and the angle of the footprint is turned by the reverse of the own angle, as the model
+/// places a pad of a bottom footprint.
+fn turned(node: &Node, footprint_udeg: i64, bottom: bool) -> Sx {
     let Sx::List(mut items) = to_sx(node) else {
         return to_sx(node);
     };
-    let angle = (angle_of(node) + footprint_udeg).rem_euclid(360_000_000);
+    let angle = if bottom {
+        (footprint_udeg - angle_of(node)).rem_euclid(360_000_000)
+    } else {
+        (angle_of(node) + footprint_udeg).rem_euclid(360_000_000)
+    };
     for item in &mut items {
         let Sx::List(at) = item else {
             continue;
@@ -126,6 +219,11 @@ fn turned(node: &Node, footprint_udeg: i64) -> Sx {
         }
         let unlocked = at.iter().any(|a| *a == Sx::Atom("unlocked".to_owned()));
         at.truncate(3);
+        if bottom {
+            if let Some(Sx::Atom(x)) = at.get_mut(1) {
+                *x = negated(x);
+            }
+        }
         if angle != 0 {
             at.push(Sx::Atom(fixed6(angle)));
         }
@@ -133,7 +231,12 @@ fn turned(node: &Node, footprint_udeg: i64) -> Sx {
             at.push(Sx::Atom("unlocked".to_owned()));
         }
     }
-    Sx::List(items)
+    let turned = Sx::List(items);
+    if bottom {
+        mirrored(turned)
+    } else {
+        turned
+    }
 }
 
 /// True for the fields of a placed footprint that belong to the part and not to its library.
@@ -185,18 +288,16 @@ fn version_of(root: &Node) -> Option<u64> {
 }
 
 /// The new footprint, or why it cannot be made.
-fn replace(old: &Node, master: &Node, board_version: Option<u64>) -> Result<Sx, String> {
-    if old.child("layer").and_then(|l| l.arg_text(0)) == Some("B.Cu") {
-        return Err("it is on the bottom side, which is not flipped here".to_owned());
-    }
+fn replace(
+    old: &Node,
+    master: &Node,
+    board_version: Option<u64>,
+) -> Result<(Sx, Vec<String>), String> {
+    let bottom = old.child("layer").and_then(|l| l.arg_text(0)) == Some("B.Cu");
     if master.child("layer").and_then(|l| l.arg_text(0)) == Some("B.Cu") {
         return Err("the master is drawn on the bottom side".to_owned());
     }
-    for side in [old, master] {
-        if side.child("zone").is_some() || side.child("group").is_some() {
-            return Err("a zone or a group inside the footprint is not rewritten".to_owned());
-        }
-    }
+    let mut notes: Vec<String> = Vec::new();
     if old.head() != master.head() {
         return Err("the master is written in another format than the board".to_owned());
     }
@@ -238,6 +339,19 @@ fn replace(old: &Node, master: &Node, board_version: Option<u64>) -> Result<Sx, 
     }
 
     let angle = angle_of(old);
+    // the identifiers of the drawings of the old footprint by kind, in order, for the new ones
+    let mut old_ids: BTreeMap<String, Vec<Sx>> = BTreeMap::new();
+    for node in old.args().iter().skip(1) {
+        let Some(head) = node.head() else {
+            continue;
+        };
+        if matches!(head, "pad" | "zone" | "group" | "property") || belongs_to_the_part(node) {
+            continue;
+        }
+        if let Some(id) = node.child("uuid").or_else(|| node.child("tstamp")) {
+            old_ids.entry(head.to_owned()).or_default().push(to_sx(id));
+        }
+    }
     let mut items: Vec<Sx> = Vec::new();
     // the word of the list, the name the board gives it and the bare words (`locked`)
     if let Some(all) = old.list() {
@@ -249,7 +363,21 @@ fn replace(old: &Node, master: &Node, board_version: Option<u64>) -> Result<Sx, 
                 .map(to_sx),
         );
     }
+    let mut master_zones = 0usize;
+    let mut master_groups = 0usize;
+    let mut model_left = false;
     for node in master.args().iter().skip(1) {
+        if node.head() == Some("zone") {
+            master_zones += 1;
+            continue;
+        }
+        if node.head() == Some("group") {
+            master_groups += 1;
+            continue;
+        }
+        if bottom && node.head() == Some("model") {
+            model_left = true;
+        }
         if node.list().is_none()
             || belongs_to_the_part(node)
             || matches!(
@@ -262,7 +390,7 @@ fn replace(old: &Node, master: &Node, board_version: Option<u64>) -> Result<Sx, 
         match node.head() {
             Some("pad") => {
                 let number = node.arg_text(0).unwrap_or_default();
-                let Sx::List(mut pad) = turned(node, angle) else {
+                let Sx::List(mut pad) = turned(node, angle, bottom) else {
                     continue;
                 };
                 pad.retain(|n| {
@@ -281,11 +409,111 @@ fn replace(old: &Node, master: &Node, board_version: Option<u64>) -> Result<Sx, 
                 }
                 items.push(Sx::List(pad));
             }
-            Some("fp_text" | "fp_text_box") => items.push(turned(node, angle)),
-            _ => items.push(to_sx(node)),
+            Some("fp_text" | "fp_text_box") => items.push(turned(node, angle, bottom)),
+            Some("model") => items.push(to_sx(node)),
+            Some(head) => {
+                let drawn = if bottom {
+                    mirrored(to_sx(node))
+                } else {
+                    to_sx(node)
+                };
+                let Sx::List(mut drawn) = drawn else {
+                    continue;
+                };
+                // the identifier of the drawing in the same place of the old footprint
+                drawn.retain(|n| {
+                    !matches!(n, Sx::List(l) if matches!(l.first(),
+                        Some(Sx::Atom(h)) if matches!(h.as_str(), "uuid" | "tstamp")))
+                });
+                if let Some(list) = old_ids.get_mut(head) {
+                    if !list.is_empty() {
+                        drawn.push(list.remove(0));
+                    }
+                }
+                items.push(Sx::List(drawn));
+            }
+            None => items.push(to_sx(node)),
         }
     }
-    Ok(Sx::List(items))
+    // the zones of the board stay as they were drawn, the groups keep the members that exist
+    let mut zones = 0usize;
+    for node in old.args().iter().skip(1) {
+        if node.head() == Some("zone") {
+            items.push(to_sx(node));
+            zones += 1;
+        }
+    }
+    let present: BTreeSet<String> = items.iter().flat_map(identifiers).collect();
+    for node in old.args().iter().skip(1) {
+        if node.head() != Some("group") {
+            continue;
+        }
+        let Sx::List(mut group) = to_sx(node) else {
+            continue;
+        };
+        let name = node.arg_text(0).unwrap_or_default().to_owned();
+        let mut lost = 0usize;
+        let mut kept = 0usize;
+        for part in &mut group {
+            let Sx::List(members) = part else {
+                continue;
+            };
+            if members.first().and_then(text_of) != Some("members") {
+                continue;
+            }
+            let before = members.len() - 1;
+            members.retain(|m| match m {
+                Sx::Atom(id) | Sx::Str(id) => id == "members" || present.contains(id),
+                Sx::List(_) => true,
+            });
+            kept = members.len() - 1;
+            lost = before - kept;
+        }
+        if kept == 0 {
+            notes.push(format!(
+                "the group {name} was left out: none of its members is in the new footprint"
+            ));
+        } else {
+            if lost > 0 {
+                notes.push(format!("the group {name} lost {lost} member(s)"));
+            }
+            items.push(Sx::List(group));
+        }
+    }
+    if bottom {
+        notes.push("mirrored for the bottom side".to_owned());
+    }
+    if zones > 0 {
+        notes.push(format!("{zones} zone(s) of the footprint kept as drawn"));
+    }
+    if master_zones > 0 {
+        notes.push(format!(
+            "{master_zones} zone(s) of the master not copied (their place on the board is not worked out)"
+        ));
+    }
+    if master_groups > 0 {
+        notes.push(format!("{master_groups} group(s) of the master not copied"));
+    }
+    if model_left {
+        notes.push("the 3D model of the master was not flipped for the bottom side".to_owned());
+    }
+    Ok((Sx::List(items), notes))
+}
+
+/// The identifiers (`uuid` and `tstamp`) of a tree, as text.
+fn identifiers(sx: &Sx) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Sx::List(items) = sx {
+        if matches!(items.first().and_then(text_of), Some("uuid" | "tstamp")) {
+            if let Some(id) = items.get(1).and_then(text_of) {
+                out.push(id.to_owned());
+            }
+        }
+        for item in items {
+            out.extend(identifiers(item));
+        }
+    }
+    out
 }
 
 /// Replaces, in the board `bytes`, the footprints that have a master of the same name.
@@ -321,15 +549,18 @@ pub fn relink_board(
             continue;
         };
         let (replaced, detail, sx) = match replace(node, master, board_version) {
-            Ok(sx) => (
-                true,
-                format!(
+            Ok((sx, notes)) => {
+                let mut detail = format!(
                     "{} pads before, {} after",
                     node.children("pad").count(),
                     master.children("pad").count()
-                ),
-                sx,
-            ),
+                );
+                for note in notes {
+                    detail.push_str("; ");
+                    detail.push_str(&note);
+                }
+                (true, detail, sx)
+            }
             Err(why) => (false, why, to_sx(node)),
         };
         items.push(KicadRelinkItem {

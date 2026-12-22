@@ -18,10 +18,16 @@
 //! the line followed from the label, and an entry for each entry of a wire into a bus whose wire
 //! carries the label of a member; the members join between sheets by the rule of the sheet pins.
 //!
+//! A sheet symbol (`$Sheet`) becomes a block of the model on the sheet that holds it, showing the
+//! sheet of its file, with the pins of the symbol (the direction from its type) and, on the sheet
+//! shown, a port for each hierarchical label (`Text HLabel`): the pin and the port of one name are
+//! one connection, as for KiCad 6. A sheet shown twice is read twice and shown by two blocks.
+//!
 //! What the model has no place for, or what is not turned into it here, is counted and not guessed:
-//! the global and hierarchical labels and the notes, the no-connect marks, the sheet symbols, the
-//! fields other than the value and the footprint, and a rotation that is not a multiple of a
-//! quarter turn.
+//! the global labels, the hierarchical labels of the first sheet and the notes, the no-connect
+//! marks, a sheet symbol whose sheet could not be read or whose place is out of range, the fields
+//! other than the value and the footprint, and a rotation that is not a multiple of a quarter
+//! turn.
 
 use std::collections::BTreeMap;
 
@@ -29,8 +35,8 @@ use eh3d_diagnostic::Diagnostic;
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use eh3d_phoenix_schematic::{
-    expand_spec, Bus, BusEntry, BusJoin, Junction, NetLabel, NetPin, Part, Pin, Placement,
-    Schematic, SchematicNet, Sheet, Symbol, Wire,
+    expand_spec, Bus, BusEntry, BusJoin, HierPin, Junction, NetLabel, NetPin, Part, Pin, Placement,
+    PortDir, Schematic, SchematicNet, Sheet, SheetBlock, SheetPort, Symbol, Wire,
 };
 
 use crate::conv::Ctx;
@@ -119,6 +125,17 @@ fn bus_line(lines: &[&LegacySegment], label: Mil) -> Option<(Vec<Mil>, Vec<usize
         points.push(end);
     }
     Some((points, used, before))
+}
+
+/// The direction of a pin of a sheet symbol (`I`, `O`, `B`, `T`, `U`) or of the shape of a
+/// hierarchical label (`Input`, `Output`, `BiDi`, `3State`, `UnSpc`).
+fn direction(word: &str) -> PortDir {
+    match word {
+        "I" | "Input" => PortDir::Input,
+        "O" | "Output" => PortDir::Output,
+        "U" | "UnSpc" => PortDir::Passive,
+        _ => PortDir::Bidirectional,
+    }
 }
 
 /// The buses and the bus entries of one sheet, put in the schematic.
@@ -250,8 +267,10 @@ pub fn legacy_schematic_to_model(
     let mut parts: BTreeMap<String, (Id, Id)> = BTreeMap::new();
     let (mut turned, mut moved_off, mut other_fields) = (0usize, 0usize, 0usize);
     let (mut labels, mut no_connects, mut sheet_symbols) = (0usize, 0usize, 0usize);
+    let mut sheet_ids: Vec<Id> = Vec::new();
     for sheet in &legacy.sheets {
         let sheet_id = ctx.id();
+        sheet_ids.push(sheet_id);
         let title = if sheet.name.is_empty() {
             name.to_owned()
         } else {
@@ -353,6 +372,24 @@ pub fn legacy_schematic_to_model(
                         },
                     );
                 }
+                (LegacyLabelKind::Hierarchical, Some(at)) if sheet.parent.is_some() => {
+                    let used = schematic
+                        .sheet_ports
+                        .values()
+                        .any(|p| p.sheet == sheet_id && p.name == label.text);
+                    if !used {
+                        let id = ctx.id();
+                        schematic.sheet_ports.insert(
+                            id,
+                            SheetPort {
+                                sheet: sheet_id,
+                                name: label.text.clone(),
+                                dir: direction(&label.shape),
+                                at,
+                            },
+                        );
+                    }
+                }
                 _ => labels += 1,
             }
         }
@@ -373,6 +410,89 @@ pub fn legacy_schematic_to_model(
         }
         no_connects += sheet.no_connects.len();
         sheet_symbols += sheet.sheet_refs.len();
+    }
+    // the sheet symbols: a block on the sheet of the parent that shows the sheet read for it
+    let mut blocks = 0usize;
+    for (index, sheet) in legacy.sheets.iter().enumerate() {
+        let Some(parent) = sheet.parent else {
+            continue;
+        };
+        let Some(symbol) = legacy
+            .sheets
+            .get(parent)
+            .and_then(|s| s.sheet_refs.get(sheet.parent_symbol))
+        else {
+            continue;
+        };
+        let (Some(corner), Ok(width), Ok(height)) = (
+            symbol
+                .at
+                .1
+                .checked_add(symbol.size.1)
+                .and_then(|y| point((symbol.at.0, y))),
+            symbol
+                .size
+                .0
+                .checked_mul(NM_PER_MIL)
+                .ok_or(())
+                .and_then(|v| Nm::new(v).map_err(|_| ())),
+            symbol
+                .size
+                .1
+                .checked_mul(NM_PER_MIL)
+                .ok_or(())
+                .and_then(|v| Nm::new(v).map_err(|_| ())),
+        ) else {
+            continue;
+        };
+        let (Some(&on), Some(&shows)) = (sheet_ids.get(parent), sheet_ids.get(index)) else {
+            continue;
+        };
+        let base = symbol.name.replace('/', "_");
+        let base = if base.is_empty() {
+            "sheet".to_owned()
+        } else {
+            base
+        };
+        let mut name = base.clone();
+        let mut n = 1usize;
+        while schematic
+            .sheet_blocks
+            .values()
+            .any(|b| b.sheet == on && b.name == name)
+        {
+            n += 1;
+            name = format!("{base}_{n}");
+        }
+        let block = ctx.id();
+        schematic.sheet_blocks.insert(
+            block,
+            SheetBlock {
+                sheet: on,
+                child: shows,
+                name,
+                at: corner,
+                width,
+                height,
+            },
+        );
+        blocks += 1;
+        for pin in &symbol.pins {
+            let Some(at) = point(pin.at) else {
+                ctx.lose("pins of a sheet symbol outside the range of the model", 1);
+                continue;
+            };
+            let id = ctx.id();
+            schematic.hier_pins.insert(
+                id,
+                HierPin {
+                    block,
+                    name: pin.name.clone(),
+                    dir: direction(&pin.io),
+                    at,
+                },
+            );
+        }
     }
     // the nets: a pin is made in its symbol the first time a net names it
     let mut pin_ids: BTreeMap<(Id, String), Id> = BTreeMap::new();
@@ -431,13 +551,17 @@ pub fn legacy_schematic_to_model(
     ctx.keep("wires", schematic.wires.len());
     ctx.keep("labels of a sheet", schematic.labels.len());
     ctx.keep("junctions", schematic.junctions.len());
+    ctx.keep("sheet symbols (as blocks of the sheet they show)", blocks);
     ctx.lose("net pins of a reference that is no part", unknown_pins);
     ctx.lose(
-        "global and hierarchical labels and notes (the text of the first two names the nets that were computed)",
+        "global labels, hierarchical labels of the first sheet and notes (the text of the first two names the nets that were computed)",
         labels,
     );
     ctx.lose("no-connect marks", no_connects);
-    ctx.lose("sheet symbols", sheet_symbols);
+    ctx.lose(
+        "sheet symbols whose sheet was not read or whose place is out of range",
+        sheet_symbols.saturating_sub(blocks),
+    );
     ctx.lose(
         "fields other than the value and the footprint",
         other_fields,

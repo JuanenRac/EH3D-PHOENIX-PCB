@@ -376,6 +376,12 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         .chain(zones.values().map(|z| z.net))
         .filter_map(|id| board.nets.get(&id).map(|n| (id, n.clone())))
         .collect();
+    let net_ties = board
+        .net_ties
+        .iter()
+        .filter(|(id, _)| footprints.contains_key(id))
+        .map(|(id, groups)| (*id, groups.clone()))
+        .collect();
     Board {
         name: String::new(),
         outline: board.outline.clone(),
@@ -396,12 +402,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         dimensions: BTreeMap::new(),
         zone_priorities: board.zone_priorities.clone(),
         zone_reliefs: board.zone_reliefs.clone(),
-        net_ties: board
-            .net_ties
-            .iter()
-            .filter(|(id, _)| footprints.contains_key(id))
-            .map(|(id, groups)| (*id, groups.clone()))
-            .collect(),
+        net_ties,
     }
 }
 
