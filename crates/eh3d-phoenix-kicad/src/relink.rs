@@ -148,8 +148,9 @@ fn text_of(sx: &Sx) -> Option<&str> {
 /// Mirrors a drawing of a master for the bottom side: x of every point is negated, the layers are
 /// exchanged and a text is mirrored. The `at` of pads and texts is not touched here.
 fn mirrored(sx: Sx) -> Sx {
-    let Sx::List(mut items) = sx else {
-        return sx;
+    let mut items = match sx {
+        Sx::List(items) => items,
+        other => return other,
     };
     let head = items.first().and_then(text_of).map(str::to_owned);
     match head.as_deref() {

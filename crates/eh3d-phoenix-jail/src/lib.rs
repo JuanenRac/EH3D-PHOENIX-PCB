@@ -107,8 +107,10 @@ mod windows {
     /// desktops and the exit of the session: all of `JOB_OBJECT_UILIMIT_*`.
     const UI_LIMIT_ALL: u32 = 0x0000_00FF;
 
-    /// `JOBOBJECT_BASIC_LIMIT_INFORMATION`.
+    /// `JOBOBJECT_BASIC_LIMIT_INFORMATION`. The fields are the layout that the system reads;
+    /// the program writes some and reads none.
     #[repr(C)]
+    #[allow(dead_code)]
     #[derive(Default)]
     pub(super) struct BasicLimits {
         pub per_process_user_time: i64,
@@ -124,6 +126,7 @@ mod windows {
 
     /// `IO_COUNTERS`.
     #[repr(C)]
+    #[allow(dead_code)]
     #[derive(Default)]
     pub(super) struct IoCounters {
         pub counts: [u64; 6],
@@ -131,6 +134,7 @@ mod windows {
 
     /// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`.
     #[repr(C)]
+    #[allow(dead_code)]
     #[derive(Default)]
     pub(super) struct ExtendedLimits {
         pub basic: BasicLimits,

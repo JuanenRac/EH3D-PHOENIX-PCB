@@ -1439,7 +1439,7 @@ pub fn apply_all(lib: &Library, ops: &[Operation]) -> Result<Library, (usize, Li
 }
 
 /// A device made in one step from a symbol and a footprint (see [`unified_device`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UnifiedDevice {
     /// The operations to apply together (all or none) to make the device set with its gate, its
     /// device and the connections of the pins to the pads of the same name.
