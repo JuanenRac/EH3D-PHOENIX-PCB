@@ -611,6 +611,75 @@ fn the_joining_tolerance_decides_what_touches() {
     assert_eq!(shorts(500_000), 1);
 }
 
+/// Two round pads of 1 mm that overlap, on two nets.
+fn touching_pads(b: &mut Board) {
+    let na = net(b, 10, "A");
+    let nb = net(b, 11, "B");
+    component(
+        b,
+        (0, 0),
+        vec![
+            (
+                "1",
+                (5_000_000, 5_000_000),
+                round(1_000_000),
+                None,
+                vec![TOP],
+                Some(na),
+            ),
+            (
+                "2",
+                (5_600_000, 5_000_000),
+                round(1_000_000),
+                None,
+                vec![TOP],
+                Some(nb),
+            ),
+        ],
+    );
+}
+
+fn pad_shorts(b: &Board) -> usize {
+    analyse_board(b, nm(0))
+        .confirmed
+        .iter()
+        .filter(|f| f.rule == "copper_short")
+        .count()
+}
+
+#[test]
+fn two_pads_of_one_net_tie_may_touch_and_other_pads_may_not() {
+    let mut b = base();
+    touching_pads(&mut b);
+    assert_eq!(pad_shorts(&b), 1, "without a tie the pads are a short");
+    b.set_net_ties(id(40), vec![vec!["1".into(), "2".into()]]);
+    assert_eq!(pad_shorts(&b), 0, "the tie declares the bridge");
+    assert!(b.is_net_tied(id(40), "2", "1"));
+    assert!(b.is_consistent(), "{:?}", b.validate());
+}
+
+#[test]
+fn a_net_tie_that_does_not_name_both_pads_does_not_hide_the_short() {
+    let mut b = base();
+    touching_pads(&mut b);
+    // a group of two numbers where only one is a pad of the footprint cannot be set by hand
+    b.net_ties
+        .insert(id(40), vec![vec!["1".into(), "9".into()]]);
+    assert_eq!(pad_shorts(&b), 1);
+    assert!(!b.is_net_tied(id(40), "1", "2"));
+}
+
+#[test]
+fn a_net_tie_with_fewer_than_two_pads_is_dropped_and_a_tie_without_a_footprint_is_refused() {
+    let mut b = base();
+    touching_pads(&mut b);
+    b.set_net_ties(id(40), vec![vec!["1".into()]]);
+    assert!(b.net_ties.is_empty());
+    b.net_ties
+        .insert(id(99), vec![vec!["1".into(), "2".into()]]);
+    assert!(!b.is_consistent());
+}
+
 #[test]
 fn a_pad_without_a_net_that_joins_two_nets_is_a_short_between_them() {
     let mut b = base();

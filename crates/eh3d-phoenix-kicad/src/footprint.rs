@@ -132,6 +132,8 @@ pub(crate) struct FootprintDef {
     pub pads: Vec<PadDef>,
     pub extras: usize,
     pub margins: Margins,
+    /// The groups of pad numbers of `net_tie_pad_groups`.
+    pub net_ties: Vec<Vec<String>>,
 }
 
 pub(crate) fn net_ref(node: &Node) -> Option<NetRef> {
@@ -466,6 +468,7 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
             "solder_paste_margin",
             &["solder_paste_ratio", "solder_paste_margin_ratio"],
         ),
+        net_ties: Vec::new(),
     };
     check_pad_options(node, ctx);
     if let Some(attr) = node.child("attr") {
@@ -527,6 +530,21 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
                 def.extras += 1;
             }
             Some("model" | "dimension" | "group" | "image") => def.extras += 1,
+            Some("net_tie_pad_groups") => {
+                // each text is one group: the numbers of its pads, separated by commas
+                for group in child.args() {
+                    let numbers: Vec<String> = group
+                        .text()
+                        .unwrap_or("")
+                        .split(',')
+                        .map(|n| n.trim().to_owned())
+                        .filter(|n| !n.is_empty())
+                        .collect();
+                    if numbers.len() >= 2 {
+                        def.net_ties.push(numbers);
+                    }
+                }
+            }
             _ => {}
         }
     }

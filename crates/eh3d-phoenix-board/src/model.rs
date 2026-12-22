@@ -553,6 +553,12 @@ pub struct Board {
     /// when empty; a board made before it existed reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub zone_reliefs: BTreeMap<Id, ZoneRelief>,
+    /// The net ties of the footprints, by footprint id: each group lists the numbers of pads that
+    /// a bridge of copper inside the footprint joins on purpose, so that the nets of those pads
+    /// may touch without it being a short circuit (`docs/NET_TIES.md`). Not written when empty; a
+    /// board made before it existed reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub net_ties: BTreeMap<Id, Vec<Vec<String>>>,
 }
 
 /// The place of a copper layer in the stack.
@@ -610,6 +616,29 @@ impl Board {
     /// What the zone says of its relief (see [`Board::zone_reliefs`]).
     pub fn zone_relief(&self, zone: Id) -> ZoneRelief {
         self.zone_reliefs.get(&zone).copied().unwrap_or_default()
+    }
+
+    /// The groups of pad numbers that a footprint ties together (see [`Board::net_ties`]).
+    pub fn net_tie_groups(&self, footprint: Id) -> &[Vec<String>] {
+        self.net_ties.get(&footprint).map_or(&[], Vec::as_slice)
+    }
+
+    /// Sets the net ties of a footprint. Groups of fewer than two pads are dropped, and so is a
+    /// footprint left with no group, so that a board with no ties is written as before.
+    pub fn set_net_ties(&mut self, footprint: Id, groups: Vec<Vec<String>>) {
+        let kept: Vec<Vec<String>> = groups.into_iter().filter(|g| g.len() >= 2).collect();
+        if kept.is_empty() {
+            self.net_ties.remove(&footprint);
+        } else {
+            self.net_ties.insert(footprint, kept);
+        }
+    }
+
+    /// Whether two pads of one footprint are joined by a net tie of it.
+    pub fn is_net_tied(&self, footprint: Id, a: &str, b: &str) -> bool {
+        self.net_tie_groups(footprint)
+            .iter()
+            .any(|g| g.iter().any(|n| n == a) && g.iter().any(|n| n == b))
     }
 
     /// Sets the relief of a zone; an empty one takes the entry away.

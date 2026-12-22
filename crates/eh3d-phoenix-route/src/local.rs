@@ -218,6 +218,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         dimensions: _,
         zone_priorities,
         zone_reliefs,
+        net_ties,
     } = before;
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
@@ -229,6 +230,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         || *footprints != after.footprints
         || *zone_priorities != after.zone_priorities
         || *zone_reliefs != after.zone_reliefs
+        || *net_ties != after.net_ties
     {
         return None;
     }
@@ -346,7 +348,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
     let components = some(&board.components, &what.components, &near.components);
     let tracks = some(&board.tracks, &what.tracks, &near.tracks);
     let vias = some(&board.vias, &what.vias, &near.vias);
-    let footprints = components
+    let footprints: BTreeMap<_, _> = components
         .values()
         .filter_map(|c| {
             board
@@ -374,6 +376,12 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         .chain(zones.values().map(|z| z.net))
         .filter_map(|id| board.nets.get(&id).map(|n| (id, n.clone())))
         .collect();
+    let net_ties = board
+        .net_ties
+        .iter()
+        .filter(|(id, _)| footprints.contains_key(id))
+        .map(|(id, groups)| (*id, groups.clone()))
+        .collect();
     Board {
         name: String::new(),
         outline: board.outline.clone(),
@@ -394,6 +402,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         dimensions: BTreeMap::new(),
         zone_priorities: board.zone_priorities.clone(),
         zone_reliefs: board.zone_reliefs.clone(),
+        net_ties,
     }
 }
 

@@ -62,6 +62,13 @@ pub struct UlpSettings {
     /// The file that gets one line of JSON for each sandboxed run (the hash of the program, the
     /// parameters and the result). Empty: no log.
     pub sandbox_log: String,
+    /// Whether the child of a sandboxed run is put under the limits of the operating system (on
+    /// Windows, a job object: no other process, no window or clipboard, the memory below
+    /// `sandbox_os_memory_bytes`, the child dies with the parent). 1 yes, 0 no; where the system
+    /// has no such limit the run goes on without it and says so.
+    pub sandbox_os_limits: usize,
+    /// The most memory the whole child process may use under those limits, in bytes.
+    pub sandbox_os_memory_bytes: usize,
 }
 
 impl Default for UlpSettings {
@@ -88,6 +95,8 @@ impl Default for UlpSettings {
             sandbox_wall_ms: 20_000,
             sandbox_folder_bytes: 16_777_216,
             sandbox_log: String::new(),
+            sandbox_os_limits: 1,
+            sandbox_os_memory_bytes: 1_073_741_824,
         }
     }
 }
@@ -144,6 +153,8 @@ impl UlpSettings {
                 "sandbox_wall_ms" => s.sandbox_wall_ms = number()?,
                 "sandbox_folder_bytes" => s.sandbox_folder_bytes = number()?,
                 "sandbox_log" => s.sandbox_log = value.to_owned(),
+                "sandbox_os_limits" => s.sandbox_os_limits = number()?,
+                "sandbox_os_memory_bytes" => s.sandbox_os_memory_bytes = number()?,
                 _ => {
                     return Err(Diag::at(
                         SETTINGS_INVALID,
@@ -181,6 +192,8 @@ impl UlpSettings {
             ("grid_distance_nm", self.grid_distance_nm),
             ("sandbox_wall_ms", self.sandbox_wall_ms),
             ("sandbox_folder_bytes", self.sandbox_folder_bytes),
+            ("sandbox_os_limits", self.sandbox_os_limits),
+            ("sandbox_os_memory_bytes", self.sandbox_os_memory_bytes),
         ];
         let mut text = String::new();
         for (key, value) in numbers {
@@ -250,6 +263,12 @@ impl UlpSettings {
         }
         if !(1..=1 << 30).contains(&self.sandbox_folder_bytes) {
             return fail("sandbox_folder_bytes must be between 1 and 1073741824");
+        }
+        if self.sandbox_os_limits > 1 {
+            return fail("sandbox_os_limits must be 0 or 1");
+        }
+        if !(1_048_576..=1 << 40).contains(&self.sandbox_os_memory_bytes) {
+            return fail("sandbox_os_memory_bytes must be between 1048576 and 1099511627776");
         }
         if self.sandbox_log.len() > 4096 {
             return fail("sandbox_log is not a valid file name");
@@ -356,6 +375,8 @@ mod tests {
             "sandbox_wall_ms = 99",
             "sandbox_wall_ms = 3600001",
             "sandbox_folder_bytes = 0",
+            "sandbox_os_limits = 2",
+            "sandbox_os_memory_bytes = 1048575",
         ] {
             let e = UlpSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

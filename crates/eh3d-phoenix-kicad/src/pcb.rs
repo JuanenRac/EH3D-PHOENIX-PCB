@@ -291,7 +291,7 @@ fn unflip(footprint: &mut eh3d_phoenix_board::Footprint) {
 /// The signature of a footprint without its nets and without the angle of the footprint, so that
 /// placed copies of one footprint share one footprint of the model.
 fn signature(def: &FootprintDef) -> String {
-    let mut text = format!("{}|{}|", def.name, def.bottom);
+    let mut text = format!("{}|{}|{:?}|", def.name, def.bottom, def.net_ties);
     for pad in &def.pads {
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         text.push_str(&format!(
@@ -681,6 +681,7 @@ impl Reader {
             }
             let id = ctx.id();
             self.board.footprints.insert(id, built.footprint);
+            self.board.set_net_ties(id, def.net_ties.clone());
             self.footprints.insert(key.clone(), (id, built.pad_ids));
         }
         let read = if ctx.settings.footprint_silk {
@@ -2097,6 +2098,33 @@ pub(crate) mod tests {
         assert_eq!(b.pad_nets.len(), 2);
         assert_eq!(b.tracks.len(), 1);
         assert_eq!(b.copper_stack.len(), 2);
+    }
+
+    #[test]
+    fn the_net_tie_groups_of_a_footprint_are_read_and_the_ties_split_the_footprints() {
+        let text = r#"(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "A") (net 2 "B")
+  (footprint "NT" (layer "F.Cu") (at 10 10)
+    (net_tie_pad_groups "1, 2" "3")
+    (property "Reference" "NT1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at -0.5 0) (size 1 1) (layers "F.Cu") (net 1 "A"))
+    (pad "2" smd rect (at 0.5 0) (size 1 1) (layers "F.Cu") (net 2 "B")))
+  (footprint "NT" (layer "F.Cu") (at 20 10)
+    (property "Reference" "NT2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at -0.5 0) (size 1 1) (layers "F.Cu") (net 1 "A"))
+    (pad "2" smd rect (at 0.5 0) (size 1 1) (layers "F.Cu") (net 2 "B")))
+)"#;
+        let r = read(text);
+        let b = &r.board;
+        // the same name with and without the tie are two footprints
+        assert_eq!(b.footprints.len(), 2);
+        assert_eq!(b.net_ties.len(), 1);
+        let (id, groups) = b.net_ties.iter().next().unwrap();
+        // the group of one pad is dropped, the one of two kept
+        assert_eq!(groups, &vec![vec!["1".to_owned(), "2".to_owned()]]);
+        assert!(b.is_net_tied(*id, "1", "2"));
+        assert!(b.is_consistent(), "{:?}", b.validate());
     }
 
     #[test]

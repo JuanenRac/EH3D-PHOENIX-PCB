@@ -491,6 +491,7 @@ fn parse_module(
         pads: Vec::new(),
         extras: 0,
         margins: Margins::default(),
+        net_ties: Vec::new(),
     };
     let mut clearance = false;
     let mut pads_seen = 0usize;

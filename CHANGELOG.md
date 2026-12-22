@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added (net ties and unified devices)
+
+- **Net ties of a footprint (`docs/NET_TIES.md`):** the board keeps, for each footprint, groups of pads that a bridge of copper inside the footprint joins on purpose. The connectivity check no longer reports a short circuit between two pads of one group and does not join their nets; any other contact is still a short. The reader of KiCad boards takes `net_tie_pad_groups`, and the checks of the board refuse a tie that names a footprint or a pad that is not there. Tried on boards written by hand only.
+- **A unified device in one step (`unified_device` of the library editor):** a device set with the gate of a symbol, a device on a footprint and every pin connected to the pad of the same name, as one list of operations that is applied all or nothing and undone in one step, with the pins and pads that have no match named.
+
+### Added (KiCad boards and old schematics)
+
+- **`phoenix kicad-relink` replaces the footprints on the bottom side and those with a zone or a group:** a bottom footprint takes the master mirrored the way the model holds a bottom footprint (x negated, the turn of each pad reversed, front and back layers exchanged, texts mirrored); the zones of a footprint stay as drawn and those of the master are not copied; the groups keep the members that still exist, the new drawings taking the identifiers of the old ones in order, and a group left with none is left out. Each of these is said in the line of the footprint, and nothing is written over a file that exists. Tried on boards written by hand, never opened in KiCad.
+- **The sheet symbols of a KiCad 4 or 5 schematic become blocks of the model:** `phoenix kicad-legacy-import --to-schematic` keeps each `$Sheet` as a block that shows the sheet read for it, with its pins, and the hierarchical labels of the sheets below as their ports; the hierarchy is kept (`docs/HIERARCHY.md`). A symbol whose sheet was not read is still counted as left out.
+
+### Added (limits of the system for the programs of the user)
+
+- **`phoenix ulp run --sandbox` puts the child under a job object on Windows:** the new crate `eh3d-phoenix-jail` (the one reviewed place of `unsafe` code for this) allows the child no other process, no window, clipboard or system setting and a memory ceiling, and kills it with the parent. `sandbox_os_limits` (on by default) and `sandbox_os_memory_bytes` are in `config/ulp.cfg`; if the system refuses the limits the run is refused. Other systems get no limit of the system yet and a restricted token is not applied. Tried on Windows by the tests only, never against a hostile program.
+
 ### Added (power supplies)
 
 - `phoenix supply`: designs an ideal buck converter or a flyback fed from the mains from a specification file, with every figure marked as calculated, estimated or assumed and as inside or outside its model; the report is in the eight languages. Nothing has been compared with a real supply.
@@ -18,6 +32,7 @@ All notable changes to this project are documented here.
 
 - **The sheets of a KiCad schematic are read only when they are regular files inside the project folder:** the loader of the sheets of `kicad-import` followed links (a link to a device, a pipe or a file that grows, or a path through a link that leaves the folder) and read the file without a limit; it now refuses a link, a folder and a path that leaves the project folder, and the read stops at the size limit however much the file grows while it is read. New tests of the loader.
 - The README now starts with the name and e-mail of the author.
+- The test count of the eight READMEs and `docs/STATUS.md` is 6321, the figure that `cargo test` reports on the whole workspace in the CI on Linux.
 - The workflow that takes the pictures of the window builds against the same shared repositories as the other workflows, so it compiles again.
 
 - **The viewer guide holds the first frame times of the canvas of the graphics card:** measured off screen with integrated graphics, within the limits of the decision record.

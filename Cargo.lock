@@ -1018,6 +1018,7 @@ dependencies = [
  "eh3d-phoenix-gerber",
  "eh3d-phoenix-ipc2581",
  "eh3d-phoenix-ipclib",
+ "eh3d-phoenix-jail",
  "eh3d-phoenix-kicad",
  "eh3d-phoenix-lengths",
  "eh3d-phoenix-libedit",
@@ -1223,6 +1224,10 @@ dependencies = [
  "serde_json",
  "tempfile",
 ]
+
+[[package]]
+name = "eh3d-phoenix-jail"
+version = "0.3.0"
 
 [[package]]
 name = "eh3d-phoenix-kicad"

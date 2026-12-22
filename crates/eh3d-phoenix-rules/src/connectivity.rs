@@ -63,6 +63,8 @@ struct Node {
     /// Points that say whether the item lies inside a zone.
     probes: Vec<Point>,
     outline: Option<Vec<Point>>,
+    /// The net tie group (component, group) a pad belongs to: two pads of one group may touch.
+    tie: Option<(Id, usize)>,
 }
 
 struct Sets {
@@ -95,10 +97,29 @@ impl Sets {
     }
 }
 
+/// The pads that a net tie joins, by their label (`R1 pad 2`): the component and the number of the
+/// group in its footprint.
+fn tie_groups(board: &Board) -> BTreeMap<String, (Id, usize)> {
+    let mut out = BTreeMap::new();
+    for (cid, component) in &board.components {
+        for (index, group) in board.net_tie_groups(component.footprint).iter().enumerate() {
+            for number in group {
+                out.insert(
+                    format!("{} pad {}", component.refdes, number),
+                    (*cid, index),
+                );
+            }
+        }
+    }
+    out
+}
+
 fn nodes_of(board: &Board) -> Vec<Node> {
     let mut nodes = Vec::new();
+    let ties = tie_groups(board);
     for pad in placed_pads(board) {
         let prim = pad_prim(&pad);
+        let tie = ties.get(&pad.label).copied();
         nodes.push(Node {
             label: pad.label.clone(),
             net: pad.net,
@@ -106,6 +127,7 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             prim,
             probes: vec![pad.at],
             outline: None,
+            tie,
         });
     }
     for (id, track) in &board.tracks {
@@ -124,6 +146,7 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             prim: track_prim(track),
             probes,
             outline: None,
+            tie: None,
         });
     }
     for (id, via) in &board.vias {
@@ -134,6 +157,7 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             prim: via_prim(via),
             probes: vec![via.at],
             outline: None,
+            tie: None,
         });
     }
     for (id, zone) in &board.zones {
@@ -144,6 +168,7 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             prim: None,
             probes: Vec::new(),
             outline: Some(zone.outline.clone()),
+            tie: None,
         });
     }
     nodes
@@ -200,6 +225,10 @@ pub fn analyse_board_with(board: &Board, tolerance: Nm, mode: IndexMode) -> Repo
                 continue;
             };
             if !shares_layer(a, b) || !pa.may_be_within(pb, tol) {
+                continue;
+            }
+            // the pads of one net tie are joined by a bridge of the footprint: not a short
+            if a.tie.is_some() && a.tie == b.tie && a.net != b.net {
                 continue;
             }
             match contact(pa, pb, tol) {

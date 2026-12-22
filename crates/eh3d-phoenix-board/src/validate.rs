@@ -325,6 +325,42 @@ impl Board {
             }
         }
 
+        for (fp_id, groups) in &self.net_ties {
+            let Some(fp) = self.footprints.get(fp_id) else {
+                error(
+                    DANGLING,
+                    format!("a net tie names a missing footprint {fp_id}"),
+                );
+                continue;
+            };
+            let mut seen: Vec<&str> = Vec::new();
+            for group in groups {
+                if group.len() < 2 {
+                    error(
+                        BAD_SIZE,
+                        format!("a net tie of footprint {fp_id} holds fewer than two pads"),
+                    );
+                }
+                for number in group {
+                    if !fp.pads.values().any(|p| &p.number == number) {
+                        error(
+                            DANGLING,
+                            format!("a net tie of footprint {fp_id} names a pad {number} that is not there"),
+                        );
+                    }
+                    if seen.contains(&number.as_str()) {
+                        error(
+                            BAD_SIZE,
+                            format!(
+                                "pad {number} of footprint {fp_id} is in more than one net tie"
+                            ),
+                        );
+                    }
+                    seen.push(number);
+                }
+            }
+        }
+
         for (zone_id, relief) in &self.zone_reliefs {
             if !self.zones.contains_key(zone_id) {
                 error(DANGLING, format!("a relief names a missing zone {zone_id}"));
