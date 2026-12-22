@@ -34,6 +34,10 @@ All notable changes to this project are documented here.
 - **The child of `phoenix ulp run --sandbox` puts limits on itself on 64-bit Linux and macOS:** no core file, ceilings on memory, file size, open files and processor time (`sandbox_os_memory_bytes`, `sandbox_os_max_file_bytes`, `sandbox_os_max_open_files`, `sandbox_os_cpu_seconds` in `config/ulp.cfg`) and, on Linux, no new rights and a filter of system calls that refuses to start a program, to trace and to open a socket. The code is in the reviewed module `unix` of `eh3d-phoenix-jail`.
 - **A sandboxed run is refused where there are no limits of the system (fail closed):** with `sandbox_os_limits = 1` on a system the program has no limits for, `phoenix ulp run --sandbox` stops with `PHOENIX-ULP-044` instead of going on; set the key to 0 to run with the limits of the evaluator only. The restricted token on Windows is still not done.
 
+### Changed (test count)
+
+- The test count of the eight READMEs and `docs/STATUS.md` is 7101, the figure that `cargo test` reports on the whole workspace in the CI on Linux (7099 on Windows, which does not run the test of the limits of the system on Linux).
+
 ### Added (power supplies)
 
 - `phoenix supply`: designs an ideal buck converter or a flyback fed from the mains from a specification file, with every figure marked as calculated, estimated or assumed and as inside or outside its model; the report is in the eight languages. Nothing has been compared with a real supply.
