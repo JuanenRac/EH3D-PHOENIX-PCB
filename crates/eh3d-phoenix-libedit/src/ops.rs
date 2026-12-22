@@ -2546,6 +2546,7 @@ mod tests {
                     target: pkg("HDR1X2"),
                     item: Item::Pad(Pad {
                         name: "GND".into(),
+                        drill: 1_000_000,
                         ..Pad::default()
                     }),
                     at: None,

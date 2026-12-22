@@ -160,7 +160,7 @@ fn a_footprint_on_the_bottom_takes_the_master_mirrored_and_keeps_its_nets() {
         "(at -2 0 60)",
         "(net 2 \"B\")",
         "(start 1 1) (end -2 3) (layer \"B.SilkS\")",
-        "(layer \"B.Fab\") (effects (font (size 1 1)) (justify mirror))",
+        "(layer \"B.Fab\") (effects (font (size 1 1) ) (justify mirror) )",
     ] {
         assert!(flat.contains(want), "{want}: {flat}");
     }
