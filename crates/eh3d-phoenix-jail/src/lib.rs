@@ -787,7 +787,7 @@ mod tests {
                 applied.contains(&"no-program-no-socket"),
                 program.is_err(),
                 socket.is_err(),
-                thread == Ok(1 << 20)
+                matches!(thread, Ok(n) if n == 1 << 20)
             );
             return;
         }

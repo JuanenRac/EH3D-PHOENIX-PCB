@@ -94,7 +94,7 @@ pub(crate) fn placed_pads(board: &Board) -> Vec<PlacedPad> {
                 tie: board
                     .net_tie_groups(component.footprint)
                     .iter()
-                    .position(|g| g.iter().any(|n| *n == pad.number))
+                    .position(|g| g.contains(&pad.number))
                     .map(|index| (*cid, index)),
             });
         }
