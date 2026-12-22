@@ -304,8 +304,11 @@ mod tests {
         };
         assert!(jail.applied.contains(&"no-other-process"));
         // letting go of the job kills the child
+        let started = std::time::Instant::now();
         drop(jail);
-        let status = child.wait().unwrap();
-        assert!(!status.success());
+        // the shell was asked to wait for about thirty seconds: it ends at once instead, and the
+        // way it ends depends on whether it had started the second program before the job
+        child.wait().unwrap();
+        assert!(started.elapsed().as_secs() < 20);
     }
 }
