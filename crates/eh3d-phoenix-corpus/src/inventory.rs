@@ -439,13 +439,37 @@ mod tests {
         assert!(report.kinds.is_empty() && report.versions.is_empty());
     }
 
-    #[cfg(unix)]
+    /// Makes a link; false when the system does not let this account make one (the test then has
+    /// nothing to try and ends, so that the same tests are counted on every system).
+    fn make_link(target: &std::path::Path, link: &std::path::Path, directory: bool) -> bool {
+        #[cfg(unix)]
+        {
+            let _ = directory;
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            if directory {
+                std::os::windows::fs::symlink_dir(target, link).is_ok()
+            } else {
+                std::os::windows::fs::symlink_file(target, link).is_ok()
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link, directory);
+            false
+        }
+    }
+
     #[test]
     fn links_are_skipped_and_counted_never_followed() {
         let dir = corpus();
         let outside = tempfile::tempdir().unwrap();
         fs::write(outside.path().join("elsewhere.brd"), eagle("1.0", "x")).unwrap();
-        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+        if !make_link(outside.path(), &dir.path().join("link"), true) {
+            return;
+        }
         let report = inventory(dir.path(), &InventoryConfig::default()).unwrap();
         assert_eq!(report.files, 6);
         assert_eq!(report.skipped_entries, 1);

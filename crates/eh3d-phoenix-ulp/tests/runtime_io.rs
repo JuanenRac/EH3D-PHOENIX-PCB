@@ -213,14 +213,41 @@ fn files_are_read_as_text_lines_or_listed() {
     );
 }
 
-#[cfg(unix)]
+/// Makes a link; false when the system does not let this account make one (the test then has
+/// nothing to try and ends, so that the same tests are counted on every system).
+fn make_link(target: &std::path::Path, link: &std::path::Path, directory: bool) -> bool {
+    #[cfg(unix)]
+    {
+        let _ = directory;
+        std::os::unix::fs::symlink(target, link).is_ok()
+    }
+    #[cfg(windows)]
+    {
+        if directory {
+            std::os::windows::fs::symlink_dir(target, link).is_ok()
+        } else {
+            std::os::windows::fs::symlink_file(target, link).is_ok()
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link, directory);
+        false
+    }
+}
+
 #[test]
 fn a_link_that_leaves_the_folder_is_not_followed() {
     let dir = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("secret.txt"), "no").unwrap();
-    std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("l.txt"))
-        .unwrap();
+    if !make_link(
+        &outside.path().join("secret.txt"),
+        &dir.path().join("l.txt"),
+        false,
+    ) {
+        return;
+    }
     let s = settings_for(dir.path());
     assert_eq!(
         code("string t; fileread(t, \"l.txt\");", &s),

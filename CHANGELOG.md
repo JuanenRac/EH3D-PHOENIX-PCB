@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed (same tests on every system)
+
+- **The four tests of links now run on Linux, macOS and Windows:** a link out of a folder that must not be followed is tried with a link of the system on each (on Windows a test ends without trying when the account may not make links), so the count of tests is the same on every system. The help text of `phoenix kicad-relink` now says what the command does with the zones and groups of a footprint (they are kept and said), as `docs/KICAD.md` already did.
+
 ### Added (ULP design changes and KiCad rules)
 
 - **ULP programs that change the design as one reversible step (`docs/ULP.md`), off by default:** `allow_design_changes` in `config/ulp.cfg` (0 or 1) lets `exit("commands")` hand EAGLE script commands to `phoenix ulp run --board FILE --design-out NEW_FILE`, which runs them on the board that was read, checks that the inverse of the batch gives back the original bytes and writes a new file; without `--design-out` it only reports, a failed batch writes nothing, and the sandbox always runs with the switch off.

@@ -860,13 +860,37 @@ fn paths_outside_the_data_folder_are_refused() {
     assert_eq!(o.diagnostics[0].code, c::DATA_PATH);
 }
 
-#[cfg(unix)]
+/// Makes a link; false when the system does not let this account make one (the test then has
+/// nothing to try and ends, so that the same tests are counted on every system).
+fn make_link(target: &std::path::Path, link: &std::path::Path, directory: bool) -> bool {
+    #[cfg(unix)]
+    {
+        let _ = directory;
+        std::os::unix::fs::symlink(target, link).is_ok()
+    }
+    #[cfg(windows)]
+    {
+        if directory {
+            std::os::windows::fs::symlink_dir(target, link).is_ok()
+        } else {
+            std::os::windows::fs::symlink_file(target, link).is_ok()
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link, directory);
+        false
+    }
+}
+
 #[test]
 fn a_link_out_of_the_data_folder_is_not_followed() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("data")).unwrap();
     std::fs::write(dir.path().join("secret.txt"), "no").unwrap();
-    std::os::unix::fs::symlink(dir.path(), dir.path().join("data").join("out")).unwrap();
+    if !make_link(dir.path(), &dir.path().join("data").join("out"), true) {
+        return;
+    }
     let o = run_in(
         dir.path(),
         "read_text(\"out/secret.txt\")",

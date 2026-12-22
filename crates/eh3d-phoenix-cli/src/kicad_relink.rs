@@ -31,8 +31,9 @@ phoenix kicad-relink --library FOLDER|FILE.kicad_mod [--library ...] [--rules FI
   kicad-relink  replace and relink: each footprint of the board that has a .kicad_mod of the same
                 name in the library takes its pads, drawings and attributes, and keeps its place,
                 angle, reference, value and the nets of its pads. A footprint that would lose a
-                pad in use, that is on the bottom side or that holds a zone or a group stays as it
-                was and is named (PHOENIX-KICAD-019). The rules (--rules FILE, else only what needs
+                pad in use or whose master is of a newer format stays as it
+                was and is named (PHOENIX-KICAD-019); the zones and groups of a footprint are kept
+                and said. The rules (--rules FILE, else only what needs
                 no limit) are checked before and after and nothing is written when the check after
                 finds more errors (PHOENIX-KICAD-020). Without --out nothing is written. The file
                 written has its spacing made again; no file of it has been opened in KiCad.

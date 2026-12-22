@@ -541,20 +541,45 @@ mod tests {
         assert!(load("../a.kicad_sch").is_none());
     }
 
-    #[cfg(unix)]
+    /// Makes a link; false when the system does not let this account make one (the test then has
+    /// nothing to try and ends, so that the same tests are counted on every system).
+    fn make_link(target: &std::path::Path, link: &std::path::Path, directory: bool) -> bool {
+        #[cfg(unix)]
+        {
+            let _ = directory;
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            if directory {
+                std::os::windows::fs::symlink_dir(target, link).is_ok()
+            } else {
+                std::os::windows::fs::symlink_file(target, link).is_ok()
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link, directory);
+            false
+        }
+    }
+
     #[test]
     fn a_sheet_that_is_a_link_is_not_followed() {
         let outside = tempfile::tempdir().unwrap();
         std::fs::write(outside.path().join("secret.kicad_sch"), "(secret)").unwrap();
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path();
-        std::os::unix::fs::symlink(
-            outside.path().join("secret.kicad_sch"),
-            folder.join("link.kicad_sch"),
-        )
-        .unwrap();
+        if !make_link(
+            &outside.path().join("secret.kicad_sch"),
+            &folder.join("link.kicad_sch"),
+            false,
+        ) {
+            return;
+        }
+        #[cfg(unix)]
         std::os::unix::fs::symlink("/dev/zero", folder.join("zero.kicad_sch")).unwrap();
-        std::os::unix::fs::symlink(outside.path(), folder.join("dir")).unwrap();
+        let _ = make_link(outside.path(), &folder.join("dir"), true);
         let mut load = sheet_loader(folder.to_path_buf(), 1 << 20);
         assert!(load("link.kicad_sch").is_none(), "link to a file outside");
         assert!(load("zero.kicad_sch").is_none(), "link to a device");
