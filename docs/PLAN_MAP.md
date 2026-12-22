@@ -19,7 +19,7 @@ This page maps what the repository has to the phases of `docs/ROADMAP.md` and to
 | F11 Components and satellites | The server mode and the bill with costs | PPCB-027 | `eh3d-phoenix-server`, `eh3d-phoenix-bom` |
 | F12 Simulation | The circuit solver, the stack-up and transmission lines, the library of laminates from the materials database, the library of typical stack-ups, RF and signal integrity, the 2D field solver | PPCB-022, PPCB-024 | `eh3d-phoenix-sim`, `eh3d-phoenix-stackup`, `eh3d-phoenix-rf`, `eh3d-phoenix-rfgen`, `eh3d-phoenix-si`, `eh3d-phoenix-field2d` |
 | F13 Power-supply assistant | `eh3d-phoenix-sim` (`supply`), `phoenix supply` | PPCB-023 | Ideal buck and mains flyback; no supply built or measured |
-| F14 Bounded assistance | Nothing yet | PPCB-025 | |
+| F14 Bounded assistance | `phoenix ai`, off by default (`docs/AI.md`) | PPCB-025 | `eh3d-phoenix-cli` |
 | F15 Mechanical steps | The 3D scene, the binary glTF, the OBJ and STEP export of boxes, the fit against an enclosure, the DXF reader and writer | PPCB-026 | `eh3d-phoenix-assembly3d`, `eh3d-phoenix-dxf` |
 | Transversal | Eight languages from one source, readers with limits and writers that never replace a file | PPCB-028, PPCB-031 | `eh3d-phoenix-cli`, every crate with codes |
 

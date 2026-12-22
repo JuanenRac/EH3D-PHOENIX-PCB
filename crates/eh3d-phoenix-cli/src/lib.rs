@@ -22,6 +22,7 @@
 //! The report of a board made by the station of EH3D-SERVER adds `server`, and the comparison of two revisions of a board adds `boarddiff`.
 //! The reader, the compatibility report and the evaluator of the user programs of the reference tool add `ulp`.
 //! The starter kit that comes with the releases adds `kit`.
+//! The bounded assistance, which is off and sends nothing without a confirmation of each operation, adds `ai`.
 //! The nets of a board as a text netlist, and their comparison with a netlist file, add `nets`.
 //! The writing of boards, schematics and libraries as KiCad 8 files adds `kicad-export`.
 //! The simulation netlist of a schematic, made from a table of models, adds `netlist`.
@@ -50,6 +51,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod ai;
+mod ai_bridge;
+pub mod ai_codes;
 mod altium_import;
 mod annotate;
 mod assembly3d;
@@ -753,6 +757,16 @@ phoenix kit copy [--kit FOLDER] [--config FILE] [--all] --out FOLDER [<identifie
                 its pieces, info one of them, copy copies pieces (or --all) under --out after
                 checking their SHA-256 and never writes over a file; run `phoenix kit` alone for
                 every option; exit code 0 done, 1 not done, 2 wrong use
+
+phoenix ai status [--config FILE] [--lang xx]
+phoenix ai preview --task TEXT [--board FILE] [--config FILE] [--lang xx]
+phoenix ai ask --task TEXT [--board FILE] --confirm CODE [--out FILE] [--config FILE] [--lang xx]
+
+  ai            the bounded assistance, which is off: status shows the provider and the limits,
+                preview shows the exact data of one operation and its confirmation code without
+                sending anything, ask sends it only with that code and prints a proposal to
+                review that is never applied; run `phoenix ai` alone for every option; exit code 0
+                done, 1 not done, 2 wrong use
 
 phoenix help [<topic or command>] [--lang xx]
 phoenix --help [--lang xx]

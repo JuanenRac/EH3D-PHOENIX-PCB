@@ -101,6 +101,22 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             ));
         }
     }
+    // the bridge of the bounded assistance starts the one program that the person names in the
+    // settings, only for an operation confirmed with its code and only when the provider of the
+    // settings is `command` (it is `off` unless the person changes it); this program opens no
+    // connection in it; its tests start the program that was built, as that bridge
+    for word in [concat!("std", "::process"), concat!("Command", "::new")] {
+        for file in [
+            "crates/eh3d-phoenix-cli/src/ai_bridge.rs",
+            "crates/eh3d-phoenix-cli/tests/ai.rs",
+        ] {
+            list.push((
+                file.to_owned(),
+                word.to_owned(),
+                "the bridge of the bounded assistance (`phoenix ai ask`) starts the program named in the settings with an empty environment, a time limit and a limit of the reply, off unless the settings say so and the operation is confirmed; this program opens no connection; its tests start the program that was built as that bridge",
+            ));
+        }
+    }
     // the crate that sets the limits of the system on that child holds its handle and, in its
     // test, starts a short program of the system to put under the limits
     for word in [concat!("std", "::process"), concat!("Command", "::new")] {

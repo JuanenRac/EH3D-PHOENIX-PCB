@@ -8,7 +8,7 @@ The window opens, saves, imports, takes and extracts the project of the suite (`
 
 ## Capabilities
 
-The official state of each capability is in REQUIREMENTS.md: 34 requirements: 33 `prototype` (every one except PPCB-025) and 1 `planned` (PPCB-025, which has no code); each non-planned row names the test that proves part of it. This page never states a state that REQUIREMENTS.md does not.
+The official state of each capability is in REQUIREMENTS.md: 34 requirements, all `prototype` and none `planned` (the last one, PPCB-025, has an interface that is off and tried with doubles only); each non-planned row names the test that proves part of it. This page never states a state that REQUIREMENTS.md does not.
 
 ## Open questions
 

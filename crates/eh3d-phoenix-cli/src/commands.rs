@@ -225,6 +225,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::ulp::ulp_command),
     },
     Command {
+        name: "ai",
+        topic: Topic::Scripts,
+        doc: "docs/AI.md",
+        summary: ["the bounded assistance, off by default: shows what would be sent, sends only what you confirm one operation at a time, and gives back a proposal to review that is never applied", "la asistencia acotada, apagada de serie: muestra lo que se enviaría, envía solo lo que usted confirma operación a operación y devuelve una propuesta para revisar que nunca se aplica", "die begrenzte Assistenz, standardmäßig aus: zeigt, was gesendet würde, sendet nur, was Sie Vorgang für Vorgang bestätigen, und liefert einen Vorschlag zur Prüfung, der nie angewendet wird", "l'assistance bornée, désactivée par défaut : montre ce qui serait envoyé, n'envoie que ce que vous confirmez opération par opération et rend une proposition à examiner qui n'est jamais appliquée", "l'assistenza circoscritta, spenta di serie: mostra cosa verrebbe inviato, invia solo ciò che confermi operazione per operazione e restituisce una proposta da rivedere che non viene mai applicata", "既定でオフの限定アシスタンス：送信される内容を表示し、操作ごとに確認したものだけを送り、決して適用されない確認用の提案を返す", "默认关闭的受限辅助功能：显示将要发送的内容，只发送您逐次确认的内容，并返回一份永不自动应用、供审阅的建议", "a assistência limitada, desligada por omissão: mostra o que seria enviado, envia só o que confirmar operação a operação e devolve uma proposta a rever que nunca é aplicada"],
+        run: Some(crate::ai::ai_command),
+    },
+    Command {
         name: "kit",
         topic: Topic::Libraries,
         doc: "docs/KIT.md",

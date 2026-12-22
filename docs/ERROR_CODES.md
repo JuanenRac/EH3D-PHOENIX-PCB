@@ -1766,6 +1766,36 @@ The same titles in the eight languages of the suite, as the program prints them:
 | PHOENIX-KIT-007 | An option or a setting of the kit is not valid | Una opción o un ajuste del kit no es válido | Eine Option oder Einstellung des Kits ist ungültig | Une option ou un réglage du kit n'est pas valide | Un'opzione o un'impostazione del kit non è valida | キットのオプションまたは設定が不正です | 套件的选项或设置无效 | Uma opção ou definição do kit não é válida |
 | PHOENIX-KIT-008 | A file of the kit could not be copied | No se pudo copiar un fichero del kit | Eine Datei des Kits konnte nicht kopiert werden | Un fichier du kit n'a pas pu être copié | Non è stato possibile copiare un file del kit | キットのファイルをコピーできませんでした | 无法复制套件中的某个文件 | Não foi possível copiar um ficheiro do kit |
 
+## Bounded assistance (`eh3d-phoenix-cli`, `src/ai_codes.rs`)
+
+| Code | Title | Raised by |
+|---|---|---|
+| PHOENIX-AI-001 | The assistance is off; nothing is sent | `phoenix ai ask` with `provider = off` in the settings (the default) |
+| PHOENIX-AI-002 | The operation is not confirmed; nothing is sent | `phoenix ai ask` without `--confirm`, or with a code that is not the one `phoenix ai preview` gives for this task, board and provider |
+| PHOENIX-AI-003 | The data to send is larger than its limit | data of more than `max_payload_bytes` |
+| PHOENIX-AI-004 | The provider could not be used | the program of the provider cannot be started or ends with an exit code other than 0 |
+| PHOENIX-AI-005 | The provider took longer than its time limit | no reply within `timeout_ms`; the program is stopped |
+| PHOENIX-AI-006 | The reply is refused | a reply larger than `max_reply_bytes`, not in the format `phoenix-ai-reply/1`, with a field that is not allowed, a text that is empty, too long or holds control characters, a kind that is neither a note nor a rule, or a rule that is unknown or out of range |
+| PHOENIX-AI-007 | An option or a setting of the assistance is not valid | a wrong option of `phoenix ai`, or a wrong line of `config/ai.cfg` (a key written in the settings is wrong too: it goes in `key_file`) |
+| PHOENIX-AI-008 | The file of the key cannot be used | `key_file` that is missing, is a link or a folder, is larger than 4096 bytes, is inside a repository, or is not one line without spaces |
+| PHOENIX-AI-009 | The board to summarise cannot be read | `--board` names a file that cannot be read |
+| PHOENIX-AI-010 | The proposal or the log could not be written | an `--out` that exists or is refused, or a `log_file` that cannot be opened or written |
+
+The same titles in the eight languages of the suite, as the program prints them:
+
+| Code | en | es | de | fr | it | ja | zh | pt |
+|---|---|---|---|---|---|---|---|---|
+| PHOENIX-AI-001 | The assistance is off; nothing is sent | La asistencia está apagada; no se envía nada | Die Assistenz ist aus; es wird nichts gesendet | L'assistance est désactivée ; rien n'est envoyé | L'assistenza è spenta; non viene inviato nulla | アシスタンスはオフです。何も送信されません | 辅助功能已关闭；不会发送任何内容 | A assistência está desligada; nada é enviado |
+| PHOENIX-AI-002 | The operation is not confirmed; nothing is sent | La operación no está confirmada; no se envía nada | Der Vorgang ist nicht bestätigt; es wird nichts gesendet | L'opération n'est pas confirmée ; rien n'est envoyé | L'operazione non è confermata; non viene inviato nulla | 操作が確認されていません。何も送信されません | 操作未确认；不会发送任何内容 | A operação não está confirmada; nada é enviado |
+| PHOENIX-AI-003 | The data to send is larger than its limit | Los datos a enviar superan su límite | Die zu sendenden Daten sind größer als ihr Grenzwert | Les données à envoyer dépassent leur limite | I dati da inviare superano il loro limite | 送信するデータが上限を超えています | 要发送的数据超过其限制 | Os dados a enviar excedem o seu limite |
+| PHOENIX-AI-004 | The provider could not be used | No se pudo usar el proveedor | Der Anbieter konnte nicht verwendet werden | Le fournisseur n'a pas pu être utilisé | Non è stato possibile usare il fornitore | プロバイダーを使用できませんでした | 无法使用提供方 | Não foi possível usar o fornecedor |
+| PHOENIX-AI-005 | The provider took longer than its time limit | El proveedor tardó más que su límite de tiempo | Der Anbieter hat länger als sein Zeitlimit gebraucht | Le fournisseur a dépassé sa limite de temps | Il fornitore ha superato il suo limite di tempo | プロバイダーが制限時間を超えました | 提供方超过了时间限制 | O fornecedor excedeu o seu limite de tempo |
+| PHOENIX-AI-006 | The reply is refused | Se rechaza la respuesta | Die Antwort wird abgelehnt | La réponse est refusée | La risposta è rifiutata | 応答は拒否されました | 回复被拒绝 | A resposta é recusada |
+| PHOENIX-AI-007 | An option or a setting of the assistance is not valid | Una opción o un ajuste de la asistencia no es válido | Eine Option oder Einstellung der Assistenz ist ungültig | Une option ou un réglage de l'assistance n'est pas valide | Un'opzione o un'impostazione dell'assistenza non è valida | アシスタンスのオプションまたは設定が不正です | 辅助功能的某个选项或设置无效 | Uma opção ou definição da assistência não é válida |
+| PHOENIX-AI-008 | The file of the key cannot be used | No se puede usar el fichero de la clave | Die Schlüsseldatei kann nicht verwendet werden | Le fichier de la clé ne peut pas être utilisé | Il file della chiave non può essere usato | キーのファイルを使用できません | 无法使用密钥文件 | Não é possível usar o ficheiro da chave |
+| PHOENIX-AI-009 | The board to summarise cannot be read | No se puede leer la placa que se resume | Die zusammenzufassende Platine kann nicht gelesen werden | La carte à résumer ne peut pas être lue | La scheda da riassumere non può essere letta | 要要約する基板を読み取れません | 无法读取要汇总的电路板 | Não é possível ler a placa a resumir |
+| PHOENIX-AI-010 | The proposal or the log could not be written | No se pudo escribir la propuesta o el registro | Der Vorschlag oder das Protokoll konnte nicht geschrieben werden | La proposition ou le journal n'a pas pu être écrit | Non è stato possibile scrivere la proposta o il registro | 提案またはログを書き込めませんでした | 无法写入建议或日志 | Não foi possível escrever a proposta ou o registo |
+
 ## Text netlist (`eh3d-phoenix-sync`, `src/nets_codes.rs`)
 
 | Code | Title | Raised by |

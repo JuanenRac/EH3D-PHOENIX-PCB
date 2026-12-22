@@ -14,8 +14,9 @@ use std::cell::Cell;
 
 /// The codes of the errors of a wrong use: an option or an argument that does not exist, does not
 /// make sense or is missing, and a name of a catalogue (piece, family, variant) that is not there.
-const WRONG_USE: [&str; 51] = [
+const WRONG_USE: [&str; 52] = [
     "PHOENIX-3D-014",
+    "PHOENIX-AI-007",
     "PHOENIX-ALTIUM-010",
     "PHOENIX-AROUTE-002",
     "PHOENIX-BOM-014",
