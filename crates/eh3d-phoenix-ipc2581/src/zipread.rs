@@ -296,7 +296,29 @@ pub fn read_archive(
     options: &ReadOptions,
     limits: &ZipLimits,
 ) -> Result<(String, IpcDoc), Ipc2581Error> {
-    read_nested(bytes, options, limits, 0)
+    // the bytes unpacked in all the levels together are counted against one budget: a ZIP in a ZIP must not multiply it
+    let unpacked = std::cell::Cell::new(0u64);
+    read_nested(bytes, options, limits, 0, &unpacked)
+}
+
+/// Counts the size of an entry that is about to be unpacked against the total of all the levels; past `max_total_bytes` the reading stops.
+fn spend(
+    unpacked: &std::cell::Cell<u64>,
+    entry: &ZipEntry,
+    limits: &ZipLimits,
+) -> Result<(), Ipc2581Error> {
+    let total = unpacked.get().saturating_add(entry.size);
+    if total > limits.max_total_bytes {
+        return Err(Ipc2581Error::new(
+            READ_ZIP_INVALID,
+            format!(
+                "the archives inside the archive unpack to more than {} bytes in all",
+                limits.max_total_bytes
+            ),
+        ));
+    }
+    unpacked.set(total);
+    Ok(())
 }
 
 fn read_nested(
@@ -304,11 +326,13 @@ fn read_nested(
     options: &ReadOptions,
     limits: &ZipLimits,
     depth: usize,
+    unpacked: &std::cell::Cell<u64>,
 ) -> Result<(String, IpcDoc), Ipc2581Error> {
     let entries = list(bytes, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
     let mut candidates: Vec<&ZipEntry> = entries.iter().filter(|e| is_candidate(e)).collect();
     candidates.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
     for entry in candidates {
+        spend(unpacked, entry, limits)?;
         let data =
             unpack(bytes, entry, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
         match read_bytes(&data, options) {
@@ -324,9 +348,10 @@ fn read_nested(
             .collect();
         inner.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
         for entry in inner {
+            spend(unpacked, entry, limits)?;
             let data =
                 unpack(bytes, entry, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
-            match read_nested(&data, options, limits, depth + 1) {
+            match read_nested(&data, options, limits, depth + 1, unpacked) {
                 Ok((name, doc)) => return Ok((format!("{}!/{name}", entry.name), doc)),
                 Err(e) if e.code == READ_ZIP_NO_IPC2581 => continue,
                 Err(e) => return Err(e),
@@ -804,6 +829,20 @@ mod tests {
             read_archive(&third, &options, &limits).unwrap_err().code,
             READ_ZIP_NO_IPC2581
         );
+    }
+
+    #[test]
+    fn the_bytes_of_all_the_levels_share_one_budget() {
+        let options = ReadOptions::default();
+        let inner = archive(&[("notes.xml", b"<a/>"), ("pad.xml", &[b' '; 400])]);
+        let outer = archive(&[("data/pack.zip", &inner)]);
+        let tight = ZipLimits {
+            max_total_bytes: inner.len() as u64 + 100,
+            ..ZipLimits::default()
+        };
+        // the inner archive alone fits, but its entries after the archive itself do not
+        let e = read_archive(&outer, &options, &tight).unwrap_err();
+        assert_eq!(e.code, READ_ZIP_INVALID);
     }
 
     #[test]

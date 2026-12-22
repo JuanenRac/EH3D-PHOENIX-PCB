@@ -22,6 +22,10 @@ All notable changes to this project are documented here.
 - **Codes and texts:** `PHOENIX-AI-001` to `010` with their titles in the eight languages (`docs/ERROR_CODES.md`), and the texts of `status`, `preview` and the proposal in the eight languages (the European Portuguese was not reviewed by a native speaker). PPCB-025 goes from planned to prototype, on the evidence of doubles only: nothing was run against a real service.
 - **Tests:** unit tests with a scripted provider (no call without the code of the data, limits, every refused reply, the key file, the log) and tests that start the program with itself as the bridge (the key reaches the bridge and never the output, the log or the proposal; a slow, loud, broken or forbidden provider gives nothing); the guard against networks and programs lists the bridge and its tests.
 
+### Fixed (IPC-2581 files of a hostile source)
+
+- **The reader of IPC-2581 files no longer takes the square or the cube of the size of its input (`eh3d-phoenix-ipc2581`):** an attribute of millions of `&` with no `;` made the reading of entities cost the square of its length (the end of an entity is now looked for in a window of 13 bytes); the board made from a file with thousands of footprints under one name looked for a free name through all the footprints made so far (the names are now kept in a map, one step for each footprint); and a ZIP archive inside a ZIP archive could multiply the bytes the reader unpacks by the ratio twice (the bytes of all the levels now count against the one total of `zip_max_total_bytes`). Three new tests.
+
 ### Added (net ties and unified devices)
 
 - **Net ties of a footprint (`docs/NET_TIES.md`):** the board keeps, for each footprint, groups of pads that a bridge of copper inside the footprint joins on purpose. The connectivity check no longer reports a short circuit between two pads of one group and does not join their nets; any other contact is still a short. The reader of KiCad boards takes `net_tie_pad_groups`, and the checks of the board refuse a tie that names a footprint or a pad that is not there. Tried on boards written by hand only.

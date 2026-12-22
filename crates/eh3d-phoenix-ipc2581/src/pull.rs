@@ -170,7 +170,9 @@ fn unescape(raw: &str) -> Cow<'_, str> {
     while let Some(p) = rest.find('&') {
         out.push_str(&rest[..p]);
         rest = &rest[p..];
-        let resolved = match rest.find(';') {
+        // the end of an entity is looked for in a short window only: a run of `&` with no `;` would cost the square of its length
+        let end = rest.bytes().take(13).position(|b| b == b';');
+        let resolved = match end {
             Some(e) if e <= 12 => {
                 let ent = &rest[1..e];
                 let ch = match ent {
@@ -500,6 +502,16 @@ mod tests {
             });
         }
         Ok(out)
+    }
+
+    #[test]
+    fn a_long_run_of_ampersands_with_no_semicolon_is_read_in_linear_time() {
+        let started = std::time::Instant::now();
+        let raw = "&".repeat(2_000_000);
+        let got = unescape(&raw);
+        assert_eq!(got.len(), raw.len());
+        assert!(started.elapsed().as_secs() < 5);
+        assert_eq!(unescape("a&lt;b&#65;&bogus;"), "a<bA&bogus;");
     }
 
     #[test]

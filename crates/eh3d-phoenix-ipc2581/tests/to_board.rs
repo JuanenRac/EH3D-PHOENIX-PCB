@@ -146,3 +146,28 @@ fn a_hole_that_is_not_plated_stays_a_hole_and_a_through_pin_gets_no_copper_made_
         .unwrap();
     assert!(made.board.is_bare_feature(hole));
 }
+
+#[test]
+fn many_footprints_with_one_name_are_named_apart_without_a_walk_over_the_others() {
+    let mut text = FILE.to_owned();
+    let mut parts = String::new();
+    for k in 0..360 {
+        parts.push_str(&format!(
+            "<Component refDes=\"Q{k}\" packageRef=\"PK\" part=\"x\" layerRef=\"TOP\" mountType=\"SMT\"><Xform rotation=\"{k}\"/><Location x=\"5\" y=\"5\"/></Component>"
+        ));
+    }
+    text = text.replacen("<LogicalNet", &format!("{parts}<LogicalNet"), 1);
+    let started = std::time::Instant::now();
+    let made = to_board(&doc(&text), &BoardOptions::default()).unwrap();
+    assert!(started.elapsed().as_secs() < 20);
+    let mut names: Vec<&str> = made
+        .board
+        .footprints
+        .values()
+        .map(|f| f.name.as_str())
+        .collect();
+    let count = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), count);
+}

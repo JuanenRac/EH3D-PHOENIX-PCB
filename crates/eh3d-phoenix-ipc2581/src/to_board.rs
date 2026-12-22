@@ -246,6 +246,8 @@ struct Make<'a> {
     approx: BTreeMap<&'static str, usize>,
     via_places: BTreeSet<(i64, i64)>,
     footprints: BTreeMap<String, Id>,
+    /// The names the footprints of the board have, and for each name given out the number of the last one made with it.
+    footprint_names: BTreeMap<String, usize>,
     refdes: BTreeSet<String>,
 }
 
@@ -640,11 +642,19 @@ impl Make<'_> {
                     map.insert(id, pad.clone());
                 }
                 let mut unique = name.to_owned();
-                let mut n = 1usize;
-                while self.board.footprints.values().any(|f| f.name == unique) {
-                    n += 1;
-                    unique = format!("{name}#{n}");
+                // a name already given out gets the next number after the last one made with it, with no walk over the footprints made so far
+                if self.footprint_names.contains_key(&unique) {
+                    let mut n = self.footprint_names.get(name).copied().unwrap_or(1);
+                    loop {
+                        n += 1;
+                        unique = format!("{name}#{n}");
+                        if !self.footprint_names.contains_key(&unique) {
+                            break;
+                        }
+                    }
+                    self.footprint_names.insert(name.to_owned(), n);
                 }
+                self.footprint_names.entry(unique.clone()).or_insert(1);
                 let id = self.id()?;
                 self.board.footprints.insert(
                     id,
@@ -1345,6 +1355,7 @@ pub fn to_board(doc: &IpcDoc, opt: &BoardOptions) -> Result<IpcBoard, Ipc2581Err
         approx: BTreeMap::new(),
         via_places: BTreeSet::new(),
         footprints: BTreeMap::new(),
+        footprint_names: BTreeMap::new(),
         refdes: BTreeSet::new(),
     };
     make.leave(
