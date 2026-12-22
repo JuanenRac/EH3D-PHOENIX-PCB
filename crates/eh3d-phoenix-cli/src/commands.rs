@@ -330,18 +330,18 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::sim::sim_command),
     },
     Command {
-        name: "supply",
-        topic: Topic::Simulation,
-        doc: "docs/SIM_ADVANCED.md",
-        summary: ["design a buck or a mains flyback supply from a specification, with the limits of each figure", "diseña una fuente reductora o flyback de red a partir de una especificación, con los límites de cada cifra", "entwirft ein Abwärts- oder Netz-Sperrwandlernetzteil aus einer Vorgabe, mit den Grenzen jedes Werts", "conçoit une alimentation abaisseuse ou flyback secteur d'après un cahier des charges, avec les limites de chaque valeur", "progetta un alimentatore buck o flyback da rete a partire da una specifica, con i limiti di ogni valore", "仕様から降圧電源または商用フライバック電源を設計し、各値の適用限界を示す", "按规格设计降压或市电反激电源，并给出每个数值的适用范围", "projeta uma fonte redutora ou flyback de rede a partir de uma especificação, com os limites de cada valor"],
-        run: Some(crate::supply::supply_command),
-    },
-    Command {
         name: "netlist",
         topic: Topic::Simulation,
         doc: "docs/NETLIST.md",
         summary: ["make the simulation netlist of a schematic from a table of models", "crea la netlist de simulación de un esquema a partir de una tabla de modelos", "erstellt die Simulations-Netzliste eines Schaltplans aus einer Modelltabelle", "crée la netlist de simulation d'un schéma à partir d'une table de modèles", "crea la netlist di simulazione di uno schema da una tabella di modelli", "モデル表から回路図のシミュレーション用ネットリストを作る", "根据模型表生成原理图的仿真网表", "cria a netlist de simulação de um esquema a partir de uma tabela de modelos"],
         run: Some(crate::netlist::netlist_command),
+    },
+    Command {
+        name: "supply",
+        topic: Topic::Simulation,
+        doc: "docs/SIM_ADVANCED.md",
+        summary: ["design a buck or a mains flyback supply from a specification, with the limits of each figure", "diseña una fuente reductora o flyback de red a partir de una especificación, con los límites de cada cifra", "entwirft ein Abwärts- oder Netz-Sperrwandlernetzteil aus einer Vorgabe, mit den Grenzen jedes Werts", "conçoit une alimentation abaisseuse ou flyback secteur d'après un cahier des charges, avec les limites de chaque valeur", "progetta un alimentatore buck o flyback da rete a partire da una specifica, con i limiti di ogni valore", "仕様から降圧電源または商用フライバック電源を設計し、各値の適用限界を示す", "按规格设计降压或市电反激电源，并给出每个数值的适用范围", "projeta uma fonte redutora ou flyback de rede a partir de uma especificação, com os limites de cada valor"],
+        run: Some(crate::supply::supply_command),
     },
     Command {
         name: "hier",

@@ -6,8 +6,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `phoenix supply` run as a program on specification files written by the test.
 
+use eh3d_phoenix_cli::run as run_cli;
 use std::path::PathBuf;
-use std::process::{Command, Output};
 
 const FLYBACK: &str = r#"{
   "topology": "flyback",
@@ -18,18 +18,35 @@ const FLYBACK: &str = r#"{
 }"#;
 
 fn file(name: &str, text: &str) -> PathBuf {
-    let path =
-        std::env::temp_dir().join(format!("phoenix-supply-{}-{name}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("phoenix-supply-test-{name}.json"));
     std::fs::write(&path, text).unwrap();
     path
 }
 
+struct Output {
+    status: Status,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+struct Status(i32);
+
+impl Status {
+    fn code(&self) -> Option<i32> {
+        Some(self.0)
+    }
+}
+
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_phoenix"))
-        .arg("supply")
-        .args(args)
-        .output()
-        .unwrap()
+    let mut list = vec!["supply".to_owned()];
+    list.extend(args.iter().map(|a| (*a).to_owned()));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run_cli(&list, &mut out, &mut err);
+    Output {
+        status: Status(code),
+        stdout: out,
+        stderr: err,
+    }
 }
 
 #[test]
