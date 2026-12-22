@@ -110,6 +110,15 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "the limits of the system on the child of the sandbox of the user programs; its test starts a short program of the system to put under them, and nothing opens a connection",
         ));
     }
+    // the same crate: its test tries to open one connection, from a child that has put the limits
+    // on itself, to check that the system refuses it
+    for word in [concat!("std", "::net"), concat!("Tcp", "Stream")] {
+        list.push((
+            "crates/eh3d-phoenix-jail/src/lib.rs".to_owned(),
+            word.to_owned(),
+            "the test of the limits of the system on Linux tries one connection to the local machine from a child under them and expects the system to refuse it; nothing else opens a connection",
+        ));
+    }
     // the window of all the commands runs this same program, and no other, when the person opens
     // it or asks to run a command
     for word in [concat!("std", "::process"), concat!("Command", "::new")] {
