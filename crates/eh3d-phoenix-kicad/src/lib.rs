@@ -59,6 +59,7 @@
 
 mod arcs;
 mod conv;
+pub mod dru;
 pub mod error;
 pub mod footprint;
 pub mod import;
@@ -98,6 +99,7 @@ pub mod write_settings;
 pub mod write_sexpr;
 
 pub use conv::is_safe_relative_name;
+pub use dru::{length_nm, read_dru, DruConstraint, DruRule, ReadDru};
 pub use eh3d_phoenix_hub::QualityItem;
 pub use error::{title, KicadError, Language};
 pub use footprint::{read_footprint, ReadFootprint};

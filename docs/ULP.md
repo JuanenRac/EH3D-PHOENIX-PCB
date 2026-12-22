@@ -1,6 +1,6 @@
 # EH3D-PHOENIX-PCB: the user programs of the reference tool
 
-The crate `eh3d-phoenix-ulp` and the command `phoenix ulp` read the user programs of the reference tool (files with the extension `.ulp`: reports, bills of materials, exports and batch edits), say what each one uses and whether the list of allowed names covers it, and run the part of them that only computes and reads. This is the first three steps of the plan of `docs/adr/0011-ulp-interpreter-for-the-owner-list.md`: the compatibility report, the reader and the evaluator. The fourth step, the sandbox, is written as a child process (`phoenix ulp run --sandbox`, see "The sandbox"); **the lowering of the rights of that process by the operating system is not written**: see "What is not written".
+The crate `eh3d-phoenix-ulp` and the command `phoenix ulp` read the user programs of the reference tool (files with the extension `.ulp`: reports, bills of materials, exports and batch edits), say what each one uses and whether the list of allowed names covers it, and run the part of them that only computes and reads. This is the first three steps of the plan of `docs/adr/0011-ulp-interpreter-for-the-owner-list.md`: the compatibility report, the reader and the evaluator. The fourth step, the sandbox, is written as a child process (`phoenix ulp run --sandbox`, see "The sandbox"); **the lowering of the rights of that process by the operating system is not written**: see "What is not written". A fifth, off by default, lets a program hand script commands to the command as one reversible step: see "Design changes as a reversible step".
 
 **State: prototype.** It has been tried on small programs written for the tests and for `examples/ulp/`, on a board and a schematic built by the tests, and on text made by generators with a fixed seed. No program of a third party was used, none has been compared with the original tool, and the list of allowed names is a first list that waits for the programs that are really used.
 
@@ -147,7 +147,18 @@ An error has a code, the line and the column, and a detail: `PHOENIX-ULP-029` a 
 ### What the evaluator does not do
 
 * **No program, no network, no environment, and files only in one folder.** The names the list marks `denied` (`system`, `sleep`) are refused with `PHOENIX-ULP-034`. The ones it marks `limited` because they need a file (`output`, `fileread`, `fileglob`, `filesize`, `filetime`) run only inside the folder of `file_dir` (or of `--dir`), and are refused with `PHOENIX-ULP-034` when no folder is set, as `#include` is. The names that are `pending` or allowed but not written (`sort`, `lookup`, `country`, `xml*`, `project`, the constants `UL_*`, the members not in the list above) are refused with `PHOENIX-ULP-035`; none returns a made-up value.
-* **No write to the model.** The design is given as shared references that the evaluator cannot change, and an assignment to a member of an object is `PHOENIX-ULP-038`. The programs that edit the design as one reversible step (the third step of the record 0011) are not written.
+* **No write to the model, unless the design changes are switched on.** The design is given as shared references that the evaluator cannot change, and an assignment to a member of an object is `PHOENIX-ULP-038`. A program can still ask for a change of the design in one way: `exit("commands")` with a text of EAGLE script commands. With `allow_design_changes = 0` (the default of `config/ulp.cfg`) that call is refused as before (`PHOENIX-ULP-034`). With `allow_design_changes = 1` the run ends there with the exit code 0, as the call `exit(0)` does, and hands the text to the command (see "Design changes as a reversible step"). The evaluator never touches the board: the text is run afterwards by the command, on a copy.
+
+## Design changes as a reversible step
+
+Off by default. With `allow_design_changes = 1` in `config/ulp.cfg`, `phoenix ulp run --board FILE ... --design-out NEW_FILE program.ulp` runs the program, takes the commands that it gave to `exit`, runs them with the reader and the runner of the script language of `docs/SCRIPT_API.md` on the board that was read, and writes the result to `NEW_FILE`. Four things hold:
+
+* **One step, with its undo.** The commands run as one batch. The command builds the inverse of every operation that was applied and checks that applying the inverse to the result gives back the bytes of the board that was read; if it does not, nothing is written.
+* **Nothing is written over anything.** The output is a new file (never one of the inputs, never one that exists). A batch in which a command fails writes nothing and says which one. Without `--design-out` the commands are only reported (how many, and what would change) and nothing is written.
+* **Not in the sandbox.** `--design-out` is refused with `--sandbox` (exit 2): the child cannot hand the commands back to the parent. The child of the sandbox always runs with `allow_design_changes = 0`, whatever the file says.
+* **Limits.** What the script language refuses (a command it does not know, an object that is not there) is a failed batch. The text is limited by the same budget of the run as the rest of the program.
+
+State: prototype, tried on boards built by the tests (`crates/eh3d-phoenix-cli/tests/ulp_design.rs`, `crates/eh3d-phoenix-ulp/tests/design_exit.rs`). Pending: the same step for a schematic, and the step inside the sandbox.
 * **No claim of equivalence.** The behaviour was written from the public description of the language and tested with programs written here. It differs on purpose in the whole numbers (64 bits), in the unit of length (the nanometre of the model) and in the members of the objects (the list above); it has not been compared with the original tool.
 
 ## The sandbox
@@ -168,7 +179,7 @@ An error has a code, the line and the column, and a detail: `PHOENIX-ULP-029` a 
 ## What is not written
 
 * **The lowering of the rights of the child by the operating system** (see "The sandbox"): a job object exists on Windows and ceilings plus a filter of system calls on Linux (ceilings only on macOS); the restricted token is not there. Until the test of the last paragraph passes, the word "sandbox" here means a child process with a private folder and limits, not a boundary of the system.
-* The programs that edit the design as one reversible step (`docs/SCRIPT_API.md` does this for the second script language), a window for the dialogs, and the comparison with the original tool, which needs the programs that are really used. Until then the list of names is a first list.
+* A window for the dialogs, the design changes of a schematic, the design changes inside the sandbox, and the comparison with the original tool, which needs the programs that are really used. Until then the list of names is a first list.
 
 ## Codes
 

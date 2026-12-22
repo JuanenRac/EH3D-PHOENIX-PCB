@@ -419,6 +419,9 @@ pub(crate) fn run_sandboxed(request: &Request<'_>) -> Result<Finished, Diag> {
         let mut child_settings = s.clone();
         child_settings.file_dir = private.path.to_string_lossy().into_owned();
         child_settings.sandbox_log = String::new();
+        // the child cannot hand a list of commands back to the parent, so inside the sandbox the
+        // call that asks for a change of the design stays refused whatever the settings say
+        child_settings.allow_design_changes = 0;
         child_settings.to_text()
     };
     let mut frame = format!("{FRAME_MAGIC}\n{}\n", settings_text.len()).into_bytes();

@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added (ULP design changes and KiCad rules)
+
+- **ULP programs that change the design as one reversible step (`docs/ULP.md`), off by default:** `allow_design_changes` in `config/ulp.cfg` (0 or 1) lets `exit("commands")` hand EAGLE script commands to `phoenix ulp run --board FILE --design-out NEW_FILE`, which runs them on the board that was read, checks that the inverse of the batch gives back the original bytes and writes a new file; without `--design-out` it only reports, a failed batch writes nothing, and the sandbox always runs with the switch off.
+- **`phoenix kicad-rules` (`docs/KICAD.md`):** the numeric design settings, the class `Default` and the unconditioned custom rules of a KiCad project become a rule file of `phoenix-rules/2`; conditions, layers, other classes and constraints without a plain minimum are named and left out. New reader `read_dru` for the `.kicad_dru` file in `eh3d-phoenix-kicad`.
+- **Tests:** the evaluator hands the commands back only with the switch on, the command checks the undo and refuses to overwrite, the sandbox refuses `--design-out`, and the conversion of rules raises limits and never lowers them.
+
 ### Added (bounded assistance)
 
 - **`phoenix ai`, an assistance that is off (`docs/AI.md`, PPCB-025):** `status`, `preview` and `ask`. The settings (`config/ai.cfg`) choose a provider: `off` (the default; nothing is ever sent), `simulated` (a fixed note made on this computer) or `command` (an external provider: a program of the person, started with an empty environment, that gets the data on its standard input and writes the reply on its standard output). `preview` shows the exact data of one operation (the text of the task and, with `--board`, seven counts of the board; never names, coordinates or files) and a confirmation code of that data and that provider; `ask` sends only with that code, so every operation is confirmed one by one and there is no setting that turns that off.

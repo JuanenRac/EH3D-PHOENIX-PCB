@@ -197,6 +197,13 @@ pub static COMMANDS: &[Command] = &[
         run: Some(crate::kicad_relink::kicad_relink),
     },
     Command {
+        name: "kicad-rules",
+        topic: Topic::Formats,
+        doc: "docs/KICAD.md",
+        summary: ["turn the settings and custom rules of a KiCad project into a rule file", "convierte los ajustes y las reglas propias de un proyecto de KiCad en un fichero de reglas", "wandelt Einstellungen und eigene Regeln eines KiCad-Projekts in eine Regeldatei um", "convertit les réglages et les règles propres d'un projet KiCad en fichier de règles", "converte le impostazioni e le regole personalizzate di un progetto KiCad in un file di regole", "KiCad プロジェクトの設定とカスタムルールをルールファイルに変換する", "把 KiCad 工程的设置和自定义规则转换为规则文件", "converte as definições e as regras próprias de um projeto KiCad num ficheiro de regras"],
+        run: Some(crate::kicad_dru_rules::kicad_rules_command),
+    },
+    Command {
         name: "sanitize",
         topic: Topic::Libraries,
         doc: "docs/SANITIZER.md",

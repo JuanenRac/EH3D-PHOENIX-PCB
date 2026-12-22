@@ -76,6 +76,10 @@ pub struct UlpSettings {
     pub sandbox_os_max_open_files: usize,
     /// The ceiling of processor time of the child under those limits (Linux and macOS), in seconds.
     pub sandbox_os_cpu_seconds: usize,
+    /// Whether a program may ask for a change of the design with `exit("<commands>")`: the
+    /// commands are kept as a script and applied, as one reversible step on a copy, only by
+    /// `phoenix ulp run --design-out`. 0 no (the default: the call is refused), 1 yes.
+    pub allow_design_changes: usize,
 }
 
 impl Default for UlpSettings {
@@ -107,6 +111,7 @@ impl Default for UlpSettings {
             sandbox_os_max_file_bytes: 67_108_864,
             sandbox_os_max_open_files: 64,
             sandbox_os_cpu_seconds: 300,
+            allow_design_changes: 0,
         }
     }
 }
@@ -168,6 +173,7 @@ impl UlpSettings {
                 "sandbox_os_max_file_bytes" => s.sandbox_os_max_file_bytes = number()?,
                 "sandbox_os_max_open_files" => s.sandbox_os_max_open_files = number()?,
                 "sandbox_os_cpu_seconds" => s.sandbox_os_cpu_seconds = number()?,
+                "allow_design_changes" => s.allow_design_changes = number()?,
                 _ => {
                     return Err(Diag::at(
                         SETTINGS_INVALID,
@@ -210,6 +216,7 @@ impl UlpSettings {
             ("sandbox_os_max_file_bytes", self.sandbox_os_max_file_bytes),
             ("sandbox_os_max_open_files", self.sandbox_os_max_open_files),
             ("sandbox_os_cpu_seconds", self.sandbox_os_cpu_seconds),
+            ("allow_design_changes", self.allow_design_changes),
         ];
         let mut text = String::new();
         for (key, value) in numbers {
@@ -282,6 +289,9 @@ impl UlpSettings {
         }
         if self.sandbox_os_limits > 1 {
             return fail("sandbox_os_limits must be 0 or 1");
+        }
+        if self.allow_design_changes > 1 {
+            return fail("allow_design_changes must be 0 or 1");
         }
         if !(1_048_576..=1 << 40).contains(&self.sandbox_os_memory_bytes) {
             return fail("sandbox_os_memory_bytes must be between 1048576 and 1099511627776");
@@ -407,6 +417,7 @@ mod tests {
             "sandbox_os_max_open_files = 4097",
             "sandbox_os_cpu_seconds = 0",
             "sandbox_os_cpu_seconds = 86401",
+            "allow_design_changes = 2",
         ] {
             let e = UlpSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

@@ -88,6 +88,7 @@ mod ipc2581;
 mod ipc2581_read;
 mod ipclib;
 mod kicad;
+mod kicad_dru_rules;
 mod kicad_export;
 mod kicad_import;
 mod kicad_legacy_import;
@@ -285,6 +286,12 @@ phoenix kicad-relink --library FOLDER|FILE.kicad_mod [--rules FILE] [--out FILE]
                 the .kicad_mod of the same name, keeping place, angle, reference, value and nets;
                 the rules are checked before and after; a prototype never opened in KiCad (run
                 `phoenix kicad-relink` alone for its options)
+
+phoenix kicad-rules [--project FILE.kicad_pro] [--dru FILE.kicad_dru] [--out FILE.json] [--lang xx]
+
+  kicad-rules   turn the design settings of a KiCad project and its custom rules into a rule file;
+                what a condition, a layer or another net class would say is named and left out;
+                a prototype never opened in KiCad (run `phoenix kicad-rules` alone for its options)
 
 phoenix supply [--lang xx] [--json] <specification.json>
 

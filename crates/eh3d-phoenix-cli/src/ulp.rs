@@ -22,7 +22,9 @@
 use std::io::{Read, Write};
 use std::path::Path;
 
+use eh3d_phoenix_board::Board;
 use eh3d_phoenix_rules::Lang;
+use eh3d_phoenix_script::{parse_script, run_board, RunContext, ScriptSettings};
 use eh3d_phoenix_ulp::codes::{INPUT_UNREADABLE, OPTION_INVALID, RUN_OUTPUT_DIFFERS};
 use eh3d_phoenix_ulp::{
     analyse, parse, read_text_limited, report_json, report_text, run_source_with, Diag, RunEnv,
@@ -43,8 +45,8 @@ const MAX_FILES: usize = 10_000;
 pub(crate) const USAGE: &str =
     "phoenix ulp check|report [--config FILE] [--support FILE] [--json] [--lang CODE] <program>...
 phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE] [--lang CODE]
-                [--dir FOLDER] [--time SECONDS] [--sandbox] [--sandbox-log FILE] <program>
-                [-- ARGUMENT...]
+                [--dir FOLDER] [--time SECONDS] [--sandbox] [--sandbox-log FILE]
+                [--design-out FILE] <program> [-- ARGUMENT...]
 
   ulp check     read the programs and list what is wrong with their shape, with the line and
                 the column and the codes PHOENIX-ULP-<NNN>: texts and comments that are not
@@ -76,6 +78,13 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 sandbox_wall_ms or the output limit; not an operating system boundary (run only)
   --sandbox-log FILE  one line of JSON for each sandboxed run, appended to FILE (run only)
   --dir FOLDER the one folder where a run may read and write files (run only)
+  --design-out FILE  a program that ends with exit(\"<commands>\") asks for a change of the design;
+                that is refused unless the settings say allow_design_changes = 1 (off by default).
+                Then the commands (the script language of `phoenix script`) are applied to a copy
+                of the --board as one step, all or nothing, with an undo that is checked to give the
+                board back byte for byte, and the result is written to FILE, which must not exist;
+                the board that was read is never written. Without --design-out nothing is applied
+                and the request is only reported. Not with --sandbox (run only)
   --time N      the clock of a run, in seconds since 1970 UTC (run only)
   --config      the limits of the reader and of the run (default: config/ulp.cfg when it exists)
   --support     the list of allowed names (default: the list that ships with the program,
@@ -98,6 +107,7 @@ enum Mode {
 struct Options {
     sandbox: bool,
     sandbox_log: Option<String>,
+    design_out: Option<String>,
     mode: Mode,
     json: bool,
     lang: Lang,
@@ -126,6 +136,7 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
     let mut options = Options {
         sandbox: false,
         sandbox_log: None,
+        design_out: None,
         mode,
         json: false,
         lang: Lang::En,
@@ -156,6 +167,9 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
             "--sandbox" if mode == Mode::Run => options.sandbox = true,
             "--sandbox-log" if mode == Mode::Run => {
                 options.sandbox_log = Some(value("--sandbox-log needs a file")?);
+            }
+            "--design-out" if mode == Mode::Run => {
+                options.design_out = Some(value("--design-out needs a file")?);
             }
             "--board" if runlike => {
                 options.board = Some(value("--board needs a file")?);
@@ -190,6 +204,11 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
     }
     if runlike && options.files.len() != 1 {
         return Err(bad("`run` takes one program"));
+    }
+    if options.design_out.is_some() && (options.board.is_none() || options.sandbox) {
+        return Err(bad(
+            "--design-out needs --board and cannot be used with --sandbox",
+        ));
     }
     if options.files.len() > MAX_FILES {
         return Err(bad("too many programs for one command"));
@@ -416,6 +435,73 @@ fn not_passed(options: &Options) -> i32 {
     }
 }
 
+/// The change of the design that a program asked for with `exit("<commands>")`, which the settings
+/// allowed: applied to a copy of the board as one step, all or nothing, with the undo checked, and
+/// written to a new file. Without `--design-out` it is only reported. Returns 0 when it went well.
+fn design_step(options: &Options, board: Option<&Board>, script: &str, err: &mut dyn Write) -> i32 {
+    let lang = options.lang;
+    let Some(target) = options.design_out.as_deref() else {
+        let _ = writeln!(
+            err,
+            "note: the program asked for a change of the design ({} bytes of commands); nothing was changed (give --design-out FILE to apply it to a copy)",
+            script.len()
+        );
+        return 0;
+    };
+    let refuse = |err: &mut dyn Write, what: &str| {
+        let _ = writeln!(err, "error: the design was not changed: {what}");
+        1
+    };
+    let Some(board) = board else {
+        return refuse(err, "there is no board");
+    };
+    if eh3d_phoenix_model::output_path_problem(target).is_some() {
+        return refuse(err, "the path of --design-out is refused");
+    }
+    let settings = ScriptSettings::default();
+    let parsed = parse_script(script, &settings);
+    if let Some(first) = parsed.issues.first() {
+        return refuse(err, &first.message(lang));
+    }
+    let run = run_board(board, &parsed, &RunContext::new(&settings));
+    if !run.ok {
+        let why = run.diagnostics.first().map_or_else(
+            || "the commands did not end well".to_owned(),
+            |d| d.message(lang),
+        );
+        return refuse(err, &why);
+    }
+    let (Some(result), Some(undo)) = (run.board.as_ref(), run.undo.as_ref()) else {
+        return refuse(err, "the commands cannot be undone");
+    };
+    // the undo is tried before anything is written: it must give the original board back
+    let mut back = result.clone();
+    let original = board.to_bytes().ok();
+    if back.apply(undo).is_err() || original.is_none() || back.to_bytes().ok() != original {
+        return refuse(
+            err,
+            "the undo does not give the board back, so nothing is written",
+        );
+    }
+    let Ok(bytes) = result.to_bytes() else {
+        return refuse(err, "the result cannot be written");
+    };
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+        .and_then(|mut file| file.write_all(&bytes));
+    if let Err(e) = written {
+        return refuse(err, &format!("{target}: {e}"));
+    }
+    let _ = writeln!(
+        err,
+        "design changed on a copy: {} commands carried out, {} operations, the undo was checked; written: {target}",
+        run.executed, run.operations
+    );
+    0
+}
+
 /// `phoenix ulp run`: exit code 0 ran (and the output is the expected one), 1 the verification did
 /// not pass or it could not be run, 2 the command line is wrong.
 fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -515,6 +601,12 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
         Err(d) => return stop(err, &d),
     };
     let _ = out.write_all(outcome.output.as_bytes());
+    if let Some(script) = outcome.script.as_deref() {
+        let code = design_step(options, board.as_ref(), script, err);
+        if code != 0 {
+            return code;
+        }
+    }
     if outcome.exit_code != 0 {
         let _ = writeln!(err, "exit code {}", outcome.exit_code);
         return not_passed(options);

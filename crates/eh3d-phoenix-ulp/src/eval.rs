@@ -61,6 +61,9 @@ pub struct Outcome {
     pub files: Vec<String>,
     /// The dialogs and message boxes the program built, as a model: nothing was shown.
     pub dialogs: Vec<Dialog>,
+    /// The commands that the program asked the editor to carry out with `exit("<commands>")`,
+    /// when the settings allow it (`allow_design_changes`); nothing was carried out by the run.
+    pub script: Option<String>,
 }
 
 enum Halt {
@@ -113,6 +116,7 @@ struct Machine<'a> {
     dialogs: Vec<Dialog>,
     dialog: Option<usize>,
     dialog_depth: usize,
+    script: Option<String>,
 }
 
 fn err(pos: Pos, code: &'static str, detail: impl Into<String>) -> Halt {
@@ -1076,6 +1080,12 @@ impl<'a> Machine<'a> {
             "exit" => match values.as_slice() {
                 [] => Err(Halt::Exit(0)),
                 [Value::Int(code)] => Err(Halt::Exit(*code)),
+                // a text is a list of commands for the editor, not for the operating system: it is
+                // only kept, never carried out here, and only when the settings allow it
+                [Value::Str(commands)] if self.settings.allow_design_changes == 1 => {
+                    self.script = Some(commands.clone());
+                    Err(Halt::Exit(0))
+                }
                 [Value::Str(_)] => Err(err(
                     pos,
                     RUN_NOT_ALLOWED,
@@ -1365,6 +1375,7 @@ fn run_here(
         dialogs: Vec::new(),
         dialog: None,
         dialog_depth: 0,
+        script: None,
     };
     let result = machine.run(program);
     let mut exit_code = 0;
@@ -1379,6 +1390,7 @@ fn run_here(
         steps: machine.steps,
         files: machine.written,
         dialogs: machine.dialogs,
+        script: machine.script,
     })
 }
 
