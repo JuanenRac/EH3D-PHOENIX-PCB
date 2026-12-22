@@ -71,18 +71,16 @@ pub struct ReadDru {
 /// A length such as `0.2mm`, `8mil`, `0.008in` or `150um`, as integer nanometres. A number without
 /// a unit is not a length here: the file says which unit it means only by writing it.
 pub fn length_nm(text: &str) -> Option<i64> {
+    const UNITS: [(&str, f64); 4] = [
+        ("mil", 25_400.0),
+        ("mm", 1_000_000.0),
+        ("um", 1_000.0),
+        ("in", 25_400_000.0),
+    ];
     let text = text.trim();
-    let (number, factor) = if let Some(n) = text.strip_suffix("mil") {
-        (n, 25_400.0)
-    } else if let Some(n) = text.strip_suffix("mm") {
-        (n, 1_000_000.0)
-    } else if let Some(n) = text.strip_suffix("um") {
-        (n, 1_000.0)
-    } else if let Some(n) = text.strip_suffix("in") {
-        (n, 25_400_000.0)
-    } else {
-        return None;
-    };
+    let (number, factor) = UNITS
+        .iter()
+        .find_map(|(suffix, factor)| text.strip_suffix(suffix).map(|n| (n, *factor)))?;
     let value: f64 = number.trim().parse().ok()?;
     let nm = value * factor;
     // inside the range of the model (plus or minus 2^30 nanometres)
