@@ -16,6 +16,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The sheets of a KiCad schematic are read only when they are regular files inside the project folder:** the loader of the sheets of `kicad-import` followed links (a link to a device, a pipe or a file that grows, or a path through a link that leaves the folder) and read the file without a limit; it now refuses a link, a folder and a path that leaves the project folder, and the read stops at the size limit however much the file grows while it is read. New tests of the loader.
 - The README now starts with the name and e-mail of the author.
 - The workflow that takes the pictures of the window builds against the same shared repositories as the other workflows, so it compiles again.
 
