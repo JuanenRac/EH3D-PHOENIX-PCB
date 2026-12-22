@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added (net ties and unified devices)
+
+- **Net ties of a footprint (`docs/NET_TIES.md`):** the board keeps, for each footprint, groups of pads that a bridge of copper inside the footprint joins on purpose. The connectivity check no longer reports a short circuit between two pads of one group and does not join their nets; any other contact is still a short. The reader of KiCad boards takes `net_tie_pad_groups`, and the checks of the board refuse a tie that names a footprint or a pad that is not there. Tried on boards written by hand only.
+- **A unified device in one step (`unified_device` of the library editor):** a device set with the gate of a symbol, a device on a footprint and every pin connected to the pad of the same name, as one list of operations that is applied all or nothing and undone in one step, with the pins and pads that have no match named.
+
+### Added (limits of the system for the programs of the user)
+
+- **`phoenix ulp run --sandbox` puts the child under a job object on Windows:** the new crate `eh3d-phoenix-jail` (the one reviewed place of `unsafe` code for this) allows the child no other process, no window, clipboard or system setting and a memory ceiling, and kills it with the parent. `sandbox_os_limits` (on by default) and `sandbox_os_memory_bytes` are in `config/ulp.cfg`; if the system refuses the limits the run is refused. Other systems get no limit of the system yet and a restricted token is not applied. Tried on Windows by the tests only, never against a hostile program.
+
 ### Added (power supplies)
 
 - `phoenix supply`: designs an ideal buck converter or a flyback fed from the mains from a specification file, with every figure marked as calculated, estimated or assumed and as inside or outside its model; the report is in the eight languages. Nothing has been compared with a real supply.

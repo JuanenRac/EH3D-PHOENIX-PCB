@@ -54,7 +54,7 @@ pub use compare::{compare_libraries, FootprintChange, LibraryComparison, PadSumm
 pub use compare_report::{compare_json, compare_text};
 pub use footprints::{generate, FootprintConfig, Generated, FAMILIES};
 pub use model::{Item, Kind, Library};
-pub use ops::{apply_all, parse_operations, History, Operation};
+pub use ops::{apply_all, parse_operations, unified_device, History, Operation, UnifiedDevice};
 pub use plan::{apply_step, replace_plan, replace_plan_from_json, ReplacePlan, ReplaceStep};
 pub use read::read_library;
 pub use settings::LibSettings;

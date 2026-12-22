@@ -1438,6 +1438,80 @@ pub fn apply_all(lib: &Library, ops: &[Operation]) -> Result<Library, (usize, Li
     Ok(work)
 }
 
+/// A device made in one step from a symbol and a footprint (see [`unified_device`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnifiedDevice {
+    /// The operations to apply together (all or none) to make the device set with its gate, its
+    /// device and the connections of the pins to the pads of the same name.
+    pub operations: Vec<Operation>,
+    /// The pins of the symbol that no pad of the footprint has the name of, in the order of the
+    /// symbol. They are left unconnected for the person to connect.
+    pub pins_without_pad: Vec<String>,
+    /// The pads of the footprint that no pin of the symbol has the name of, in the order of the
+    /// footprint.
+    pub pads_without_pin: Vec<String>,
+}
+
+/// The device that joins a symbol, a footprint and the pads of its pins: a new device set `set`
+/// with the gate `G$1` of `symbol`, one device without a name on `package` and every pin
+/// connected to the pad of the same name. Nothing is changed here: the result is the list of
+/// operations and what does not match, so that the caller can show it and apply it with
+/// [`apply_all`] (one undo step in a [`History`]). A name that is not there, or a symbol with no
+/// pin, is refused.
+pub fn unified_device(
+    lib: &Library,
+    set: &str,
+    symbol: &str,
+    package: &str,
+    prefix: &str,
+) -> Result<UnifiedDevice, LibError> {
+    let sym = lib
+        .symbol(symbol)
+        .ok_or_else(|| err(NOT_FOUND, format!("symbol {symbol}")))?;
+    let pack = lib
+        .package(package)
+        .ok_or_else(|| err(NOT_FOUND, format!("footprint {package}")))?;
+    let pins: Vec<&str> = sym.pins().map(|(_, p)| p.name.as_str()).collect();
+    if pins.is_empty() {
+        return Err(err(VALUE_INVALID, format!("symbol {symbol} has no pin")));
+    }
+    let pads: Vec<&str> = pack.pads().filter_map(|(_, i)| i.name()).collect();
+    Ok(UnifiedDevice {
+        operations: vec![
+            Operation::CreateDeviceSet {
+                name: set.to_owned(),
+                prefix: prefix.to_owned(),
+            },
+            Operation::AddGate {
+                set: set.to_owned(),
+                name: "G$1".to_owned(),
+                symbol: symbol.to_owned(),
+                x: 0,
+                y: 0,
+            },
+            Operation::AddDevice {
+                set: set.to_owned(),
+                name: String::new(),
+                package: Some(package.to_owned()),
+            },
+            Operation::AutoConnect {
+                set: set.to_owned(),
+                device: String::new(),
+            },
+        ],
+        pins_without_pad: pins
+            .iter()
+            .filter(|p| !pads.contains(p))
+            .map(|p| (*p).to_owned())
+            .collect(),
+        pads_without_pin: pads
+            .iter()
+            .filter(|p| !pins.contains(p))
+            .map(|p| (*p).to_owned())
+            .collect(),
+    })
+}
+
 /// Reads the JSON of a list of operations: an array, or an object with an `operations` array.
 pub fn parse_operations(text: &str) -> Result<Vec<Operation>, LibError> {
     let bad = |what: String| err(OPERATIONS_INVALID, what);
@@ -2434,5 +2508,70 @@ mod tests {
         assert!(Arc::ptr_eq(&lib.packages[0], &edited.packages[0]));
         assert!(Arc::ptr_eq(&lib.devicesets[0], &edited.devicesets[0]));
         assert_eq!(edited.symbols.len(), 2);
+    }
+
+    #[test]
+    fn a_unified_device_joins_the_symbol_the_footprint_and_the_pads_in_one_step() {
+        let lib = sample();
+        let made = unified_device(&lib, "R2", "R", "HDR1X2", "R").unwrap();
+        assert!(made.pins_without_pad.is_empty() && made.pads_without_pin.is_empty());
+        // nothing changed until the operations are applied, and then all of them are
+        assert!(lib.deviceset("R2").is_none());
+        let done = apply_all(&lib, &made.operations).unwrap();
+        let set = done.deviceset("R2").unwrap();
+        assert_eq!((set.gates.len(), set.devices.len()), (1, 1));
+        assert_eq!(set.devices[0].package.as_deref(), Some("HDR1X2"));
+        assert_eq!(set.devices[0].connects.len(), 2);
+        // one undo step takes the whole device away
+        let mut history = History::new(lib.clone(), 10);
+        history.apply(&made.operations).unwrap();
+        assert!(history.library().deviceset("R2").is_some());
+        assert!(history.undo());
+        assert!(history.library().deviceset("R2").is_none());
+        assert!(!history.undo());
+    }
+
+    #[test]
+    fn a_unified_device_says_which_pins_and_pads_do_not_match_and_refuses_what_is_missing() {
+        let lib = sample();
+        // a pad that no pin has the name of: remove the second pad of the header
+        let lib = apply_all(
+            &lib,
+            &[
+                Operation::RemoveItem {
+                    target: pkg("HDR1X2"),
+                    index: 1,
+                },
+                Operation::AddItem {
+                    target: pkg("HDR1X2"),
+                    item: Item::Pad(Pad {
+                        name: "GND".into(),
+                        ..Pad::default()
+                    }),
+                    at: None,
+                },
+            ],
+        )
+        .unwrap();
+        let made = unified_device(&lib, "R2", "R", "HDR1X2", "R").unwrap();
+        assert_eq!(made.pins_without_pad, vec!["2".to_owned()]);
+        assert_eq!(made.pads_without_pin, vec!["GND".to_owned()]);
+        let done = apply_all(&lib, &made.operations).unwrap();
+        assert_eq!(done.deviceset("R2").unwrap().devices[0].connects.len(), 1);
+        assert_eq!(
+            unified_device(&lib, "R2", "NOPE", "HDR1X2", "R")
+                .unwrap_err()
+                .code,
+            NOT_FOUND
+        );
+        assert_eq!(
+            unified_device(&lib, "R2", "R", "NOPE", "R")
+                .unwrap_err()
+                .code,
+            NOT_FOUND
+        );
+        // a name already used makes the whole list fail and leaves the library as it was
+        let again = unified_device(&lib, "R", "R", "HDR1X2", "R").unwrap();
+        assert!(apply_all(&lib, &again.operations).is_err());
     }
 }

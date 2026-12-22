@@ -30,6 +30,8 @@ An operation is one edit. It is a value that can be written in JSON (`"op"` name
 | `add_device`, `remove_device`, `link_device` | Adds a device (a variant, with a footprint or without), removes it, or links it to another footprint or to none. |
 | `connect`, `disconnect`, `auto_connect` | Connects a pin of a gate to a pad (or several, separated by spaces), removes the connection, or connects every pin to the pad of the same name when the footprint has one. |
 
+A device that joins a symbol, a footprint and the pads of its pins in one step is made with `unified_device(library, set, symbol, footprint, prefix)`: it gives the four operations (`create_device_set`, `add_gate` as `G$1`, `add_device`, `auto_connect`) to apply together, so that one undo takes the whole device away, and lists the pins that no pad has the name of and the pads that no pin has the name of; those are left unconnected for the person to connect. Nothing is changed by the call itself. Tried on libraries written by the tests only.
+
 A list of operations is applied all or nothing, on a copy: the first operation that is refused ends the run, names its place and leaves the library as it was. The footprints, symbols and device sets are shared, so a copy of the whole library costs a list of pointers; the history of undo and redo keeps one copy for every step (200 steps by default) and an operation copies only what it touches. The history knows whether the library has changed since it was read or saved.
 
 ## The checks

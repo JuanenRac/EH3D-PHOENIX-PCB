@@ -160,7 +160,7 @@ The test `no_source_file_opens_the_network_or_starts_a_program_outside_the_list`
 
 ## The one place with unsafe code
 
-Every crate of the workspace forbids `unsafe` code except `eh3d-phoenix-console`, which exists to hold it. On Windows the program `phoenix` is built for the graphical subsystem (so no console window opens behind the window) and the crate joins it to the console of the process that started it: `AttachConsole` with the constant that names the parent, and, only for a standard output or error that the starter did not give, `GetStdHandle` and `SetStdHandle` with the handle of `CONOUT$` that the function opened and keeps open. No pointer, buffer or string crosses the call, nothing is read from the console and nothing happens on any other system or when there is no console of the parent. The file `main.rs` of the program and the rest of the crates still forbid `unsafe` code.
+Every crate of the workspace forbids `unsafe` code except `eh3d-phoenix-console` and `eh3d-phoenix-jail`, which exist to hold it (the second is described at the end of this paragraph). On Windows the program `phoenix` is built for the graphical subsystem (so no console window opens behind the window) and the crate joins it to the console of the process that started it: `AttachConsole` with the constant that names the parent, and, only for a standard output or error that the starter did not give, `GetStdHandle` and `SetStdHandle` with the handle of `CONOUT$` that the function opened and keeps open. No pointer, buffer or string crosses the call, nothing is read from the console and nothing happens on any other system or when there is no console of the parent. The file `main.rs` of the program and the rest of the crates still forbid `unsafe` code.
 
 ## Hostile input
 

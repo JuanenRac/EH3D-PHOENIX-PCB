@@ -14,9 +14,11 @@
 //! than the output limit, and writes one line of JSON to a log (the hash of the program, the
 //! parameters and the result).
 //!
-//! What this is not: an operating system boundary. The child has the rights of the person who runs
-//! it, because lowering them (a restricted token, a job object, a profile of system calls) needs
-//! code that this crate does not allow (`unsafe`) or tools of each system. The evaluator in the
+//! What this is not: a full operating system boundary. On Windows the child is put under a job
+//! object (`eh3d-phoenix-jail`: no other process, no window or clipboard, a memory ceiling, killed
+//! with the parent); it still has the rights of the person who runs it, because a restricted token
+//! or a profile of system calls is not applied, and on other systems no limit of the system is set
+//! (`sandbox_os_limits`). The evaluator in the
 //! child cannot start a program, open a socket, read the environment or reach a file outside the
 //! private folder, and the tests try each one; that is a limit of the evaluator, and the child
 //! process adds the time limit, the output limit and a crash that cannot take the parent with it.
@@ -274,6 +276,26 @@ fn run_child(
     let mut child = command
         .spawn()
         .map_err(|e| Diag::new(SANDBOX_CHILD, format!("the child cannot be started: {e}")))?;
+    // the limits of the operating system, before the child is given anything to run; kept until
+    // the child is over (on Windows, letting go of them kills it)
+    let _jail = if request.settings.sandbox_os_limits == 1 {
+        let memory = request.settings.sandbox_os_memory_bytes as u64;
+        match eh3d_phoenix_jail::contain(&child, memory) {
+            Ok(jail) => Some(jail),
+            // a system without such limits: the run goes on with the ones of the evaluator
+            Err(eh3d_phoenix_jail::JailError::Unavailable) => None,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Diag::new(
+                    SANDBOX_CHILD,
+                    format!("the limits of the system could not be set on the child: {e}"),
+                ));
+            }
+        }
+    } else {
+        None
+    };
     let over = Arc::new(AtomicBool::new(false));
     let stdout = child.stdout.take().map(|p| {
         drain(
@@ -463,6 +485,8 @@ pub(crate) fn run_sandboxed(request: &Request<'_>) -> Result<Finished, Diag> {
                 "max_file_bytes": s.max_file_bytes,
                 "sandbox_wall_ms": s.sandbox_wall_ms,
                 "sandbox_folder_bytes": s.sandbox_folder_bytes,
+                "sandbox_os_limits": s.sandbox_os_limits,
+                "sandbox_os_memory_bytes": s.sandbox_os_memory_bytes,
             },
             "result": result_text,
             "exit_code": exit,
