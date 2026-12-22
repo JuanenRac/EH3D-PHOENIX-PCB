@@ -680,8 +680,9 @@ impl Reader {
                 unflip(&mut built.footprint);
             }
             let id = ctx.id();
+            let ties = crate::footprint::tie_groups_of(&def.net_ties, &built.footprint);
             self.board.footprints.insert(id, built.footprint);
-            self.board.set_net_ties(id, def.net_ties.clone());
+            self.board.set_net_ties(id, ties);
             self.footprints.insert(key.clone(), (id, built.pad_ids));
         }
         let read = if ctx.settings.footprint_silk {

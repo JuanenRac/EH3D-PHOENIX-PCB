@@ -47,6 +47,15 @@ pub(super) struct Cu {
     pub(super) prim: Prim,
     /// The box of the item, made as large as the copper reaches.
     pub(super) bx: Bx,
+    /// The net tie group of a pad: the pads of one group are joined on purpose.
+    pub(super) tie: Option<(Id, usize)>,
+}
+
+impl Cu {
+    /// Whether the two items are pads of one net tie of one placed part.
+    pub(super) fn tied_with(&self, other: &Cu) -> bool {
+        crate::items::tied(self.tie, other.tie)
+    }
 }
 
 /// Everything the checks read.
@@ -114,6 +123,7 @@ fn make_cu(
         layers,
         prim,
         bx,
+        tie: None,
     }
 }
 
@@ -147,14 +157,16 @@ pub(super) fn build<'a>(board: &'a Board, cfg: &'a AdvancedConfig, mode: IndexMo
     }
     for pad in &pads {
         if let Some(prim) = pad_prim(pad) {
-            items.push(make_cu(
+            let mut cu = make_cu(
                 Kind::Pad,
                 None,
                 pad.label.clone(),
                 pad.net,
                 pad.layers.clone(),
                 prim,
-            ));
+            );
+            cu.tie = pad.tie;
+            items.push(cu);
         }
     }
     let boxes: Vec<Bx> = items.iter().map(|c| c.bx).collect();

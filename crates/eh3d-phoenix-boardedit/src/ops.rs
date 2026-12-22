@@ -238,6 +238,23 @@ pub enum EditOp {
         /// The second pad.
         b: PadRef,
     },
+    /// Ties two pads of one footprint with a net tie (`docs/NET_TIES.md`): the pads may touch
+    /// without it being a short. When they are tied already the tie of the second is taken off.
+    /// Refused when the pads are not of the same footprint, are the same pad or are missing.
+    NetTie {
+        /// The first pad.
+        a: PadRef,
+        /// The second pad.
+        b: PadRef,
+    },
+    /// Sets the net ties of a footprint at once: groups of pad numbers, each of at least two
+    /// pads the footprint has, none in two groups; an empty list takes them away.
+    SetNetTies {
+        /// The footprint.
+        footprint: Id,
+        /// The groups of pad numbers.
+        groups: Vec<Vec<String>>,
+    },
     /// Changes the copper width of a track; refused when it has this width already or the width
     /// is not above zero.
     SetTrackWidth {

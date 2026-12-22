@@ -36,6 +36,12 @@ pub enum ActionMsg {
     SwapDone,
     /// Cuts the track under the pointer.
     Cut,
+    /// The net tie tool and its name in the ribbon.
+    NetTie,
+    /// What the net tie tool tells the person to do.
+    HintNetTie,
+    /// The first pad of the net tie was taken.
+    NetTieFirst,
 }
 
 const TABLE: [(ActionMsg, [&str; 8]); ActionMsg::COUNT] = [
@@ -169,11 +175,50 @@ const TABLE: [(ActionMsg, [&str; 8]); ActionMsg::COUNT] = [
             "Cortar a pista aqui",
         ],
     ),
+    (
+        ActionMsg::NetTie,
+        [
+            "Net tie",
+            "Puente de red",
+            "Netzbrücke",
+            "Pont de réseau",
+            "Ponte di rete",
+            "ネットタイ",
+            "网络连接桥",
+            "Ponte de rede",
+        ],
+    ),
+    (
+        ActionMsg::HintNetTie,
+        [
+            "Click a pad and then another pad of the same part: the copper between them is a bridge on purpose; click the same two again to untie them",
+            "Pulse un pad y después otro pad de la misma pieza: el cobre entre ambos es un puente a propósito; pulse los mismos dos otra vez para soltarlos",
+            "Ein Pad anklicken, dann ein weiteres Pad desselben Bauteils: das Kupfer dazwischen ist eine gewollte Brücke; dieselben zwei erneut anklicken, um sie zu lösen",
+            "Cliquez un pad puis un autre pad de la même pièce : le cuivre entre eux est un pont voulu ; cliquez à nouveau les deux mêmes pour les délier",
+            "Clic su un pad e poi su un altro pad dello stesso componente: il rame tra i due è un ponte voluto; clic di nuovo sugli stessi due per scollegarli",
+            "パッドをクリックし、同じ部品のもう一つのパッドをクリック。間の銅は意図したブリッジです。同じ2つをもう一度クリックすると解除します",
+            "先单击一个焊盘，再单击同一元件的另一个焊盘：两者之间的铜是有意的连接桥；再次单击这两个焊盘可解除",
+            "Clique num pad e depois noutro pad da mesma peça: o cobre entre eles é uma ponte propositada; clique outra vez nos mesmos dois para os soltar",
+        ],
+    ),
+    (
+        ActionMsg::NetTieFirst,
+        [
+            "First pad taken: click the other pad of the same part",
+            "Primer pad tomado: pulse el otro pad de la misma pieza",
+            "Erstes Pad gewählt: das andere Pad desselben Bauteils anklicken",
+            "Premier pad pris : cliquez l'autre pad de la même pièce",
+            "Primo pad preso: clic sull'altro pad dello stesso componente",
+            "1つ目のパッドを選択：同じ部品のもう一方のパッドをクリック",
+            "已选第一个焊盘：请单击同一元件的另一个焊盘",
+            "Primeiro pad tomado: clique no outro pad da mesma peça",
+        ],
+    ),
 ];
 
 impl ActionMsg {
     /// How many texts there are: one more than the number of the last variant.
-    pub const COUNT: usize = ActionMsg::Cut as usize + 1;
+    pub const COUNT: usize = ActionMsg::NetTieFirst as usize + 1;
 
     /// The text in a language.
     pub fn tr(self, lang: Lang) -> &'static str {

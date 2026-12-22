@@ -46,6 +46,14 @@ pub(crate) struct PlacedPad {
     pub roundness: u16,
     /// Whether the hole of the pad is plated (`Pad::plated`); meaningless without a drill.
     pub plated: bool,
+    /// The net tie group (component, group) the pad belongs to: pads of one group are joined by
+    /// a bridge of the footprint on purpose (`Board::net_ties`).
+    pub tie: Option<(Id, usize)>,
+}
+
+/// Whether two net tie marks are of the same group of one placed part.
+pub(crate) fn tied(a: Option<(Id, usize)>, b: Option<(Id, usize)>) -> bool {
+    a.is_some() && a == b
 }
 
 /// Every pad of every component that has a footprint, in a fixed order.
@@ -83,6 +91,11 @@ pub(crate) fn placed_pads(board: &Board) -> Vec<PlacedPad> {
                 angle_udeg,
                 roundness: pad.roundness,
                 plated: pad.plated,
+                tie: board
+                    .net_tie_groups(component.footprint)
+                    .iter()
+                    .position(|g| g.iter().any(|n| *n == pad.number))
+                    .map(|index| (*cid, index)),
             });
         }
     }

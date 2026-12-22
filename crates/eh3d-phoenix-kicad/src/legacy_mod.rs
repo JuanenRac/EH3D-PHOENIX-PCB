@@ -637,6 +637,7 @@ fn parse_module(
         layers: layers.layers,
         reference: def.reference,
         value: def.value,
+        net_ties: Vec::new(),
         version: "1".to_owned(),
         generator: String::new(),
         quality,

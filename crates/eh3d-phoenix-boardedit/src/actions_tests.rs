@@ -7,7 +7,7 @@
 use eh3d_phoenix_board::{Segment, Track};
 use eh3d_phoenix_model::{Nm, Point};
 
-use crate::actions::{EditAction, SwapClick};
+use crate::actions::{EditAction, SwapClick, TieClick};
 use crate::codes::OPERATION_REFUSED;
 use crate::edit::BoardEdit;
 use crate::hit::Picked;
@@ -227,4 +227,44 @@ fn the_split_near_a_point_uses_the_track_under_it() {
     assert!(!s.split_track_near(p(20, 30)));
     assert!(s.split_track_near(p(20, 10)));
     assert_eq!(s.board().tracks.len(), 2);
+}
+
+#[test]
+fn the_net_tie_tool_ties_two_pads_unties_them_and_one_undo_goes_back() {
+    let f = fixture();
+    let mut s = state(&f);
+    s.set_tool(Tool::NetTie);
+    let at_pad1 = Point::from_nm(8_500_000, 10_000_000).unwrap();
+    let at_pad2 = Point::from_nm(11_500_000, 10_000_000).unwrap();
+    assert_eq!(s.tie_click(p(20, 20), 100_000), TieClick::NoPad);
+    assert_eq!(
+        s.tie_click(at_pad1, 100_000),
+        TieClick::First(f.pad(f.r1, f.pad1))
+    );
+    assert_eq!(s.tie_click(at_pad2, 100_000), TieClick::Done);
+    assert!(s.tie_first.is_none());
+    assert!(s.board().is_net_tied(f.footprint, "1", "2"));
+    // the same two clicks again untie them
+    s.tie_click(at_pad1, 100_000);
+    assert_eq!(s.tie_click(at_pad2, 100_000), TieClick::Done);
+    assert!(s.board().net_ties.is_empty());
+    assert!(s.undo());
+    assert!(s.board().is_net_tied(f.footprint, "1", "2"));
+    assert!(s.undo());
+    assert!(s.board().net_ties.is_empty());
+}
+
+#[test]
+fn the_net_tie_tool_refuses_the_same_pad_and_cancel_drops_the_first_pad() {
+    let f = fixture();
+    let mut s = state(&f);
+    let at_pad2 = Point::from_nm(11_500_000, 10_000_000).unwrap();
+    assert!(matches!(s.tie_click(at_pad2, 100_000), TieClick::First(_)));
+    assert_eq!(s.tie_click(at_pad2, 100_000), TieClick::Refused);
+    assert_eq!(s.error.as_ref().unwrap().code, OPERATION_REFUSED);
+    assert!(s.tie_first.is_none());
+    assert!(matches!(s.tie_click(at_pad2, 100_000), TieClick::First(_)));
+    s.cancel();
+    assert!(s.tie_first.is_none());
+    assert!(s.board().net_ties.is_empty());
 }

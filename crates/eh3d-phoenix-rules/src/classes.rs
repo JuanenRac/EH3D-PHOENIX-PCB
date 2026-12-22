@@ -120,6 +120,8 @@ struct Item {
     class: String,
     layers: Vec<Id>,
     prim: Prim,
+    /// The net tie group of a pad: the pads of one group are joined on purpose.
+    tie: Option<(Id, usize)>,
 }
 
 /// Every track, via and pad that shows copper.
@@ -135,6 +137,7 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
             class: class.map_or_else(String::new, |c| c.name.clone()),
             layers,
             prim,
+            tie: None,
         }
     };
     let mut out = Vec::new();
@@ -174,7 +177,9 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
             })
             .collect();
         if let Some(prim) = pad_prim(&pad) {
-            out.push(item(pad.label.clone(), pad.net, layers, prim));
+            let mut it = item(pad.label.clone(), pad.net, layers, prim);
+            it.tie = pad.tie;
+            out.push(it);
         }
     }
     out
@@ -210,7 +215,9 @@ fn check_clearances(board: &Board, classes: &NetClasses, general: Nm, report: &m
             if j == i || b.asks > a.asks || (b.asks == a.asks && j < i) {
                 continue;
             }
-            if (a.net.is_some() && a.net == b.net) || !a.layers.iter().any(|l| b.layers.contains(l))
+            if (a.net.is_some() && a.net == b.net)
+                || !a.layers.iter().any(|l| b.layers.contains(l))
+                || crate::items::tied(a.tie, b.tie)
             {
                 continue;
             }

@@ -392,6 +392,13 @@ pub fn describe_operation(
             lang,
             &cutouts.len().to_string(),
         ),
+        Operation::SetNetTies { footprint, .. } => {
+            let name = board
+                .footprints
+                .get(footprint)
+                .map_or_else(|| "?".to_string(), |f| f.name.clone());
+            fill(WinText::OpSetNetTies, lang, &name)
+        }
         Operation::Batch { ops } => {
             if let Some(name) = named_batch(ops, board, lang) {
                 return name;

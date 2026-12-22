@@ -442,8 +442,10 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
     let test = BoardMsg::ToolTestPad.tr(lang);
     let dimension = BoardMsg::ToolDimension.tr(lang);
     let swap = ActionMsg::Swap.tr(lang);
+    let tie = ActionMsg::NetTie.tr(lang);
     let arc = BoardMsg::ToolArc.tr(lang);
-    let width = width_of(ui, &names, 0) + rows_width(ui, &[tune, test, arc], &[dimension, swap]);
+    let width =
+        width_of(ui, &names, 0) + rows_width(ui, &[tune, test, arc], &[dimension, swap, tie]);
     controls::tall_group(ui, BoardMsg::EditingTitle.tr(lang), width, |ui| {
         for (value, icon, msg, tint) in big_tools {
             let words = msg.tr(lang);
@@ -482,6 +484,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                     dimension,
                 );
                 small(ui, &mut below, Tool::SwapPads, Icon::Symmetric, swap);
+                small(ui, &mut below, Tool::NetTie, Icon::Coincident, tie);
             },
         );
         if below != now {
@@ -1094,12 +1097,14 @@ pub fn canvas(
         Tool::Tune => BoardMsg::HintTune,
         Tool::TestPad => BoardMsg::HintTestPad,
         Tool::Dimension => BoardMsg::HintDimension,
-        Tool::SwapPads => BoardMsg::HintSelect,
+        Tool::SwapPads | Tool::NetTie => BoardMsg::HintSelect,
         Tool::Arc => BoardMsg::HintArc,
     };
     let hint_text = match (st.state.tool, st.state.swap_first) {
         (Tool::SwapPads, Some(_)) => ActionMsg::SwapFirst.tr(lang),
         (Tool::SwapPads, None) => ActionMsg::HintSwap.tr(lang),
+        (Tool::NetTie, _) if st.state.tie_first.is_some() => ActionMsg::NetTieFirst.tr(lang),
+        (Tool::NetTie, _) => ActionMsg::HintNetTie.tr(lang),
         _ => hint.tr(lang),
     };
     painter.text(

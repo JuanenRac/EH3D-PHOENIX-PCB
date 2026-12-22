@@ -88,6 +88,14 @@ pub enum Operation {
         /// True to mark it, false to take the mark off.
         marked: bool,
     },
+    /// Sets the net ties of a footprint: the groups of pad numbers that a bridge of copper of the
+    /// footprint joins on purpose (`Board::net_ties`). An empty list takes them away.
+    SetNetTies {
+        /// The footprint, which the board must have.
+        footprint: Id,
+        /// The groups; a group of fewer than two pads is dropped.
+        groups: Vec<Vec<String>>,
+    },
     /// Adds a track.
     AddTrack {
         /// The new id.
@@ -372,6 +380,17 @@ impl Board {
                     marked: before,
                 })
             }
+            Operation::SetNetTies { footprint, groups } => {
+                if !self.footprints.contains_key(footprint) {
+                    return Err(OpError::Missing(*footprint));
+                }
+                let before = self.net_tie_groups(*footprint).to_vec();
+                self.set_net_ties(*footprint, groups.clone());
+                Ok(Operation::SetNetTies {
+                    footprint: *footprint,
+                    groups: before,
+                })
+            }
             Operation::AddTrack { id, track } => {
                 if self.tracks.contains_key(id) {
                     return Err(OpError::Exists(*id));
@@ -445,7 +464,22 @@ impl Board {
                     return Err(OpError::InUse(*id));
                 }
                 let footprint = self.footprints.remove(id).ok_or(OpError::Missing(*id))?;
-                Ok(Operation::AddFootprint { id: *id, footprint })
+                // the net ties go with the footprint and come back with it
+                let ties = self.net_tie_groups(*id).to_vec();
+                let add = Operation::AddFootprint { id: *id, footprint };
+                if ties.is_empty() {
+                    return Ok(add);
+                }
+                self.set_net_ties(*id, Vec::new());
+                Ok(Operation::Batch {
+                    ops: vec![
+                        add,
+                        Operation::SetNetTies {
+                            footprint: *id,
+                            groups: ties,
+                        },
+                    ],
+                })
             }
             Operation::SetCopperStack { stack } => {
                 for (i, layer) in stack.iter().enumerate() {

@@ -42,6 +42,8 @@ pub enum Tool {
     Dimension,
     /// Swap the nets of two pads: one click for each pad.
     SwapPads,
+    /// Tie two pads of one footprint with a net tie, or untie them: one click for each pad.
+    NetTie,
     /// Bend an edge of the outline or of an opening into an arc: a click takes the edge, a second
     /// click makes the arc (see `arc_tool`).
     Arc,
@@ -90,6 +92,8 @@ pub struct EditState {
     pub route_points: Vec<Point>,
     /// The first pad that the swap tool took.
     pub swap_first: Option<PadRef>,
+    /// The first pad taken by the net tie tool, waiting for the second.
+    pub tie_first: Option<PadRef>,
     /// The edge of the outline that the arc tool took and waits to bend.
     pub arc_edge: Option<crate::arc_tool::ArcEdge>,
     /// The kind of dimension the dimension tool draws.
@@ -139,6 +143,7 @@ impl EditState {
             route_net: None,
             route_points: Vec::new(),
             swap_first: None,
+            tie_first: None,
             arc_edge: None,
             dimension_kind: DimensionKind::Aligned,
             dimension_points: Vec::new(),
@@ -204,6 +209,7 @@ impl EditState {
         self.dimension_points.clear();
         self.dimension_grab = None;
         self.swap_first = None;
+        self.tie_first = None;
         self.arc_edge = None;
     }
 
@@ -680,6 +686,10 @@ impl EditState {
             Tool::SwapPads => {
                 let tolerance = self.edit.settings.grid_nm.max(100_000);
                 self.swap_click(p, tolerance);
+            }
+            Tool::NetTie => {
+                let tolerance = self.edit.settings.grid_nm.max(100_000);
+                self.tie_click(p, tolerance);
             }
             Tool::Tune => match self.pick_at(p).and_then(|item| item.net(self.board())) {
                 Some(net) => {

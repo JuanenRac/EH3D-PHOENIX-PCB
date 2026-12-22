@@ -1,0 +1,192 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-rules/tests/net_tie_checks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The checks of clearance by class, of isolation by voltage and of creepage know the net ties:
+//! two pads that a tie of one part joins on purpose are not judged against each other, and a
+//! third pad of the same part still is. Boards made by hand; no real design.
+
+use std::collections::BTreeMap;
+
+use eh3d_phoenix_board::{
+    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Side,
+};
+use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
+use eh3d_phoenix_rules::{
+    check_advanced, check_classes, AdvancedConfig, NetClass, NetClasses, Report,
+};
+
+const TOP: u32 = 1;
+const MM: i64 = 1_000_000;
+
+fn id(n: u32) -> Id {
+    ObjectId::from_parts(1_700_000_000_000, (n & 0xfff) as u16, u64::from(n)).unwrap()
+}
+fn nm(v: i64) -> Nm {
+    Nm::new(v).unwrap()
+}
+fn pt(x: i64, y: i64) -> Point {
+    Point::from_nm(x, y).unwrap()
+}
+
+/// One part with three round pads of 1 mm in a row, 1.3 mm between centres (0.3 mm between the
+/// copper), on the nets A, B and C. The footprint is `id(40)`.
+fn board() -> Board {
+    let mut b = Board::default();
+    b.layers.insert(
+        id(TOP),
+        Layer {
+            name: "Top".into(),
+            kind: LayerKind::Copper,
+            side: None,
+        },
+    );
+    b.copper_stack = vec![id(TOP)];
+    b.outline = vec![
+        pt(0, 0),
+        pt(30 * MM, 0),
+        pt(30 * MM, 20 * MM),
+        pt(0, 20 * MM),
+    ];
+    let mut pads = BTreeMap::new();
+    let mut pad_nets = Vec::new();
+    for (i, (number, name)) in [("1", "A"), ("2", "B"), ("3", "C")].into_iter().enumerate() {
+        let net = id(10 + i as u32);
+        b.nets.insert(net, Net { name: name.into() });
+        let pid = id(41 + i as u32);
+        pads.insert(
+            pid,
+            Pad {
+                number: number.into(),
+                shape: PadShape::Circle { diameter: nm(MM) },
+                at: pt(10 * MM + (i as i64) * 1_300_000, 10 * MM),
+                rotation: Udeg::ZERO,
+                drill: None,
+                layers: vec![id(TOP)],
+                roundness: 0,
+                plated: true,
+                slot: None,
+                margins: Default::default(),
+                copper: None,
+            },
+        );
+        pad_nets.push(PadNet {
+            component: id(43),
+            pad: pid,
+            net,
+        });
+    }
+    b.footprints.insert(
+        id(40),
+        Footprint {
+            name: "NT".into(),
+            pads,
+        },
+    );
+    b.components.insert(
+        id(43),
+        Component {
+            refdes: "U1".into(),
+            value: "x".into(),
+            symbol: None,
+            footprint: id(40),
+            at: pt(0, 0),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    pad_nets.sort_by_key(|p| p.pad_ref());
+    b.pad_nets = pad_nets;
+    b
+}
+
+fn tied(mut b: Board) -> Board {
+    b.set_net_ties(id(40), vec![vec!["1".into(), "2".into()]]);
+    b
+}
+
+fn classes() -> NetClasses {
+    let mut c = NetClass {
+        name: "all".into(),
+        nets: vec!["A".into(), "B".into(), "C".into()],
+        min_track_width: Nm::ZERO,
+        min_clearance: nm(500_000),
+        min_via_diameter: Nm::ZERO,
+        min_via_drill: Nm::ZERO,
+    };
+    c.min_clearance = nm(500_000);
+    NetClasses::new(vec![c]).unwrap()
+}
+
+fn pairs_of(report: &Report, rule: &str) -> Vec<String> {
+    report
+        .confirmed
+        .iter()
+        .filter(|f| f.rule == rule)
+        .map(|f| f.location.clone())
+        .collect()
+}
+
+fn between(list: &[String], a: &str, b: &str) -> bool {
+    list.iter().any(|l| l.contains(a) && l.contains(b))
+}
+
+#[test]
+fn the_clearance_of_a_class_does_not_judge_the_pads_of_a_net_tie_against_each_other() {
+    let general = nm(200_000);
+    let loose = pairs_of(
+        &check_classes(&board(), &classes(), general),
+        "class_clearance",
+    );
+    assert!(between(&loose, "U1 pad 1", "U1 pad 2"), "{loose:?}");
+    assert!(between(&loose, "U1 pad 2", "U1 pad 3"), "{loose:?}");
+
+    let ties = pairs_of(
+        &check_classes(&tied(board()), &classes(), general),
+        "class_clearance",
+    );
+    assert!(!between(&ties, "U1 pad 1", "U1 pad 2"), "{ties:?}");
+    // the third pad of the same part is not in the tie: it is still judged
+    assert!(between(&ties, "U1 pad 2", "U1 pad 3"), "{ties:?}");
+}
+
+fn volts(extra: &str) -> AdvancedConfig {
+    AdvancedConfig::parse(&format!(
+        "voltage.A = 48\nvoltage.B = 0\nvoltage.C = 100\n{extra}"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn the_isolation_by_voltage_does_not_judge_the_pads_of_a_net_tie_against_each_other() {
+    let cfg = volts("isolation_level = error\n");
+    let loose = pairs_of(&check_advanced(&board(), &cfg), "isolation");
+    assert!(between(&loose, "U1 pad 1", "U1 pad 2"), "{loose:?}");
+    let ties = pairs_of(&check_advanced(&tied(board()), &cfg), "isolation");
+    assert!(!between(&ties, "U1 pad 1", "U1 pad 2"), "{ties:?}");
+    assert!(between(&ties, "U1 pad 2", "U1 pad 3"), "{ties:?}");
+}
+
+#[test]
+fn the_creepage_does_not_judge_the_pads_of_a_net_tie_against_each_other() {
+    let cfg = volts(
+        "creepage_level = error\ncreepage_standard = A made-up table\ncreepage_row = 150 200000 6000000\n",
+    );
+    let loose = pairs_of(&check_advanced(&board(), &cfg), "creepage");
+    assert!(between(&loose, "U1 pad 1", "U1 pad 2"), "{loose:?}");
+    let ties = pairs_of(&check_advanced(&tied(board()), &cfg), "creepage");
+    assert!(!between(&ties, "U1 pad 1", "U1 pad 2"), "{ties:?}");
+    assert!(between(&ties, "U1 pad 2", "U1 pad 3"), "{ties:?}");
+}
+
+#[test]
+fn a_tie_that_names_other_pads_changes_nothing() {
+    let mut b = board();
+    b.net_ties
+        .insert(id(40), vec![vec!["1".into(), "9".into()]]);
+    let cfg = volts("isolation_level = error\n");
+    let found = pairs_of(&check_advanced(&b, &cfg), "isolation");
+    assert!(between(&found, "U1 pad 1", "U1 pad 2"), "{found:?}");
+}

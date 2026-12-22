@@ -18,6 +18,22 @@ All notable changes to this project are documented here.
 
 - **`phoenix ulp run --sandbox` puts the child under a job object on Windows:** the new crate `eh3d-phoenix-jail` (the one reviewed place of `unsafe` code for this) allows the child no other process, no window, clipboard or system setting and a memory ceiling, and kills it with the parent. `sandbox_os_limits` (on by default) and `sandbox_os_memory_bytes` are in `config/ulp.cfg`; if the system refuses the limits the run is refused. Other systems get no limit of the system yet and a restricted token is not applied. Tried on Windows by the tests only, never against a hostile program.
 
+### Added (net ties in the window, in KiCad and in the checks)
+
+- **A net tie can be set and removed in the board window (`docs/NET_TIES.md`):** the ribbon button "Net tie" joins two pads of one footprint (or releases them when they are tied); the change is one step of the history, with its undo, and the same operation (`SetNetTies`) is in the list of edit operations. Removing a footprint also takes its ties and brings them back with the undo.
+- **A net tie is written to a KiCad board and read back:** `(net_tie_pad_groups "1, 2")` after `attr` of each footprint, only with pad numbers the footprint has and groups of two or more; the reader drops groups that name a pad the footprint does not have.
+- **The clearance, isolation and creepage checks leave out the pairs of pads that a net tie joins:** the pad next to them is still judged. Tests: `net_tie_checks`.
+- **Tests with synthetic KiCad symbol and footprint files and with a synthetic EAGLE library:** pin numbers against pad numbers, net-tie groups with a ghost pad, a duplicate and a single pad, and the unified device (pins with no pad, apply, write, read again, one undo).
+
+### Added (languages of the KiCad relink report)
+
+- **The warnings and the summary of `phoenix kicad-relink` are in the eight languages (en, es, de, fr, it, ja, zh, pt-PT):** every finding is a fact (`RelinkFact`) that is written in the language asked for; the English text is the one it always had. The texts are not reviewed by native speakers.
+
+### Added (limits of the system on Linux and macOS)
+
+- **The child of `phoenix ulp run --sandbox` puts limits on itself on 64-bit Linux and macOS:** no core file, ceilings on memory, file size, open files and processor time (`sandbox_os_memory_bytes`, `sandbox_os_max_file_bytes`, `sandbox_os_max_open_files`, `sandbox_os_cpu_seconds` in `config/ulp.cfg`) and, on Linux, no new rights and a filter of system calls that refuses to start a program, to trace and to open a socket. The code is in the reviewed module `unix` of `eh3d-phoenix-jail`.
+- **A sandboxed run is refused where there are no limits of the system (fail closed):** with `sandbox_os_limits = 1` on a system the program has no limits for, `phoenix ulp run --sandbox` stops with `PHOENIX-ULP-044` instead of going on; set the key to 0 to run with the limits of the evaluator only. The restricted token on Windows is still not done.
+
 ### Added (power supplies)
 
 - `phoenix supply`: designs an ideal buck converter or a flyback fed from the mains from a specification file, with every figure marked as calculated, estimated or assumed and as inside or outside its model; the report is in the eight languages. Nothing has been compared with a real supply.

@@ -77,7 +77,7 @@ pub(super) fn creepage(ctx: &Ctx<'_>, out: &mut Report) {
             continue;
         };
         let dv = (va - vb).abs();
-        if a.net == b.net || dv == 0 || !shares_layer(a, b) {
+        if a.net == b.net || dv == 0 || !shares_layer(a, b) || a.tied_with(b) {
             continue;
         }
         let location = both(&a.label, &b.label);

@@ -64,11 +64,18 @@ pub struct UlpSettings {
     pub sandbox_log: String,
     /// Whether the child of a sandboxed run is put under the limits of the operating system (on
     /// Windows, a job object: no other process, no window or clipboard, the memory below
-    /// `sandbox_os_memory_bytes`, the child dies with the parent). 1 yes, 0 no; where the system
-    /// has no such limit the run goes on without it and says so.
+    /// `sandbox_os_memory_bytes`, the child dies with the parent; on Linux and macOS the child
+    /// puts ceilings on itself and, on Linux, refuses to start a program or open a socket). 1
+    /// yes, 0 no; where the program has no such limit a sandboxed run is refused while this is 1.
     pub sandbox_os_limits: usize,
     /// The most memory the whole child process may use under those limits, in bytes.
     pub sandbox_os_memory_bytes: usize,
+    /// The largest file the child may write under those limits (Linux and macOS), in bytes.
+    pub sandbox_os_max_file_bytes: usize,
+    /// The most files the child may have open under those limits (Linux and macOS).
+    pub sandbox_os_max_open_files: usize,
+    /// The ceiling of processor time of the child under those limits (Linux and macOS), in seconds.
+    pub sandbox_os_cpu_seconds: usize,
 }
 
 impl Default for UlpSettings {
@@ -97,6 +104,9 @@ impl Default for UlpSettings {
             sandbox_log: String::new(),
             sandbox_os_limits: 1,
             sandbox_os_memory_bytes: 1_073_741_824,
+            sandbox_os_max_file_bytes: 67_108_864,
+            sandbox_os_max_open_files: 64,
+            sandbox_os_cpu_seconds: 300,
         }
     }
 }
@@ -155,6 +165,9 @@ impl UlpSettings {
                 "sandbox_log" => s.sandbox_log = value.to_owned(),
                 "sandbox_os_limits" => s.sandbox_os_limits = number()?,
                 "sandbox_os_memory_bytes" => s.sandbox_os_memory_bytes = number()?,
+                "sandbox_os_max_file_bytes" => s.sandbox_os_max_file_bytes = number()?,
+                "sandbox_os_max_open_files" => s.sandbox_os_max_open_files = number()?,
+                "sandbox_os_cpu_seconds" => s.sandbox_os_cpu_seconds = number()?,
                 _ => {
                     return Err(Diag::at(
                         SETTINGS_INVALID,
@@ -194,6 +207,9 @@ impl UlpSettings {
             ("sandbox_folder_bytes", self.sandbox_folder_bytes),
             ("sandbox_os_limits", self.sandbox_os_limits),
             ("sandbox_os_memory_bytes", self.sandbox_os_memory_bytes),
+            ("sandbox_os_max_file_bytes", self.sandbox_os_max_file_bytes),
+            ("sandbox_os_max_open_files", self.sandbox_os_max_open_files),
+            ("sandbox_os_cpu_seconds", self.sandbox_os_cpu_seconds),
         ];
         let mut text = String::new();
         for (key, value) in numbers {
@@ -269,6 +285,15 @@ impl UlpSettings {
         }
         if !(1_048_576..=1 << 40).contains(&self.sandbox_os_memory_bytes) {
             return fail("sandbox_os_memory_bytes must be between 1048576 and 1099511627776");
+        }
+        if !(1..=1 << 40).contains(&self.sandbox_os_max_file_bytes) {
+            return fail("sandbox_os_max_file_bytes must be between 1 and 1099511627776");
+        }
+        if !(8..=4096).contains(&self.sandbox_os_max_open_files) {
+            return fail("sandbox_os_max_open_files must be between 8 and 4096");
+        }
+        if !(1..=86_400).contains(&self.sandbox_os_cpu_seconds) {
+            return fail("sandbox_os_cpu_seconds must be between 1 and 86400");
         }
         if self.sandbox_log.len() > 4096 {
             return fail("sandbox_log is not a valid file name");
@@ -377,6 +402,11 @@ mod tests {
             "sandbox_folder_bytes = 0",
             "sandbox_os_limits = 2",
             "sandbox_os_memory_bytes = 1048575",
+            "sandbox_os_max_file_bytes = 0",
+            "sandbox_os_max_open_files = 7",
+            "sandbox_os_max_open_files = 4097",
+            "sandbox_os_cpu_seconds = 0",
+            "sandbox_os_cpu_seconds = 86401",
         ] {
             let e = UlpSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

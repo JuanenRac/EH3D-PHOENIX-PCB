@@ -72,7 +72,41 @@ pub enum SwapClick {
     Refused,
 }
 
+/// What a click of the net tie tool did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TieClick {
+    /// No pad is under the pointer.
+    NoPad,
+    /// The first pad was taken; the second click chooses the other one.
+    First(PadRef),
+    /// The two pads were tied, or untied when they were tied already.
+    Done,
+    /// The tie was refused; the reason is in `EditState::error`, and the first pad is dropped.
+    Refused,
+}
+
 impl EditState {
+    /// A click of the net tie tool: the first click takes a pad, the second ties it with the pad
+    /// that was clicked (or unties them when they are tied already), as one step to undo.
+    pub fn tie_click(&mut self, at: Point, tolerance_nm: i64) -> TieClick {
+        let Some(pad) = pad_near(self.board(), at, tolerance_nm) else {
+            return TieClick::NoPad;
+        };
+        match self.tie_first.take() {
+            None => {
+                self.tie_first = Some(pad);
+                TieClick::First(pad)
+            }
+            Some(first) => {
+                if self.run(&EditOp::NetTie { a: first, b: pad }) {
+                    TieClick::Done
+                } else {
+                    TieClick::Refused
+                }
+            }
+        }
+    }
+
     fn selected_tracks(&self) -> Vec<Id> {
         self.selection
             .iter()

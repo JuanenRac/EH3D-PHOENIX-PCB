@@ -136,6 +136,8 @@ pub enum WinText {
     OpMarkTestPoint,
     /// A step: the test point mark of a pad was taken off; the pad goes where the braces are.
     OpUnmarkTestPoint,
+    /// A step: the net ties of a footprint were set; the footprint goes where the braces are.
+    OpSetNetTies,
     /// A step made of several; the first name goes where the braces are.
     OpBatch,
     /// A step: the board was updated from the schematic.
@@ -192,7 +194,7 @@ pub enum WinText {
 
 impl WinText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [WinText; 85] = [
+    pub const ALL: [WinText; 86] = [
         WinText::SearchTitle,
         WinText::SearchHint,
         WinText::SearchNothing,
@@ -252,6 +254,7 @@ impl WinText {
         WinText::OpRemoveDimension,
         WinText::OpMarkTestPoint,
         WinText::OpUnmarkTestPoint,
+        WinText::OpSetNetTies,
         WinText::OpBatch,
         WinText::OpSyncToBoard,
         WinText::OpSyncToSchematic,
@@ -870,6 +873,16 @@ impl WinText {
                 "取消 {} 的测试点标记",
                 "Retirar de {} a marca de ponto de teste",
             ],
+            WinText::OpSetNetTies => [
+                "Set the net ties of {}",
+                "Fijar los puentes de red de {}",
+                "Netzbrücken von {} festlegen",
+                "Définir les ponts de réseau de {}",
+                "Imposta i ponti di rete di {}",
+                "{} のネットタイを設定",
+                "设置 {} 的网络连接桥",
+                "Definir as pontes de rede de {}",
+            ],
             WinText::OpBatch => [
                 "{} (several changes)",
                 "{} (varios cambios)",
@@ -1206,6 +1219,7 @@ mod tests {
             WinText::OpRemoveDimension,
             WinText::OpMarkTestPoint,
             WinText::OpUnmarkTestPoint,
+            WinText::OpSetNetTies,
             WinText::OpBatch,
         ] {
             for lang in Lang::ALL {

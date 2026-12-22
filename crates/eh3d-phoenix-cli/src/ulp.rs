@@ -458,6 +458,23 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
     if options.sandbox {
         return run_in_sandbox(options, &settings, &source, out, err);
     }
+    if options.mode == Mode::Child && settings.sandbox_os_limits == 1 {
+        // on Linux and macOS the child puts the limits on itself before it runs anything; where
+        // it cannot, it stops (the parent also refuses such a system before it starts the child)
+        let limits = eh3d_phoenix_jail::Limits {
+            memory_bytes: settings.sandbox_os_memory_bytes as u64,
+            max_file_bytes: settings.sandbox_os_max_file_bytes as u64,
+            max_open_files: settings.sandbox_os_max_open_files as u64,
+            cpu_seconds: settings.sandbox_os_cpu_seconds as u64,
+        };
+        if let Err(e) = eh3d_phoenix_jail::enter_with(&limits) {
+            let d = Diag::new(
+                eh3d_phoenix_ulp::codes::SANDBOX_CHILD,
+                format!("the limits of the system could not be set: {e}"),
+            );
+            return stop(err, &d);
+        }
+    }
     let unreadable = |message: String| Diag::new(INPUT_UNREADABLE, message);
     let mut new_id = match id_source() {
         Ok(source) => source,

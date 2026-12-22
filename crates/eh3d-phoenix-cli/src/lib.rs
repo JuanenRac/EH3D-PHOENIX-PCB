@@ -88,6 +88,7 @@ mod kicad_export;
 mod kicad_import;
 mod kicad_legacy_import;
 mod kicad_relink;
+mod kicad_relink_text;
 mod kicad_rules;
 mod kit;
 pub mod kit_codes;

@@ -14,15 +14,26 @@
 //!   handle of a process outside the job, no window, clipboard, atom or system setting, that
 //!   stops the whole child at a memory ceiling and that kills the child when the parent lets go
 //!   of the job.
-//! * Other systems: nothing is applied and [`contain`] says so; the evaluator itself cannot start
-//!   a program, open a socket or reach a file outside its private folder, and the parent still
-//!   stops it on the wall clock and on the size of its output.
+//! * Linux (x86-64, AArch64 and RISC-V, 64 bits) and macOS (64 bits): the child puts the limits on
+//!   itself with [`enter`], before it reads anything to run, because the system gives no way to do
+//!   it from the parent without a window in which the child runs free. It sets a ceiling on its
+//!   address space, no core file, a largest file it may write, a largest number of open files and
+//!   a ceiling of processor time; on Linux it also forbids itself, for good, to gain rights
+//!   (`no_new_privs`) and installs a filter of system calls that refuses `execve`, `execveat`,
+//!   `ptrace`, `socket` and `socketpair` (the child cannot start a program or open a socket, and
+//!   cannot lift the filter). On macOS the system has no filter that a program can put on itself
+//!   without a deprecated interface, so only the ceilings apply, and the ceiling on the address
+//!   space is not enforced by the system: that is said in `docs/ULP.md`.
+//! * Other systems: nothing can be applied, [`supported`] says so and the caller refuses to run
+//!   unless the person turns the limits off; the run never goes on in silence without them.
 //!
 //! This is, with `eh3d-phoenix-console`, one of the two crates of the workspace that have `unsafe`
-//! code. It is all in the module `windows` (five calls of `kernel32`, each with a structure that
-//! this module builds and whose layout is tested), reviewed in `docs/SECURITY_REVIEW.md`. The
-//! limit of a restricted token (dropping the rights of the person) is not applied: that needs a
-//! larger part of the Windows API and stays open.
+//! code. It is all in two modules, `windows` (five calls of `kernel32`, each with a structure that
+//! this module builds and whose layout is tested) and `unix` (the calls `setrlimit` and `prctl`,
+//! and the filter of system calls built as plain data), reviewed in `docs/SECURITY_REVIEW.md`.
+//! The limit of a restricted token (dropping the rights of the person) is not applied on Windows:
+//! that needs the child to be started with `CreateProcessAsUser`, which `std::process` does not
+//! do, and stays open.
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -52,6 +63,30 @@ impl std::fmt::Display for JailError {
             JailError::Unavailable => f.write_str("this system has no limits of this kind here"),
             JailError::Refused(call, code) => write!(f, "{call} was refused with error {code}"),
         }
+    }
+}
+
+/// Whether this program can put limits of the system on a sandboxed child: on Windows by the
+/// parent ([`contain`]), on Linux and macOS by the child itself ([`enter`]). Where it cannot, the
+/// caller refuses to run the child with the limits asked for.
+pub const fn supported() -> bool {
+    cfg!(windows) || unix::SUPPORTED
+}
+
+/// The limits that the child puts on itself, at the start, on the systems that have no way to put
+/// them from the parent (see the crate documentation). `memory_bytes` is the ceiling on the
+/// address space. Returns the short words of what holds, for the log of the run. On Windows it
+/// does nothing and returns an empty list: the parent holds the job. Where the system has no such
+/// limit it is an error ([`JailError::Unavailable`]), never a silent success.
+pub fn enter(memory_bytes: u64) -> Result<Vec<&'static str>, JailError> {
+    #[cfg(windows)]
+    {
+        let _ = memory_bytes;
+        Ok(Vec::new())
+    }
+    #[cfg(not(windows))]
+    {
+        unix::enter(&Limits::with_memory(memory_bytes))
     }
 }
 
@@ -237,6 +272,327 @@ mod windows {
     }
 }
 
+/// The limits that a child of a sandboxed run puts on itself on Linux and macOS (see [`enter`]).
+/// Every figure is a setting of `config/ulp.cfg`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The ceiling on the address space, in bytes.
+    pub memory_bytes: u64,
+    /// The largest file the child may write, in bytes.
+    pub max_file_bytes: u64,
+    /// The most files the child may have open.
+    pub max_open_files: u64,
+    /// The ceiling of processor time, in seconds.
+    pub cpu_seconds: u64,
+}
+
+impl Limits {
+    /// The limits for a ceiling of `memory_bytes`, with the other figures of `config/ulp.cfg`.
+    pub fn with_memory(memory_bytes: u64) -> Limits {
+        Limits {
+            memory_bytes,
+            max_file_bytes: 64 << 20,
+            max_open_files: 64,
+            cpu_seconds: 300,
+        }
+    }
+}
+
+/// The same as [`enter`], with every limit given.
+pub fn enter_with(limits: &Limits) -> Result<Vec<&'static str>, JailError> {
+    #[cfg(windows)]
+    {
+        let _ = limits;
+        Ok(Vec::new())
+    }
+    #[cfg(not(windows))]
+    {
+        unix::enter(limits)
+    }
+}
+
+/// The part for Linux and macOS: the limits that the process puts on itself.
+mod unix {
+    /// Whether this build can apply the limits (64-bit Linux on x86-64, AArch64 or RISC-V, and
+    /// 64-bit macOS). The values of the constants below are those of these systems only.
+    pub(super) const SUPPORTED: bool = cfg!(all(
+        target_pointer_width = "64",
+        any(
+            all(
+                target_os = "linux",
+                any(
+                    target_arch = "x86_64",
+                    target_arch = "aarch64",
+                    target_arch = "riscv64"
+                )
+            ),
+            target_os = "macos"
+        )
+    ));
+
+    /// The filter of system calls, as plain data; built on Linux and in the tests of any system.
+    #[cfg(any(target_os = "linux", test))]
+    pub(crate) mod data {
+        /// One instruction of a filter of system calls (`struct sock_filter`).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[repr(C)]
+        #[allow(dead_code)]
+        pub(crate) struct SockFilter {
+            pub code: u16,
+            pub jt: u8,
+            pub jf: u8,
+            pub k: u32,
+        }
+
+        pub(crate) const BPF_LD_W_ABS: u16 = 0x20;
+        pub(crate) const BPF_JMP_JEQ_K: u16 = 0x15;
+        pub(crate) const BPF_JMP_JGE_K: u16 = 0x35;
+        pub(crate) const BPF_RET_K: u16 = 0x06;
+        pub(crate) const RET_ALLOW: u32 = 0x7fff_0000;
+        pub(crate) const RET_ERRNO_PERM: u32 = 0x0005_0000 | 1;
+        pub(crate) const RET_KILL_PROCESS: u32 = 0x8000_0000;
+        /// The offset of the number of the call and of the architecture in `struct seccomp_data`.
+        pub(crate) const OFFSET_NR: u32 = 0;
+        pub(crate) const OFFSET_ARCH: u32 = 4;
+        /// Calls made with this bit are those of the 32-bit interface of an x86-64 kernel.
+        pub(crate) const X32_BIT: u32 = 0x4000_0000;
+
+        /// The filter that lets every call through but those in `denied`, which fail with
+        /// `EPERM`; a call made for another architecture than `arch` ends the process, and on
+        /// x86-64 so does a call of the 32-bit interface (the numbers of `denied` would not match
+        /// it).
+        pub(crate) fn filter(arch: u32, x86_64: bool, denied: &[u32]) -> Vec<SockFilter> {
+            let step = |code, jt, jf, k| SockFilter { code, jt, jf, k };
+            let extra = usize::from(x86_64);
+            let first = 4 + extra;
+            let allow = first + denied.len();
+            let errno = allow + 1;
+            let kill = errno + 1;
+            let jump = |from: usize, to: usize| u8::try_from(to - from - 1).unwrap_or(u8::MAX);
+            let mut out = vec![
+                step(BPF_LD_W_ABS, 0, 0, OFFSET_ARCH),
+                step(BPF_JMP_JEQ_K, 1, 0, arch),
+                step(BPF_RET_K, 0, 0, RET_KILL_PROCESS),
+                step(BPF_LD_W_ABS, 0, 0, OFFSET_NR),
+            ];
+            if x86_64 {
+                out.push(step(BPF_JMP_JGE_K, jump(4, kill), 0, X32_BIT));
+            }
+            for (i, number) in denied.iter().enumerate() {
+                out.push(step(BPF_JMP_JEQ_K, jump(first + i, errno), 0, *number));
+            }
+            out.push(step(BPF_RET_K, 0, 0, RET_ALLOW));
+            out.push(step(BPF_RET_K, 0, 0, RET_ERRNO_PERM));
+            out.push(step(BPF_RET_K, 0, 0, RET_KILL_PROCESS));
+            out
+        }
+    }
+
+    #[cfg(all(
+        not(windows),
+        not(all(
+            target_pointer_width = "64",
+            any(
+                all(
+                    target_os = "linux",
+                    any(
+                        target_arch = "x86_64",
+                        target_arch = "aarch64",
+                        target_arch = "riscv64"
+                    )
+                ),
+                target_os = "macos"
+            )
+        ))
+    ))]
+    pub(super) fn enter(_limits: &super::Limits) -> Result<Vec<&'static str>, super::JailError> {
+        Err(super::JailError::Unavailable)
+    }
+
+    #[cfg(all(
+        target_pointer_width = "64",
+        any(
+            all(
+                target_os = "linux",
+                any(
+                    target_arch = "x86_64",
+                    target_arch = "aarch64",
+                    target_arch = "riscv64"
+                )
+            ),
+            target_os = "macos"
+        )
+    ))]
+    pub(super) use real::enter;
+
+    #[cfg(all(
+        target_pointer_width = "64",
+        any(
+            all(
+                target_os = "linux",
+                any(
+                    target_arch = "x86_64",
+                    target_arch = "aarch64",
+                    target_arch = "riscv64"
+                )
+            ),
+            target_os = "macos"
+        )
+    ))]
+    mod real {
+        use super::super::{JailError, Limits};
+        use std::os::raw::{c_int, c_ulong};
+
+        /// `struct rlimit` with `rlim_t` of 64 bits (`unsigned long` on LP64 Linux, `uint64_t` on
+        /// macOS).
+        #[repr(C)]
+        struct Rlimit {
+            current: c_ulong,
+            maximum: c_ulong,
+        }
+
+        extern "C" {
+            fn setrlimit(resource: c_int, limit: *const Rlimit) -> c_int;
+            #[cfg(target_os = "linux")]
+            fn prctl(option: c_int, ...) -> c_int;
+        }
+
+        #[cfg(target_os = "linux")]
+        mod numbers {
+            pub const CPU: i32 = 0;
+            pub const FSIZE: i32 = 1;
+            pub const CORE: i32 = 4;
+            pub const NOFILE: i32 = 7;
+            pub const AS: i32 = 9;
+        }
+        #[cfg(target_os = "macos")]
+        mod numbers {
+            pub const CPU: i32 = 0;
+            pub const FSIZE: i32 = 1;
+            pub const CORE: i32 = 4;
+            pub const AS: i32 = 5;
+            pub const NOFILE: i32 = 8;
+        }
+
+        /// Sets a limit, soft and hard together, so that the child cannot raise it. A limit above
+        /// what the process has already is not an error of the program: the system refuses to
+        /// raise a hard limit and the call says so.
+        #[allow(unsafe_code)]
+        fn set(resource: i32, value: u64, name: &'static str) -> Result<(), JailError> {
+            let value = c_ulong::try_from(value).unwrap_or(c_ulong::MAX);
+            let limit = Rlimit {
+                current: value,
+                maximum: value,
+            };
+            // SAFETY: `limit` is a live structure with the layout of `struct rlimit` on these
+            // systems (two unsigned 64-bit integers) and is only read by the call.
+            let done = unsafe { setrlimit(resource, &limit) };
+            if done == 0 {
+                Ok(())
+            } else {
+                let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                Err(JailError::Refused(name, u32::try_from(code).unwrap_or(0)))
+            }
+        }
+
+        #[cfg(target_os = "linux")]
+        const PR_SET_NO_NEW_PRIVS: c_int = 38;
+        #[cfg(target_os = "linux")]
+        const PR_SET_SECCOMP: c_int = 22;
+        #[cfg(target_os = "linux")]
+        const SECCOMP_MODE_FILTER: c_ulong = 2;
+        #[cfg(target_os = "linux")]
+        const ONE: c_ulong = 1;
+        #[cfg(target_os = "linux")]
+        const ZERO: c_ulong = 0;
+
+        /// `struct sock_fprog`.
+        #[cfg(target_os = "linux")]
+        #[repr(C)]
+        #[allow(dead_code)]
+        struct SockFprog {
+            len: u16,
+            filter: *const super::data::SockFilter,
+        }
+
+        /// The calls that the child may not make: starting a program, tracing, sockets.
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        const ARCH: (u32, bool, &[u32]) = (0xC000_003E, true, &[59, 322, 101, 41, 53]);
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        const ARCH: (u32, bool, &[u32]) = (0xC000_00B7, false, &[221, 281, 117, 198, 199]);
+        #[cfg(all(target_os = "linux", target_arch = "riscv64"))]
+        const ARCH: (u32, bool, &[u32]) = (0xC000_00F3, false, &[221, 281, 117, 198, 199]);
+
+        #[cfg(target_os = "linux")]
+        #[allow(unsafe_code)]
+        fn seccomp() -> Result<(), JailError> {
+            let program = super::data::filter(ARCH.0, ARCH.1, ARCH.2);
+            let fprog = SockFprog {
+                len: u16::try_from(program.len()).unwrap_or(u16::MAX),
+                filter: program.as_ptr(),
+            };
+            let err = |name| {
+                let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                JailError::Refused(name, u32::try_from(code).unwrap_or(0))
+            };
+            // SAFETY: `prctl` with these options takes integers; the arguments that the option
+            // does not use are zero.
+            let done = unsafe { prctl(PR_SET_NO_NEW_PRIVS, ONE, ZERO, ZERO, ZERO) };
+            if done != 0 {
+                return Err(err("prctl(no_new_privs)"));
+            }
+            // SAFETY: `fprog` points to `program`, which lives for the whole call, and its length
+            // is that of `program`; the system copies the filter before the call returns.
+            let done = unsafe {
+                prctl(
+                    PR_SET_SECCOMP,
+                    SECCOMP_MODE_FILTER,
+                    std::ptr::addr_of!(fprog) as c_ulong,
+                    ZERO,
+                    ZERO,
+                )
+            };
+            if done != 0 {
+                return Err(err("prctl(seccomp)"));
+            }
+            Ok(())
+        }
+
+        pub(in super::super) fn enter(limits: &Limits) -> Result<Vec<&'static str>, JailError> {
+            let mut applied = Vec::new();
+            set(numbers::CORE, 0, "setrlimit(core)")?;
+            applied.push("no-core-file");
+            set(numbers::AS, limits.memory_bytes, "setrlimit(address space)")?;
+            applied.push("memory-ceiling");
+            set(
+                numbers::FSIZE,
+                limits.max_file_bytes,
+                "setrlimit(file size)",
+            )?;
+            applied.push("file-size-ceiling");
+            set(
+                numbers::NOFILE,
+                limits.max_open_files,
+                "setrlimit(open files)",
+            )?;
+            applied.push("open-files-ceiling");
+            set(
+                numbers::CPU,
+                limits.cpu_seconds,
+                "setrlimit(processor time)",
+            )?;
+            applied.push("processor-time-ceiling");
+            #[cfg(target_os = "linux")]
+            {
+                seccomp()?;
+                applied.push("no-new-privileges");
+                applied.push("no-program-no-socket");
+            }
+            Ok(applied)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(not(windows))]
@@ -310,5 +666,143 @@ mod tests {
         // way it ends depends on whether it had started the second program before the job
         child.wait().unwrap();
         assert!(started.elapsed().as_secs() < 20);
+    }
+
+    mod filter_tests {
+        use crate::unix::data::*;
+
+        const ARCH: u32 = 0xC000_003E;
+
+        /// Follows the jumps of a filter for a call number and says its answer.
+        fn run(f: &[SockFilter], arch: u32, nr: u32) -> u32 {
+            let mut acc = 0;
+            let mut pc = 0usize;
+            loop {
+                let s = f[pc];
+                match s.code {
+                    BPF_LD_W_ABS => acc = if s.k == OFFSET_ARCH { arch } else { nr },
+                    BPF_JMP_JEQ_K => {
+                        pc += 1 + usize::from(if acc == s.k { s.jt } else { s.jf });
+                        continue;
+                    }
+                    BPF_JMP_JGE_K => {
+                        pc += 1 + usize::from(if acc >= s.k { s.jt } else { s.jf });
+                        continue;
+                    }
+                    _ => return s.k,
+                }
+                pc += 1;
+            }
+        }
+
+        #[test]
+        fn the_filter_checks_the_architecture_first_and_ends_with_the_three_answers() {
+            let f = filter(ARCH, false, &[10, 20]);
+            assert_eq!(f[0].k, OFFSET_ARCH);
+            assert_eq!(f[1].k, ARCH);
+            assert_eq!(f[2].k, RET_KILL_PROCESS);
+            assert_eq!(f[3].k, OFFSET_NR);
+            let n = f.len();
+            assert_eq!(n, 4 + 2 + 3);
+            assert_eq!(f[n - 3].k, RET_ALLOW);
+            assert_eq!(f[n - 2].k, RET_ERRNO_PERM);
+            assert_eq!(f[n - 1].k, RET_KILL_PROCESS);
+        }
+
+        #[test]
+        fn a_denied_call_fails_every_other_call_passes_and_a_foreign_one_ends_the_process() {
+            for x86_64 in [false, true] {
+                let f = filter(ARCH, x86_64, &[59, 322, 41]);
+                for denied in [59, 322, 41] {
+                    assert_eq!(run(&f, ARCH, denied), RET_ERRNO_PERM, "{denied}");
+                }
+                for allowed in [0, 1, 2, 60, 202, 435] {
+                    assert_eq!(run(&f, ARCH, allowed), RET_ALLOW, "{allowed}");
+                }
+                assert_eq!(run(&f, 0x4000_0003, 59), RET_KILL_PROCESS);
+                // the 32-bit interface of an x86-64 kernel ends the process on x86-64 only
+                let wanted = if x86_64 { RET_KILL_PROCESS } else { RET_ALLOW };
+                assert_eq!(run(&f, ARCH, X32_BIT | 202), wanted);
+            }
+        }
+
+        #[test]
+        fn the_jumps_of_a_long_list_stay_inside_the_filter() {
+            let list: Vec<u32> = (100..140).collect();
+            let f = filter(ARCH, true, &list);
+            for (i, s) in f.iter().enumerate() {
+                if s.code == BPF_JMP_JEQ_K || s.code == BPF_JMP_JGE_K {
+                    assert!(i + 1 + usize::from(s.jt) < f.len(), "{i}");
+                    assert!(i + 1 + usize::from(s.jf) < f.len(), "{i}");
+                }
+            }
+            assert_eq!(run(&f, ARCH, 139), RET_ERRNO_PERM);
+            assert_eq!(run(&f, ARCH, 140), RET_ALLOW);
+        }
+    }
+
+    #[test]
+    fn the_support_is_known_without_trying() {
+        assert_eq!(
+            super::supported(),
+            cfg!(any(
+                windows,
+                all(
+                    target_pointer_width = "64",
+                    target_os = "linux",
+                    any(
+                        target_arch = "x86_64",
+                        target_arch = "aarch64",
+                        target_arch = "riscv64"
+                    )
+                ),
+                all(target_pointer_width = "64", target_os = "macos")
+            ))
+        );
+        assert_eq!(super::Limits::with_memory(7).memory_bytes, 7);
+    }
+
+    /// The child of this test: it puts the limits on itself and tries what they forbid.
+    #[cfg(all(
+        target_os = "linux",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            target_arch = "riscv64"
+        )
+    ))]
+    #[test]
+    fn a_child_that_enters_cannot_start_a_program_or_open_a_socket() {
+        use std::process::Command;
+        const NAME: &str = "tests::a_child_that_enters_cannot_start_a_program_or_open_a_socket";
+        if std::env::var_os("EH3D_JAIL_TEST_CHILD").is_some() {
+            let applied = super::enter(1 << 30).expect("the limits are applied");
+            let program = Command::new("/bin/true").spawn();
+            let socket = std::net::TcpStream::connect(("127.0.0.1", 9));
+            // what the child still may do: allocate, make threads and write to its output
+            let thread = std::thread::spawn(|| vec![0u8; 1 << 20].len()).join();
+            println!(
+                "RESULT applied={} program_refused={} socket_refused={} thread_ok={}",
+                applied.contains(&"no-program-no-socket"),
+                program.is_err(),
+                socket.is_err(),
+                thread == Ok(1 << 20)
+            );
+            return;
+        }
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .env("EH3D_JAIL_TEST_CHILD", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains(
+                "RESULT applied=true program_refused=true socket_refused=true thread_ok=true"
+            ),
+            "{text} {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }

@@ -91,6 +91,7 @@ pub(crate) fn read(
             layers: layers.clone(),
             reference: String::new(),
             value: String::new(),
+            net_ties: Vec::new(),
             version: String::new(),
             generator: String::new(),
             quality: Default::default(),

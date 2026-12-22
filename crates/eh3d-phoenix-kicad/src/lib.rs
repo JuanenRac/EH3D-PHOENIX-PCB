@@ -84,6 +84,7 @@ pub mod models3d;
 pub mod pcb;
 pub mod project;
 pub mod relink;
+pub mod relink_text;
 pub mod schematic;
 pub mod set;
 pub mod settings;
@@ -125,6 +126,7 @@ pub use models3d::{
 pub use pcb::{read_pcb, ReadPcb};
 pub use project::{read_project, NetClassLimits, ReadProject};
 pub use relink::{read_masters, relink_board, KicadRelinkItem, KicadRelinked};
+pub use relink_text::{detail_text, RelinkFact};
 pub use schematic::{read_schematic, read_schematic_with_sheets, ReadSchematic};
 pub use set::{read_design, DesignFiles, DesignImport};
 pub use settings::KicadSettings;

@@ -273,6 +273,16 @@ fn run_child(
         // CREATE_NO_WINDOW
         command.creation_flags(0x0800_0000);
     }
+    if request.settings.sandbox_os_limits == 1 && !eh3d_phoenix_jail::supported() {
+        // fail closed: no limit of the system exists here, so nothing is run under the name of a
+        // sandbox unless the person turned the limits off on purpose
+        return Err(Diag::new(
+            SANDBOX_CHILD,
+            "this system has no limits of the operating system for the child; set \
+             sandbox_os_limits = 0 to run with the limits of the evaluator only"
+                .to_string(),
+        ));
+    }
     let mut child = command
         .spawn()
         .map_err(|e| Diag::new(SANDBOX_CHILD, format!("the child cannot be started: {e}")))?;
@@ -282,7 +292,7 @@ fn run_child(
         let memory = request.settings.sandbox_os_memory_bytes as u64;
         match eh3d_phoenix_jail::contain(&child, memory) {
             Ok(jail) => Some(jail),
-            // a system without such limits: the run goes on with the ones of the evaluator
+            // Linux and macOS: the child limits itself (see `enter_with`), nothing to hold here
             Err(eh3d_phoenix_jail::JailError::Unavailable) => None,
             Err(e) => {
                 let _ = child.kill();
@@ -487,6 +497,9 @@ pub(crate) fn run_sandboxed(request: &Request<'_>) -> Result<Finished, Diag> {
                 "sandbox_folder_bytes": s.sandbox_folder_bytes,
                 "sandbox_os_limits": s.sandbox_os_limits,
                 "sandbox_os_memory_bytes": s.sandbox_os_memory_bytes,
+                "sandbox_os_max_file_bytes": s.sandbox_os_max_file_bytes,
+                "sandbox_os_max_open_files": s.sandbox_os_max_open_files,
+                "sandbox_os_cpu_seconds": s.sandbox_os_cpu_seconds,
             },
             "result": result_text,
             "exit_code": exit,

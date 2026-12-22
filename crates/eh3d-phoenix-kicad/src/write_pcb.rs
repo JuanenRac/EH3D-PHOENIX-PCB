@@ -574,6 +574,7 @@ fn footprint_node(
     footprint_id: &Id,
     footprint: &Footprint,
     owner: Option<(&Id, &Component)>,
+    ties: &[Vec<String>],
     report: &mut ExportReport,
 ) -> Sx {
     let settings = ctx.settings;
@@ -654,6 +655,23 @@ fn footprint_node(
             "smd"
         };
         items.push(list("attr", vec![atom(attr)]));
+    }
+    // the groups of pads that a bridge of copper of the footprint joins on purpose; only the
+    // numbers of pads the footprint has are written
+    let groups: Vec<Sx> = ties
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .filter(|n| footprint.pads.values().any(|p| &p.number == *n))
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        })
+        .filter(|numbers| numbers.len() >= 2)
+        .map(|numbers| string(&numbers.join(", ")))
+        .collect();
+    if !groups.is_empty() {
+        items.push(list("net_tie_pad_groups", groups));
     }
     for (pad_id, pad) in &footprint.pads {
         items.push(pad_node(ctx, owner, pad_id, pad, report));
@@ -1260,6 +1278,7 @@ pub fn write_pcb(board: &Board, settings: &WriteSettings) -> Export {
             &component.footprint,
             footprint,
             Some((component_id, component)),
+            board.net_tie_groups(component.footprint),
             &mut report,
         ));
     }
@@ -1348,7 +1367,14 @@ pub fn write_footprints(board: &Board, settings: &WriteSettings) -> Export {
     let mut files: Vec<ExportFile> = Vec::new();
     let mut used: BTreeSet<String> = BTreeSet::new();
     for (footprint_id, footprint) in &board.footprints {
-        let mut node = footprint_node(&ctx, footprint_id, footprint, None, &mut report);
+        let mut node = footprint_node(
+            &ctx,
+            footprint_id,
+            footprint,
+            None,
+            board.net_tie_groups(*footprint_id),
+            &mut report,
+        );
         if let Sx::List(items) = &mut node {
             let extra = vec![
                 list("version", vec![int(settings.pcb_version as i64)]),
@@ -2231,5 +2257,38 @@ mod tests {
             .iter()
             .find(|i| i.category == "keep-out zones");
         assert_eq!(lost.map(|i| i.count), Some(1));
+    }
+
+    #[test]
+    fn the_net_ties_of_a_footprint_are_written_and_read_back() {
+        let mut board = sample_board();
+        // a group with a pad the footprint does not have keeps only what is there, and is then
+        // too small to be written
+        board.net_ties.insert(
+            id(20),
+            vec![vec!["1".into(), "2".into()], vec!["2".into(), "9".into()]],
+        );
+        let text = write_pcb(&board, &WriteSettings::default())
+            .files
+            .remove(0)
+            .text;
+        let tree = parse(&text).unwrap();
+        for footprint in children(&tree, "footprint") {
+            let ties = child(footprint, "net_tie_pad_groups").unwrap();
+            assert_eq!(items(ties).len(), 2);
+            assert_eq!(arg(ties, 0), Some("1, 2"));
+        }
+        let mut ids = crate::sequential_ids().unwrap();
+        let back = crate::read_pcb(text.as_bytes(), &KicadSettings::default(), &mut ids).unwrap();
+        assert_eq!(back.board.net_ties.len(), 1);
+        let (fp, groups) = back.board.net_ties.iter().next().unwrap();
+        assert_eq!(groups, &vec![vec!["1".to_owned(), "2".to_owned()]]);
+        assert!(back.board.is_net_tied(*fp, "2", "1"));
+        // a board without ties writes no such item
+        let plain = write_pcb(&sample_board(), &WriteSettings::default())
+            .files
+            .remove(0)
+            .text;
+        assert!(!plain.contains("net_tie_pad_groups"));
     }
 }

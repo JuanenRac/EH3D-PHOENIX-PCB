@@ -321,6 +321,10 @@ pub fn plan(
         }
         EditOp::DeleteNet { net } => delete_net(board, *net),
         EditOp::SwapPads { a, b } => swap_pads(board, env, *a, *b),
+        EditOp::NetTie { a, b } => crate::net_tie_plan::tie_pair(board, *a, *b),
+        EditOp::SetNetTies { footprint, groups } => {
+            crate::net_tie_plan::set_groups(board, *footprint, groups)
+        }
         EditOp::SetTrackWidth { track, width_nm } => {
             tidy::set_track_width(board, *track, *width_nm)
         }

@@ -695,6 +695,9 @@ pub struct ReadFootprint {
     pub reference: String,
     /// The value the file gives.
     pub value: String,
+    /// The groups of pad numbers that the footprint ties together (`net_tie_pad_groups`), only
+    /// with numbers of pads the footprint has; empty when it has none.
+    pub net_ties: Vec<Vec<String>>,
     /// The version the file declares.
     pub version: String,
     /// The program that wrote the file.
@@ -703,6 +706,26 @@ pub struct ReadFootprint {
     pub quality: QualityReport,
     /// What was found, in order.
     pub diagnostics: Vec<Diagnostic>,
+}
+
+/// The net tie groups of a footprint definition that the built footprint can keep: the numbers
+/// it has, in the groups of at least two, none in two groups.
+pub(crate) fn tie_groups_of(groups: &[Vec<String>], footprint: &Footprint) -> Vec<Vec<String>> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
+    for group in groups {
+        let kept: Vec<String> = group
+            .iter()
+            .filter(|n| footprint.pads.values().any(|p| &p.number == *n))
+            .filter(|n| !seen.contains(&n.as_str()))
+            .cloned()
+            .collect();
+        if kept.len() >= 2 {
+            seen.extend(group.iter().map(String::as_str));
+            out.push(kept);
+        }
+    }
+    out
 }
 
 /// Reads a `.kicad_mod` file. Ids for the new objects come from `new_id`.
@@ -742,12 +765,14 @@ pub fn read_footprint(
     ctx.lose("footprint graphics, texts and 3D models", def.extras);
     let id = ctx.id();
     let (diagnostics, quality) = ctx.finish();
+    let net_ties = tie_groups_of(&def.net_ties, &built.footprint);
     Ok(ReadFootprint {
         id,
         footprint: built.footprint,
         layers: layers.layers,
         reference: def.reference,
         value: def.value,
+        net_ties,
         version,
         generator,
         quality,

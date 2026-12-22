@@ -25,7 +25,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::error::KicadError;
+use crate::error::{KicadError, Language};
+use crate::relink_text::{detail_text, RelinkFact};
 use crate::settings::KicadSettings;
 use crate::sexpr::{parse, Node, Value};
 use crate::write_sexpr::{fixed6, render, Sx};
@@ -39,8 +40,17 @@ pub struct KicadRelinkItem {
     pub name: String,
     /// Whether it was replaced.
     pub replaced: bool,
-    /// Why it was not, or how many pads it has before and after.
+    /// Why it was not, or how many pads it has before and after (English).
     pub detail: String,
+    /// The same detail as facts, to say it in another language with [`Self::detail_in`].
+    pub facts: Vec<RelinkFact>,
+}
+
+impl KicadRelinkItem {
+    /// The detail in the given language.
+    pub fn detail_in(&self, language: Language) -> String {
+        detail_text(&self.facts, language)
+    }
 }
 
 /// What a relink did.
@@ -293,20 +303,18 @@ fn replace(
     old: &Node,
     master: &Node,
     board_version: Option<u64>,
-) -> Result<(Sx, Vec<String>), String> {
+) -> Result<(Sx, Vec<RelinkFact>), RelinkFact> {
     let bottom = old.child("layer").and_then(|l| l.arg_text(0)) == Some("B.Cu");
     if master.child("layer").and_then(|l| l.arg_text(0)) == Some("B.Cu") {
-        return Err("the master is drawn on the bottom side".to_owned());
+        return Err(RelinkFact::MasterOnBottom);
     }
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes: Vec<RelinkFact> = Vec::new();
     if old.head() != master.head() {
-        return Err("the master is written in another format than the board".to_owned());
+        return Err(RelinkFact::OtherFormat);
     }
     if let (Some(master), Some(board)) = (version_of(master), board_version) {
         if master > board {
-            return Err(format!(
-                "the master is of the newer version {master}, the board of {board}"
-            ));
+            return Err(RelinkFact::NewerMaster { master, board });
         }
     }
     // the net of each pad number; a number with two nets cannot be carried over
@@ -323,7 +331,9 @@ fn replace(
         let parts = net_parts(pad);
         if let Some(before) = nets.get(&number) {
             if before.first() != parts.first() {
-                return Err(format!("the pads numbered {number} are on different nets"));
+                return Err(RelinkFact::DifferentNets {
+                    number: number.clone(),
+                });
             }
         } else {
             nets.insert(number, parts);
@@ -336,7 +346,9 @@ fn replace(
         .map(String::as_str)
         .collect();
     if !missing.is_empty() {
-        return Err(format!("the master has no pad {}", missing.join(", ")));
+        return Err(RelinkFact::MissingPads {
+            numbers: missing.join(", "),
+        });
     }
 
     let angle = angle_of(old);
@@ -471,32 +483,33 @@ fn replace(
             lost = before - kept;
         }
         if kept == 0 {
-            notes.push(format!(
-                "the group {name} was left out: none of its members is in the new footprint"
-            ));
+            notes.push(RelinkFact::GroupLeftOut {
+                name: name.to_string(),
+            });
         } else {
             if lost > 0 {
-                notes.push(format!("the group {name} lost {lost} member(s)"));
+                notes.push(RelinkFact::GroupLost {
+                    name: name.to_string(),
+                    lost,
+                });
             }
             items.push(Sx::List(group));
         }
     }
     if bottom {
-        notes.push("mirrored for the bottom side".to_owned());
+        notes.push(RelinkFact::Mirrored);
     }
     if zones > 0 {
-        notes.push(format!("{zones} zone(s) of the footprint kept as drawn"));
+        notes.push(RelinkFact::ZonesKept(zones));
     }
     if master_zones > 0 {
-        notes.push(format!(
-            "{master_zones} zone(s) of the master not copied (their place on the board is not worked out)"
-        ));
+        notes.push(RelinkFact::MasterZonesNotCopied(master_zones));
     }
     if master_groups > 0 {
-        notes.push(format!("{master_groups} group(s) of the master not copied"));
+        notes.push(RelinkFact::MasterGroupsNotCopied(master_groups));
     }
     if model_left {
-        notes.push("the 3D model of the master was not flipped for the bottom side".to_owned());
+        notes.push(RelinkFact::ModelNotFlipped);
     }
     Ok((Sx::List(items), notes))
 }
@@ -549,26 +562,23 @@ pub fn relink_board(
             tree.push(to_sx(node));
             continue;
         };
-        let (replaced, detail, sx) = match replace(node, master, board_version) {
+        let (replaced, facts, sx) = match replace(node, master, board_version) {
             Ok((sx, notes)) => {
-                let mut detail = format!(
-                    "{} pads before, {} after",
-                    node.children("pad").count(),
-                    master.children("pad").count()
-                );
-                for note in notes {
-                    detail.push_str("; ");
-                    detail.push_str(&note);
-                }
-                (true, detail, sx)
+                let mut facts = vec![RelinkFact::PadCounts {
+                    before: node.children("pad").count(),
+                    after: master.children("pad").count(),
+                }];
+                facts.extend(notes);
+                (true, facts, sx)
             }
-            Err(why) => (false, why, to_sx(node)),
+            Err(why) => (false, vec![why], to_sx(node)),
         };
         items.push(KicadRelinkItem {
             reference: reference_of(node),
             name: name.to_owned(),
             replaced,
-            detail,
+            detail: detail_text(&facts, Language::En),
+            facts,
         });
         tree.push(sx);
     }

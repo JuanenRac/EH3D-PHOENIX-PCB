@@ -23,6 +23,7 @@ use eh3d_phoenix_rules::{RuleFile, RuleValues, Severity};
 
 use crate::gerber_import::write_new;
 use crate::kicad::load_settings;
+use crate::kicad_relink_text as text;
 
 pub const KICAD_RELINK_USAGE: &str = "\
 phoenix kicad-relink --library FOLDER|FILE.kicad_mod [--library ...] [--rules FILE] [--out FILE.kicad_pcb] [--settings FILE] [--lang xx] <board.kicad_pcb>
@@ -191,32 +192,32 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
     let before = error_counts(&board, &settings, &rules)?;
     let after = error_counts(done.text.as_bytes(), &settings, &rules)?;
     let total = |m: &BTreeMap<&'static str, usize>| m.values().sum::<usize>();
-    let mut report = format!(
-        "{} footprint(s) replaced, {} refused, {} without a master of the same name\n",
+    let mut report = text::summary(
+        o.language,
         done.replaced(),
         done.refused(),
-        done.without_master
+        done.without_master,
     );
+    report.push('\n');
     let mut notes = String::new();
     for item in &done.items {
         let what = format!("{} {}", item.reference, item.name);
+        let detail = item.detail_in(o.language);
         if item.replaced {
-            report.push_str(&format!("replaced {what}: {}\n", item.detail));
+            report.push_str(&text::replaced_line(o.language, &what, &detail));
+            report.push('\n');
         } else {
             notes.push_str(&line(
                 &KicadError::RelinkRefused {
                     what,
-                    reason: item.detail.clone(),
+                    reason: detail,
                 },
                 o.language,
             ));
         }
     }
-    report.push_str(&format!(
-        "rule errors: {} before, {} after\n",
-        total(&before),
-        total(&after)
-    ));
+    report.push_str(&text::rules_line(o.language, total(&before), total(&after)));
+    report.push('\n');
     let mut worse = false;
     for (code, count) in &after {
         let had = before.get(code).copied().unwrap_or(0);
@@ -224,7 +225,7 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
             worse = true;
             notes.push_str(&line(
                 &KicadError::RelinkWorse {
-                    detail: format!("{code}: {count} after, {had} before"),
+                    detail: text::worse_detail(o.language, code, *count, had),
                 },
                 o.language,
             ));
@@ -236,9 +237,13 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
             inputs.extend(o.libraries.iter().cloned());
             write_new(target, &done.text, &inputs)
                 .map_err(|e| format!("{}: {}", e.code, e.detail))?;
-            report.push_str(&format!("written: {target}\n"));
+            report.push_str(&text::written_line(o.language, target));
+            report.push('\n');
         }
-        Some(_) => report.push_str("nothing was written\n"),
+        Some(_) => {
+            report.push_str(&text::nothing_written(o.language));
+            report.push('\n');
+        }
         None => {}
     }
     let _ = out.write_all(report.as_bytes());

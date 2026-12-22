@@ -161,6 +161,7 @@ mod tests {
             angle_udeg,
             roundness: 0,
             plated: true,
+            tie: None,
         }
     }
 
