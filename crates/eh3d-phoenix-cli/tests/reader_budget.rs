@@ -128,6 +128,37 @@ fn the_ipc2581_reader_stops_at_its_limits_without_a_panic() {
     assert!(timed(|| read_bytes(bytes, &few)).is_err());
 }
 
+/// Many stack-ups over many layers, and many references to many specifications: a reader that
+/// walks all the layers for each stack-up, or all the specifications for each reference, takes
+/// far longer than the time limit on this file of a few megabytes.
+#[test]
+fn the_ipc2581_reader_is_linear_in_layers_stackups_and_specifications() {
+    const MANY: usize = 50_000;
+    const STACKUPS: usize = 5_000;
+    let mut text =
+        String::from("<IPC-2581 revision=\"C\"><Ecad name=\"b\"><CadHeader units=\"MICRON\">");
+    for n in 0..MANY {
+        text.push_str(&format!("<Spec name=\"s{n}\"/>"));
+    }
+    text.push_str("</CadHeader><CadData>");
+    for n in 0..MANY {
+        text.push_str(&format!("<Layer name=\"l{n}\"/>"));
+    }
+    for _ in 0..STACKUPS {
+        text.push_str(
+            "<Stackup><StackupGroup name=\"g\"><StackupLayer layerOrGroupRef=\"g\"><SpecRef id=\"s0\"/></StackupLayer></StackupGroup></Stackup>",
+        );
+    }
+    text.push_str("<Stackup><StackupLayer layerOrGroupRef=\"l0\">");
+    for _ in 0..MANY {
+        text.push_str(&format!("<SpecRef id=\"s{}\"/>", MANY - 1));
+    }
+    text.push_str("</StackupLayer></Stackup></CadData></Ecad></IPC-2581>");
+    let doc = timed(|| read_bytes(text.as_bytes(), &ReadOptions::default())).unwrap();
+    assert_eq!(doc.stackups.len(), STACKUPS + 1);
+    assert!(doc.stackups[STACKUPS].layers[0].spec.is_some());
+}
+
 fn header(path: &str, size: usize) -> [u8; 512] {
     let mut h = [0u8; 512];
     h[..path.len()].copy_from_slice(path.as_bytes());

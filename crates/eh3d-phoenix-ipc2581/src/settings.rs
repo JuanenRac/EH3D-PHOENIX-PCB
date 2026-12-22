@@ -62,6 +62,11 @@ pub struct Ipc2581Settings {
     /// The most items (holes, parts, nets, pads, tracks, regions) the reader keeps counting
     /// before it refuses the file.
     pub read_max_items: usize,
+    /// The most memory, in estimated bytes, of what the reader keeps of a file together with the
+    /// tree of the element it is reading (1 GiB unless changed).
+    pub read_max_memory_bytes: usize,
+    /// The most time one reading of a file may take, in seconds (120 unless changed).
+    pub read_max_seconds: usize,
     /// Keep the geometry of the tracks, arcs, polylines and regions (the counts are always kept).
     pub read_keep_geometry: bool,
     /// The most attributes the reader accepts on one element.
@@ -128,6 +133,8 @@ impl Default for Ipc2581Settings {
             read_max_depth: 64,
             read_max_elements: 10_000_000,
             read_max_items: 20_000_000,
+            read_max_memory_bytes: 1024 * 1024 * 1024,
+            read_max_seconds: 120,
             read_keep_geometry: true,
             read_max_attrs: 256,
             read_max_findings: 200,
@@ -206,6 +213,10 @@ impl Ipc2581Settings {
                 "read_max_depth" => s.read_max_depth = value.parse().map_err(|_| bad())?,
                 "read_max_elements" => s.read_max_elements = value.parse().map_err(|_| bad())?,
                 "read_max_items" => s.read_max_items = value.parse().map_err(|_| bad())?,
+                "read_max_memory_bytes" => {
+                    s.read_max_memory_bytes = value.parse().map_err(|_| bad())?
+                }
+                "read_max_seconds" => s.read_max_seconds = value.parse().map_err(|_| bad())?,
                 "read_keep_geometry" => s.read_keep_geometry = parse_bool(value).ok_or_else(bad)?,
                 "read_max_attrs" => s.read_max_attrs = value.parse().map_err(|_| bad())?,
                 "read_max_findings" => s.read_max_findings = value.parse().map_err(|_| bad())?,
@@ -280,7 +291,14 @@ impl Ipc2581Settings {
                 "max_items must be between 1 and 100000000",
             ));
         }
-        let ranges: [(&str, usize, usize, usize); 17] = [
+        let ranges: [(&str, usize, usize, usize); 19] = [
+            (
+                "read_max_memory_bytes",
+                self.read_max_memory_bytes,
+                1,
+                4_000_000_000,
+            ),
+            ("read_max_seconds", self.read_max_seconds, 1, 86_400),
             ("read_max_bytes", self.read_max_bytes, 1, 2_000_000_000),
             ("read_max_depth", self.read_max_depth, 4, 1000),
             (

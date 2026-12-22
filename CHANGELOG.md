@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed (reading large or hostile IPC-2581 files)
+
+- **The reading of an IPC-2581 file takes a time that grows with its size:** a file with many stack-ups over many layers, many references to many specifications or many padstacks of the older form took a time that grew with the square of its size and could run for hours. Layers, specifications, stack-ups and layer features now count as items.
+- **Limits of memory and of time:** `read_max_memory_bytes` (an estimate of what is kept and of the element being read, 1 GiB) and `read_max_seconds` (120) in `config/ipc2581.cfg`; a file over one is refused with `PHOENIX-IPC2581-011`.
+
 ### Added
 
 - **The memory that libraries take has a limit:** reading one EAGLE library (XML or binary) is limited to `xml_max_memory_mb` of `config/libedit.cfg`, and the index of `phoenix libindex` to `max_index_mb` of `config/import_bulk.cfg`, both 256 MiB by default. A library over its limit is refused with a message that names the setting; an index over it keeps what fits and lists the rest as skipped (`PHOENIX-LIBIDX-025`). A large collection needs a higher `max_index_mb`, given with `--config`.

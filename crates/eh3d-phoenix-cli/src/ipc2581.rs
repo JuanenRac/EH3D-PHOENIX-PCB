@@ -52,7 +52,8 @@ phoenix ipc2581 --read FILE [--to-board FILE] [--config FILE] [--html FILE]
                 material, dielectric constant and loss tangent of each layer, the holes, the
                 parts, the nets and the copper, and what the reader left out; the limits of the
                 file are in the settings (read_max_bytes, read_max_depth, read_max_elements,
-                read_max_items, read_keep_geometry)
+                read_max_items, read_max_memory_bytes, read_max_seconds,
+                read_keep_geometry)
   --html FILE   with --read: write the stack-up as a page of HTML in the language of --lang
   --stackup-out FILE
                 with --read: write the stack-up and its materials as a job file for

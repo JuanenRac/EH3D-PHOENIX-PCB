@@ -27,13 +27,15 @@
 //! placed, and an arc that is mirrored runs the other way round; the number of such groups is
 //! counted for every layer.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::mem::size_of;
+use std::time::{Duration, Instant};
 
 use crate::codes::{
     Finding, Ipc2581Error, Severity, READ_LIMIT, READ_NOT_IPC2581, READ_NOT_XML, READ_SKIPPED,
     READ_VALUE_INVALID,
 };
-use crate::pull::{Event, Node, Pull, PullError, PullLimits, Tag};
+use crate::pull::{Event, Node, Pull, PullError, PullLimits, Tag, MEMORY_LIMIT};
 use crate::read_model::{
     DictionaryInfo, Hole, IpcArc, IpcBom, IpcBomItem, IpcComponent, IpcDoc, IpcLayer, IpcLine,
     IpcNet, IpcOutline, IpcPackage, IpcPad, IpcPadDef, IpcPadstack, IpcPhyNet, IpcPin, IpcPolyline,
@@ -41,7 +43,7 @@ use crate::read_model::{
     StackLayer,
 };
 use crate::settings::Ipc2581Settings;
-use crate::shapes::{is_primitive, primitive, shape_of};
+use crate::shapes::{is_primitive, primitive, shape_of, PrimShape, ShapeRef};
 use crate::units::{to_f64, to_nm, Unit};
 use crate::xform::Xf;
 
@@ -56,6 +58,10 @@ pub struct ReadOptions {
     pub max_elements: usize,
     /// Most items (holes, parts, nets, pads, tracks, regions, lines of the bill).
     pub max_items: usize,
+    /// Most memory, in estimated bytes, of what is kept and of the tree of the element being read.
+    pub max_memory_bytes: usize,
+    /// Most time one reading may take.
+    pub max_time: Duration,
     /// Keep the geometry of tracks, arcs, polylines and regions.
     pub keep_geometry: bool,
     /// Most attributes on one element.
@@ -77,6 +83,8 @@ impl From<&Ipc2581Settings> for ReadOptions {
             max_depth: s.read_max_depth,
             max_elements: s.read_max_elements,
             max_items: s.read_max_items,
+            max_memory_bytes: s.read_max_memory_bytes,
+            max_time: Duration::from_secs(s.read_max_seconds as u64),
             keep_geometry: s.read_keep_geometry,
             max_attrs: s.read_max_attrs,
             max_findings: s.read_max_findings,
@@ -101,6 +109,19 @@ fn clean(text: &str) -> String {
         .take(80)
         .map(|c| if c.is_control() { '?' } else { c })
         .collect()
+}
+
+/// The estimated memory of an item of type `T` with `text` bytes of names.
+fn cost<T>(text: usize) -> usize {
+    size_of::<T>().saturating_add(text)
+}
+
+/// The bytes of the name a shape holds.
+fn shape_text(shape: Option<&ShapeRef>) -> usize {
+    match shape {
+        Some(ShapeRef::Named(s) | ShapeRef::Inline(PrimShape::Other(s))) => s.len(),
+        _ => 0,
+    }
 }
 
 /// Reads a file given as bytes: a UTF-8 byte order mark is dropped, and bytes that are not UTF-8
@@ -141,6 +162,10 @@ pub fn read_str(text: &str, options: &ReadOptions) -> Result<IpcDoc, Ipc2581Erro
         step: None,
         content: 0,
         items: 0,
+        kept_bytes: 0,
+        started: Instant::now(),
+        layer_names: HashSet::new(),
+        unnamed_content: None,
         pending_specs: Vec::new(),
     };
     reader.run(text)?;
@@ -158,6 +183,13 @@ struct Reader {
     step: Option<IpcStep>,
     content: usize,
     items: usize,
+    /// The estimated memory of what has been kept.
+    kept_bytes: usize,
+    started: Instant,
+    /// The names of the layers read so far.
+    layer_names: HashSet<String>,
+    /// The first content of the current step that is on no layer.
+    unnamed_content: Option<usize>,
     pending_specs: Vec<(usize, usize, String)>,
 }
 
@@ -204,7 +236,10 @@ impl Reader {
                         }
                     }
                 }
-                Some(Event::Start(tag)) => self.start(&mut pull, &mut path, tag)?,
+                Some(Event::Start(tag)) => {
+                    self.on_time()?;
+                    self.start(&mut pull, &mut path, tag)?;
+                }
             }
         }
         Ok(())
@@ -215,7 +250,33 @@ impl Reader {
         if self.items > self.options.max_items {
             return Err(limit_error("the file holds more items than the limit"));
         }
+        self.on_time()
+    }
+
+    fn on_time(&self) -> Result<(), Ipc2581Error> {
+        if self.started.elapsed() >= self.options.max_time {
+            return Err(limit_error("the reading took longer than the time limit"));
+        }
         Ok(())
+    }
+
+    /// Counts `bytes` of memory that are kept until the end of the reading.
+    fn keep(&mut self, bytes: usize) -> Result<(), Ipc2581Error> {
+        self.kept_bytes = self.kept_bytes.saturating_add(bytes);
+        if self.kept_bytes > self.options.max_memory_bytes {
+            return Err(limit_error(MEMORY_LIMIT));
+        }
+        Ok(())
+    }
+
+    /// The tree of the element that `tag` opened, within the memory that is left.
+    fn tree<'a>(&self, pull: &mut Pull<'a>, tag: Tag<'a>) -> Result<Node<'a>, Ipc2581Error> {
+        let left = self
+            .options
+            .max_memory_bytes
+            .saturating_sub(self.kept_bytes);
+        pull.set_tree_budget(left);
+        pull.subtree(tag).map_err(map_pull)
     }
 
     fn bad(&mut self, key: &str) {
@@ -224,7 +285,12 @@ impl Reader {
 
     fn skip_named(&mut self, name: &str, count: usize) {
         if !QUIET.contains(&name) {
-            *self.doc.skipped.entry(clean(name)).or_insert(0) += count;
+            let name = clean(name);
+            // a new name is kept until the end: it takes memory from what is left
+            if !self.doc.skipped.contains_key(&name) {
+                self.kept_bytes = self.kept_bytes.saturating_add(cost::<Finding>(name.len()));
+            }
+            *self.doc.skipped.entry(name).or_insert(0) += count;
         }
     }
 
@@ -277,7 +343,7 @@ impl Reader {
                 pull.skip_subtree().map_err(map_pull)?;
             }
             (Some("IPC-2581"), "Bom") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_bom(&node)?;
             }
             (Some("Content"), "FunctionMode") => {
@@ -287,11 +353,11 @@ impl Reader {
                 pull.skip_subtree().map_err(map_pull)?;
             }
             (Some("Content"), "DictionaryLineDesc") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
-                self.read_line_dictionary(&node);
+                let node = self.tree(pull, tag)?;
+                self.read_line_dictionary(&node)?;
             }
             (Some("Content"), "DictionaryStandard") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_shape_dictionary(&node)?;
             }
             (Some("Content"), n) if n.starts_with("Dictionary") => {
@@ -315,21 +381,24 @@ impl Reader {
                 path.push(name);
             }
             (Some("CadHeader"), "Spec") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
-                self.read_spec(&node);
+                let node = self.tree(pull, tag)?;
+                self.read_spec(&node)?;
             }
             (Some("Ecad"), "CadData") | (Some("CadData"), "LayerDesc" | "StepList") => {
                 path.push(name);
             }
             (Some("CadData" | "LayerDesc"), "Layer") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
-                self.read_layer(&node);
+                let node = self.tree(pull, tag)?;
+                self.read_layer(&node)?;
             }
             (Some("CadData" | "LayerDesc"), "Stackup") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
-                self.read_stackup(&node);
+                let node = self.tree(pull, tag)?;
+                self.read_stackup(&node)?;
             }
             (Some("CadData" | "StepList"), "Step") => {
+                self.tick()?;
+                self.keep(cost::<IpcStep>(0))?;
+                self.unnamed_content = None;
                 self.step = Some(IpcStep {
                     name: clean(tag.attr("name").unwrap_or("")),
                     ..IpcStep::default()
@@ -338,47 +407,48 @@ impl Reader {
                 path.push(name);
             }
             (Some("Step"), "Datum") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 let datum = self.coord(&node, "x", "y", "Datum@x,y");
                 if let Some(step) = self.step.as_mut() {
                     step.datum_nm = datum;
                 }
             }
             (Some("Step"), "Profile") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
-                let outline = self.read_outline(&node);
+                let node = self.tree(pull, tag)?;
+                let outline = self.read_outline(&node)?;
                 if let Some(step) = self.step.as_mut() {
                     step.profile = outline;
                 }
             }
             (Some("Step"), "PadStackDef") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_padstack_def(&node)?;
             }
             (Some("Step"), "PadStack") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_padstack_old(&node)?;
             }
             (Some("Step"), "Package") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_package(&node)?;
             }
             (Some("Step"), "Component") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_component(&node)?;
             }
             (Some("Step"), "LogicalNet") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_net(&node)?;
             }
             (Some("Step"), "PhyNetGroup") => path.push(name),
             (Some("PhyNetGroup"), "PhyNet") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.tick()?;
                 let net = IpcPhyNet {
                     name: clean(node.attr("name").unwrap_or("")),
                     points: node.children_named("PhyNetPoint").count(),
                 };
+                self.keep(cost::<IpcPhyNet>(net.name.len()))?;
                 if let Some(step) = self.step.as_mut() {
                     step.phy_nets.push(net);
                 }
@@ -390,6 +460,7 @@ impl Reader {
                 }
             }
             (Some("Step"), "LayerFeature") => {
+                self.tick()?;
                 let layer = match tag.attr("layerRef") {
                     Some(l) => clean(l),
                     None => {
@@ -397,17 +468,22 @@ impl Reader {
                         String::new()
                     }
                 };
+                self.keep(cost::<LayerContent>(layer.len()))?;
                 if let Some(step) = self.step.as_mut() {
+                    let unnamed = layer.is_empty();
                     step.contents.push(LayerContent {
                         layer,
                         ..LayerContent::default()
                     });
                     self.content = step.contents.len() - 1;
+                    if unnamed {
+                        self.unnamed_content.get_or_insert(self.content);
+                    }
                 }
                 path.push(name);
             }
             (Some("LayerFeature"), "Set") => {
-                let node = pull.subtree(tag).map_err(map_pull)?;
+                let node = self.tree(pull, tag)?;
                 self.read_set(&node)?;
             }
             _ => {
@@ -418,7 +494,7 @@ impl Reader {
         Ok(())
     }
 
-    fn read_line_dictionary(&mut self, node: &Node<'_>) {
+    fn read_line_dictionary(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
         let unit = node
             .attr("units")
             .and_then(Unit::parse)
@@ -436,6 +512,7 @@ impl Reader {
                 .and_then(|w| to_nm(w, unit));
             match width {
                 Some(w) => {
+                    self.keep(cost::<(String, i64)>(id.len()))?;
                     self.line_widths.insert(id, w);
                 }
                 None => self.bad("EntryLineDesc@lineWidth"),
@@ -446,6 +523,7 @@ impl Reader {
             unit: Some(unit),
             elements: entries,
         });
+        Ok(())
     }
 
     fn read_shape_dictionary(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
@@ -461,7 +539,9 @@ impl Reader {
                 self.bad("EntryStandard");
                 continue;
             };
-            self.doc.shapes.insert(clean(id), primitive(shape, unit));
+            let (id, shape) = (clean(id), primitive(shape, unit));
+            self.keep(cost::<(String, PrimShape)>(id.len()))?;
+            self.doc.shapes.insert(id, shape);
         }
         self.doc.dictionaries.push(DictionaryInfo {
             name: "DictionaryStandard".to_owned(),
@@ -496,9 +576,9 @@ impl Reader {
             .unwrap_or((0, 0))
     }
 
-    fn read_pad(&mut self, node: &Node<'_>, net: &str, usage: &str) {
+    fn read_pad(&mut self, node: &Node<'_>, net: &str, usage: &str) -> Result<(), Ipc2581Error> {
         if !self.options.keep_geometry {
-            return;
+            return Ok(());
         }
         // a pad without a place cannot be put anywhere: it is counted and left out
         let at = node
@@ -506,7 +586,7 @@ impl Reader {
             .and_then(|l| self.coord(l, "x", "y", "Pad@Location"));
         let Some(at_nm) = at else {
             self.bad("Pad@Location");
-            return;
+            return Ok(());
         };
         let (rotation_deg, mirror) = self.turn_of(node);
         let item = IpcPad {
@@ -524,15 +604,20 @@ impl Reader {
             }),
             usage: usage.to_owned(),
         };
+        let pin = item.pin.as_ref().map_or(0, |(a, b)| a.len() + b.len());
+        let text = net.len() + usage.len() + item.padstack.len() + pin;
+        self.keep(cost::<IpcPad>(text + shape_text(item.shape.as_ref())))?;
         self.content_mut(|c| c.pad_items.push(item));
+        Ok(())
     }
 
-    fn read_spec(&mut self, node: &Node<'_>) {
+    fn read_spec(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        self.tick()?;
         let name = match node.attr("name") {
             Some(n) => clean(n),
             None => {
                 self.bad("Spec@name");
-                return;
+                return Ok(());
             }
         };
         let mut spec = IpcSpec {
@@ -580,18 +665,22 @@ impl Reader {
                 _ => {}
             }
         }
+        let text = spec.name.len() + spec.material.as_ref().map_or(0, String::len);
+        self.keep(cost::<IpcSpec>(text))?;
         self.doc.specs.push(spec);
+        Ok(())
     }
 
-    fn read_layer(&mut self, node: &Node<'_>) {
+    fn read_layer(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        self.tick()?;
         let Some(name) = node.attr("name") else {
             self.bad("Layer@name");
-            return;
+            return Ok(());
         };
         let span = node
             .child("Span")
             .and_then(|s| Some((clean(s.attr("fromLayer")?), clean(s.attr("toLayer")?))));
-        self.doc.layers.push(IpcLayer {
+        let layer = IpcLayer {
             name: clean(name),
             function: LayerFunction::parse(node.attr("layerFunction").unwrap_or("")),
             side: Side::parse(node.attr("side").unwrap_or("")),
@@ -603,10 +692,22 @@ impl Reader {
                 .children_named("SpecRef")
                 .filter_map(|s| s.attr("id").map(clean))
                 .collect(),
-        });
+        };
+        let refs: usize = layer
+            .spec_refs
+            .iter()
+            .map(|r| cost::<String>(r.len()))
+            .sum();
+        // the name is held twice: by the layer and by the set of names
+        let names = 2 * cost::<String>(layer.name.len());
+        self.keep(cost::<IpcLayer>(names + refs))?;
+        self.layer_names.insert(layer.name.clone());
+        self.doc.layers.push(layer);
+        Ok(())
     }
 
-    fn read_stackup(&mut self, node: &Node<'_>) {
+    fn read_stackup(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        self.tick()?;
         let overall = self.len(node.attr("overallThickness"), "Stackup@overallThickness");
         let tol_plus = self.len(node.attr("tolPlus"), "Stackup@tolPlus");
         let tol_minus = self.len(node.attr("tolMinus"), "Stackup@tolMinus");
@@ -620,16 +721,19 @@ impl Reader {
         };
         let stack_index = self.doc.stackups.len();
         let mut groups: BTreeSet<String> = BTreeSet::new();
-        self.collect_stack(node, "", &mut stackup.layers, &mut groups, stack_index);
+        // the pending references of this stack-up are the ones added from here on
+        let first_pending = self.pending_specs.len();
+        self.collect_stack(node, "", &mut stackup.layers, &mut groups, stack_index)?;
+        let text = stackup.name.len() + stackup.where_measured.len();
+        self.keep(cost::<IpcStackup>(text))?;
         // a layer that names a group is the group itself, not a layer of the board
-        let layer_names: BTreeSet<&str> = self.doc.layers.iter().map(|l| l.name.as_str()).collect();
         let before = stackup.layers.len();
         let dropped: BTreeSet<usize> = stackup
             .layers
             .iter()
             .enumerate()
             .filter(|(_, l)| {
-                groups.contains(&l.layer_ref) && !layer_names.contains(l.layer_ref.as_str())
+                groups.contains(&l.layer_ref) && !self.layer_names.contains(&l.layer_ref)
             })
             .map(|(i, _)| i)
             .collect();
@@ -641,25 +745,21 @@ impl Reader {
                 keep
             });
             // the pending references point at positions; renumber the ones of this stack-up
-            let mut new_position: BTreeMap<usize, usize> = BTreeMap::new();
+            let mut new_position: Vec<Option<usize>> = Vec::with_capacity(before);
             let mut next = 0usize;
             for old in 0..before {
-                if !dropped.contains(&old) {
-                    new_position.insert(old, next);
-                    next += 1;
+                let keep = !dropped.contains(&old);
+                new_position.push(keep.then_some(next));
+                next += usize::from(keep);
+            }
+            for (s, l, id) in self.pending_specs.split_off(first_pending) {
+                if let Some(Some(p)) = new_position.get(l) {
+                    self.pending_specs.push((s, *p, id));
                 }
             }
-            let mut kept = Vec::new();
-            for (s, l, id) in self.pending_specs.drain(..) {
-                if s != stack_index {
-                    kept.push((s, l, id));
-                } else if let Some(p) = new_position.get(&l) {
-                    kept.push((s, *p, id));
-                }
-            }
-            self.pending_specs = kept;
         }
         self.doc.stackups.push(stackup);
+        Ok(())
     }
 
     fn collect_stack(
@@ -669,15 +769,18 @@ impl Reader {
         out: &mut Vec<StackLayer>,
         groups: &mut BTreeSet<String>,
         stack_index: usize,
-    ) {
+    ) -> Result<(), Ipc2581Error> {
         for child in &node.children {
             match child.name() {
                 "StackupGroup" => {
+                    self.tick()?;
                     let name = clean(child.attr("name").unwrap_or(""));
+                    self.keep(cost::<String>(name.len()))?;
                     groups.insert(name.clone());
-                    self.collect_stack(child, &name, out, groups, stack_index);
+                    self.collect_stack(child, &name, out, groups, stack_index)?;
                 }
                 "StackupLayer" => {
+                    self.tick()?;
                     let layer_ref = clean(child.attr("layerOrGroupRef").unwrap_or(""));
                     let thickness_nm = self.len(child.attr("thickness"), "StackupLayer@thickness");
                     let tol_plus_nm = self.len(child.attr("tolPlus"), "StackupLayer@tolPlus");
@@ -686,9 +789,14 @@ impl Reader {
                     let position = out.len();
                     for spec_ref in child.children_named("SpecRef") {
                         if let Some(id) = spec_ref.attr("id") {
-                            self.pending_specs.push((stack_index, position, clean(id)));
+                            self.tick()?;
+                            let id = clean(id);
+                            self.keep(cost::<(usize, usize, String)>(id.len()))?;
+                            self.pending_specs.push((stack_index, position, id));
                         }
                     }
+                    // a specification copies its material into the layer: 320 bytes at most
+                    self.keep(cost::<StackLayer>(layer_ref.len() + group.len() + 320))?;
                     out.push(StackLayer {
                         layer_ref,
                         thickness_nm,
@@ -703,9 +811,10 @@ impl Reader {
                 _ => {}
             }
         }
+        Ok(())
     }
 
-    fn poly_points(&mut self, poly: &Node<'_>, xf: Xf) -> Vec<PolyPoint> {
+    fn poly_points(&mut self, poly: &Node<'_>, xf: Xf) -> Result<Vec<PolyPoint>, Ipc2581Error> {
         let mut points = Vec::new();
         for step in &poly.children {
             let curve = match step.name() {
@@ -734,17 +843,22 @@ impl Reader {
                 clockwise,
             });
         }
-        points
+        self.keep(cost::<Vec<PolyPoint>>(
+            points.len() * size_of::<PolyPoint>(),
+        ))?;
+        Ok(points)
     }
 
-    fn read_outline(&mut self, node: &Node<'_>) -> Option<IpcOutline> {
-        let polygon = node.child("Polygon")?;
-        let outer = self.poly_points(polygon, Xf::at(0, 0));
+    fn read_outline(&mut self, node: &Node<'_>) -> Result<Option<IpcOutline>, Ipc2581Error> {
+        let Some(polygon) = node.child("Polygon") else {
+            return Ok(None);
+        };
+        let outer = self.poly_points(polygon, Xf::at(0, 0))?;
         let mut cutouts = Vec::new();
         for cut in node.children_named("Cutout") {
-            cutouts.push(self.poly_points(cut, Xf::at(0, 0)));
+            cutouts.push(self.poly_points(cut, Xf::at(0, 0))?);
         }
-        Some(IpcOutline { outer, cutouts })
+        Ok(Some(IpcOutline { outer, cutouts }))
     }
 
     fn hole_of(&mut self, node: &Node<'_>, layer: &str, offset: (i64, i64)) -> Option<Hole> {
@@ -778,11 +892,14 @@ impl Reader {
             pads: Vec::new(),
             defs: Vec::new(),
         };
+        self.tick()?;
+        self.keep(cost::<IpcPadstack>(def.name.len()))?;
         for child in &node.children {
             match child.name() {
                 "PadstackHoleDef" => {
                     self.tick()?;
                     if let Some(h) = self.hole_of(child, "", (0, 0)) {
+                        self.keep(cost::<Hole>(h.name.len()))?;
                         def.holes.push(h);
                     }
                 }
@@ -792,11 +909,15 @@ impl Reader {
                     let usage = clean(child.attr("padUse").unwrap_or(""));
                     def.pads.push((layer.clone(), usage.clone()));
                     let offset_nm = self.location_of(child, "PadstackPadDef@Location");
+                    let shape = shape_of(child, self.units);
+                    // the layer and the use are held twice
+                    let text = 2 * (layer.len() + usage.len()) + shape_text(shape.as_ref());
+                    self.keep(cost::<IpcPadDef>(text))?;
                     def.defs.push(IpcPadDef {
                         layer,
                         usage,
                         offset_nm,
-                        shape: shape_of(child, self.units),
+                        shape,
                     });
                 }
                 _ => {}
@@ -823,18 +944,19 @@ impl Reader {
         for child in node.children_named("LayerHole") {
             self.tick()?;
             if let Some(h) = self.hole_of(child, "", (0, 0)) {
+                self.keep(cost::<Hole>(h.name.len()))?;
                 holes.push(h);
             }
         }
+        if self.step.is_some() && self.unnamed_content.is_none() {
+            self.keep(cost::<LayerContent>(0))?;
+        }
         if let Some(step) = self.step.as_mut() {
             step.holes.append(&mut holes);
-            let at = match step.contents.iter().position(|c| c.layer.is_empty()) {
-                Some(at) => at,
-                None => {
-                    step.contents.push(LayerContent::default());
-                    step.contents.len() - 1
-                }
-            };
+            let at = *self.unnamed_content.get_or_insert_with(|| {
+                step.contents.push(LayerContent::default());
+                step.contents.len() - 1
+            });
             step.contents[at].pads = step.contents[at].pads.saturating_add(pads);
         }
         for _ in 0..pads {
@@ -844,16 +966,20 @@ impl Reader {
     }
 
     fn read_package(&mut self, node: &Node<'_>) -> Result<(), Ipc2581Error> {
+        self.tick()?;
         let mut pin_items = Vec::new();
         for pin in node.children_named("Pin") {
             self.tick()?;
             let at_nm = self.location_of(pin, "Pin@Location");
             let (rotation_deg, _) = self.turn_of(pin);
+            let number = clean(pin.attr("number").unwrap_or(""));
+            let shape = shape_of(pin, self.units);
+            self.keep(cost::<IpcPin>(number.len() + shape_text(shape.as_ref())))?;
             pin_items.push(IpcPin {
-                number: clean(pin.attr("number").unwrap_or("")),
+                number,
                 at_nm,
                 rotation_deg,
-                shape: shape_of(pin, self.units),
+                shape,
                 through: pin
                     .attr("type")
                     .is_some_and(|t| t.trim().eq_ignore_ascii_case("THRU")),
@@ -867,6 +993,7 @@ impl Reader {
             pins: pin_items.len(),
             pin_items,
         };
+        self.keep(cost::<IpcPackage>(package.name.len() + package.kind.len()))?;
         if let Some(step) = self.step.as_mut() {
             step.packages.push(package);
         }
@@ -891,6 +1018,9 @@ impl Reader {
             rotation_deg,
             mirror,
         };
+        let text = component.ref_des.len() + component.package.len() + component.part.len();
+        let more = component.layer.len() + component.mount.len();
+        self.keep(cost::<IpcComponent>(text + more))?;
         if let Some(step) = self.step.as_mut() {
             step.components.push(component);
         }
@@ -906,13 +1036,16 @@ impl Reader {
         {
             let component = pin.attr("componentRef").unwrap_or("");
             let number = pin.attr("pin").unwrap_or("");
-            pins.push((clean(component), clean(number)));
+            let pair = (clean(component), clean(number));
+            self.keep(cost::<(String, String)>(pair.0.len() + pair.1.len()))?;
+            pins.push(pair);
         }
         let net = IpcNet {
             name: clean(node.attr("name").unwrap_or("")),
             class: clean(node.attr("netClass").unwrap_or("")),
             pins,
         };
+        self.keep(cost::<IpcNet>(net.name.len() + net.class.len()))?;
         if let Some(step) = self.step.as_mut() {
             step.nets.push(net);
         }
@@ -938,7 +1071,7 @@ impl Reader {
             };
             let quantity = number(self, "BomItem@quantity", item.attr("quantity"));
             let pin_count = number(self, "BomItem@pinCount", item.attr("pinCount"));
-            bom.items.push(IpcBomItem {
+            let line = IpcBomItem {
                 part: clean(item.attr("OEMDesignNumberRef").unwrap_or("")),
                 quantity,
                 pin_count,
@@ -947,8 +1080,13 @@ impl Reader {
                     .children_named("RefDes")
                     .map(|r| clean(r.attr("name").unwrap_or("")))
                     .collect(),
-            });
+            };
+            let refs: usize = line.ref_des.iter().map(|r| cost::<String>(r.len())).sum();
+            let text = line.part.len() + line.category.len() + refs;
+            self.keep(cost::<IpcBomItem>(text))?;
+            bom.items.push(line);
         }
+        self.keep(cost::<IpcBom>(bom.name.len()))?;
         self.doc.boms.push(bom);
         Ok(())
     }
@@ -990,11 +1128,12 @@ impl Reader {
                 "Pad" => {
                     self.tick()?;
                     self.content_mut(|c| c.pads += 1);
-                    self.read_pad(child, &net, &usage);
+                    self.read_pad(child, &net, &usage)?;
                 }
                 "Hole" => {
                     self.tick()?;
                     if let Some(h) = self.hole_of(child, &layer, (0, 0)) {
+                        self.keep(cost::<Hole>(h.name.len() + h.layer.len()))?;
                         if let Some(step) = self.step.as_mut() {
                             step.holes.push(h);
                         }
@@ -1102,6 +1241,7 @@ impl Reader {
                             to_nm: xf.apply(t),
                             width_nm: width,
                         };
+                        self.keep(cost::<IpcLine>(net.len()))?;
                         self.content_mut(|c| c.line_items.push(item));
                     }
                 }
@@ -1125,6 +1265,7 @@ impl Reader {
                             clockwise,
                             width_nm: width,
                         };
+                        self.keep(cost::<IpcArc>(net.len()))?;
                         self.content_mut(|c| c.arc_items.push(item));
                     }
                 }
@@ -1133,7 +1274,8 @@ impl Reader {
                     let width = self.width_of(child);
                     self.content_mut(|c| c.polylines += 1);
                     if keep {
-                        let points = self.poly_points(child, xf);
+                        let points = self.poly_points(child, xf)?;
+                        self.keep(cost::<IpcPolyline>(net.len()))?;
                         let item = IpcPolyline {
                             net: net.to_owned(),
                             width_nm: width,
@@ -1146,14 +1288,15 @@ impl Reader {
                     self.tick()?;
                     self.content_mut(|c| c.regions += 1);
                     if keep {
-                        let outer = child
-                            .child("Polygon")
-                            .map(|p| self.poly_points(p, xf))
-                            .unwrap_or_default();
+                        let outer = match child.child("Polygon") {
+                            Some(p) => self.poly_points(p, xf)?,
+                            None => Vec::new(),
+                        };
                         let mut cutouts = Vec::new();
                         for cut in child.children_named("Cutout") {
-                            cutouts.push(self.poly_points(cut, xf));
+                            cutouts.push(self.poly_points(cut, xf)?);
                         }
+                        self.keep(cost::<IpcRegion>(net.len()))?;
                         let item = IpcRegion {
                             net: net.to_owned(),
                             outer,
@@ -1172,8 +1315,16 @@ impl Reader {
     fn finish(mut self) -> IpcDoc {
         // the specifications the layers of the stack-up refer to
         let pending = std::mem::take(&mut self.pending_specs);
+        // the first specification of each name, so that a reference is found in one step
+        let mut by_name: HashMap<&str, usize> = HashMap::with_capacity(self.doc.specs.len());
+        for (index, spec) in self.doc.specs.iter().enumerate() {
+            by_name.entry(spec.name.as_str()).or_insert(index);
+        }
         for (s, l, id) in pending {
-            let spec = self.doc.specs.iter().find(|p| p.name == id).cloned();
+            let spec = by_name
+                .get(id.as_str())
+                .and_then(|&index| self.doc.specs.get(index))
+                .cloned();
             let target = self
                 .doc
                 .stackups
