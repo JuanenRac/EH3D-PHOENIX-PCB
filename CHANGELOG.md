@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.1] - Stricter board reading, KiCad rules and an assistance that is off
+
 ### Changed (same tests on every system)
 
 - **The four tests of links now run on Linux, macOS and Windows:** a link out of a folder that must not be followed is tried with a link of the system on each (on Windows a test ends without trying when the account may not make links), so the count of tests is the same on every system. The help text of `phoenix kicad-relink` now says what the command does with the zones and groups of a footprint (they are kept and said), as `docs/KICAD.md` already did.
