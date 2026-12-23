@@ -392,3 +392,72 @@ fn what_the_report_says_about_the_new_names_is_what_the_evaluator_does() {
         assert!(list.lookup(UseKind::Constant, name).is_some(), "{name}");
     }
 }
+
+#[test]
+fn a_board_has_its_area_and_a_via_its_layers() {
+    let (mut b, s) = (board(), schematic());
+    b.outline = vec![
+        pt(1_000_000, 2_000_000),
+        pt(9_000_000, 2_000_000),
+        pt(9_000_000, 7_000_000),
+    ];
+    let top = b.copper_stack[0];
+    let net = *b.nets.keys().next().unwrap();
+    b.vias.insert(
+        id(90),
+        eh3d_phoenix_board::Via {
+            net,
+            at: pt(0, 0),
+            drill: nm(300_000),
+            diameter: nm(600_000),
+            from_layer: top,
+            to_layer: top,
+        },
+    );
+    let world = World {
+        board: Some(&b),
+        schematic: Some(&s),
+        ..World::default()
+    };
+    let program =
+        "board(B) { printf(\"%d %d %d %d\\n\", B.area.x1, B.area.y1, B.area.x2, B.area.y2); \
+        B.vias(V) { printf(\"%d %d\\n\", V.start, V.end); } }";
+    let o = run_source(program, &UlpSettings::default(), &Support::shipped(), world).unwrap();
+    assert_eq!(o.output, "1000000 2000000 9000000 7000000\n1 1\n");
+}
+
+#[test]
+fn a_part_has_its_prefix_and_the_library_its_symbols() {
+    assert_eq!(
+        out("schematic(S) { S.parts(P) { printf(\"%s %s\\n\", P.deviceset.prefix, P.device.prefix); } }"),
+        "U U\n"
+    );
+    assert_eq!(
+        out("library(L) { L.symbols(Y) { printf(\"%s\\n\", Y.name); } }"),
+        "SOT-SYM\n"
+    );
+}
+
+#[test]
+fn a_segment_has_the_labels_that_name_its_net() {
+    let (b, mut s) = (board(), schematic());
+    for (n, name) in [(91, "SIG"), (92, "OTHER")] {
+        s.labels.insert(
+            id(n),
+            eh3d_phoenix_schematic::NetLabel {
+                sheet: id(93),
+                at: pt(5_000_000, 6_000_000),
+                name: name.into(),
+            },
+        );
+    }
+    let world = World {
+        board: Some(&b),
+        schematic: Some(&s),
+        ..World::default()
+    };
+    let program = "schematic(S) { S.nets(N) { N.segments(G) { G.labels(L) { \
+        printf(\"%s %d %d\\n\", L.text.value, L.x, L.y); } } } }";
+    let o = run_source(program, &UlpSettings::default(), &Support::shipped(), world).unwrap();
+    assert_eq!(o.output, "SIG 5000000 6000000\n");
+}

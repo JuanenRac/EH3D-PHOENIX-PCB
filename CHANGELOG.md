@@ -31,6 +31,11 @@ All notable changes to this project are documented here.
 - **Pin types from KiCad schematics:** the readers of KiCad schematics (KiCad 5 with its symbol libraries, and 6 and later) and of the KiCad 5 netlist keep the electrical type of each pin, so the electrical rule check of a KiCad design judges drivers, sources and pins that must stay unconnected.
 - **KiCad project rules in `phoenix check`:** `--rules` takes the `.kicad_pro` of a project, with the `.kicad_dru` of the same name beside it, or a `.kicad_dru`, and names what it leaves out.
 - **XML functions in the user programs:** `phoenix ulp run` runs `xmlelement`, `xmlelements`, `xmlattribute`, `xmlattributes`, `xmltags` and `xmltext`, and the compatibility report counts them as covered.
+- **Board area in the user programs:** `B.area.x1`, `y1`, `x2` and `y2` give the box around the outline of the board.
+- **Layers of a via in the user programs:** `V.start` and `V.end` give the numbers of the first and the last layer of a via.
+- **Prefix of a device in the user programs:** `P.deviceset.prefix` and `P.device.prefix` give the letters of a designator, for bills of materials.
+- **Net labels in the user programs:** `G.labels(L)` goes over the labels of a net with their place and text.
+- **Symbols of the library in the user programs:** `L.symbols(Y)` goes over the symbols of the schematic, and `library(L)` opens with a schematic alone.
 
 ### Fixed
 

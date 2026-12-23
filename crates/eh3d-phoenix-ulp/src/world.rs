@@ -128,6 +128,10 @@ pub enum Obj {
     },
     /// The grid of the board or the schematic.
     Grid,
+    /// The area of the board: the box around its outline.
+    BoardArea,
+    /// A net label of the schematic.
+    Label(Id),
     /// A circle of the silkscreen (a stroke of two half turns that close).
     Circle(Id),
     /// A rectangle of the silkscreen (a stroke of four straight pieces along the axes that
@@ -165,6 +169,8 @@ impl Obj {
             Obj::PinRef { .. } => "pinref",
             Obj::ContactRef { .. } => "contactref",
             Obj::Grid => "grid",
+            Obj::BoardArea => "area",
+            Obj::Label(_) => "label",
             Obj::Circle(_) => "circle",
             Obj::Rectangle(_) => "rectangle",
         }
@@ -197,11 +203,18 @@ pub const WALKS: &[&str] = &[
     "contactrefs",
     "circles",
     "rectangles",
+    "symbols",
+    "labels",
 ];
 
 /// The names of the members the evaluator reads.
 pub const MEMBERS: &[&str] = &[
     "name",
+    "start",
+    "end",
+    "prefix",
+    "deviceset",
+    "text",
     "value",
     "package",
     "x",
@@ -310,7 +323,9 @@ impl World<'_> {
         match name {
             "board" => Ok(self.board.map(|_| Obj::Board)),
             "schematic" => Ok(self.schematic.map(|_| Obj::Schematic)),
-            "library" => Ok(self.board.map(|_| Obj::Library)),
+            "library" => {
+                Ok((self.board.is_some() || self.schematic.is_some()).then_some(Obj::Library))
+            }
             _ => Err(not_written(format!("function {name}"))),
         }
     }
@@ -360,6 +375,30 @@ impl World<'_> {
                 .unwrap_or_default(),
             (Obj::Library, "packages") => board
                 .map(|b| b.footprints.keys().map(|k| Obj::Package(*k)).collect())
+                .unwrap_or_default(),
+            (Obj::Library, "symbols") => sch
+                .map(|s| {
+                    s.symbols
+                        .keys()
+                        .map(|k| Obj::Symbol {
+                            symbol: *k,
+                            part: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            // the model keeps one segment for each net: its labels are those with its name
+            (Obj::Segment(n), "labels") => sch
+                .and_then(|s| {
+                    let net = s.nets.get(n)?;
+                    Some(
+                        s.labels
+                            .iter()
+                            .filter(|(_, l)| l.name == net.name)
+                            .map(|(k, _)| Obj::Label(*k))
+                            .collect(),
+                    )
+                })
                 .unwrap_or_default(),
             (Obj::Package(f), "contacts" | "smds" | "holes") => board
                 .and_then(|b| b.footprints.get(f))
@@ -599,8 +638,36 @@ impl World<'_> {
             Obj::Board => match name {
                 "name" => text(&b.map(|b| b.name.clone()).unwrap_or_default()),
                 "grid" => Value::Obj(Obj::Grid),
+                "area" => Value::Obj(Obj::BoardArea),
                 _ => return Err(unknown()),
             },
+            Obj::BoardArea => {
+                let outline = b.map_or(&[][..], |b| b.outline.as_slice());
+                let xs = outline.iter().map(|p| p.x_nm.get());
+                let ys = outline.iter().map(|p| p.y_nm.get());
+                // a board with no outline has an area of no size at the origin
+                nm(match name {
+                    "x1" => xs.min().unwrap_or(0),
+                    "y1" => ys.min().unwrap_or(0),
+                    "x2" => xs.max().unwrap_or(0),
+                    "y2" => ys.max().unwrap_or(0),
+                    _ => return Err(unknown()),
+                })
+            }
+            Obj::Label(id) => {
+                let l = self
+                    .schematic
+                    .and_then(|s| s.labels.get(id))
+                    .ok_or_else(|| (RUN_TYPE, "a label that is not there".to_owned()))?;
+                match name {
+                    "x" => nm(l.at.x_nm.get()),
+                    "y" => nm(l.at.y_nm.get()),
+                    "text" => Value::Obj(obj.clone()),
+                    "value" | "name" => text(&l.name),
+                    "sheet" => Value::Obj(Obj::Sheet(l.sheet)),
+                    _ => return Err(unknown()),
+                }
+            }
             Obj::Schematic => match name {
                 "name" => text(&self.schematic.map(|s| s.name.clone()).unwrap_or_default()),
                 "grid" => Value::Obj(Obj::Grid),
@@ -838,6 +905,8 @@ impl World<'_> {
                     "drill" => nm(v.drill.get()),
                     "diameter" => nm(v.diameter.get()),
                     "signal" => text(&self.net_name(&v.net)),
+                    "start" => nm(self.layer_number(&v.from_layer)),
+                    "end" => nm(self.layer_number(&v.to_layer)),
                     _ => return Err(unknown()),
                 }
             }
@@ -886,6 +955,14 @@ impl World<'_> {
                             .and_then(|s| s.symbols.get(&part.symbol))
                             .map(|s| s.name.clone())
                             .unwrap_or_default(),
+                    ),
+                    // the letters of the designator, before its number
+                    "prefix" => text(
+                        &part
+                            .refdes
+                            .chars()
+                            .take_while(|c| !c.is_ascii_digit())
+                            .collect::<String>(),
                     ),
                     "package" => match part.footprint {
                         Some(f) => Value::Obj(Obj::Package(f)),
@@ -1022,7 +1099,7 @@ impl World<'_> {
                 match name {
                     "name" => text(&p.refdes),
                     "value" => text(&p.value),
-                    "device" => Value::Obj(Obj::Device(*id)),
+                    "device" | "deviceset" => Value::Obj(Obj::Device(*id)),
                     "gate" => Value::Obj(Obj::Gate(*id)),
                     "schematic" => Value::Obj(Obj::Schematic),
                     _ => return Err(unknown()),
