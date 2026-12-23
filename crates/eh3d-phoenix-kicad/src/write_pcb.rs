@@ -2383,7 +2383,10 @@ mod tests {
             .files
             .remove(0)
             .text;
-        assert!(text.contains("(fp_line") && text.contains("(fp_poly"), "{text}");
+        assert!(
+            text.contains("(fp_line") && text.contains("(fp_poly"),
+            "{text}"
+        );
         let mut ids = crate::sequential_ids().unwrap();
         let back = crate::read_pcb(text.as_bytes(), &KicadSettings::default(), &mut ids).unwrap();
         assert!(!back.board.net_tie_copper.is_empty());
