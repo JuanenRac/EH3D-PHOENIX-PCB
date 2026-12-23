@@ -293,10 +293,11 @@ impl UlpSettings {
         if self.allow_design_changes > 1 {
             return fail("allow_design_changes must be 0 or 1");
         }
-        if !(1_048_576..=1 << 40).contains(&self.sandbox_os_memory_bytes) {
+        // As u64: the ceiling does not fit in the usize of a 32-bit build.
+        if !(1_048_576..=1_u64 << 40).contains(&(self.sandbox_os_memory_bytes as u64)) {
             return fail("sandbox_os_memory_bytes must be between 1048576 and 1099511627776");
         }
-        if !(1..=1 << 40).contains(&self.sandbox_os_max_file_bytes) {
+        if !(1..=1_u64 << 40).contains(&(self.sandbox_os_max_file_bytes as u64)) {
             return fail("sandbox_os_max_file_bytes must be between 1 and 1099511627776");
         }
         if !(8..=4096).contains(&self.sandbox_os_max_open_files) {
