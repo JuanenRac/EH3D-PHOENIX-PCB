@@ -1261,6 +1261,7 @@ name = "eh3d-phoenix-libedit"
 version = "0.3.1"
 dependencies = [
  "eh3d-phoenix-eagle",
+ "eh3d-phoenix-kicad",
  "eh3d-phoenix-model",
  "eh3d-phoenix-rules",
  "eh3d-phoenix-sanitizer",

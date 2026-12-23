@@ -451,7 +451,12 @@ pub fn backup_name(original: &Path, digest: &str) -> String {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "library".to_owned());
     let short: String = digest.chars().take(8).collect();
-    format!("{stem}.backup-{short}.lbr")
+    let extension = original
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .filter(|e| e.eq_ignore_ascii_case("kicad_sym"))
+        .unwrap_or_else(|| "lbr".to_owned());
+    format!("{stem}.backup-{short}.{extension}")
 }
 
 /// Copies `original` into `folder` under the name of [`backup_name`], unless a file of that name
@@ -472,13 +477,27 @@ pub fn make_backup(original: &Path, folder: &Path) -> Result<PathBuf, LibError> 
     Ok(target)
 }
 
-/// Saves the library as a new file. The round trip is proved before anything is written, a file
+/// True when the file to write is a KiCad symbol library.
+pub fn is_symbol_target(out: &Path) -> bool {
+    out.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("kicad_sym"))
+}
+
+/// Saves the library as a new file, a KiCad symbol library when its name ends in `.kicad_sym`
+/// and an EAGLE library otherwise. The round trip is proved before anything is written, a file
 /// that exists is never replaced (so the input is never overwritten) and, when there is an
 /// original, a copy of it is kept next to the new file. After writing, the file is read from the
 /// disk and compared once more.
 pub fn save_new(lib: &Library, original: Option<&Path>, out: &Path) -> Result<Saved, LibError> {
     let fail = |e: std::io::Error| LibError::new(WRITE_FAILED, e.to_string());
-    let text = verify_round_trip(lib)?;
+    let symbols_only = is_symbol_target(out);
+    let text = if symbols_only {
+        crate::kicad_sym::verified_text(lib)
+            .map_err(|e| LibError::new(ROUND_TRIP, e))?
+            .0
+    } else {
+        verify_round_trip(lib)?
+    };
     if out.exists() {
         return Err(LibError::new(
             WRITE_FAILED,
@@ -509,10 +528,13 @@ pub fn save_new(lib: &Library, original: Option<&Path>, out: &Path) -> Result<Sa
             "the file on the disk is not the text that was written",
         ));
     }
-    let back = read_library(&on_disk, &Limits::default())
-        .map_err(|e| LibError::new(ROUND_TRIP, e.to_string()))?;
-    if let Some(difference) = first_difference(lib, &back) {
-        return Err(LibError::new(ROUND_TRIP, difference));
+    // a symbol library was proved by `verified_text`, and the disk holds that text
+    if !symbols_only {
+        let back = read_library(&on_disk, &Limits::default())
+            .map_err(|e| LibError::new(ROUND_TRIP, e.to_string()))?;
+        if let Some(difference) = first_difference(lib, &back) {
+            return Err(LibError::new(ROUND_TRIP, difference));
+        }
     }
     Ok(Saved {
         path: out.to_path_buf(),

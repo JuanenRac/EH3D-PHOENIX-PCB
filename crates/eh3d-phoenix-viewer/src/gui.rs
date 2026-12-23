@@ -318,10 +318,7 @@ impl App {
 
     /// Reads and draws a file; a file that cannot be used leaves the drawing as it was.
     fn open(&mut self, path: &Path) {
-        if path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("lbr"))
-        {
+        if crate::library_gui::is_library_path(path) {
             self.lib.open(path);
             if self.lib.is_open() {
                 self.error = None;
@@ -915,7 +912,7 @@ impl App {
             .items()
             .iter()
             .map(PathBuf::from)
-            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lbr")))
+            .filter(|p| crate::library_gui::is_library_path(p))
             .collect();
         if libraries.is_empty() {
             ui.label(dim(crate::launcher_text::LauncherText::NoRecent.tr(lang)));

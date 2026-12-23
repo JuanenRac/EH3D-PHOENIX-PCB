@@ -4,7 +4,8 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The editor of EAGLE libraries (a prototype). It holds a library in memory and edits it without
+//! The editor of EAGLE libraries (a prototype), which also reads and writes KiCad symbol
+//! libraries ([`kicad_sym`]). It holds a library in memory and edits it without
 //! a screen:
 //!
 //! * [`model`]: the library as footprints, symbols and device sets, with the drawing items as
@@ -24,6 +25,7 @@
 //! * [`compare_report`]: that comparison as text in the eight languages and as JSON;
 //! * [`footprints`]: the generators of footprints by the method of IPC-7351B, with the values of
 //!   `config/footprints.cfg`;
+//! * [`kicad_sym`]: `.kicad_sym` files read into symbols and device sets and written back;
 //! * [`plan`]: the plan to replace an item by the master candidate of the sanitizer, which is not
 //!   applied without confirmation;
 //! * [`settings`], [`geom`] and [`codes`]: the settings file, the small geometry and the codes.
@@ -43,6 +45,7 @@ mod compare_tests;
 mod exact;
 pub mod footprints;
 pub mod geom;
+pub mod kicad_sym;
 pub mod model;
 pub mod ops;
 pub mod pins;
@@ -57,6 +60,7 @@ pub use codes::{LibError, REGISTRY};
 pub use compare::{compare_libraries, Differences, FootprintChange, LibraryComparison, PadSummary};
 pub use compare_report::{compare_json, compare_text};
 pub use footprints::{generate, FootprintConfig, Generated, FAMILIES};
+pub use kicad_sym::{is_kicad_sym, read_kicad_sym, write_kicad_sym};
 pub use model::{Item, Kind, Library};
 pub use ops::{apply_all, parse_operations, unified_device, History, Operation, UnifiedDevice};
 pub use pins::{box_symbol_items, parse_pin_list, pin_table, IcPin, IcSides};

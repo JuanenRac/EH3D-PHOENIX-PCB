@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **KiCad symbol libraries in the library editor:** `phoenix libedit` and the library mode of the window open `.kicad_sym` files (KiCad 6 and later) as symbols, one for each unit, and device sets, and every operation of the editor applies to them.
+- **Writing `.kicad_sym`:** the edited library is saved as a new file that is read back and compared; the symbols that were not edited are written as they were, and the edited ones keep their other properties and, pin by pin, the number, length, electrical type and graphic style.
+- **EAGLE symbols to KiCad:** an EAGLE library saved as `NAME.kicad_sym` gives its symbols and units, with the pad numbers of its connections; what a KiCad symbol cannot hold is said.
 - **The bridge of a net tie is drawn:** the board keeps the lines and polygons of copper that a footprint draws to join the nets of a tie, and the tie tool of the window draws a strip from pad to pad on a copper layer of both, in the same step of undo.
 - **The bridge is in the fabrication files and in KiCad boards:** the copper layers of the Gerber export hold it, the `.kicad_pcb` writer draws it as `fp_line` and `fp_poly`, and the reader takes those drawings back from a footprint that has a net tie.
 - **The checks see the bridge:** pads that only the bridge joins are no longer reported as an open tie (`PHOENIX-CONN-010`), copper of another net that touches the bridge is a short (`PHOENIX-CONN-004`) or comes too near it, and the pours and the router keep away from it.

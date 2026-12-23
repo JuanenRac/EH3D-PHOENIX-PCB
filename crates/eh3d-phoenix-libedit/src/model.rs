@@ -552,6 +552,9 @@ pub struct Library {
     /// How many items were kept as the XML they came from because the model could not read them
     /// exactly.
     pub kept_raw: usize,
+    /// The tree of the `.kicad_sym` file the library was read from, so that what was not edited is
+    /// written back as it was (`crate::kicad_sym`). `None` for an EAGLE library.
+    pub kicad: Option<Arc<eh3d_phoenix_kicad::sexpr::Node>>,
 }
 
 /// The kind of thing a name belongs to.
@@ -629,6 +632,7 @@ impl Library {
             symbols: Vec::new(),
             devicesets: Vec::new(),
             kept_raw: 0,
+            kicad: None,
         }
     }
 

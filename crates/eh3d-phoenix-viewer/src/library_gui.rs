@@ -186,13 +186,24 @@ impl LibraryUi {
     }
 }
 
+/// True for a file that the library editor opens: an EAGLE library or a KiCad symbol library.
+pub(crate) fn is_library_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("lbr") || e.eq_ignore_ascii_case("kicad_sym"))
+}
+
 /// The name of a new file next to the library, with `_edit` added.
 fn suggested_path(path: &Path) -> PathBuf {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "library".to_owned());
-    path.with_file_name(format!("{stem}_edit.lbr"))
+    let extension = path
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .filter(|e| e.eq_ignore_ascii_case("kicad_sym"))
+        .unwrap_or_else(|| "lbr".to_owned());
+    path.with_file_name(format!("{stem}_edit.{extension}"))
 }
 
 fn kind_text(kind: Kind) -> LibText {
@@ -1674,6 +1685,12 @@ mod tests {
             suggested_path(Path::new("lib/parts.lbr")),
             Path::new("lib/parts_edit.lbr")
         );
+        assert_eq!(
+            suggested_path(Path::new("lib/parts.kicad_sym")),
+            Path::new("lib/parts_edit.kicad_sym")
+        );
+        assert!(is_library_path(Path::new("a.KICAD_SYM")));
+        assert!(!is_library_path(Path::new("a.kicad_pcb")));
     }
 
     #[test]

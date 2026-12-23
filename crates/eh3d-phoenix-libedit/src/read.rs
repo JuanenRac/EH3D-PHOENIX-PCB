@@ -4,7 +4,8 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Reading an EAGLE library file (`.lbr`) into the model. A number with more than six decimals or
+//! Reading an EAGLE library file (`.lbr`), or a KiCad symbol library (`crate::kicad_sym`), into the
+//! model. A number with more than six decimals or
 //! with an exponent is read to the nearest millionth and its text is kept beside the item, so that
 //! saving writes it as it was (see `exact`). A value the model cannot hold at all (a text that is
 //! not a number, a missing coordinate) makes the whole item stay as the XML it came from, so that
@@ -492,12 +493,16 @@ pub fn from_tree(mut root: Element) -> Result<Library, LibError> {
         symbols,
         devicesets,
         kept_raw,
+        kicad: None,
     })
 }
 
 /// Reads the bytes of a library file.
 pub fn read_library(bytes: &[u8], limits: &Limits) -> Result<Library, LibError> {
     let unusable = |what: String| LibError::new(FILE_UNUSABLE, what);
+    if crate::kicad_sym::is_kicad_sym(bytes) {
+        return crate::kicad_sym::read_kicad_sym(bytes, limits.max_bytes as u64);
+    }
     if bytes.first() == Some(&0x10) {
         return Err(unusable(
             "the file starts like an EAGLE binary file, which this editor does not read".to_owned(),

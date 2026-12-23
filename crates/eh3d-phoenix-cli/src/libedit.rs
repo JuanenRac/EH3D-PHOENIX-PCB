@@ -22,10 +22,11 @@ use std::sync::Arc;
 use eh3d_phoenix_eaglebin::{read_any_library, Report};
 use eh3d_phoenix_libedit::codes::{LibError, FILE_UNUSABLE, NAME_USED, OPTION_INVALID};
 use eh3d_phoenix_libedit::footprints::FootprintConfig;
+use eh3d_phoenix_libedit::write::is_symbol_target;
 use eh3d_phoenix_libedit::{
     apply_all, check_library, compare_json, compare_libraries, compare_text, generate,
     parse_operations, parse_pin_list, pin_table, replace_plan_from_json, save_new, unified_device,
-    LibSettings, Library, Operation, Severity,
+    write_kicad_sym, LibSettings, Library, Operation, Severity,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::json;
@@ -33,7 +34,8 @@ use serde_json::json;
 pub(crate) const USAGE: &str = "\
 phoenix libedit [--apply OPERATIONS.json] [--symbol NAME=PINS.csv]...
                 [--device SET=SYMBOL:FOOTPRINT[:PREFIX]]... [--plan SANITIZER.plan.json]
-                [--out NEW.lbr] [--config FILE] [--json] [--lang xx] <library.lbr>
+                [--out NEW.lbr|NEW.kicad_sym] [--config FILE] [--json] [--lang xx]
+                <library.lbr|library.kicad_sym>
 phoenix libedit --pin-table SET <library.lbr>
 phoenix libedit --compare NEW.lbr [--config FILE] [--json] [--lang xx] <old library.lbr>
 
@@ -46,6 +48,10 @@ phoenix libedit --compare NEW.lbr [--config FILE] [--json] [--lang xx] <old libr
              file, and a file that exists is never written over
              A binary library of EAGLE versions 3 to 5 is read as well, and the report of the
              conversion (codes PHOENIX-EAGLEBIN-001 to 011) says what was not read as it is
+             A KiCad symbol library (.kicad_sym, KiCad 6 and later) is read too: a symbol for each
+             unit and a device set for each symbol. --out NAME.kicad_sym writes one (the symbols
+             that were not edited as they were; footprints have no place in it), from an EAGLE
+             library too, with the pad numbers of its connections
   --symbol   make a box symbol NAME from a CSV of pins, one `name,side,direction` on each line
              (side left, right, top or bottom; a name of `-` leaves a place empty)
   --device   join a symbol and a footprint in the new device set SET, with every pin connected to
@@ -355,6 +361,12 @@ fn libedit_inner(
         }
         None => None,
     };
+    // what a KiCad symbol library cannot hold is said when one is written
+    if saved.as_ref().is_some_and(|s| is_symbol_target(&s.path)) {
+        for note in write_kicad_sym(&edited).1 {
+            let _ = writeln!(err, "{note}");
+        }
+    }
     let labels: Vec<String> = operations.iter().map(|o| o.label()).collect();
     if options.json {
         let value = json!({
