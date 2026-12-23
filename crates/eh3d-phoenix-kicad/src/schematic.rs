@@ -593,6 +593,11 @@ impl State {
                 build_symbol(def, &part.lib_id, Some(part.unit), part.mirror, ctx);
             let id = ctx.id();
             self.schematic.symbols.insert(id, symbol);
+            for info in &infos {
+                if let Some(kind) = info.kind {
+                    self.schematic.pin_kinds.insert(info.id, kind);
+                }
+            }
             self.variants.insert(key.clone(), (id, infos));
         }
         let Some((symbol_id, infos)) = self.variants.get(&key).cloned() else {
@@ -686,6 +691,9 @@ impl State {
                         at: Point::from_nm(offset.0, offset.1).ok(),
                     },
                 );
+                if let Some(kind) = info.kind {
+                    self.schematic.pin_kinds.insert(pin_id, kind);
+                }
                 let node = self.node(instance, abs);
                 records.push(PinRecord {
                     pin: NetPin {
@@ -743,6 +751,15 @@ impl State {
                 if part.mirror.0 { -pin.at.1 } else { pin.at.1 },
             );
             let node = self.node(instance, placed(part.at, part.quarters, local));
+            // a flag (`PWR_FLAG`, a power output) names nothing: taken for a name it would join
+            // every net that carries one
+            if pin.electrical != "power_in" {
+                ctx.lose(
+                    "power flags (the electrical check takes such nets from `power_flags`)",
+                    1,
+                );
+                continue;
+            }
             let name = if part.value.is_empty() {
                 pin.name.clone()
             } else {
@@ -750,8 +767,8 @@ impl State {
             };
             self.names.push((node, 0, name.clone()));
             self.join_global(&name, node);
+            ctx.transform("labels and power symbols (turned into net names)", 1);
         }
-        ctx.transform("labels and power symbols (turned into net names)", 1);
     }
 }
 
@@ -1507,6 +1524,43 @@ pub(crate) mod tests {
         assert_eq!(net_of(s, "/X"), vec![("U1", "2")]);
         assert_eq!(r.sheet_files, vec!["sub.kicad_sch".to_owned()]);
         assert_eq!(r.sheets_read, 1);
+    }
+
+    #[test]
+    fn the_electrical_types_of_the_pins_are_kept_and_a_power_flag_names_nothing() {
+        // a flag on the ground of one power symbol and another on the signal wire: were the flag a
+        // name, the two nets would become one
+        let flag = r#"(symbol "power:PWR_FLAG" (power)
+      (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90) (length 0) (name "pwr") (number "1"))))"#;
+        let text = root_v6();
+        let mut flagged = text.replacen("(lib_symbols", &format!("(lib_symbols {flag}"), 1);
+        let end = flagged.trim_end().len() - 1;
+        flagged.insert_str(
+            end,
+            &format!(
+                "{}{}",
+                placed_symbol(
+                    "power:PWR_FLAG",
+                    "#FLG01",
+                    "PWR_FLAG",
+                    "100 60 0",
+                    "(unit 1)"
+                ),
+                placed_symbol(
+                    "power:PWR_FLAG",
+                    "#FLG02",
+                    "PWR_FLAG",
+                    "150 46.19 0",
+                    "(unit 1)"
+                )
+            ),
+        );
+        let plain = read(&text);
+        let read = read(&flagged);
+        assert!(!read.schematic.nets.values().any(|n| n.name == "PWR_FLAG"));
+        assert_eq!(read.schematic.nets.len(), plain.schematic.nets.len());
+        assert_eq!(read.schematic.parts.len(), plain.schematic.parts.len());
+        assert!(!read.schematic.pin_kinds.is_empty());
     }
 
     #[test]

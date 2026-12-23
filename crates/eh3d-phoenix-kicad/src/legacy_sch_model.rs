@@ -46,6 +46,7 @@ use crate::legacy_sch::{
 use crate::legacy_sch_nets::{reference_in, LegacySchematicNets};
 use crate::schematic::is_bus_name;
 use crate::settings::KicadSettings;
+use crate::symbols::pin_kind;
 use eh3d_phoenix_board::Id;
 
 /// Nanometres in a thousandth of an inch.
@@ -519,6 +520,10 @@ pub fn legacy_schematic_to_model(
                                     at: None,
                                 },
                             );
+                        }
+                        let key = (reference.clone(), number.clone());
+                        if let Some(kind) = nets.pin_types.get(&key).and_then(|t| pin_kind(t)) {
+                            schematic.pin_kinds.insert(id, kind);
                         }
                         id
                     }
