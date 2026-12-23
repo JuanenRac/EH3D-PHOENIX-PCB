@@ -22,6 +22,7 @@ use crate::conv::Ctx;
 use crate::legacy_net::LegacyNetlist;
 use crate::legacy_sch_model::LegacySchematicModel;
 use crate::settings::KicadSettings;
+use crate::symbols::pin_kind;
 
 /// Makes the schematic of the model from a netlist.
 pub fn legacy_netlist_to_model(
@@ -82,9 +83,6 @@ pub fn legacy_netlist_to_model(
     for net in &netlist.nets {
         let mut members: Vec<NetPin> = Vec::new();
         for node in &net.nodes {
-            if !node.pin_type.is_empty() {
-                typed += 1;
-            }
             let Some((part, symbol)) = parts.get(&node.reference).copied() else {
                 unknown_pins += 1;
                 continue;
@@ -102,6 +100,10 @@ pub fn legacy_netlist_to_model(
                                 at: None,
                             },
                         );
+                    }
+                    if let Some(kind) = pin_kind(&node.pin_type) {
+                        schematic.pin_kinds.insert(id, kind);
+                        typed += 1;
                     }
                     id
                 }
@@ -131,7 +133,7 @@ pub fn legacy_netlist_to_model(
     ctx.keep("nets", joined);
     ctx.lose("components with a reference that is already a part", twice);
     ctx.lose("net pins of a reference that is no component", unknown_pins);
-    ctx.lose("electrical types of the pins that the netlist gives", typed);
+    ctx.keep("electrical types of the pins", typed);
     let (diagnostics, quality) = ctx.finish();
     LegacySchematicModel {
         schematic,
@@ -213,7 +215,13 @@ mod tests {
             .map(|i| (i.category.as_str(), i.count))
             .collect();
         assert!(dropped.contains(&("net pins of a reference that is no component", 2)));
-        assert!(dropped.contains(&("electrical types of the pins that the netlist gives", 1)));
+        assert!(model
+            .quality
+            .preserved
+            .iter()
+            .any(|i| i.category == "electrical types of the pins" && i.count == 1));
+        let kinds: Vec<_> = model.schematic.pin_kinds.values().collect();
+        assert_eq!(kinds, [&eh3d_phoenix_schematic::PinKind::PowerIn]);
         // no drawing: no sheet, wire or place
         assert!(model.schematic.sheets.is_empty());
         assert!(model.schematic.wires.is_empty());

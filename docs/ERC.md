@@ -8,6 +8,8 @@ The electrical rule check judges the connections by the type of the pins. The sc
 
 The EAGLE reader fills the types from the `direction` of the pins of the library in the file (`in`, `out`, `io`, `hiz`, `pas`, `pwr`, `sup`, `oc`, `nc`) and the EAGLE writer writes them back; a pin whose type is not known is written without a direction, so reading the file again never invents one. The KiCad reader does not give types yet. A pin without a type is left out of every check that needs one and the report says so: it is never taken for a passive pin.
 
+The readers of KiCad schematics (6 and later, and KiCad 5 with its symbol libraries given) and of a KiCad 5 netlist fill the types from the pins of the symbols; a pin that is `unspecified`, `free` or `open_emitter` has no type here and the check says what it could not judge. A `PWR_FLAG` of KiCad is not a part and is not kept, so a supply net that only a flag feeds in KiCad is reported until its name is in `power_flags` of `config/erc.cfg`; the reader counts the flags it left out.
+
 ## The electrical rule check
 
 `phoenix erc [--config FILE] [--json] [--lang CODE] <schematic> [<board>]` reads a schematic (an EAGLE `.sch` file, or the JSON of the model) and prints the report. The board is optional and only tells a `.sch` file which footprints exist.
@@ -89,4 +91,4 @@ A rule file of the format `phoenix-rules/2` is a rule file of the first format w
 
 ## What is not done
 
-Hierarchical sheets are checked drawn out (`docs/HIERARCHY.md`: `phoenix erc` runs on the expansion, with references such as `U1/R1`, and the rules that look at the letters of a reference use the reference on the sheet), and buses are objects with their own checks (`docs/BUSES.md`); global labels as a kind of their own, power flags as symbols (a net name in the settings does the same work), a type chosen per part instead of per pin, the pin types of the KiCad files, net ties, the assignment of a class to a net in the schematic, the clearance between nets of different classes and the comparison of any of this with the reference tool are listed in `NOT_YET.md`.
+Hierarchical sheets are checked drawn out (`docs/HIERARCHY.md`: `phoenix erc` runs on the expansion, with references such as `U1/R1`, and the rules that look at the letters of a reference use the reference on the sheet), and buses are objects with their own checks (`docs/BUSES.md`); global labels as a kind of their own, power flags as symbols (a net name in the settings does the same work), a type chosen per part instead of per pin, net ties, the assignment of a class to a net in the schematic, the clearance between nets of different classes and the comparison of any of this with the reference tool are listed in `NOT_YET.md`.

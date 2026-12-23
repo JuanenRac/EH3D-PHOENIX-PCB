@@ -73,6 +73,8 @@ pub struct LegacySchematicNets {
     pub nets: Vec<LegacySchematicNet>,
     /// What was left apart, by kind, with how many.
     pub notes: BTreeMap<String, usize>,
+    /// The electrical type of each pin, by reference and pin number, as the symbol library says.
+    pub pin_types: BTreeMap<(String, String), String>,
     /// The symbols that are in no library.
     pub findings: Vec<KicadError>,
 }
@@ -334,6 +336,10 @@ pub fn legacy_schematic_nets(
                     names.push((node, 0, own.to_owned()));
                     joins.named(&mut globals, own, node);
                 }
+                out.pin_types.insert(
+                    (reference.clone(), pin.number.clone()),
+                    pin.electrical.clone(),
+                );
                 pins.push(Placed {
                     reference: reference.clone(),
                     number: pin.number.clone(),

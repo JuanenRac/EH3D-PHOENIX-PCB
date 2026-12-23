@@ -8,8 +8,9 @@
 //! into the symbols of the schematic model.
 //!
 //! What the model holds of a symbol is its name and its pins (number and position). The drawing
-//! of the symbol (rectangles, lines, texts), the names of the pins, their electrical type and the
-//! fields other than the reference and the value are not kept and are counted as dropped. A symbol
+//! of the symbol (rectangles, lines, texts), the names of the pins and the fields other than the
+//! reference and the value are not kept and are counted as dropped. The electrical type of a pin
+//! is kept by the schematic readers, for the electrical rule check. A symbol
 //! that extends another one (KiCad 7 and later) gets the pins of the symbol it extends.
 
 use std::collections::BTreeMap;
@@ -17,7 +18,7 @@ use std::collections::BTreeMap;
 use eh3d_phoenix_board::Id;
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::Point;
-use eh3d_phoenix_schematic::model::{Pin, Symbol};
+use eh3d_phoenix_schematic::model::{Pin, PinKind, Symbol};
 
 use crate::conv::{at_args, check_root, decode, to_model_up, Ctx, P};
 use crate::error::KicadError;
@@ -35,6 +36,20 @@ pub(crate) struct PinDef {
     pub unit: u32,
     pub style: u32,
     pub hidden: bool,
+}
+
+/// The electrical type of a pin from the word of a `.kicad_sym` file, a schematic or a netlist
+/// (the older netlists write some words their own way). A type that the check has no word for
+/// (`unspecified`, `free`, `open_emitter`) is none, and the check says it cannot judge the pin.
+pub(crate) fn pin_kind(electrical: &str) -> Option<PinKind> {
+    let word = electrical.split('+').next().unwrap_or("").trim();
+    match word {
+        "no_connect" | "NotConnected" => Some(PinKind::NotConnected),
+        "BiDi" => Some(PinKind::Bidirectional),
+        "3state" => Some(PinKind::TriState),
+        "openCol" => Some(PinKind::OpenCollector),
+        other => PinKind::from_name(other),
+    }
 }
 
 /// A symbol definition.
@@ -189,6 +204,7 @@ pub(crate) struct PinInfo {
     pub at: P,
     pub number: String,
     pub power_net: Option<String>,
+    pub kind: Option<PinKind>,
 }
 
 /// Builds the model symbol of a definition. With `unit` only the pins common to all units and
@@ -241,6 +257,7 @@ pub(crate) fn build_symbol(
             } else {
                 None
             },
+            kind: pin_kind(&p.electrical),
         });
     }
     (
