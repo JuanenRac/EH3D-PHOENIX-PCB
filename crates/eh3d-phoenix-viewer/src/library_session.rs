@@ -2275,8 +2275,9 @@ mod tests {
         s.tool = LibTool::Smd;
         s.snap = false;
         s.click(-800_000, 0);
-        // a second pad on the place of the first has the name 3, so no finding yet
-        assert!(s.report.findings.is_empty());
+        // the new pad has the name 3, which no pin of the device reaches
+        let codes: Vec<&str> = s.report.findings.iter().map(|f| f.code).collect();
+        assert_eq!(codes, vec!["PHOENIX-LIB-018"]);
         let item = Item::Smd(Smd {
             name: "1".into(),
             dx: 500_000,

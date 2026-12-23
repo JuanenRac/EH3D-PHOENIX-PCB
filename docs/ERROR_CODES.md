@@ -484,7 +484,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-LIB-012 | Footprint without a name or value text | no text `>NAME` or no text `>VALUE`; turned off with `require_name_texts` (warning) |
 | PHOENIX-LIB-013 | Device set without gates or devices | a device set with no gate or no device (warning) |
 | PHOENIX-LIB-014 | Device set without a reference prefix | a device set whose prefix is empty (warning) |
-| PHOENIX-LIB-015 | Pin of a symbol off the schematic grid | the connection point of a pin is not a multiple of `pin_grid_nm` (a warning) |
+| PHOENIX-LIB-015 | Pin of a symbol off the schematic grid | the connection point of a pin is not a multiple of `pin_grid_nm`, 50 mil by default (a warning) |
 | PHOENIX-LIB-016 | Two pins of a symbol at one point | two pins share one connection point (a warning) |
 | PHOENIX-LIB-017 | Pad connected to two pins | one pad is named by the connections of two pins of a device (an error) |
 | PHOENIX-LIB-018 | Pad of a device that no pin reaches | a device with connections has a pad that none of them names (a warning) |

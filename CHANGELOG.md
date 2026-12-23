@@ -14,7 +14,7 @@ All notable changes to this project are documented here.
 - **Mirroring:** the operation `mirror_items` and two buttons of the window mirror the items selected left-right or up-down; pins and pads keep pointing the right way and texts stay readable.
 - **The properties of several pins at once:** the operation `set_pins` sets the type, length, function and visibility of several pins together or not at all, and the window sets the type and the length of the pins selected.
 - **Pin table:** `phoenix libedit --pin-table SET` prints every pin of a device set with its type and pad as CSV.
-- **Check of pins off the grid:** `PHOENIX-LIB-015` tells a connection point that is not on the grid of the schematic (`pin_grid_nm`, 100 mil; zero switches it off).
+- **Check of pins off the grid:** `PHOENIX-LIB-015` tells a connection point that is not on the grid of the schematic (`pin_grid_nm`, 50 mil; zero switches it off).
 - **Check of two pins at one point:** `PHOENIX-LIB-016`.
 - **Check of a pad on two pins:** `PHOENIX-LIB-017`, an error.
 - **Check of a pad that no pin reaches:** `PHOENIX-LIB-018`, for a device that has connections.

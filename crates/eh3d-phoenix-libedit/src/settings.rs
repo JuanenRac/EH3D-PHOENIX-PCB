@@ -35,7 +35,7 @@ pub struct LibSettings {
     pub copper_layers: Vec<u32>,
     /// True when a footprint without the texts `>NAME` and `>VALUE` is reported.
     pub require_name_texts: bool,
-    /// The grid the connection point of a pin should be on, in nanometres (100 mil); zero does
+    /// The grid the connection point of a pin should be on, in nanometres (50 mil); zero does
     /// not check it.
     pub pin_grid_nm: i64,
     /// The fine grid of the editor of footprints, in nanometres.
@@ -84,7 +84,7 @@ impl Default for LibSettings {
             silk_layers: vec![21, 22],
             copper_layers: vec![1, 16],
             require_name_texts: true,
-            pin_grid_nm: 2_540_000,
+            pin_grid_nm: 1_270_000,
             grid_nm: 50_000,
             symbol_grid_nm: 1_270_000,
             snap: true,

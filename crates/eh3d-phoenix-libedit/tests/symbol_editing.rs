@@ -236,7 +236,7 @@ fn a_pin_off_the_grid_and_two_pins_at_one_point_are_found() {
     };
     let edited = apply_all(
         &lib,
-        &[add("A", 1_270_000, 25_400_000), add("B", at.x, at.y)],
+        &[add("A", 1_000_000, 25_400_000), add("B", at.x, at.y)],
     )
     .unwrap();
     assert_eq!(codes(&edited), vec![PIN_OFF_GRID, PIN_OVERLAP]);

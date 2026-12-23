@@ -581,21 +581,22 @@ fn a_box_symbol_from_csv_and_its_device_are_made_saved_and_listed() {
 #[test]
 fn the_options_of_symbols_and_devices_refuse_what_is_not_understood() {
     let (dir, library) = setup();
-    for args in [
-        vec!["--symbol", "BOX"],
-        vec!["--device", "PART"],
-        vec!["--device", "PART=R"],
-        vec!["--device", "PART=R:R0603:U:more"],
-        vec!["--device", "R=R:R0603"],
-        vec!["--device", "PART=NO:R0603"],
-        vec!["--pin-table", "NO"],
-        vec!["--pin-table", "R", "--json"],
+    // 2 is wrong use, 1 is an operation that cannot be made
+    for (expected, args) in [
+        (2, vec!["--symbol", "BOX"]),
+        (2, vec!["--device", "PART"]),
+        (2, vec!["--device", "PART=R"]),
+        (2, vec!["--device", "PART=R:R0603:U:more"]),
+        (1, vec!["--device", "R=R:R0603"]),
+        (1, vec!["--device", "PART=NO:R0603"]),
+        (1, vec!["--pin-table", "NO"]),
+        (2, vec!["--pin-table", "R", "--json"]),
     ] {
         let mut all = vec!["libedit"];
         all.extend(&args);
         all.push(&library);
         let (code, _, err) = call(&all);
-        assert_eq!(code, 1, "{args:?} {err}");
+        assert_eq!(code, expected, "{args:?} {err}");
     }
     let bad = path_of(dir.path(), "bad.csv");
     fs::write(&bad, "A,middle\n").unwrap();

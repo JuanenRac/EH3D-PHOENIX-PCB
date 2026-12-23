@@ -54,7 +54,7 @@ A list of operations is applied all or nothing, on a copy: the first operation t
 | `PHOENIX-LIB-011` | A footprint whose origin is not inside the box of its pads, within a tolerance, or that has no pads (warning). |
 | `PHOENIX-LIB-012` | A footprint without the texts `>NAME` or `>VALUE` (warning). |
 | `PHOENIX-LIB-013`, `014` | A device set without gates or devices, or without a prefix (warning). |
-| `PHOENIX-LIB-015`, `016` | A pin whose connection point is not on `pin_grid_nm` (100 mil), or two pins at one point (warning). |
+| `PHOENIX-LIB-015`, `016` | A pin whose connection point is not on `pin_grid_nm` (50 mil), or two pins at one point (warning). |
 | `PHOENIX-LIB-017` | A pad named by the connections of two pins of a device (error). |
 | `PHOENIX-LIB-018` | A pad of the footprint of a connected device that no pin reaches (warning). |
 
