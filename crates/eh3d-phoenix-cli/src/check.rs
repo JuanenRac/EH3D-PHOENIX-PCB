@@ -27,7 +27,7 @@ use eh3d_phoenix_rules::{
 
 /// Said when a KiCad board is checked without a file of limits.
 const KICAD_NEEDS_RULES: &str =
-    "a KiCad or Altium board gives no design rules to this command; give the limits with --rules FILE (a JSON rule file)";
+    "a KiCad or Altium board gives no design rules to this command; give the limits with --rules FILE (a JSON rule file, or the .kicad_pro or .kicad_dru of a KiCad project)";
 
 /// A board of another program than EAGLE as a board of the model: an Altium board (`.PcbDoc`) or
 /// a KiCad one.
@@ -57,7 +57,8 @@ phoenix check [--rules FILE | --rules-dru FILE | --dfm FILE | --dfm-profile NAME
                 `phoenix ipc2581`, same exit codes). Otherwise run the design rules on an EAGLE board. The limits come from FILE (a JSON rule
                 file, format phoenix-rules/1 or phoenix-rules/2, which adds net classes with
                 limits of their own for tracks and vias) or, without --rules, from the
-                <designrules> of the board. The report keeps confirmed and inconclusive findings
+                <designrules> of the board. FILE may also be the .kicad_pro of a KiCad project (with
+                the .kicad_dru of the same name beside it) or a .kicad_dru. The report keeps confirmed and inconclusive findings
                 in two lists. --advanced adds the further checks (annular ring, distance to the board
                 edge, silkscreen over holes, acid traps, spacing by voltage, copper islands, stubs,
                 duplicate vias, pads on no net and parts outside the outline, codes PHOENIX-DRC-nnn),
@@ -490,6 +491,17 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
     } else {
         match (&options.rules, &options.rules_dru) {
             (Some(_), Some(_)) => return misuse(err, "give --rules or --rules-dru, not both"),
+            (Some(path), None) if crate::kicad_dru_rules::is_kicad_rules(path) => {
+                match crate::kicad_dru_rules::rules_from_kicad(path, options.lang) {
+                    Ok(made) => {
+                        for note in &made.notes {
+                            let _ = writeln!(err, "left out: {note}");
+                        }
+                        (made.file.values, made.file.classes)
+                    }
+                    Err(message) => return fail(err, &message),
+                }
+            }
             (Some(path), None) => {
                 match read_text(path)
                     .and_then(|t| RuleFile::from_json(&t).map_err(|e| e.to_string()))
