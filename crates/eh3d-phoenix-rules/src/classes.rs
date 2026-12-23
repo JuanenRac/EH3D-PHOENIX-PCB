@@ -30,7 +30,7 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig};
 use crate::codes::{CLASS_CLEARANCE, CLASS_TRACK_NARROW, CLASS_VIA_SMALL, NOT_JUDGED};
 use crate::engine::why_unjudged;
 use crate::geometry::{polygons_touch, Area, Near, Prim};
-use crate::items::{pad_prim, placed_pads, track_prim, via_prim};
+use crate::items::{leads_into, pad_prim, placed_pads, tie_contacts, track_prim, via_prim};
 use crate::report::{Finding, Report, Severity};
 use crate::rulefile::RuleFileError;
 
@@ -122,6 +122,8 @@ struct Item {
     prim: Prim,
     /// The net tie group of a pad: the pads of one group are joined on purpose.
     tie: Option<(Id, usize)>,
+    /// The net ties a track or a via leads into (see `items::tie_contacts`).
+    reaches: Vec<(Id, usize)>,
 }
 
 /// Every track, via and pad that shows copper.
@@ -138,8 +140,11 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
             layers,
             prim,
             tie: None,
+            reaches: Vec::new(),
         }
     };
+    let pads = placed_pads(board);
+    let contacts = tie_contacts(board, &pads);
     let mut out = Vec::new();
     for (id, track) in &board.tracks {
         if let Some(prim) = track_prim(track) {
@@ -149,6 +154,9 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
                 vec![track.layer],
                 prim,
             ));
+            if let (Some(last), Some(reaches)) = (out.last_mut(), contacts.get(id)) {
+                last.reaches = reaches.clone();
+            }
         }
     }
     for (id, via) in &board.vias {
@@ -159,9 +167,12 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
                 board.via_layers(via),
                 prim,
             ));
+            if let (Some(last), Some(reaches)) = (out.last_mut(), contacts.get(id)) {
+                last.reaches = reaches.clone();
+            }
         }
     }
-    for pad in placed_pads(board) {
+    for pad in pads {
         if pad.drill.is_some() && !pad.plated {
             continue;
         }
@@ -218,6 +229,8 @@ fn check_clearances(board: &Board, classes: &NetClasses, general: Nm, report: &m
             if (a.net.is_some() && a.net == b.net)
                 || !a.layers.iter().any(|l| b.layers.contains(l))
                 || crate::items::tied(a.tie, b.tie)
+                || leads_into(&a.reaches, b.tie)
+                || leads_into(&b.reaches, a.tie)
             {
                 continue;
             }
@@ -303,6 +316,7 @@ fn check_zone_clearances(board: &Board, classes: &NetClasses, general: Nm, repor
     }
     let items = copper_items(board, classes);
     let zones: Vec<_> = board.zones.iter().collect();
+    let pads = placed_pads(board);
     for (i, (id, zone)) in zones.iter().enumerate() {
         let Some(area) = Area::new(&zone.outline, &zone.cutouts) else {
             continue;
@@ -310,7 +324,12 @@ fn check_zone_clearances(board: &Board, classes: &NetClasses, general: Nm, repor
         let (own, own_class) = asked(zone.net);
         let kept = zone.clearance.get();
         for item in &items {
-            if item.net == Some(zone.net) || !item.layers.contains(&zone.layer) {
+            // a pad tied to a pad of the net of the pour is as near as the footprint makes it
+            let tied_to_pour = item.tie.is_some_and(|t| {
+                pads.iter()
+                    .any(|p| p.tie == Some(t) && p.net == Some(zone.net))
+            });
+            if item.net == Some(zone.net) || tied_to_pour || !item.layers.contains(&zone.layer) {
                 continue;
             }
             let (limit, class) = if item.asks > own {

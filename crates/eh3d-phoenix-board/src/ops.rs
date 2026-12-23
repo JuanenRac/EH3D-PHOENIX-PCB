@@ -14,7 +14,9 @@
 use eh3d_phoenix_model::{Point, Udeg};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Board, Component, Footprint, Id, LayerKind, PadNet, PadRef, Track, Via, Zone};
+use crate::model::{
+    Board, Component, Footprint, Id, LayerKind, PadNet, PadRef, TieCopper, Track, Via, Zone,
+};
 use crate::silk::SilkItem;
 
 /// A change to a board.
@@ -95,6 +97,14 @@ pub enum Operation {
         footprint: Id,
         /// The groups; a group of fewer than two pads is dropped.
         groups: Vec<Vec<String>>,
+    },
+    /// Sets the copper of the bridge of the net ties of a footprint (`Board::net_tie_copper`).
+    /// An empty list takes it away.
+    SetNetTieCopper {
+        /// The footprint, which the board must have.
+        footprint: Id,
+        /// The pieces.
+        copper: Vec<TieCopper>,
     },
     /// Adds a track.
     AddTrack {
@@ -391,6 +401,26 @@ impl Board {
                     groups: before,
                 })
             }
+            Operation::SetNetTieCopper { footprint, copper } => {
+                if !self.footprints.contains_key(footprint) {
+                    return Err(OpError::Missing(*footprint));
+                }
+                for piece in copper {
+                    match self.layers.get(&piece.layer) {
+                        None => return Err(OpError::Dangling(piece.layer)),
+                        Some(l) if l.kind != crate::model::LayerKind::Copper => {
+                            return Err(OpError::NotCopper(piece.layer));
+                        }
+                        Some(_) => {}
+                    }
+                }
+                let before = self.tie_copper(*footprint).to_vec();
+                self.set_tie_copper(*footprint, copper.clone());
+                Ok(Operation::SetNetTieCopper {
+                    footprint: *footprint,
+                    copper: before,
+                })
+            }
             Operation::AddTrack { id, track } => {
                 if self.tracks.contains_key(id) {
                     return Err(OpError::Exists(*id));
@@ -466,17 +496,23 @@ impl Board {
                 let footprint = self.footprints.remove(id).ok_or(OpError::Missing(*id))?;
                 // the net ties go with the footprint and come back with it
                 let ties = self.net_tie_groups(*id).to_vec();
+                let copper = self.tie_copper(*id).to_vec();
                 let add = Operation::AddFootprint { id: *id, footprint };
-                if ties.is_empty() {
+                if ties.is_empty() && copper.is_empty() {
                     return Ok(add);
                 }
                 self.set_net_ties(*id, Vec::new());
+                self.set_tie_copper(*id, Vec::new());
                 Ok(Operation::Batch {
                     ops: vec![
                         add,
                         Operation::SetNetTies {
                             footprint: *id,
                             groups: ties,
+                        },
+                        Operation::SetNetTieCopper {
+                            footprint: *id,
+                            copper,
                         },
                     ],
                 })

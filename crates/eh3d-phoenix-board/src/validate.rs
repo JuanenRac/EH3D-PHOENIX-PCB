@@ -325,6 +325,41 @@ impl Board {
             }
         }
 
+        for (fp_id, pieces) in &self.net_tie_copper {
+            if !self.footprints.contains_key(fp_id) || !self.net_ties.contains_key(fp_id) {
+                error(
+                    DANGLING,
+                    format!("bridge copper of footprint {fp_id}, which has no net tie"),
+                );
+                continue;
+            }
+            for piece in pieces {
+                if self
+                    .layers
+                    .get(&piece.layer)
+                    .is_none_or(|l| l.kind != LayerKind::Copper)
+                {
+                    error(
+                        DANGLING,
+                        format!("bridge copper of footprint {fp_id} is not on a copper layer"),
+                    );
+                }
+                let enough = if piece.filled {
+                    piece.points.len() >= 3 && piece.width.get() >= 0
+                } else {
+                    piece.points.len() >= 2 && piece.width.get() > 0
+                };
+                if !enough {
+                    error(
+                        BAD_SIZE,
+                        format!(
+                            "bridge copper of footprint {fp_id} has too few points or no width"
+                        ),
+                    );
+                }
+            }
+        }
+
         for (fp_id, groups) in &self.net_ties {
             let Some(fp) = self.footprints.get(fp_id) else {
                 error(

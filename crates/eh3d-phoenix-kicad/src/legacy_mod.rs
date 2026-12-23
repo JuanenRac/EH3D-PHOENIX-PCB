@@ -492,6 +492,7 @@ fn parse_module(
         extras: 0,
         margins: Margins::default(),
         net_ties: Vec::new(),
+        copper_art: Vec::new(),
     };
     let mut clearance = false;
     let mut pads_seen = 0usize;
@@ -638,6 +639,7 @@ fn parse_module(
         reference: def.reference,
         value: def.value,
         net_ties: Vec::new(),
+        tie_copper: Vec::new(),
         version: "1".to_owned(),
         generator: String::new(),
         quality,

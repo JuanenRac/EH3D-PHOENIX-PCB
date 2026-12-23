@@ -292,6 +292,12 @@ fn unflip(footprint: &mut eh3d_phoenix_board::Footprint) {
 /// placed copies of one footprint share one footprint of the model.
 fn signature(def: &FootprintDef) -> String {
     let mut text = format!("{}|{}|{:?}|", def.name, def.bottom, def.net_ties);
+    for art in &def.copper_art {
+        text.push_str(&format!(
+            "{}/{:?}/{}/{};",
+            art.layer, art.points, art.width, art.filled
+        ));
+    }
     for pad in &def.pads {
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         text.push_str(&format!(
@@ -682,6 +688,19 @@ impl Reader {
             let id = ctx.id();
             let ties = crate::footprint::tie_groups_of(&def.net_ties, &built.footprint);
             self.board.footprints.insert(id, built.footprint);
+            if !ties.is_empty() {
+                let mut copper = built.tie_copper;
+                if def.bottom {
+                    for piece in &mut copper {
+                        for p in &mut piece.points {
+                            if let Ok(back) = Point::from_nm(-p.x_nm.get(), p.y_nm.get()) {
+                                *p = back;
+                            }
+                        }
+                    }
+                }
+                self.board.set_tie_copper(id, copper);
+            }
             self.board.set_net_ties(id, ties);
             self.footprints.insert(key.clone(), (id, built.pad_ids));
         }

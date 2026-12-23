@@ -219,6 +219,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         zone_priorities,
         zone_reliefs,
         net_ties,
+        net_tie_copper,
     } = before;
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
@@ -231,6 +232,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         || *zone_priorities != after.zone_priorities
         || *zone_reliefs != after.zone_reliefs
         || *net_ties != after.net_ties
+        || *net_tie_copper != after.net_tie_copper
     {
         return None;
     }
@@ -382,6 +384,12 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         .filter(|(id, _)| footprints.contains_key(id))
         .map(|(id, groups)| (*id, groups.clone()))
         .collect();
+    let net_tie_copper = board
+        .net_tie_copper
+        .iter()
+        .filter(|(id, _)| footprints.contains_key(id))
+        .map(|(id, pieces)| (*id, pieces.clone()))
+        .collect();
     Board {
         name: String::new(),
         outline: board.outline.clone(),
@@ -403,6 +411,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         zone_priorities: board.zone_priorities.clone(),
         zone_reliefs: board.zone_reliefs.clone(),
         net_ties,
+        net_tie_copper,
     }
 }
 

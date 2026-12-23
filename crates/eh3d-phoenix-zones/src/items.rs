@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, PadShape, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Id, LayerKind, PadRef, PadShape, Segment};
 use eh3d_phoenix_model::Point;
 
 use crate::geom::{bbox, isqrt, Bx, P};
@@ -397,6 +397,48 @@ pub(crate) fn collect(board: &Board, piece_degrees: u32) -> LayerItems {
                     at,
                 ));
             }
+        }
+    }
+    // the bridge of a net tie belongs to two nets: every pour keeps away from it
+    for piece in placed_tie_copper(board) {
+        let Some(list) = out.get_mut(&piece.layer) else {
+            continue;
+        };
+        let refdes = board
+            .components
+            .get(&piece.component)
+            .map_or("?", |c| c.refdes.as_str());
+        let label = format!("bridge of {refdes}");
+        let points: Vec<P> = piece.points.iter().map(|p| pair(*p)).collect();
+        let Some(first) = points.first().copied() else {
+            continue;
+        };
+        let half = half_up(piece.width);
+        let shapes: Vec<Shape> = if piece.filled {
+            let segs = points
+                .iter()
+                .zip(points.iter().cycle().skip(1))
+                .map(|(a, b)| (*a, *b))
+                .collect();
+            vec![Shape {
+                centres: points.clone(),
+                segs,
+                half,
+                radius: 0,
+            }]
+        } else {
+            points
+                .windows(2)
+                .map(|w| Shape {
+                    centres: w.to_vec(),
+                    segs: vec![(w[0], w[1])],
+                    half,
+                    radius: 0,
+                })
+                .collect()
+        };
+        for shape in shapes {
+            list.push(make(Kind::Track, None, label.clone(), shape, first));
         }
     }
     out
