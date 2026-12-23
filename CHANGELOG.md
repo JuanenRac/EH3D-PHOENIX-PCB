@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.2] - Net ties drawn and exported, KiCad symbol libraries edited, KiCad power flags no longer join supplies (not tried with KiCad or a real board)
+
 ### Added
 
 - **KiCad symbol libraries in the library editor:** `phoenix libedit` and the library mode of the window open `.kicad_sym` files (KiCad 6 and later) as symbols, one for each unit, and device sets, and every operation of the editor applies to them.
