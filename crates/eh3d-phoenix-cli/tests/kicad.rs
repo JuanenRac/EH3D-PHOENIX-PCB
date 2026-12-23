@@ -159,3 +159,28 @@ fn usage_errors_and_missing_files_exit_2() {
         assert!(err.contains("error:"), "{list:?}: {err}");
     }
 }
+
+#[test]
+fn the_check_takes_its_limits_from_the_project_and_the_custom_rules_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = write(&dir, "demo.kicad_pcb", BOARD);
+    let project = write(
+        &dir,
+        "demo.kicad_pro",
+        r#"{"meta": {"version": 1}, "net_settings": {"classes": [
+            {"name": "Default", "clearance": 0.2, "track_width": 0.2, "via_diameter": 0.8, "via_drill": 0.4}
+        ]}}"#,
+    );
+    let (code, text, err) = call(&["check", "--rules", &project, &board]);
+    assert!(code == 0 || code == 1 || code == 3, "{code} {text} {err}");
+    assert!(!err.contains("error:"), "{err}");
+    // a custom rule beside the project that asks for a wider track than the board has
+    write(
+        &dir,
+        "demo.kicad_dru",
+        "(version 1)\n(rule \"Wide\" (constraint track_width (min 0.5mm)))\n",
+    );
+    let (stricter_code, stricter, err) = call(&["check", "--rules", &project, &board]);
+    assert_eq!(stricter_code, 1, "{stricter} {err}");
+    assert_ne!(stricter, text);
+}

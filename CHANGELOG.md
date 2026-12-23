@@ -29,6 +29,7 @@ All notable changes to this project are documented here.
 - **Comparison of device sets:** and the device sets that only one has, or whose prefix, gates, devices or connections of pins to pads changed; the exit code is 1 for these differences too.
 - **Net ties that no copper joins:** `phoenix check` warns (`PHOENIX-CONN-010`) when the pads of a net tie of a placed part do not touch, because the bridge drawn by a footprint is not part of the board and the files made from it could leave the two nets apart.
 - **Pin types from KiCad schematics:** the readers of KiCad schematics (KiCad 5 with its symbol libraries, and 6 and later) and of the KiCad 5 netlist keep the electrical type of each pin, so the electrical rule check of a KiCad design judges drivers, sources and pins that must stay unconnected.
+- **KiCad project rules in `phoenix check`:** `--rules` takes the `.kicad_pro` of a project, with the `.kicad_dru` of the same name beside it, or a `.kicad_dru`, and names what it leaves out.
 
 ### Fixed
 

@@ -159,6 +159,35 @@ pub(crate) fn rules_of_kicad(
     made
 }
 
+/// Whether a file of `--rules` is one of a KiCad project and not a rule file of this program.
+pub(crate) fn is_kicad_rules(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".kicad_pro") || lower.ends_with(".kicad_dru")
+}
+
+/// The limits of a KiCad project for the checks, as `phoenix kicad-rules` makes them. With a
+/// `.kicad_pro` the custom rules of the same name beside it are read too, as KiCad does.
+pub(crate) fn rules_from_kicad(path: &str, language: Language) -> Result<ClassRules, String> {
+    let beside = Path::new(path).with_extension("kicad_dru");
+    let is_project = path.to_ascii_lowercase().ends_with(".kicad_pro");
+    let (project, dru) = if is_project {
+        let dru = beside
+            .is_file()
+            .then(|| beside.to_string_lossy().into_owned());
+        (Some(path.to_owned()), dru)
+    } else {
+        (None, Some(path.to_owned()))
+    };
+    let o = Options {
+        project,
+        dru,
+        out: None,
+        settings: None,
+        language,
+    };
+    read_rules(&o)
+}
+
 struct Options {
     project: Option<String>,
     dru: Option<String>,
@@ -210,7 +239,7 @@ fn read_bounded(path: &str, max: u64) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))
 }
 
-fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, String> {
+fn read_rules(o: &Options) -> Result<ClassRules, String> {
     let settings = load_settings(o.settings.as_deref(), o.language)?;
     let project = match &o.project {
         Some(path) => {
@@ -237,7 +266,12 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
         .and_then(|p| Path::new(p).file_stem())
         .and_then(|s| s.to_str())
         .unwrap_or("kicad");
-    let made = rules_of_kicad(name, project.as_ref(), dru.as_ref());
+    Ok(rules_of_kicad(name, project.as_ref(), dru.as_ref()))
+}
+
+fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, String> {
+    let made = read_rules(o)?;
+    let name = made.file.name.clone();
     let json = made.file.to_json();
     if let Some(target) = &o.out {
         let inputs: Vec<String> = o.project.iter().chain(o.dru.iter()).cloned().collect();
