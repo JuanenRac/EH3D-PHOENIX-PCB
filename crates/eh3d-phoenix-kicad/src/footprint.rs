@@ -143,6 +143,7 @@ pub(crate) struct FootprintDef {
 
 /// A line, rectangle or polygon of a footprint on a copper layer, in the coordinates of the file
 /// (relative to the footprint, y down).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CopperArt {
     pub layer: String,
     pub points: Vec<P>,

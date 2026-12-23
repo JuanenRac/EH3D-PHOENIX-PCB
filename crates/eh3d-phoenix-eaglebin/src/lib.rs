@@ -229,6 +229,7 @@ pub fn read_binary_library(bytes: &[u8], limits: &Limits) -> Result<Conversion, 
         symbols,
         devicesets,
         kept_raw,
+        kicad: None,
     };
     Ok(Conversion { library, report })
 }

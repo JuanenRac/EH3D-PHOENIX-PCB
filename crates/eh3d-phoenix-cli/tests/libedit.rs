@@ -607,3 +607,45 @@ fn the_options_of_symbols_and_devices_refuse_what_is_not_understood() {
         "{err}"
     );
 }
+
+const SYMBOLS: &str = r#"(kicad_symbol_lib (version 20231120) (generator "kicad_symbol_editor")
+  (symbol "R" (in_bom yes) (on_board yes)
+    (property "Reference" "R" (at 2.032 0 90) (effects (font (size 1.27 1.27))))
+    (property "Value" "R" (at -2.032 0 90) (effects (font (size 1.27 1.27))))
+    (property "Datasheet" "made-up.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
+    (symbol "R_1_1"
+      (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
+      (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2")))))
+"#;
+
+#[test]
+fn a_kicad_symbol_library_is_edited_and_written_as_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = path_of(dir.path(), "in.kicad_sym");
+    fs::write(&input, SYMBOLS).unwrap();
+    let pins = path_of(dir.path(), "pins.csv");
+    fs::write(&pins, "A,left,in\nY,right,out\n").unwrap();
+    let out = path_of(dir.path(), "out.kicad_sym");
+    let symbol = format!("BUF={pins}");
+    let (code, shown, errors) = call(&["libedit", "--symbol", &symbol, "--out", &out, &input]);
+    // the checks of the library may warn; the file is written either way
+    assert!(code == 0 || code == 1, "{errors}");
+    assert!(shown.contains("written:"), "{shown}\n{errors}");
+    let text = fs::read_to_string(&out).unwrap();
+    assert!(text.starts_with("(kicad_symbol_lib"), "{text}");
+    assert!(
+        text.contains("made-up.pdf") && text.contains("\"BUF\""),
+        "{text}"
+    );
+    assert_eq!(fs::read_to_string(&input).unwrap(), SYMBOLS);
+    // the same symbols as an EAGLE library, and back
+    let lbr = path_of(dir.path(), "out.lbr");
+    let (_, shown, errors) = call(&["libedit", "--out", &lbr, &out]);
+    assert!(shown.contains("written:"), "{shown}\n{errors}");
+    let again = path_of(dir.path(), "again.kicad_sym");
+    let (_, shown, errors) = call(&["libedit", "--out", &again, &lbr]);
+    assert!(shown.contains("written:"), "{shown}\n{errors}");
+    assert!(fs::read_to_string(&again)
+        .unwrap()
+        .contains("(pin input line"));
+}

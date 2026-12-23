@@ -387,7 +387,9 @@ pub fn analyse_board_with(board: &Board, tolerance: Nm, mode: IndexMode) -> Repo
         }
     }
 
-    open_ties(&nodes, tol, &mut report);
+    let bridges = bridges(board);
+    bridge_shorts(board, &nodes, &bridges, tol, &mut report);
+    open_ties(&nodes, &bridges, tol, &mut report);
 
     // zones join the copper of their own net that lies inside them
     for (zi, z) in nodes.iter().enumerate() {
