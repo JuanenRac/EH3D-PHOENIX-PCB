@@ -101,6 +101,11 @@ The schematic and the library, read only (the model keeps one device for each pa
 | pin reference | | `part`, `pin`, `instance` |
 | signal of the board | `contactrefs(C)` | `C.element`, `C.contact` (the pads on the net) |
 | board | `circles(C)`, `rectangles(R)` | circle: `x`, `y`, `radius`, `width`, `layer`; rectangle: `x1`, `y1`, `x2`, `y2`, `width`, `angle` (0), `layer` |
+| board | | `area`: `x1`, `y1`, `x2`, `y2`, the box around the outline (all 0 without one) |
+| via | | `start`, `end` (the numbers of its first and last layer) |
+| part | | `deviceset` (the device again); of a device, `prefix` (the letters of the designator before its number) |
+| library | `symbols(Y)` | the symbols of the schematic |
+| segment | `labels(L)` | the labels that name its net: `x`, `y`, `sheet`, `text.value` |
 | board, schematic | | `grid`: `unit`, `distance`, `altunit`, `altdistance`, `style`, `dots`, `multiple` |
 | wire | | `dx`, `dy` (the run from the start to the end), `arc` (the piece itself: its `xc`, `yc`, `radius`, `angle1`, `angle2`) |
 | pad | | `shape` (the number of `PAD_SHAPE_ROUND` for a circle, `PAD_SHAPE_SQUARE` for a rectangle and `PAD_SHAPE_LONG` for an oblong pad), `element` (of a placed pad) |
