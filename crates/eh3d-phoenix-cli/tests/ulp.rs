@@ -28,7 +28,7 @@ fn command(args: &[&str]) -> (i32, String, String) {
 const GOOD: &str = "#usage \"Counts the parts\"\nint n = 0;\nboard(B) {\n  B.elements(E) { n++; }\n}\noutput(\"count.txt\", \"wt\") {\n  printf(\"%d\\n\", n);\n}\n";
 const BROKEN: &str = "int a = ;\nint b = 2\nstring s = \"open;\n";
 const SYSTEM: &str = "system(\"dir\");\n";
-const PENDING: &str = "string x = xmlelement(\"a\", 1);\n";
+const PENDING: &str = "int x = palette(1);\n";
 
 fn write(dir: &Path, name: &str, text: &str) -> String {
     let path = dir.join(name);

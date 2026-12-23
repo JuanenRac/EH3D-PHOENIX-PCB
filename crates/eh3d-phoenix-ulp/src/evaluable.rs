@@ -45,6 +45,7 @@ pub fn evaluates(kind: UseKind, name: &str) -> bool {
                 || WITH_VARIABLES.contains(&name)
                 || RUN_FUNCTIONS.contains(&name)
                 || IO_FUNCTIONS.contains(&name)
+                || crate::xml::FUNCTIONS.contains(&name)
                 || is_dialog_name(name)
                 || matches!(name, "board" | "schematic" | "sheet")
         }

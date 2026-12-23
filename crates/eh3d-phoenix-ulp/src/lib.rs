@@ -53,6 +53,7 @@ pub mod support;
 pub mod uses;
 pub mod value;
 pub mod world;
+mod xml;
 
 use std::io::Read;
 use std::path::Path;

@@ -42,6 +42,7 @@ use crate::settings::UlpSettings;
 use crate::support::{Status, Support, UseKind};
 use crate::value::{Ty, Value};
 use crate::world::{Fault, World, WALKS};
+use crate::xml;
 
 mod io;
 pub use io::{
@@ -1059,6 +1060,7 @@ impl<'a> Machine<'a> {
             "sprintf" => return self.sprintf(pos, args),
             "strsplit" => return self.strsplit(pos, args),
             "strxstr" => return self.strxstr(pos, args),
+            other if xml::FUNCTIONS.contains(&other) => return self.xml_call(pos, other, args),
             _ => {}
         }
         if let Some(v) = self.io_call(pos, name, args)? {
@@ -1268,6 +1270,102 @@ impl<'a> Machine<'a> {
             self.store(pos, place, Value::Int(length))?;
         }
         Ok(Value::Int(start))
+    }
+
+    /// The functions that read an XML text. Those that give several answers fill an array of
+    /// texts, given first, and return how many there are.
+    fn xml_call(&mut self, pos: Pos, name: &str, args: &'a [Expr]) -> R<Value> {
+        let fills = matches!(name, "xmlelements" | "xmlattributes" | "xmltags");
+        let wanted = 2 + usize::from(fills) + usize::from(name == "xmlattribute");
+        if args.len() != wanted {
+            return Err(err(
+                pos,
+                RUN_ARGUMENTS,
+                format!("`{name}` takes {wanted} arguments, not {}", args.len()),
+            ));
+        }
+        let place = if fills {
+            let place = self.place(&args[0])?;
+            if !self.stack[place.slot].array
+                || self.stack[place.slot].ty != Ty::Str
+                || place.index.is_some()
+            {
+                return Err(err(
+                    pos,
+                    RUN_TYPE,
+                    format!("{name} fills an array of texts"),
+                ));
+            }
+            Some(place)
+        } else {
+            None
+        };
+        let mut texts = Vec::with_capacity(3);
+        for a in &args[usize::from(fills)..] {
+            match self.eval(a)? {
+                Value::Str(text) => texts.push(text),
+                other => {
+                    return Err(err(
+                        a.pos,
+                        RUN_TYPE,
+                        format!("{name} needs a text, not a {}", other.type_name()),
+                    ))
+                }
+            }
+        }
+        // the reading of the text counts as steps of the run
+        self.steps = self.steps.saturating_add(texts[0].len() / 16);
+        self.tick(pos)?;
+        let root = xml::read(
+            &texts[0],
+            self.settings.max_file_bytes,
+            self.settings.max_memory_bytes,
+        )
+        .map_err(|f| fault(pos, f))?;
+        let path = texts[1].as_str();
+        let found = root
+            .as_ref()
+            .map(|r| xml::find(r, path))
+            .unwrap_or_default();
+        let first = found.first().copied();
+        let Some(place) = place else {
+            let answer = match (name, first) {
+                (_, None) => String::new(),
+                ("xmlelement", Some(e)) => e.to_xml(),
+                ("xmltext", Some(e)) => xml::text_of(e),
+                (_, Some(e)) => e.attr(&texts[2]).unwrap_or_default().to_owned(),
+            };
+            return Ok(Value::Str(answer));
+        };
+        let answers: Vec<String> = match name {
+            "xmlelements" => {
+                let mut all = Vec::new();
+                let mut bytes = 0usize;
+                for e in &found {
+                    let text = e.to_xml();
+                    bytes += text.len();
+                    if bytes > self.settings.max_memory_bytes {
+                        return Err(err(pos, RUN_MEMORY_LIMIT, "the elements are too large"));
+                    }
+                    all.push(text);
+                }
+                all
+            }
+            "xmlattributes" => first
+                .map(|e| e.attrs.iter().map(|(n, _)| n.clone()).collect())
+                .unwrap_or_default(),
+            _ => root
+                .as_ref()
+                .map(|r| xml::tags(r, path))
+                .unwrap_or_default(),
+        };
+        if answers.len() > self.settings.max_array_elements {
+            return Err(err(pos, RUN_MEMORY_LIMIT, "too many elements"));
+        }
+        let count = answers.len() as i64;
+        self.stack[place.slot].value = Value::Array(answers.into_iter().map(Value::Str).collect());
+        self.resize(pos, place.slot)?;
+        Ok(Value::Int(count))
     }
 
     // ---- the run --------------------------------------------------------------------------

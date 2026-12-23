@@ -648,7 +648,7 @@ mod tests {
 
     #[test]
     fn a_dialog_or_a_name_that_is_not_on_the_list_makes_it_partly_covered() {
-        let a = report("int n = xmlelement(\"x\");\n");
+        let a = report("int n = project(\"x\");\n");
         assert_eq!(a.verdict, Verdict::Partly);
         assert!(a.notes().iter().any(|n| n.code == ITEM_PENDING));
         let b = report("int n = mysteryFunction(1);\n");
@@ -742,15 +742,15 @@ mod tests {
             report("int n = 0;\nboard(B) { B.elements(E) { n++; printf(\"%s\", E.name); } }\n");
         assert!(yes.runnable, "{:?}", yes.not_run());
         assert!(yes.uses.iter().all(|u| u.runs));
-        let no = report("int n = xmlelement(1);\nint p = palette(2);\n");
+        let no = report("int n = project(1);\nint p = palette(2);\n");
         assert!(!no.runnable);
-        assert_eq!(no.not_run(), ["function palette", "function xmlelement"]);
+        assert_eq!(no.not_run(), ["function palette", "function project"]);
         let unreadable = report("int a = ;\n");
         assert!(!unreadable.runnable);
         let text = report_text(&no, Lang::En);
         assert!(text.contains("Runs in the evaluator: no"), "{text}");
         assert!(
-            text.contains("function palette, function xmlelement"),
+            text.contains("function palette, function project"),
             "{text}"
         );
     }
