@@ -30,7 +30,9 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig, SpatialError};
 use crate::advanced::IndexMode;
 use crate::codes;
 use crate::geometry::{outline_edges, polygons_touch, Area, Dist2, Near, Prim};
-use crate::items::{hole_prim, pad_prim, placed_pads, track_prim, via_prim, PlacedPad};
+use crate::items::{
+    bridges, hole_prim, pad_prim, placed_pads, tie_nets, track_prim, via_prim, PlacedPad,
+};
 use crate::report::{Finding, Report, Severity};
 use crate::rulefile::RuleValues;
 
@@ -357,6 +359,7 @@ pub fn check_board_with(board: &Board, rules: &RuleValues, mode: IndexMode) -> R
     run.via_sizes();
     run.pad_holes();
     run.clearances();
+    run.bridge_clearances();
     run.zone_gaps();
     run.edges();
     run.zone_edges();
@@ -520,6 +523,44 @@ impl Run<'_> {
 
     /// The pours of different nets that come nearer than the clearance without overlapping
     /// (an overlap has its own finding): nothing in the files keeps them apart.
+    /// The copper of the tracks and vias against the bridges of the net ties, for the nets that
+    /// are not those of the tie (a contact is a short and is told by the connectivity).
+    fn bridge_clearances(&mut self) {
+        let limit = self.rules.min_clearance;
+        if !on(limit) {
+            return;
+        }
+        let c = i128::from(limit.get());
+        for bridge in bridges(self.board) {
+            let own = tie_nets(&self.pads, bridge.component);
+            for item in &self.copper {
+                if own.contains(&item.net)
+                    || !item.layers.contains(&bridge.layer)
+                    || !item.prim.may_be_within(&bridge.prim, c)
+                {
+                    continue;
+                }
+                let location = format!("{} and {}", item.label, bridge.label);
+                let at = item.prim.first_point();
+                let near = item.prim.within(&bridge.prim, c, false);
+                match (near, item.prim.distance(&bridge.prim)) {
+                    (Near::Yes, Some(d)) => self.report.confirmed.push(
+                        make(Rule::CopperClearance, Severity::Error, location)
+                            .at(at.x_nm.get(), at.y_nm.get())
+                            .values(gap_nm(d, item.prim.lo, bridge.prim.lo), limit.get()),
+                    ),
+                    (Near::No, _) => {}
+                    (near, _) => self.report.inconclusive.push(
+                        make(Rule::NotJudged, Severity::Info, location)
+                            .at(at.x_nm.get(), at.y_nm.get())
+                            .limit(limit.get())
+                            .why(why_unjudged(near)),
+                    ),
+                }
+            }
+        }
+    }
+
     fn zone_gaps(&mut self) {
         let limit = self.rules.min_clearance;
         if !on(limit) {

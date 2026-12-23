@@ -10,7 +10,8 @@
 
 use std::collections::BTreeSet;
 
-use eh3d_phoenix_board::{Board, Id, Operation, PadRef};
+use eh3d_phoenix_board::{Board, Footprint, Id, Operation, PadRef, TieCopper};
+use eh3d_phoenix_model::{Nm, Point};
 
 use crate::plan::{refused, single, Plan};
 use crate::BoardEditError;
@@ -48,6 +49,84 @@ pub(crate) fn toggled(groups: &[Vec<String>], a: &str, b: &str) -> Vec<Vec<Strin
     out
 }
 
+/// Whether a piece is a plain strip from the centre of one pad to the centre of another: what
+/// the tie tool draws, and so what it may draw again.
+fn is_strip(footprint: &Footprint, piece: &TieCopper) -> bool {
+    let at_pad = |p: &Point| footprint.pads.values().any(|pad| pad.at == *p);
+    !piece.filled && piece.points.len() == 2 && piece.points.iter().all(at_pad)
+}
+
+/// The strips that bridge each group, pad after pad: as wide as the narrower side of the two pads,
+/// on a copper layer both are on. Two pads with no such layer get no strip (the check of the board
+/// says that the tie is open).
+fn strips(board: &Board, footprint: &Footprint, groups: &[Vec<String>]) -> Vec<TieCopper> {
+    let side = |shape: eh3d_phoenix_board::PadShape| match shape {
+        eh3d_phoenix_board::PadShape::Circle { diameter } => diameter,
+        eh3d_phoenix_board::PadShape::Rect { width, height }
+        | eh3d_phoenix_board::PadShape::Oblong { width, height } => width.min(height),
+    };
+    let mut out = Vec::new();
+    for group in groups {
+        let pads: Vec<_> = group
+            .iter()
+            .filter_map(|number| footprint.pads.values().find(|p| &p.number == number))
+            .collect();
+        for pair in pads.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let layer = a.layers.iter().copied().find(|l| {
+                b.layers.contains(l)
+                    && board
+                        .layers
+                        .get(l)
+                        .is_some_and(|x| x.kind == eh3d_phoenix_board::LayerKind::Copper)
+            });
+            let width: Nm = side(a.shape).min(side(b.shape));
+            if let (Some(layer), true) = (layer, a.at != b.at && width.get() > 0) {
+                out.push(TieCopper {
+                    layer,
+                    points: vec![a.at, b.at],
+                    width,
+                    filled: false,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The operation that gives a footprint these groups and the bridge that goes with them. A bridge
+/// drawn by something else (a shape read from a file) is kept as it is; the strips of the tool are
+/// drawn again for the new groups; a footprint with no tie has no bridge.
+fn ties_with_bridge(board: &Board, footprint: Id, groups: Vec<Vec<String>>) -> Operation {
+    let ties = Operation::SetNetTies {
+        footprint,
+        groups: groups.clone(),
+    };
+    let Some(fp) = board.footprints.get(&footprint) else {
+        return ties;
+    };
+    let before = board.tie_copper(footprint);
+    let drawn: Vec<TieCopper> = before
+        .iter()
+        .filter(|piece| !is_strip(fp, piece))
+        .cloned()
+        .collect();
+    let copper = if groups.iter().all(|g| g.len() < 2) {
+        Vec::new()
+    } else if drawn.is_empty() {
+        strips(board, fp, &groups)
+    } else {
+        drawn
+    };
+    if copper == before {
+        return ties;
+    }
+    let bridge = Operation::SetNetTieCopper { footprint, copper };
+    Operation::Batch {
+        ops: vec![ties, bridge],
+    }
+}
+
 /// The plan that ties two pads of one footprint, or unties the second one.
 pub(crate) fn tie_pair(board: &Board, a: PadRef, b: PadRef) -> Result<Plan, BoardEditError> {
     if a == b {
@@ -63,10 +142,7 @@ pub(crate) fn tie_pair(board: &Board, a: PadRef, b: PadRef) -> Result<Plan, Boar
         return Err(refused("the two pads have the same number"));
     }
     let groups = toggled(board.net_tie_groups(fa), &na, &nb);
-    Ok(single(Operation::SetNetTies {
-        footprint: fa,
-        groups,
-    }))
+    Ok(single(ties_with_bridge(board, fa, groups)))
 }
 
 /// The plan that gives a footprint these groups of pad numbers.
@@ -96,10 +172,7 @@ pub(crate) fn set_groups(
     if board.net_tie_groups(footprint) == groups {
         return Err(refused("the footprint has these net ties already"));
     }
-    Ok(single(Operation::SetNetTies {
-        footprint,
-        groups: groups.to_vec(),
-    }))
+    Ok(single(ties_with_bridge(board, footprint, groups.to_vec())))
 }
 
 /// The groups of pad numbers written as text, `1,2;3,4`: groups apart by `;`, numbers by `,`.
@@ -197,6 +270,26 @@ mod tests {
         assert!(e.board().net_ties.is_empty());
         assert!(e.redo());
         assert!(e.board().is_net_tied(f.footprint, "2", "1"));
+    }
+
+    #[test]
+    fn the_tool_draws_the_bridge_and_takes_it_away_with_the_tie() {
+        let f = fixture();
+        let mut e = editor(&f);
+        let (a, b) = (f.pad(f.r1, f.pad1), f.pad(f.r1, f.pad2));
+        e.apply(&EditOp::NetTie { a, b }).unwrap();
+        let copper = e.board().tie_copper(f.footprint).to_vec();
+        assert_eq!(copper.len(), 1);
+        assert_eq!(copper[0].points.len(), 2);
+        assert!(copper[0].width.get() > 0 && !copper[0].filled);
+        assert!(e.board().is_consistent(), "{:?}", e.board().validate());
+        // one undo takes both away, and redo brings both back
+        assert!(e.undo());
+        assert!(e.board().net_tie_copper.is_empty() && e.board().net_ties.is_empty());
+        assert!(e.redo());
+        assert_eq!(e.board().tie_copper(f.footprint), copper);
+        e.apply(&EditOp::NetTie { a, b }).unwrap();
+        assert!(e.board().net_tie_copper.is_empty());
     }
 
     #[test]

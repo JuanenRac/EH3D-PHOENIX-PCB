@@ -559,6 +559,27 @@ pub struct Board {
     /// board made before it existed reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub net_ties: BTreeMap<Id, Vec<Vec<String>>>,
+    /// The copper a footprint draws to make the bridge of its net ties, by footprint id, in the
+    /// coordinates of the footprint (`docs/NET_TIES.md`). Not written when empty; a board made
+    /// before it existed reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub net_tie_copper: BTreeMap<Id, Vec<TieCopper>>,
+}
+
+/// One piece of the bridge of a net tie: a stroked line through its points, or a filled polygon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TieCopper {
+    /// The copper layer.
+    pub layer: Id,
+    /// The points, relative to the origin of the footprint: a line of two or more, or the corners
+    /// of a polygon of three or more.
+    pub points: Vec<Point>,
+    /// The width of the stroke (of the outline, for a filled polygon, where it may be zero).
+    pub width: Nm,
+    /// Whether the inside of the polygon is copper. Not written when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub filled: bool,
 }
 
 /// The place of a copper layer in the stack.
@@ -639,6 +660,22 @@ impl Board {
         self.net_tie_groups(footprint)
             .iter()
             .any(|g| g.iter().any(|n| n == a) && g.iter().any(|n| n == b))
+    }
+
+    /// The copper of the bridge that a footprint draws (see [`Board::net_tie_copper`]).
+    pub fn tie_copper(&self, footprint: Id) -> &[TieCopper] {
+        self.net_tie_copper
+            .get(&footprint)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Sets the copper of the bridge of a footprint; an empty list takes it away.
+    pub fn set_tie_copper(&mut self, footprint: Id, copper: Vec<TieCopper>) {
+        if copper.is_empty() {
+            self.net_tie_copper.remove(&footprint);
+        } else {
+            self.net_tie_copper.insert(footprint, copper);
+        }
     }
 
     /// Sets the relief of a zone; an empty one takes the entry away.

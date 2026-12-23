@@ -42,12 +42,15 @@ pub mod stack;
 pub mod validate;
 pub mod zone_order;
 
-pub use connectivity::{pours_in_conflict, slot_ends, zones_overlap};
+pub use connectivity::{
+    placed_tie_copper, pours_in_conflict, slot_ends, zones_overlap, PlacedTieCopper,
+};
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};
 pub use import_aids::{join_ends, placed_point, text_origin, HAlign, VAlign};
 pub use model::{
     Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,
-    PadRef, PadShape, Segment, Side, StackFunction, Track, Via, Zone, ZoneConnection, ZoneRelief,
+    PadRef, PadShape, Segment, Side, StackFunction, TieCopper, Track, Via, Zone, ZoneConnection,
+    ZoneRelief,
 };
 pub use ops::{History, OpError, Operation, Step};
 pub use outline_arc::{

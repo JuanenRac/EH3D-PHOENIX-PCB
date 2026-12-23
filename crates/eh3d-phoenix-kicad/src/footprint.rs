@@ -25,13 +25,16 @@ use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::pad_form::{
     CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, CORNER_TOP_LEFT, CORNER_TOP_RIGHT, MAX_CUSTOM_POINTS,
 };
-use eh3d_phoenix_board::{DrillSlot, Footprint, Id, Layer, LayerKind, Pad, PadMargins, PadShape};
+use eh3d_phoenix_board::{
+    DrillSlot, Footprint, Id, Layer, LayerKind, Pad, PadMargins, PadShape, TieCopper,
+};
 use eh3d_phoenix_board::{PadCopper, PadForm};
 use eh3d_phoenix_hub::QualityReport;
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 
 use crate::conv::{
-    at_args, check_root, decode, length_arg, nm_text, to_model, turn_up, xy_args, Ctx, P,
+    at_args, check_root, decode, length_arg, nm_text, stroke_width, to_model, turn_up, xy_args,
+    Ctx, P,
 };
 use crate::error::KicadError;
 use crate::layers::LayerMap;
@@ -134,6 +137,64 @@ pub(crate) struct FootprintDef {
     pub margins: Margins,
     /// The groups of pad numbers of `net_tie_pad_groups`.
     pub net_ties: Vec<Vec<String>>,
+    /// The copper the footprint draws, kept when it has a net tie: it is the bridge.
+    pub copper_art: Vec<CopperArt>,
+}
+
+/// A line, rectangle or polygon of a footprint on a copper layer, in the coordinates of the file
+/// (relative to the footprint, y down).
+pub(crate) struct CopperArt {
+    pub layer: String,
+    pub points: Vec<P>,
+    pub width: i64,
+    pub filled: bool,
+}
+
+/// The piece of copper a drawing of a footprint makes; `None` for the drawings this reader cannot
+/// keep (arcs, circles, curves, texts) and for one that is not on a copper layer.
+fn copper_art(node: &Node) -> Option<CopperArt> {
+    let layer = node.child("layer")?.arg_text(0)?;
+    if !layer.ends_with(".Cu") || layer.contains('*') || layer.contains('&') {
+        return None;
+    }
+    let point = |name: &str| node.child(name).and_then(xy_args);
+    let points: Vec<P> = match node.head()? {
+        "fp_line" => vec![point("start")?, point("end")?],
+        "fp_rect" => {
+            let (a, b) = (point("start")?, point("end")?);
+            vec![a, (b.0, a.1), b, (a.0, b.1)]
+        }
+        "fp_poly" => node
+            .child("pts")?
+            .args()
+            .iter()
+            .map(|xy| (xy.head() == Some("xy")).then(|| xy_args(xy)).flatten())
+            .collect::<Option<Vec<P>>>()?,
+        _ => return None,
+    };
+    let filled = node.head() != Some("fp_line")
+        && node
+            .child("fill")
+            .and_then(|f| f.arg_text(0).or_else(|| f.child("type")?.arg_text(0)))
+            .is_some_and(|f| f != "none" && f != "no");
+    let mut points = points;
+    // an outline that is not filled is a line that closes on itself
+    if !filled && node.head() != Some("fp_line") {
+        let first = *points.first()?;
+        points.push(first);
+    }
+    let width = stroke_width(node).unwrap_or(0).max(0);
+    let enough = if filled {
+        points.len() >= 3
+    } else {
+        points.len() >= 2 && width > 0
+    };
+    enough.then(|| CopperArt {
+        layer: layer.to_owned(),
+        points,
+        width,
+        filled,
+    })
 }
 
 pub(crate) fn net_ref(node: &Node) -> Option<NetRef> {
@@ -469,7 +530,10 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
             &["solder_paste_ratio", "solder_paste_margin_ratio"],
         ),
         net_ties: Vec::new(),
+        copper_art: Vec::new(),
     };
+    // only a footprint with a net tie keeps its copper drawings: they are the bridge
+    let tied = node.child("net_tie_pad_groups").is_some();
     check_pad_options(node, ctx);
     if let Some(attr) = node.child("attr") {
         let marked = attr.args().iter().any(|a| {
@@ -521,6 +585,10 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
                 "fp_line" | "fp_rect" | "fp_circle" | "fp_arc" | "fp_poly" | "fp_curve"
                 | "fp_text_box" | "zone",
             ) => {
+                if let Some(art) = copper_art(child).filter(|_| tied) {
+                    def.copper_art.push(art);
+                    continue;
+                }
                 if on_fabrication_layer(child) || child.head() == Some("zone") {
                     ctx.warn(
                         "drawing or zone of a footprint on copper, mask or paste",
@@ -555,6 +623,8 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
 pub(crate) struct Built {
     pub footprint: Footprint,
     pub pad_ids: Vec<Id>,
+    /// The bridge of its net ties.
+    pub tie_copper: Vec<TieCopper>,
 }
 
 fn shape_of(pad: &PadDef, ctx: &mut Ctx) -> PadShape {
@@ -673,7 +743,28 @@ pub(crate) fn build_footprint(
         );
         pad_ids.push(id);
     }
+    let mut tie_copper = Vec::new();
+    for art in &def.copper_art {
+        let points: Option<Vec<Point>> = art
+            .points
+            .iter()
+            .map(|p| Point::from_nm(p.0, p.1.checked_neg()?).ok())
+            .collect();
+        let (Some(points), Ok(width)) = (points, Nm::new(art.width)) else {
+            continue;
+        };
+        for layer in layers.expand(&art.layer, ctx) {
+            tie_copper.push(TieCopper {
+                layer,
+                points: points.clone(),
+                width,
+                filled: art.filled,
+            });
+        }
+    }
+    ctx.keep("net tie bridges", tie_copper.len());
     Built {
+        tie_copper,
         footprint: Footprint {
             name: def.name.clone(),
             pads,
@@ -698,6 +789,8 @@ pub struct ReadFootprint {
     /// The groups of pad numbers that the footprint ties together (`net_tie_pad_groups`), only
     /// with numbers of pads the footprint has; empty when it has none.
     pub net_ties: Vec<Vec<String>>,
+    /// The copper drawings of a footprint with net ties: the bridge.
+    pub tie_copper: Vec<TieCopper>,
     /// The version the file declares.
     pub version: String,
     /// The program that wrote the file.
@@ -772,6 +865,11 @@ pub fn read_footprint(
         layers: layers.layers,
         reference: def.reference,
         value: def.value,
+        tie_copper: if net_ties.is_empty() {
+            Vec::new()
+        } else {
+            built.tie_copper
+        },
         net_ties,
         version,
         generator,

@@ -110,6 +110,61 @@ pub fn pad_position(board: &Board, pad: PadRef) -> Option<Point> {
     .ok()
 }
 
+/// A piece of the bridge of a net tie of a placed component, in the coordinates of the board.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedTieCopper {
+    /// The component.
+    pub component: Id,
+    /// The number of the piece in the list of its footprint.
+    pub index: usize,
+    /// The copper layer.
+    pub layer: Id,
+    /// The points on the board.
+    pub points: Vec<Point>,
+    /// The width of the stroke.
+    pub width: i64,
+    /// Whether the inside of the polygon is copper.
+    pub filled: bool,
+}
+
+/// The bridges of the net ties of every placed component, placed like its pads (mirrored on the
+/// bottom side, then turned), in a fixed order. A piece with a point outside the checked range is
+/// left out.
+pub fn placed_tie_copper(board: &Board) -> Vec<PlacedTieCopper> {
+    let mut out = Vec::new();
+    for (id, component) in &board.components {
+        for (index, piece) in board.tie_copper(component.footprint).iter().enumerate() {
+            let points: Option<Vec<Point>> = piece
+                .points
+                .iter()
+                .map(|p| {
+                    let mut x = p.x_nm.get();
+                    if component.side == Side::Bottom {
+                        x = -x;
+                    }
+                    let (rx, ry) = rotate(x, p.y_nm.get(), component.rotation);
+                    Point::from_nm(
+                        component.at.x_nm.get().checked_add(rx)?,
+                        component.at.y_nm.get().checked_add(ry)?,
+                    )
+                    .ok()
+                })
+                .collect();
+            if let Some(points) = points {
+                out.push(PlacedTieCopper {
+                    component: *id,
+                    index,
+                    layer: piece.layer,
+                    points,
+                    width: piece.width.get(),
+                    filled: piece.filled,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// The two ends of the centre line of the hole of a pad on the board: the places of the tool at the
 /// ends of a slot, or the centre twice for a round hole. `at` is the centre of the pad, `total_udeg`
 /// its angle on the board (`Component::pad_angle_udeg`) and `pad` the pad. `None` when the pad has no

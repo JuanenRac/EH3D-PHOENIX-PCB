@@ -20,8 +20,8 @@ use eh3d_parser_gerber::{
 use eh3d_phoenix_board::connectivity::{pad_position, point_in_polygon};
 use eh3d_phoenix_board::zone_order::{pour_order, pours_too_close};
 use eh3d_phoenix_board::{
-    arc_chords, ArcSettings, Board, Component, Id, LayerKind, Pad, PadForm, PadRef, PadShape,
-    Segment, Side, Via, Zone, ZoneConnection, ZoneRelief,
+    arc_chords, placed_tie_copper, ArcSettings, Board, Component, Id, LayerKind, Pad, PadForm,
+    PadRef, PadShape, Segment, Side, Via, Zone, ZoneConnection, ZoneRelief,
 };
 use eh3d_phoenix_model::{segments_intersect, Point, Udeg};
 use eh3d_writer_gerber::{GerberOptions, GerberOutput, WriteError};
@@ -1154,6 +1154,35 @@ fn collect(
                 &t.path,
                 diagnostics,
             );
+        }
+        // the bridges of the net ties: copper of two nets, written without a net of its own
+        for piece in placed_tie_copper(board)
+            .into_iter()
+            .filter(|p| p.layer == layer)
+        {
+            if piece.filled {
+                draws.push((
+                    Draw::Region(piece.points.clone(), None),
+                    ObjectSet::default(),
+                ));
+            }
+            if piece.width > 0 {
+                let closing = piece.points.first().filter(|_| piece.filled).copied();
+                let path: Vec<Segment> = piece
+                    .points
+                    .iter()
+                    .copied()
+                    .zip(piece.points.iter().copied().skip(1).chain(closing))
+                    .map(|(start, end)| Segment::Line { start, end })
+                    .collect();
+                push_pieces(
+                    &mut draws,
+                    ap(ApKey::Circle(piece.width), ApFunction::Conductor),
+                    &ObjectSet::default(),
+                    &path,
+                    diagnostics,
+                );
+            }
         }
         for v in board
             .vias

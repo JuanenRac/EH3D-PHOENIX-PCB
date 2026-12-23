@@ -20,7 +20,7 @@ use eh3d_phoenix_board::pad_form::{
 use eh3d_phoenix_board::ZoneConnection;
 use eh3d_phoenix_board::{
     Board, Component, DimensionKind, Footprint, Id, LayerKind, Pad, PadForm, PadShape, Segment,
-    Side, SilkItem,
+    Side, SilkItem, TieCopper,
 };
 use eh3d_phoenix_model::{Point, Udeg};
 
@@ -575,6 +575,7 @@ fn footprint_node(
     footprint: &Footprint,
     owner: Option<(&Id, &Component)>,
     ties: &[Vec<String>],
+    copper: &[TieCopper],
     report: &mut ExportReport,
 ) -> Sx {
     let settings = ctx.settings;
@@ -672,6 +673,63 @@ fn footprint_node(
         .collect();
     if !groups.is_empty() {
         items.push(list("net_tie_pad_groups", groups));
+    }
+    // the bridge of the net ties: lines and polygons on copper, mirrored like the pads
+    for (number, piece) in copper.iter().enumerate() {
+        let Some(layer) = ctx.names.names.get(&piece.layer) else {
+            report.note(
+                DANGLING,
+                "bridges of a net tie on a layer the board does not have",
+                "the bridge is left out",
+            );
+            continue;
+        };
+        let x = |p: &Point| {
+            if bottom {
+                -p.x_nm.get()
+            } else {
+                p.x_nm.get()
+            }
+        };
+        let stroke = list(
+            "stroke",
+            vec![
+                list("width", vec![num(piece.width.get())]),
+                list("type", vec![atom("solid")]),
+            ],
+        );
+        let uuid = |part: usize| text_uuid(&format!("tie-copper:{number}:{part}"));
+        if piece.filled {
+            let pts = piece
+                .points
+                .iter()
+                .map(|p| pair("xy", x(p), -p.y_nm.get()))
+                .collect();
+            items.push(list(
+                "fp_poly",
+                vec![
+                    list("pts", pts),
+                    stroke,
+                    list("fill", vec![atom("yes")]),
+                    list("layer", vec![string(layer)]),
+                    uuid(0),
+                ],
+            ));
+        } else {
+            for (part, w) in piece.points.windows(2).enumerate() {
+                items.push(list(
+                    "fp_line",
+                    vec![
+                        pair("start", x(&w[0]), -w[0].y_nm.get()),
+                        pair("end", x(&w[1]), -w[1].y_nm.get()),
+                        stroke.clone(),
+                        list("layer", vec![string(layer)]),
+                        uuid(part),
+                    ],
+                ));
+            }
+        }
+        report.wrote("net tie bridges", 1);
     }
     for (pad_id, pad) in &footprint.pads {
         items.push(pad_node(ctx, owner, pad_id, pad, report));
@@ -1279,6 +1337,7 @@ pub fn write_pcb(board: &Board, settings: &WriteSettings) -> Export {
             footprint,
             Some((component_id, component)),
             board.net_tie_groups(component.footprint),
+            board.tie_copper(component.footprint),
             &mut report,
         ));
     }
@@ -1373,6 +1432,7 @@ pub fn write_footprints(board: &Board, settings: &WriteSettings) -> Export {
             footprint,
             None,
             board.net_tie_groups(*footprint_id),
+            board.tie_copper(*footprint_id),
             &mut report,
         );
         if let Sx::List(items) = &mut node {
@@ -2290,5 +2350,51 @@ mod tests {
             .remove(0)
             .text;
         assert!(!plain.contains("net_tie_pad_groups"));
+    }
+
+    #[test]
+    fn the_bridge_of_a_net_tie_is_written_and_read_back() {
+        let mut board = sample_board();
+        let top = *board
+            .layers
+            .iter()
+            .find(|(_, l)| l.kind == LayerKind::Copper)
+            .unwrap()
+            .0;
+        board.set_net_ties(id(20), vec![vec!["1".into(), "2".into()]]);
+        board.set_tie_copper(
+            id(20),
+            vec![
+                TieCopper {
+                    layer: top,
+                    points: vec![pt(-500_000, 0), pt(500_000, 0)],
+                    width: eh3d_phoenix_model::Nm::new(300_000).unwrap(),
+                    filled: false,
+                },
+                TieCopper {
+                    layer: top,
+                    points: vec![pt(0, 0), pt(200_000, 0), pt(100_000, 150_000)],
+                    width: eh3d_phoenix_model::Nm::ZERO,
+                    filled: true,
+                },
+            ],
+        );
+        let text = write_pcb(&board, &WriteSettings::default())
+            .files
+            .remove(0)
+            .text;
+        assert!(text.contains("(fp_line") && text.contains("(fp_poly"), "{text}");
+        let mut ids = crate::sequential_ids().unwrap();
+        let back = crate::read_pcb(text.as_bytes(), &KicadSettings::default(), &mut ids).unwrap();
+        assert!(!back.board.net_tie_copper.is_empty());
+        for (fp, copper) in &back.board.net_tie_copper {
+            assert!(back.board.net_ties.contains_key(fp));
+            assert_eq!(copper.len(), 2);
+            let line = copper.iter().find(|c| !c.filled).unwrap();
+            assert_eq!(line.points, vec![pt(-500_000, 0), pt(500_000, 0)]);
+            assert_eq!(line.width.get(), 300_000);
+            let poly = copper.iter().find(|c| c.filled).unwrap();
+            assert_eq!(poly.points.len(), 3);
+        }
     }
 }

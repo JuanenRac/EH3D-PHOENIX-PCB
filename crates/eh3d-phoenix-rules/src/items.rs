@@ -7,13 +7,16 @@
 //! The copper of a board as items that can be measured: tracks, vias and the pads of the placed
 //! components.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{
-    arc_chords, slot_ends, ArcSettings, Board, Id, PadRef, PadShape, Segment, Side, Track, Via,
+    arc_chords, placed_tie_copper, slot_ends, ArcSettings, Board, Id, PadRef, PadShape, Segment,
+    Side, Track, Via,
 };
 use eh3d_phoenix_model::{Nm, Point};
 
-use crate::geometry::{pad_diameters, Prim};
+use crate::geometry::{contact, inside_polygon, pad_diameters, Contact, Prim};
 
 /// A pad of a footprint, placed on the board by its component.
 #[derive(Debug, Clone)]
@@ -54,6 +57,119 @@ pub(crate) struct PlacedPad {
 /// Whether two net tie marks are of the same group of one placed part.
 pub(crate) fn tied(a: Option<(Id, usize)>, b: Option<(Id, usize)>) -> bool {
     a.is_some() && a == b
+}
+
+/// A piece of the bridge of a net tie, placed, as copper that can be measured.
+pub(crate) struct Bridge {
+    /// The component.
+    pub component: Id,
+    /// `bridge of U1`.
+    pub label: String,
+    /// Its layer.
+    pub layer: Id,
+    /// The stroked line, or the outline of a filled polygon.
+    pub prim: Prim,
+    /// The corners of a filled polygon, whose inside is copper too.
+    pub area: Option<Vec<Point>>,
+}
+
+impl Bridge {
+    /// Whether an item whose shape is `prim`, centred or starting at `at`, touches the bridge.
+    pub(crate) fn contact(&self, prim: &Prim, at: Point, tolerance: i128) -> Contact {
+        if self
+            .area
+            .as_ref()
+            .is_some_and(|area| inside_polygon(at, area))
+        {
+            return Contact::Yes;
+        }
+        contact(&self.prim, prim, tolerance)
+    }
+}
+
+/// The bridges of the net ties of the placed components.
+pub(crate) fn bridges(board: &Board) -> Vec<Bridge> {
+    let mut out = Vec::new();
+    for piece in placed_tie_copper(board) {
+        let Some(component) = board.components.get(&piece.component) else {
+            continue;
+        };
+        let mut pieces: Vec<(Point, Point)> =
+            piece.points.windows(2).map(|w| (w[0], w[1])).collect();
+        if let (true, Some(first), Some(last)) =
+            (piece.filled, piece.points.first(), piece.points.last())
+        {
+            pieces.push((*last, *first));
+        }
+        let width = i128::from(piece.width);
+        let Some(prim) = Prim::new(pieces, width, width, false) else {
+            continue;
+        };
+        out.push(Bridge {
+            component: piece.component,
+            label: format!("bridge of {}", component.refdes),
+            layer: piece.layer,
+            prim,
+            area: piece.filled.then_some(piece.points),
+        });
+    }
+    out
+}
+
+/// The nets of the tied pads of a placed component: the nets its bridge may touch.
+pub(crate) fn tie_nets(pads: &[PlacedPad], component: Id) -> BTreeSet<Id> {
+    pads.iter()
+        .filter(|p| p.tie.is_some_and(|t| t.0 == component))
+        .filter_map(|p| p.net)
+        .collect()
+}
+
+/// For every track and via, the net ties it leads into: the groups of the tied pads of its own
+/// net that it touches. Its distance to the other pads of such a group is the one the footprint
+/// makes and not a fault of the track.
+pub(crate) fn tie_contacts(board: &Board, pads: &[PlacedPad]) -> BTreeMap<Id, Vec<(Id, usize)>> {
+    let tied: Vec<(&PlacedPad, Prim)> = pads
+        .iter()
+        .filter(|p| p.tie.is_some())
+        .filter_map(|p| Some((p, pad_prim(p)?)))
+        .collect();
+    let mut out: BTreeMap<Id, Vec<(Id, usize)>> = BTreeMap::new();
+    if tied.is_empty() {
+        return out;
+    }
+    let mut meet = |id: Id, net: Id, layers: &[Id], prim: &Prim| {
+        for (pad, shape) in &tied {
+            let Some(group) = pad.tie else {
+                continue;
+            };
+            if pad.net == Some(net)
+                && layers.iter().any(|l| pad.layers.contains(l))
+                && prim.may_be_within(shape, 0)
+                && contact(prim, shape, 0) != Contact::No
+            {
+                let list = out.entry(id).or_default();
+                if !list.contains(&group) {
+                    list.push(group);
+                }
+            }
+        }
+    };
+    for (id, track) in &board.tracks {
+        if let Some(prim) = track_prim(track) {
+            meet(*id, track.net, &[track.layer], &prim);
+        }
+    }
+    for (id, via) in &board.vias {
+        if let Some(prim) = via_prim(via) {
+            meet(*id, via.net, &board.via_layers(via), &prim);
+        }
+    }
+    out
+}
+
+/// Whether a track or via with these ties leads into the tie of a pad.
+pub(crate) fn leads_into(reaches: &[(Id, usize)], pad: Option<(Id, usize)>) -> bool {
+    pad.is_some_and(|tie| reaches.contains(&tie))
 }
 
 /// Every pad of every component that has a footprint, in a fixed order.

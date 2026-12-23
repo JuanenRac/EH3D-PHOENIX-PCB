@@ -92,6 +92,7 @@ pub(crate) fn read(
             reference: String::new(),
             value: String::new(),
             net_ties: Vec::new(),
+            tie_copper: Vec::new(),
             version: String::new(),
             generator: String::new(),
             quality: Default::default(),

@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The bridge of a net tie is drawn:** the board keeps the lines and polygons of copper that a footprint draws to join the nets of a tie, and the tie tool of the window draws a strip from pad to pad on a copper layer of both, in the same step of undo.
+- **The bridge is in the fabrication files and in KiCad boards:** the copper layers of the Gerber export hold it, the `.kicad_pcb` writer draws it as `fp_line` and `fp_poly`, and the reader takes those drawings back from a footprint that has a net tie.
+- **The checks see the bridge:** pads that only the bridge joins are no longer reported as an open tie (`PHOENIX-CONN-010`), copper of another net that touches the bridge is a short (`PHOENIX-CONN-004`) or comes too near it, and the pours and the router keep away from it.
+- **Tracks and vias that lead into a tie:** the clearance by class, the isolation by voltage and the creepage no longer report a track or via against the other pad of a tie that it enters from its own pad, and a pour is not judged against the pads tied to its own net.
 - **Box symbols from a list of pins:** the operation `create_box_symbol` and `phoenix libedit --symbol NAME=PINS.csv` draw a symbol with its pins by side on a 100 mil pitch, a body and the texts of name and value; a `-` leaves a place empty.
 - **A device from a symbol and a footprint on the command line:** `phoenix libedit --device SET=SYMBOL:FOOTPRINT[:PREFIX]` makes the device set, connects the pins to the pads of the same name and lists what does not match.
 - **The same device in the window:** the library mode has a section that joins a symbol and a footprint in one step that can be undone, and says which pins and pads are left unconnected, in the eight languages.

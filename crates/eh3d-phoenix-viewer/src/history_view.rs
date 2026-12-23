@@ -392,7 +392,7 @@ pub fn describe_operation(
             lang,
             &cutouts.len().to_string(),
         ),
-        Operation::SetNetTies { footprint, .. } => {
+        Operation::SetNetTies { footprint, .. } | Operation::SetNetTieCopper { footprint, .. } => {
             let name = board
                 .footprints
                 .get(footprint)

@@ -11,11 +11,12 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Side,
+    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
+    TieCopper, Track,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use eh3d_phoenix_rules::{
-    check_advanced, check_classes, AdvancedConfig, NetClass, NetClasses, Report,
+    analyse_board, check_advanced, check_classes, AdvancedConfig, NetClass, NetClasses, Report,
 };
 
 const TOP: u32 = 1;
@@ -189,4 +190,112 @@ fn a_tie_that_names_other_pads_changes_nothing() {
     let cfg = volts("isolation_level = error\n");
     let found = pairs_of(&check_advanced(&b, &cfg), "isolation");
     assert!(between(&found, "U1 pad 1", "U1 pad 2"), "{found:?}");
+}
+
+fn strip(from: Point, to: Point) -> TieCopper {
+    TieCopper {
+        layer: id(TOP),
+        points: vec![from, to],
+        width: nm(400_000),
+        filled: false,
+    }
+}
+
+fn track(b: &mut Board, n: u32, net: u32, from: Point, to: Point, width: i64) {
+    b.tracks.insert(
+        id(n),
+        Track {
+            net: id(net),
+            layer: id(TOP),
+            width: nm(width),
+            path: vec![Segment::Line {
+                start: from,
+                end: to,
+            }],
+        },
+    );
+}
+
+fn lines(report: &Report, rule: &str) -> usize {
+    report.confirmed.iter().filter(|f| f.rule == rule).count()
+}
+
+#[test]
+fn a_bridge_joins_the_pads_of_an_open_tie() {
+    let open = analyse_board(&tied(board()), Nm::ZERO);
+    assert_eq!(lines(&open, "net_tie_open"), 1);
+    let mut b = tied(board());
+    b.set_tie_copper(
+        id(40),
+        vec![strip(pt(10 * MM, 10 * MM), pt(11_300_000, 10 * MM))],
+    );
+    assert!(b.is_consistent(), "{:?}", b.validate());
+    let joined = analyse_board(&b, Nm::ZERO);
+    assert_eq!(lines(&joined, "net_tie_open"), 0);
+    assert_eq!(lines(&joined, "copper_short"), 0);
+}
+
+#[test]
+fn copper_of_another_net_on_a_bridge_is_a_short() {
+    let mut b = tied(board());
+    b.set_tie_copper(
+        id(40),
+        vec![strip(pt(10 * MM, 10 * MM), pt(11_300_000, 10 * MM))],
+    );
+    // a track of net C across the middle of the strip
+    track(
+        &mut b,
+        60,
+        12,
+        pt(10_650_000, 9 * MM),
+        pt(10_650_000, 11 * MM),
+        100_000,
+    );
+    let report = analyse_board(&b, Nm::ZERO);
+    assert!(
+        report
+            .confirmed
+            .iter()
+            .any(|f| f.rule == "copper_short" && f.location.contains("bridge of U1")),
+        "{:?}",
+        report.confirmed
+    );
+}
+
+#[test]
+fn a_track_that_leads_into_a_tie_is_not_judged_against_the_other_pad_of_it() {
+    let general = nm(200_000);
+    let mut b = board();
+    // 0.8 mm wide, from the centre of pad 1: 0.4 mm from the copper of pad 2, under the 0.5 mm
+    // of the class
+    track(
+        &mut b,
+        61,
+        10,
+        pt(10 * MM, 10 * MM),
+        pt(10 * MM, 14 * MM),
+        800_000,
+    );
+    let loose = pairs_of(&check_classes(&b, &classes(), general), "class_clearance");
+    assert!(between(&loose, "track", "U1 pad 2"), "{loose:?}");
+    let ties = pairs_of(
+        &check_classes(&tied(b.clone()), &classes(), general),
+        "class_clearance",
+    );
+    assert!(!between(&ties, "track", "U1 pad 2"), "{ties:?}");
+    // the same track when it does not touch pad 1 is judged as any other
+    let mut away = board();
+    track(
+        &mut away,
+        61,
+        10,
+        pt(11_300_000, 11_300_000),
+        pt(11_300_000, 14 * MM),
+        800_000,
+    );
+    let judged = pairs_of(
+        &check_classes(&tied(away), &classes(), general),
+        "class_clearance",
+    );
+    assert!(between(&judged, "track", "U1 pad 2"), "{judged:?}");
 }

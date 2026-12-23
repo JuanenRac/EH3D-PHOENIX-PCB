@@ -25,7 +25,7 @@ use super::{
     R_DRILL_CLASS, R_OUTSIDE, R_PAD_EDGE, R_PAD_NO_NET, R_RING, R_VIA_DUP,
 };
 use crate::geometry::{inside_polygon, outline_edges, Dist2, Near, Prim};
-use crate::items::{pad_prim, placed_pads, track_prim, via_prim, PlacedPad};
+use crate::items::{pad_prim, placed_pads, tie_contacts, track_prim, via_prim, PlacedPad};
 use crate::report::Report;
 
 /// What kind of copper an item is.
@@ -49,12 +49,17 @@ pub(super) struct Cu {
     pub(super) bx: Bx,
     /// The net tie group of a pad: the pads of one group are joined on purpose.
     pub(super) tie: Option<(Id, usize)>,
+    /// The net ties a track or a via leads into (see `items::tie_contacts`).
+    pub(super) reaches: Vec<(Id, usize)>,
 }
 
 impl Cu {
-    /// Whether the two items are pads of one net tie of one placed part.
+    /// Whether the two items are pads of one net tie of one placed part, or one is such a pad and
+    /// the other a track or via that leads into the tie from another pad of it.
     pub(super) fn tied_with(&self, other: &Cu) -> bool {
         crate::items::tied(self.tie, other.tie)
+            || crate::items::leads_into(&self.reaches, other.tie)
+            || crate::items::leads_into(&other.reaches, self.tie)
     }
 }
 
@@ -124,12 +129,14 @@ fn make_cu(
         prim,
         bx,
         tie: None,
+        reaches: Vec::new(),
     }
 }
 
 /// The items of a board, in a fixed order (tracks, vias, pads), and the way to find neighbours.
 pub(super) fn build<'a>(board: &'a Board, cfg: &'a AdvancedConfig, mode: IndexMode) -> Ctx<'a> {
     let pads = placed_pads(board);
+    let contacts = tie_contacts(board, &pads);
     let mut items = Vec::new();
     for (id, track) in &board.tracks {
         if let Some(prim) = track_prim(track) {
@@ -141,6 +148,9 @@ pub(super) fn build<'a>(board: &'a Board, cfg: &'a AdvancedConfig, mode: IndexMo
                 vec![track.layer],
                 prim,
             ));
+            if let (Some(last), Some(reaches)) = (items.last_mut(), contacts.get(id)) {
+                last.reaches = reaches.clone();
+            }
         }
     }
     for (id, via) in &board.vias {
@@ -153,6 +163,9 @@ pub(super) fn build<'a>(board: &'a Board, cfg: &'a AdvancedConfig, mode: IndexMo
                 board.via_layers(via),
                 prim,
             ));
+            if let (Some(last), Some(reaches)) = (items.last_mut(), contacts.get(id)) {
+                last.reaches = reaches.clone();
+            }
         }
     }
     for pad in &pads {

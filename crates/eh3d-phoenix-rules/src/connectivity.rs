@@ -36,7 +36,7 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig};
 use crate::advanced::IndexMode;
 use crate::codes;
 use crate::geometry::{contact, inside_polygon, polygons_touch, Contact, Prim};
-use crate::items::{pad_prim, placed_pads, track_prim, via_prim};
+use crate::items::{bridges, pad_prim, placed_pads, tie_nets, track_prim, via_prim, Bridge};
 use crate::report::{Finding, Report, Severity};
 
 fn make(code: &'static str, rule: &'static str, severity: Severity, location: String) -> Finding {
@@ -179,10 +179,63 @@ fn shares_layer(a: &Node, b: &Node) -> bool {
     a.layers.iter().any(|l| b.layers.contains(l))
 }
 
-/// The net ties whose pads do not touch: the declaration only says that they may, and the bridge
-/// a footprint draws is not part of the model, so the files made from this board may hold two
+/// Whether a node touches a bridge: a pad, a track or a via on its layer. A contact that cannot
+/// be judged counts only when `doubt` says so.
+fn on_bridge(node: &Node, bridge: &Bridge, tolerance: i128, doubt: bool) -> bool {
+    let Some(prim) = &node.prim else {
+        return false;
+    };
+    if !node.layers.contains(&bridge.layer) {
+        return false;
+    }
+    match bridge.contact(prim, prim.first_point(), tolerance) {
+        Contact::No => false,
+        Contact::Yes => true,
+        Contact::Maybe | Contact::Unknown => doubt,
+    }
+}
+
+/// The copper of another net on a bridge: a short that the files would hold.
+fn bridge_shorts(
+    board: &Board,
+    nodes: &[Node],
+    bridges: &[Bridge],
+    tolerance: i128,
+    report: &mut Report,
+) {
+    if bridges.is_empty() {
+        return;
+    }
+    let pads = placed_pads(board);
+    for bridge in bridges {
+        let own = tie_nets(&pads, bridge.component);
+        for node in nodes {
+            let Some(net) = node.net else {
+                continue;
+            };
+            if own.contains(&net) || !on_bridge(node, bridge, tolerance, false) {
+                continue;
+            }
+            let mut finding = make(
+                codes::COPPER_SHORT,
+                "copper_short",
+                Severity::Error,
+                format!("{} and {}", bridge.label, node.label),
+            )
+            .why(&format!("net {} touches the bridge", net_name(board, net)));
+            if let Some(prim) = &node.prim {
+                let at = prim.first_point();
+                finding = finding.at(at.x_nm.get(), at.y_nm.get());
+            }
+            report.confirmed.push(finding);
+        }
+    }
+}
+
+/// The net ties whose pads are not joined, by touching or by the bridge of the footprint: the
+/// declaration only says that they may touch, so the files made from this board may hold two
 /// pieces of copper where one was meant. A pair that cannot be judged counts as touching.
-fn open_ties(nodes: &[Node], tolerance: i128, report: &mut Report) {
+fn open_ties(nodes: &[Node], bridges: &[Bridge], tolerance: i128, report: &mut Report) {
     let mut groups: BTreeMap<(Id, usize), Vec<usize>> = BTreeMap::new();
     for (i, node) in nodes.iter().enumerate() {
         if let (Some(tie), Some(_)) = (node.tie, &node.prim) {
@@ -201,6 +254,31 @@ fn open_ties(nodes: &[Node], tolerance: i128, report: &mut Report) {
                     && !matches!(contact(pa, pb, tolerance), Contact::No)
                 {
                     sets.join(a, b);
+                }
+            }
+        }
+        // the pads that a chain of bridge pieces reaches are joined
+        let own: Vec<&Bridge> = bridges
+            .iter()
+            .filter(|b| nodes[members[0]].tie.is_some_and(|t| t.0 == b.component))
+            .collect();
+        let mut pieces = Sets::new(own.len());
+        for (a, first) in own.iter().enumerate() {
+            for (b, second) in own.iter().enumerate().skip(a + 1) {
+                if first.layer == second.layer
+                    && contact(&first.prim, &second.prim, tolerance) != Contact::No
+                {
+                    pieces.join(a, b);
+                }
+            }
+        }
+        let mut first_on: BTreeMap<usize, usize> = BTreeMap::new();
+        for (a, &i) in members.iter().enumerate() {
+            for (k, bridge) in own.iter().enumerate() {
+                if on_bridge(&nodes[i], bridge, tolerance, true) {
+                    let root = pieces.find(k);
+                    let other = *first_on.entry(root).or_insert(a);
+                    sets.join(a, other);
                 }
             }
         }

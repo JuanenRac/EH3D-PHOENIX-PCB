@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, PadRef, PadShape, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Id, PadRef, PadShape, Segment};
 use eh3d_phoenix_model::Point;
 
 use crate::geom::{half_up, inside_polygon, isqrt, pair, seg_len, seg_seg_ge, P};
@@ -245,6 +245,20 @@ impl Space {
                 if let Some(i) = index.get(&layer) {
                     obs[*i].add(pair(via.at), pair(via.at), half);
                 }
+            }
+        }
+        // the bridge of a net tie belongs to two nets: a route keeps away from it
+        for piece in placed_tie_copper(board) {
+            let Some(i) = index.get(&piece.layer) else {
+                continue;
+            };
+            let half = half_up(piece.width);
+            let points: Vec<P> = piece.points.iter().map(|p| pair(*p)).collect();
+            for w in points.windows(2) {
+                obs[*i].add(w[0], w[1], half);
+            }
+            if piece.filled && points.len() >= 3 {
+                obs[*i].keep_out(points, half);
             }
         }
         if let Some(ends) = spec.zone_ends {
