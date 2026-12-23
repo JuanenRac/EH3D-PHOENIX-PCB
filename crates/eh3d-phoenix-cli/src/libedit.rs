@@ -24,30 +24,40 @@ use eh3d_phoenix_libedit::codes::{LibError, FILE_UNUSABLE, NAME_USED, OPTION_INV
 use eh3d_phoenix_libedit::footprints::FootprintConfig;
 use eh3d_phoenix_libedit::{
     apply_all, check_library, compare_json, compare_libraries, compare_text, generate,
-    parse_operations, replace_plan_from_json, save_new, LibSettings, Library, Severity,
+    parse_operations, parse_pin_list, pin_table, replace_plan_from_json, save_new, unified_device,
+    LibSettings, Library, Operation, Severity,
 };
 use eh3d_phoenix_rules::Lang;
 use serde_json::json;
 
 pub(crate) const USAGE: &str = "\
-phoenix libedit [--apply OPERATIONS.json] [--plan SANITIZER.plan.json] [--out NEW.lbr]
-                [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit [--apply OPERATIONS.json] [--symbol NAME=PINS.csv]...
+                [--device SET=SYMBOL:FOOTPRINT[:PREFIX]]... [--plan SANITIZER.plan.json]
+                [--out NEW.lbr] [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit --pin-table SET <library.lbr>
 phoenix libedit --compare NEW.lbr [--config FILE] [--json] [--lang xx] <old library.lbr>
 
   libedit    edit an EAGLE library with a file of operations (create, rename and delete symbols,
              footprints and devices; add, move, change and delete pads, lines, arcs, texts, pins
              and holes; openings of the solder mask and paste; gates and the connection of pins to
-             pads), all or nothing, and check the library (codes PHOENIX-LIB-001 to 014). A dry run:
+             pads), all or nothing, and check the library (codes PHOENIX-LIB-001 to 018). A dry run:
              nothing is written unless --out names a new file; the library is read back from the
              file that was written and compared, a copy of the original is kept next to the new
              file, and a file that exists is never written over
              A binary library of EAGLE versions 3 to 5 is read as well, and the report of the
              conversion (codes PHOENIX-EAGLEBIN-001 to 011) says what was not read as it is
-  --compare  compare the footprints of the library with those of NEW.lbr by name: the ones only
-             one has, and for the ones both have the pads that only one has, that moved, changed
-             size, kind, drill or layer (a shift of no more than compare_tolerance_nm of the
-             settings is not a difference). Nothing is written and neither library changes;
-             exit code 1 when they differ. It takes no --apply, --plan or --out
+  --symbol   make a box symbol NAME from a CSV of pins, one `name,side,direction` on each line
+             (side left, right, top or bottom; a name of `-` leaves a place empty)
+  --device   join a symbol and a footprint in the new device set SET, with every pin connected to
+             the pad of the same name; what does not match is listed and left unconnected. The
+             prefix of the references is U when it is not given
+  --pin-table  print the pins of a device set and the pad of each as CSV, and nothing else
+  --compare  compare the library with NEW.lbr by name: the footprints, symbols and device sets
+             only one has; for the footprints both have the pads that only one has, that moved,
+             changed size, kind, drill or layer (a shift of no more than compare_tolerance_nm of
+             the settings is not a difference), for the symbols the pins and for the device sets
+             the gates, devices and connections. Nothing is written and neither library changes;
+             exit code 1 when they differ. It takes none of the options that edit
   --plan     show the steps of a plan of the sanitizer that would replace items of this library by
              the master candidate; they are never applied by this command
   --config   the settings (config/libedit.cfg shows every key)
@@ -111,11 +121,55 @@ fn note_binary(err: &mut dyn Write, path: &str, report: Option<&Report>, lang: L
     }
 }
 
+/// The box symbol of `--symbol NAME=PINS.csv`.
+fn symbol_operation(spec: &str) -> Result<Operation, LibError> {
+    let (name, path) = spec
+        .split_once('=')
+        .ok_or_else(|| LibError::new(OPTION_INVALID, format!("--symbol {spec}: NAME=PINS.csv")))?;
+    Ok(Operation::CreateBoxSymbol {
+        name: name.to_owned(),
+        sides: parse_pin_list(&read_small(path)?)?,
+    })
+}
+
+/// The operations of `--device SET=SYMBOL:FOOTPRINT[:PREFIX]` and what did not match.
+fn device_operations(lib: &Library, spec: &str) -> Result<(Vec<Operation>, Vec<String>), LibError> {
+    let bad = || {
+        LibError::new(
+            OPTION_INVALID,
+            format!("--device {spec}: SET=SYMBOL:FOOTPRINT[:PREFIX]"),
+        )
+    };
+    let (set, rest) = spec.split_once('=').ok_or_else(bad)?;
+    let mut parts = rest.split(':');
+    let (Some(symbol), Some(package)) = (parts.next(), parts.next()) else {
+        return Err(bad());
+    };
+    let prefix = parts.next().unwrap_or("U");
+    if parts.next().is_some() {
+        return Err(bad());
+    }
+    let device = unified_device(lib, set, symbol, package, prefix)?;
+    let mut notes = Vec::new();
+    for (what, names) in [
+        ("pins without a pad", &device.pins_without_pad),
+        ("pads without a pin", &device.pads_without_pin),
+    ] {
+        if !names.is_empty() {
+            notes.push(format!("device set {set}: {what}: {}", names.join(" ")));
+        }
+    }
+    Ok((device.operations, notes))
+}
+
 struct Options {
     apply: Option<String>,
     plan: Option<String>,
     out: Option<String>,
     compare: Option<String>,
+    symbols: Vec<String>,
+    devices: Vec<String>,
+    pin_table: Option<String>,
     config: Option<String>,
     json: bool,
     lang: Lang,
@@ -129,6 +183,9 @@ fn parse_options(args: &[&str]) -> Result<Options, LibError> {
         plan: None,
         out: None,
         compare: None,
+        symbols: Vec::new(),
+        devices: Vec::new(),
+        pin_table: None,
         config: None,
         json: false,
         lang: Lang::En,
@@ -143,6 +200,24 @@ fn parse_options(args: &[&str]) -> Result<Options, LibError> {
                     .next()
                     .ok_or_else(|| bad("--compare needs a library"))?;
                 options.compare = Some((*v).to_owned());
+            }
+            "--symbol" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| bad("--symbol needs NAME=PINS.csv"))?;
+                options.symbols.push((*v).to_owned());
+            }
+            "--device" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| bad("--device needs SET=SYMBOL:FOOTPRINT"))?;
+                options.devices.push((*v).to_owned());
+            }
+            "--pin-table" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| bad("--pin-table needs a device set"))?;
+                options.pin_table = Some((*v).to_owned());
             }
             "--apply" => {
                 let v = iter.next().ok_or_else(|| bad("--apply needs a file"))?;
@@ -201,10 +276,16 @@ fn libedit_inner(
     let settings = settings_of(&options.config).map_err(fail)?;
     let (original, converted) = read_library_file(file, &settings).map_err(fail)?;
     if let Some(other) = &options.compare {
-        if options.apply.is_some() || options.plan.is_some() || options.out.is_some() {
+        if options.apply.is_some()
+            || options.plan.is_some()
+            || options.out.is_some()
+            || options.pin_table.is_some()
+            || !options.symbols.is_empty()
+            || !options.devices.is_empty()
+        {
             return Err(fail(LibError::new(
                 OPTION_INVALID,
-                "--compare takes no --apply, --plan or --out",
+                "--compare takes no option that edits",
             )));
         }
         let (newer, newer_converted) = read_library_file(other, &settings).map_err(fail)?;
@@ -219,21 +300,48 @@ fn libedit_inner(
         let _ = out.write_all(text.as_bytes());
         return Ok(i32::from(!found.is_same()));
     }
-    let operations = match &options.apply {
+    if options.pin_table.is_some()
+        && (options.out.is_some() || options.plan.is_some() || options.json)
+    {
+        return Err(fail(LibError::new(
+            OPTION_INVALID,
+            "--pin-table takes no --out, --plan or --json",
+        )));
+    }
+    let mut operations = match &options.apply {
         Some(path) => parse_operations(&read_small(path).map_err(fail)?).map_err(fail)?,
         None => Vec::new(),
     };
-    let edited = apply_all(&original, &operations).map_err(|(index, e)| {
-        fail(LibError::new(
-            e.code,
-            format!(
-                "operation {} ({}): {}",
-                index + 1,
-                operations[index].label(),
-                e.detail
-            ),
-        ))
-    })?;
+    for spec in &options.symbols {
+        operations.push(symbol_operation(spec).map_err(fail)?);
+    }
+    let apply = |operations: &[Operation]| {
+        apply_all(&original, operations).map_err(|(index, e)| {
+            fail(LibError::new(
+                e.code,
+                format!(
+                    "operation {} ({}): {}",
+                    index + 1,
+                    operations[index].label(),
+                    e.detail
+                ),
+            ))
+        })
+    };
+    let mut unmatched = Vec::new();
+    for spec in &options.devices {
+        let so_far = apply(&operations)?;
+        let (more, notes) = device_operations(&so_far, spec).map_err(fail)?;
+        operations.extend(more);
+        unmatched.extend(notes);
+    }
+    let edited = apply(&operations)?;
+    if let Some(set) = &options.pin_table {
+        note_binary(err, file, converted.as_ref(), lang);
+        let table = pin_table(&edited, set).map_err(fail)?;
+        let _ = out.write_all(table.as_bytes());
+        return Ok(0);
+    }
     let plan = match &options.plan {
         Some(path) => {
             Some(replace_plan_from_json(&read_small(path).map_err(fail)?, file).map_err(fail)?)
@@ -252,6 +360,7 @@ fn libedit_inner(
         let value = json!({
             "library": file,
             "operations": labels,
+            "unmatched": unmatched,
             "written": saved.as_ref().map(|s| s.path.to_string_lossy().into_owned()),
             "sha256": saved.as_ref().map(|s| s.sha256.clone()),
             "backup": saved.as_ref().and_then(|s| s.backup.as_ref()).map(|b| b.to_string_lossy().into_owned()),
@@ -285,6 +394,9 @@ fn libedit_inner(
         }
         for (n, label) in labels.iter().enumerate() {
             let _ = writeln!(out, "operation {}: {label}", n + 1);
+        }
+        for note in &unmatched {
+            let _ = writeln!(out, "{note}");
         }
         if let Some(plan) = &plan {
             let _ = writeln!(

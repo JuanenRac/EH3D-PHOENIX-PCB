@@ -24,8 +24,8 @@ use eh3d_phoenix_libedit::model::{
 };
 use eh3d_phoenix_libedit::ops::{History, OpeningKind, Operation, Target, TargetKind};
 use eh3d_phoenix_libedit::{
-    apply_step, check_library, generate, replace_plan_from_json, save_new, CheckReport,
-    LibSettings, ReplacePlan,
+    apply_step, check_library, generate, parse_pin_list, replace_plan_from_json, save_new,
+    unified_device, CheckReport, LibSettings, MirrorAxis, ReplacePlan,
 };
 use eh3d_phoenix_rules::Lang;
 
@@ -236,6 +236,8 @@ pub enum LibNote {
     PlanLoaded,
     /// A footprint was generated and added.
     Generated,
+    /// A device was made and some pins or pads do not match, by name.
+    Unmatched(Vec<String>, Vec<String>),
     /// An error with its code.
     Error(LibError),
 }
@@ -276,6 +278,18 @@ impl LibNote {
             LibNote::Checked => plain(LibText::NoteChecked),
             LibNote::PlanLoaded => plain(LibText::NotePlanLoaded),
             LibNote::Generated => plain(LibText::NoteGenerated),
+            LibNote::Unmatched(pins, pads) => {
+                let mut parts = Vec::new();
+                for (label, names) in [
+                    (LibText::NotePinsNoPad, pins),
+                    (LibText::NotePadsNoPin, pads),
+                ] {
+                    if !names.is_empty() {
+                        parts.push(format!("{}: {}", label.tr(lang), names.join(" ")));
+                    }
+                }
+                parts.join(" · ")
+            }
             LibNote::Error(e) => e.message(lang),
         }
     }
@@ -1385,6 +1399,130 @@ impl LibrarySession {
         self.replace_selected(item)
     }
 
+    /// The middle of the places of the items selected, on the grid.
+    fn selection_middle(&self) -> (i64, i64) {
+        let mut bounds: Option<(i64, i64, i64, i64)> = None;
+        for index in self.selection() {
+            let points = match self.items().get(index) {
+                Some(Item::Pad(p)) => vec![(p.x, p.y)],
+                Some(Item::Smd(p)) => vec![(p.x, p.y)],
+                Some(Item::Pin(p)) => vec![(p.x, p.y)],
+                Some(Item::Text(p)) => vec![(p.x, p.y)],
+                Some(Item::Hole(p)) => vec![(p.x, p.y)],
+                Some(Item::Circle(p)) => vec![(p.x, p.y)],
+                Some(Item::Wire(p)) => vec![(p.x1, p.y1), (p.x2, p.y2)],
+                Some(Item::Rect(p)) => vec![(p.x1, p.y1), (p.x2, p.y2)],
+                Some(Item::Other(_)) | None => Vec::new(),
+            };
+            for (x, y) in points {
+                let b = bounds.get_or_insert((x, y, x, y));
+                *b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+            }
+        }
+        let (x1, y1, x2, y2) = bounds.unwrap_or_default();
+        self.snapped(i64::midpoint(x1, x2), i64::midpoint(y1, y2))
+    }
+
+    /// Turns the items selected by a quarter of a turn about their middle, as one step.
+    pub fn turn_selection(&mut self) -> bool {
+        let (x, y) = self.selection_middle();
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        self.apply(vec![Operation::RotateItems {
+            target,
+            indices,
+            quarters: 1,
+            x,
+            y,
+        }])
+    }
+
+    /// Mirrors the items selected in a line through their middle, as one step.
+    pub fn mirror_selection(&mut self, axis: MirrorAxis) -> bool {
+        let (x, y) = self.selection_middle();
+        let Some((target, indices)) = self.group() else {
+            return false;
+        };
+        let at = if axis == MirrorAxis::Vertical { x } else { y };
+        self.apply(vec![Operation::MirrorItems {
+            target,
+            indices,
+            axis,
+            at,
+        }])
+    }
+
+    /// Gives every pin selected an electrical type or a length, as one step; the other items of
+    /// the selection are left as they are.
+    pub fn set_selection_pins(&mut self, direction: Option<&str>, length: Option<&str>) -> bool {
+        let pins: Vec<usize> = self
+            .selection()
+            .into_iter()
+            .filter(|i| matches!(self.items().get(*i), Some(Item::Pin(_))))
+            .collect();
+        let symbol = self
+            .name
+            .clone()
+            .filter(|_| self.kind == Kind::Symbol && !pins.is_empty());
+        let Some(symbol) = symbol else {
+            self.note = Some(LibNote::NoSelection);
+            return false;
+        };
+        self.apply(vec![Operation::SetPins {
+            symbol,
+            indices: pins,
+            direction: direction.map(str::to_owned),
+            length: length.map(str::to_owned),
+            function: None,
+            visible: None,
+        }])
+    }
+
+    /// Makes a box symbol from a list of pins in CSV and shows it.
+    pub fn add_box_symbol(&mut self, name: &str, list: &str) -> bool {
+        let name = name.trim().to_owned();
+        let sides = match parse_pin_list(list) {
+            Ok(sides) => sides,
+            Err(e) => {
+                self.note = Some(LibNote::Error(e));
+                return false;
+            }
+        };
+        let ok = self.apply(vec![Operation::CreateBoxSymbol {
+            name: name.clone(),
+            sides,
+        }]);
+        if ok {
+            self.select_entity(Kind::Symbol, Some(name));
+        }
+        ok
+    }
+
+    /// Makes a device set from a symbol and a footprint in one step, shows it and says which pins
+    /// and pads do not match by name.
+    pub fn add_unified_device(&mut self, set: &str, symbol: &str, package: &str) -> bool {
+        let set = set.trim().to_owned();
+        let device = match unified_device(self.library(), &set, symbol, package, DEFAULT_PREFIX) {
+            Ok(device) => device,
+            Err(e) => {
+                self.note = Some(LibNote::Error(e));
+                return false;
+            }
+        };
+        let ok = self.apply(device.operations);
+        if ok {
+            self.select_entity(Kind::DeviceSet, Some(set));
+            if !device.pins_without_pad.is_empty() || !device.pads_without_pin.is_empty() {
+                self.note = Some(LibNote::Unmatched(
+                    device.pins_without_pad,
+                    device.pads_without_pin,
+                ));
+            }
+        }
+        ok
+    }
+
     /// Moves the origin of the footprint or symbol to a point (every item moves the other way).
     pub fn origin_to(&mut self, x: i64, y: i64) -> bool {
         let Some(target) = self.target() else {
@@ -2462,5 +2600,85 @@ mod tests {
         assert_eq!(s.selection(), Vec::<usize>::new());
         s.undo();
         assert_eq!(s.items().len(), 4);
+    }
+
+    #[test]
+    fn a_box_symbol_and_a_device_are_made_in_the_window_and_what_does_not_match_is_said() {
+        let mut s = LibrarySession::empty(LibSettings::default());
+        assert!(!s.add_box_symbol("IC", "A"));
+        assert!(s.add_box_symbol(" IC ", "A,left\nB,right\nC,bottom"));
+        assert_eq!(s.name.as_deref(), Some("IC"));
+        assert!(s.create_entity(Kind::Package, "P"));
+        for (name, x) in [("A", 0), ("B", 2_000_000), ("Z", 4_000_000)] {
+            assert!(s.apply(vec![Operation::AddItem {
+                target: Target::package("P"),
+                item: Item::Smd(Smd {
+                    name: name.to_owned(),
+                    x,
+                    dx: 500_000,
+                    dy: 500_000,
+                    ..Smd::default()
+                }),
+                at: None,
+            }]));
+        }
+        assert!(!s.add_unified_device("D", "NO", "P"));
+        assert!(s.add_unified_device("D", "IC", "P"));
+        assert_eq!(s.kind, Kind::DeviceSet);
+        assert_eq!(
+            s.note,
+            Some(LibNote::Unmatched(
+                vec!["C".to_owned()],
+                vec!["Z".to_owned()]
+            ))
+        );
+        let text = s
+            .note
+            .as_ref()
+            .map(|n| n.text(Lang::Es))
+            .unwrap_or_default();
+        assert_eq!(text, "Pines sin pad: C · Pads sin pin: Z");
+        s.undo();
+        assert!(s.library().deviceset("D").is_none());
+    }
+
+    #[test]
+    fn the_items_selected_are_turned_mirrored_and_their_pins_set_together() {
+        let mut s = LibrarySession::empty(LibSettings::default());
+        assert!(s.add_box_symbol("IC", "A,left\nB,right"));
+        s.select_all();
+        let before = s.items().to_vec();
+        assert!(s.set_selection_pins(Some("pas"), Some("short")));
+        assert!(s.items().iter().all(|i| match i {
+            Item::Pin(p) => p.direction == "pas" && p.length == "short",
+            _ => true,
+        }));
+        s.undo();
+        assert_eq!(s.items(), before.as_slice());
+        s.select_all();
+        assert!(s.mirror_selection(MirrorAxis::Vertical));
+        assert_ne!(s.items(), before.as_slice());
+        s.select_all();
+        assert!(s.mirror_selection(MirrorAxis::Vertical));
+        s.select_all();
+        for _ in 0..4 {
+            assert!(s.turn_selection());
+        }
+        let pins = |items: &[Item]| -> Vec<(String, i64, i64)> {
+            items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Pin(p) => Some((p.name.clone(), p.x, p.y)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // the middle may move on the grid: the pins keep their places relative to each other
+        let relative = |list: Vec<(String, i64, i64)>| -> Vec<(i64, i64)> {
+            list.iter()
+                .map(|p| (p.1 - list[0].1, p.2 - list[0].2))
+                .collect()
+        };
+        assert_eq!(relative(pins(s.items())), relative(pins(&before)));
     }
 }

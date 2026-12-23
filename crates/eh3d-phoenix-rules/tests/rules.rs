@@ -659,6 +659,33 @@ fn two_pads_of_one_net_tie_may_touch_and_other_pads_may_not() {
 }
 
 #[test]
+fn the_pads_of_a_net_tie_that_no_copper_joins_are_told() {
+    let open = |b: &Board| -> Vec<String> {
+        analyse_board(b, nm(0))
+            .confirmed
+            .iter()
+            .filter(|f| f.code == "PHOENIX-CONN-010")
+            .map(|f| f.location.clone())
+            .collect()
+    };
+    let mut b = base();
+    touching_pads(&mut b);
+    b.set_net_ties(id(40), vec![vec!["1".into(), "2".into()]]);
+    assert!(open(&b).is_empty(), "the pads touch: the bridge is there");
+    // the same pads pulled apart
+    let pad = b
+        .footprints
+        .get_mut(&id(40))
+        .and_then(|f| f.pads.values_mut().find(|p| p.number == "2"))
+        .unwrap();
+    pad.at = Point::from_nm(pad.at.x_nm.get() + 3_000_000, pad.at.y_nm.get()).unwrap();
+    assert_eq!(open(&b).len(), 1, "{:?}", open(&b));
+    assert!(open(&b)[0].contains(" pad 1 and "));
+    b.set_net_ties(id(40), Vec::new());
+    assert!(open(&b).is_empty());
+}
+
+#[test]
 fn a_net_tie_that_does_not_name_both_pads_does_not_hide_the_short() {
     let mut b = base();
     touching_pads(&mut b);

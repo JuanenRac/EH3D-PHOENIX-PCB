@@ -17,8 +17,8 @@ use serde::Serialize;
 
 use crate::codes::{
     title, CONNECT_BROKEN, DEVICE_NO_PACKAGE, DEVICE_PIN_NO_PAD, DRILL_TOO_BIG, GATE_NO_SYMBOL,
-    NO_NAME_TEXT, NO_ORIGIN, PAD_DUPLICATE, PAD_NO_COPPER, PIN_DUPLICATE, PIN_NO_NAME, SET_EMPTY,
-    SET_NO_PREFIX, SILK_OVER_PAD,
+    NO_NAME_TEXT, NO_ORIGIN, PAD_DUPLICATE, PAD_NO_COPPER, PAD_NO_PIN, PAD_TWO_PINS, PIN_DUPLICATE,
+    PIN_NO_NAME, PIN_OFF_GRID, PIN_OVERLAP, SET_EMPTY, SET_NO_PREFIX, SILK_OVER_PAD,
 };
 use crate::geom::{auto_diameter, pad_shape, stroke_distance, Bounds};
 use crate::model::{Item, Library, Package, Symbol};
@@ -313,7 +313,34 @@ fn check_package(p: &Package, s: &LibSettings, c: &mut Collector) {
     }
 }
 
-fn check_symbol(sym: &Symbol, c: &mut Collector) {
+fn check_symbol(sym: &Symbol, s: &LibSettings, c: &mut Collector) {
+    let mut points: BTreeMap<(i64, i64), Vec<&str>> = BTreeMap::new();
+    for (_, pin) in sym.pins() {
+        points
+            .entry((pin.x, pin.y))
+            .or_default()
+            .push(pin.name.as_str());
+        if s.pin_grid_nm > 0 && (pin.x % s.pin_grid_nm != 0 || pin.y % s.pin_grid_nm != 0) {
+            c.add(
+                PIN_OFF_GRID,
+                Severity::Warning,
+                "symbol",
+                &sym.name,
+                format!("{} at ({}, {}) nm", pin.name, pin.x, pin.y),
+            );
+        }
+    }
+    for ((x, y), names) in &points {
+        if names.len() > 1 {
+            c.add(
+                PIN_OVERLAP,
+                Severity::Warning,
+                "symbol",
+                &sym.name,
+                format!("{} at ({x}, {y}) nm", names.join(" ")),
+            );
+        }
+    }
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
     for (_, pin) in sym.pins() {
         if pin.name.is_empty() {
@@ -412,6 +439,7 @@ fn check_deviceset(lib: &Library, set: &crate::model::DeviceSet, c: &mut Collect
                 }
             }
         }
+        check_pads_of_device(set, dev, package, &label, c);
         if let Some(package) = package {
             for gate in &set.gates {
                 let Some(symbol) = lib.symbol(&gate.symbol) else {
@@ -440,6 +468,56 @@ fn check_deviceset(lib: &Library, set: &crate::model::DeviceSet, c: &mut Collect
     }
 }
 
+/// A pad that two pins name, and a pad of the footprint that no pin reaches. The second is only
+/// told for a device that has connections: one without any is told pin by pin already.
+fn check_pads_of_device(
+    set: &crate::model::DeviceSet,
+    dev: &crate::model::Device,
+    package: Option<&Package>,
+    label: &str,
+    c: &mut Collector,
+) {
+    let mut used: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for conn in &dev.connects {
+        for pad in conn.pad.split_whitespace() {
+            used.entry(pad)
+                .or_default()
+                .push(format!("{}.{}", conn.gate, conn.pin));
+        }
+    }
+    for (pad, pins) in &used {
+        if pins.len() > 1 {
+            c.add(
+                PAD_TWO_PINS,
+                Severity::Error,
+                "deviceset",
+                &set.name,
+                format!("{label}: pad {pad}: {}", pins.join(" ")),
+            );
+        }
+    }
+    let Some(package) = package else {
+        return;
+    };
+    if dev.connects.is_empty() {
+        return;
+    }
+    for (_, item) in package.pads() {
+        let Some(name) = item.name() else {
+            continue;
+        };
+        if !used.contains_key(name) {
+            c.add(
+                PAD_NO_PIN,
+                Severity::Warning,
+                "deviceset",
+                &set.name,
+                format!("{label}: pad {name} of {}", package.name),
+            );
+        }
+    }
+}
+
 /// Checks a library.
 pub fn check_library(lib: &Library, settings: &LibSettings) -> CheckReport {
     let mut c = Collector {
@@ -449,7 +527,7 @@ pub fn check_library(lib: &Library, settings: &LibSettings) -> CheckReport {
         check_package(p, settings, &mut c);
     }
     for s in &lib.symbols {
-        check_symbol(s, &mut c);
+        check_symbol(s, settings, &mut c);
     }
     for d in &lib.devicesets {
         check_deviceset(lib, d, &mut c);

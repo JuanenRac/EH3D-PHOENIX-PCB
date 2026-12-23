@@ -16,6 +16,8 @@ A net tie is a piece of a footprint that joins two nets by a strip of copper dra
 
 The connectivity analysis (`phoenix check`, `analyse_board`) does not report `copper_short` between two pads of the same net tie of one placed part, and does not join their nets. A pad of the part that touches a pad of another group, or a track of another net, is still a short. Two pads of the same net that touch are joined as before. The checks of clearance, isolation and creepage between pads leave out a pair of pads of the same tie of one part (the pad next to them is still judged); a tie that names a pad the part does not have changes nothing.
 
+`phoenix check` warns with `PHOENIX-CONN-010` when the pads of a tie of a placed part do not touch each other: the tie only says that they may, and the bridge a footprint draws is not kept, so the files made from the board could leave the two nets apart. A pair that the shape of a pad is too coarse to judge counts as touching.
+
 ## KiCad
 
 The reader of `.kicad_pcb` takes the groups of `(net_tie_pad_groups "1, 2" "3, 4")`. A group of one pad is dropped and a number the footprint does not have is dropped. Two footprints of the same name that differ in their ties are read as two footprints. The writer of `.kicad_pcb` puts `(net_tie_pad_groups "1, 2")` after `attr` of each footprint, only with numbers the footprint has and groups of two or more, and the reader takes them back.
@@ -23,6 +25,6 @@ The reader of `.kicad_pcb` takes the groups of `(net_tie_pad_groups "1, 2" "3, 4
 ## Not done
 
 * The strip of copper that makes the bridge (it is a drawing of the footprint, and the model holds pads only).
-* The clearance and the creepage checks between the nets of a tie.
+* The clearance of tracks, vias and zones of one net of a tie against the pads of the other (only the pads of the tie are left out between themselves).
 * EAGLE, which has no net tie: the editor of EAGLE libraries does not hold one.
 * The window: the ribbon button "Net tie" takes two clicks on two pads of one footprint and ties them, or releases them if they are tied; it is one step of the history (`SetNetTies`) with its undo.

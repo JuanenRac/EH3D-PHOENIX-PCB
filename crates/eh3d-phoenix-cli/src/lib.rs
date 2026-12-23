@@ -472,8 +472,10 @@ phoenix pairs [--config FILE] [--pairs FILE] [--stackup FILE] [--json] [--lang x
                 PHOENIX-PAIR-<NNN>; a dry run that writes nothing, a prototype, run `phoenix pairs`
                 alone for its options
 
-phoenix libedit [--apply OPERATIONS.json] [--plan SANITIZER.plan.json] [--out NEW.lbr]
-                [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit [--apply OPERATIONS.json] [--symbol NAME=PINS.csv]...
+                [--device SET=SYMBOL:FOOTPRINT[:PREFIX]]... [--plan SANITIZER.plan.json]
+                [--out NEW.lbr] [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit --pin-table SET <library.lbr>
 phoenix libedit --compare NEW.lbr [--config FILE] [--json] [--lang xx] <old library.lbr>
 phoenix footprint <family> [--param NAME=VALUE ...] [--config FILE] [--into LIBRARY.lbr]
                   [--out NEW.lbr] [--json] [--lang xx]
@@ -482,8 +484,10 @@ phoenix footprint <family> [--param NAME=VALUE ...] [--config FILE] [--into LIBR
                 pads, pins, openings and connections), all or nothing, check it and, with --out,
                 save it as a new library that is read back and compared, with a copy of the
                 original; a dry run otherwise, and a file that exists is never written over;
-                with --compare it lists the footprints that only one of two libraries has and the
-                pads that differ in the ones both have, exit code 1 when they differ
+                --symbol makes a box symbol from a CSV of pins, --device joins a symbol and a
+                footprint in a device set, --pin-table prints the pins and pads of one; with
+                --compare it lists the footprints, symbols and device sets that differ between
+                two libraries, exit code 1 when they differ
   footprint     make a footprint (chip, SOIC, TSSOP, QFN, QFP, DIP, header) from parameters by the
                 method of IPC-7351B with the values of config/footprints.cfg, a prototype that is
                 not checked against a datasheet (run either command alone for its options)

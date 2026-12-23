@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Box symbols from a list of pins:** the operation `create_box_symbol` and `phoenix libedit --symbol NAME=PINS.csv` draw a symbol with its pins by side on a 100 mil pitch, a body and the texts of name and value; a `-` leaves a place empty.
+- **A device from a symbol and a footprint on the command line:** `phoenix libedit --device SET=SYMBOL:FOOTPRINT[:PREFIX]` makes the device set, connects the pins to the pads of the same name and lists what does not match.
+- **The same device in the window:** the library mode has a section that joins a symbol and a footprint in one step that can be undone, and says which pins and pads are left unconnected, in the eight languages.
+- **Box symbols in the window:** a section of the library mode takes a name and one line for each pin.
+- **Turning several items:** the operation `rotate_items` and a button of the window turn the items selected by quarters about a point.
+- **Mirroring:** the operation `mirror_items` and two buttons of the window mirror the items selected left-right or up-down; pins and pads keep pointing the right way and texts stay readable.
+- **The properties of several pins at once:** the operation `set_pins` sets the type, length, function and visibility of several pins together or not at all, and the window sets the type and the length of the pins selected.
+- **Pin table:** `phoenix libedit --pin-table SET` prints every pin of a device set with its type and pad as CSV.
+- **Check of pins off the grid:** `PHOENIX-LIB-015` tells a connection point that is not on the grid of the schematic (`pin_grid_nm`, 100 mil; zero switches it off).
+- **Check of two pins at one point:** `PHOENIX-LIB-016`.
+- **Check of a pad on two pins:** `PHOENIX-LIB-017`, an error.
+- **Check of a pad that no pin reaches:** `PHOENIX-LIB-018`, for a device that has connections.
+- **Comparison of symbols:** `libedit --compare` also lists the symbols that only one library has and the pins that changed place, rotation, type, length or function.
+- **Comparison of device sets:** and the device sets that only one has, or whose prefix, gates, devices or connections of pins to pads changed; the exit code is 1 for these differences too.
+- **Net ties that no copper joins:** `phoenix check` warns (`PHOENIX-CONN-010`) when the pads of a net tie of a placed part do not touch, because the bridge drawn by a footprint is not part of the board and the files made from it could leave the two nets apart.
+
 ## [0.3.1] - Stricter board reading, KiCad rules and an assistance that is off
 
 ### Fixed

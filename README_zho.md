@@ -106,6 +106,8 @@ python -I -m unittest discover -s tools -p "test_*.py"
 
 **二进制库。** `phoenix libedit`、库窗口、批量导入（`phoenix libindex`）和 `phoenix ipc compare` 也能读取 EAGLE 版本 3 至 5 的二进制库：封装、符号、器件及其连接和属性，并报告所有未能原样读取的内容。保存时写出 XML 库；从不写出二进制格式。该程序在一组私有的 3779 个二进制库上运行过，并与其中两个库另存的 XML 做过对比；它写出的内容没有在 EAGLE 中打开过；见 [docs/EAGLE_BINARY.md](docs/EAGLE_BINARY.md)。二进制电路板（`.brd`）在窗口、套件项目（保留原始文件）和各命令中像 XML 电路板一样打开，并附有未能原样读取内容的报告；`phoenix eagle-convert xml` 将其写成 XML。
 
+**符号与器件。** 库编辑器还可以由引脚列表绘制方框符号、一步由符号和封装创建器件、旋转和镜像多个元素、统一设置所选引脚，并比较两个库的符号和器件；参见 [docs/LIBRARY_EDIT.md](docs/LIBRARY_EDIT.md)。
+
 **大型电路板。** 每次编辑后的检查、待布线的连接、撤销与重做以及内置自动布线器，都力求在电路板变大时仍然快速；编辑后的检查和推挤的预览只判断发生变化的区域；自动布线器还会回头优化走线以少用过孔，然后为剩下的连接腾出空间。这些只在测试生成的合成电路板上测量过，从未在真实设计上测量；见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) 和 [docs/AUTOROUTE_NATIVE.md](docs/AUTOROUTE_NATIVE.md)。
 
 **推挤布线。** 使用推挤绘制的走线会为自己腾出空间：其他网络的走线让开或绕过障碍物，过孔连同以其为端点的走线一起移动，并遵守网络类的间距；结果是一个可撤销的步骤，若会新增规则错误或切断连接则被拒绝。只在测试生成的电路板上试过；见 [docs/SHOVE.md](docs/SHOVE.md)。

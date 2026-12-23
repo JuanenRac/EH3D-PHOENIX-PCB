@@ -20,7 +20,7 @@ use eh3d_phoenix_libedit::footprints::{FootprintConfig, FAMILIES};
 use eh3d_phoenix_libedit::geom::Shape;
 use eh3d_phoenix_libedit::model::{DeviceSet, Item, Kind, PadShape};
 use eh3d_phoenix_libedit::ops::{OpeningKind, Operation};
-use eh3d_phoenix_libedit::{LibSettings, Severity};
+use eh3d_phoenix_libedit::{LibSettings, MirrorAxis, Severity};
 use eh3d_phoenix_rules::Lang;
 
 use crate::editmsg::EditMsg;
@@ -91,6 +91,13 @@ struct UiState {
     group_dy: f64,
     group_layer: u32,
     group_width: f64,
+    group_direction: String,
+    group_length: String,
+    box_name: String,
+    box_pins: String,
+    device_name: String,
+    device_symbol: usize,
+    device_package: usize,
 }
 
 /// The library mode of the window.
@@ -280,6 +287,12 @@ fn left_panel(
                 ui.collapsing(LibText::Generator.tr(lang), |ui| {
                     generator_section(ui, s, state, footprints, lang);
                 });
+                ui.collapsing(LibText::BoxSymbol.tr(lang), |ui| {
+                    box_symbol_section(ui, s, state, lang);
+                });
+                ui.collapsing(LibText::NewDevice.tr(lang), |ui| {
+                    new_device_section(ui, s, state, lang);
+                });
                 ui.collapsing(LibText::Plan.tr(lang), |ui| {
                     plan_section(ui, s, state, lang);
                 });
@@ -397,6 +410,71 @@ fn generator_section(
         s.add_generated(family, &params, footprints);
     }
     ui.label(dim(LibText::Prototype.tr(lang)));
+}
+
+fn box_symbol_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
+    ui.label(dim(LibText::Name.tr(lang)));
+    ui.add(egui::TextEdit::singleline(&mut state.box_name).desired_width(160.0));
+    ui.label(dim(LibText::PinList.tr(lang)));
+    ui.add(
+        egui::TextEdit::multiline(&mut state.box_pins)
+            .desired_rows(6)
+            .desired_width(250.0),
+    );
+    if ui.button(LibText::MakeSymbol.tr(lang)).clicked()
+        && s.add_box_symbol(&state.box_name, &state.box_pins)
+    {
+        state.box_name.clear();
+    }
+}
+
+/// A list to choose one of the names, with the label of its kind.
+fn name_choice(ui: &mut egui::Ui, label: &str, id: &str, names: &[String], chosen: &mut usize) {
+    ui.horizontal(|ui| {
+        ui.label(dim(label));
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(names.get(*chosen).map_or("-", String::as_str))
+            .show_ui(ui, |ui| {
+                for (i, name) in names.iter().enumerate() {
+                    ui.selectable_value(chosen, i, name.as_str());
+                }
+            });
+    });
+}
+
+fn new_device_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
+    let symbols = s.names(Kind::Symbol);
+    let packages = s.names(Kind::Package);
+    state.device_symbol = state.device_symbol.min(symbols.len().saturating_sub(1));
+    state.device_package = state.device_package.min(packages.len().saturating_sub(1));
+    ui.label(dim(LibText::Name.tr(lang)));
+    ui.add(egui::TextEdit::singleline(&mut state.device_name).desired_width(160.0));
+    name_choice(
+        ui,
+        LibText::Symbol.tr(lang),
+        "library_device_symbol",
+        &symbols,
+        &mut state.device_symbol,
+    );
+    name_choice(
+        ui,
+        LibText::Footprint.tr(lang),
+        "library_device_footprint",
+        &packages,
+        &mut state.device_package,
+    );
+    let chosen = symbols
+        .get(state.device_symbol)
+        .zip(packages.get(state.device_package));
+    ui.add_enabled_ui(chosen.is_some(), |ui| {
+        if ui.button(LibText::MakeDevice.tr(lang)).clicked() {
+            if let Some((symbol, package)) = chosen {
+                if s.add_unified_device(&state.device_name, symbol, package) {
+                    state.device_name.clear();
+                }
+            }
+        }
+    });
 }
 
 fn plan_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
@@ -701,6 +779,7 @@ fn properties(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, la
             if let Some(new_item) = apply {
                 s.replace_selected(new_item);
             }
+            turn_row(ui, s, lang);
             if item.is_pad() {
                 openings(ui, s, state, lang);
             }
@@ -771,6 +850,57 @@ fn group_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState,
         );
         if ui.button(LibText::Set.tr(lang)).clicked() {
             s.set_selection_width((state.group_width * 1e6).round() as i64);
+        }
+    });
+    turn_row(ui, s, lang);
+    if s.kind == Kind::Symbol {
+        pins_rows(ui, s, state, lang);
+    }
+}
+
+/// The buttons that turn and mirror the items selected.
+fn turn_row(ui: &mut egui::Ui, s: &mut LibrarySession, lang: Lang) {
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(LibText::Turn.tr(lang)).clicked() {
+            s.turn_selection();
+        }
+        if ui.button(LibText::MirrorSideways.tr(lang)).clicked() {
+            s.mirror_selection(MirrorAxis::Vertical);
+        }
+        if ui.button(LibText::MirrorUpDown.tr(lang)).clicked() {
+            s.mirror_selection(MirrorAxis::Horizontal);
+        }
+    });
+}
+
+/// The electrical type and the length of every pin selected.
+fn pins_rows(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang: Lang) {
+    if state.group_direction.is_empty() {
+        "io".clone_into(&mut state.group_direction);
+        "middle".clone_into(&mut state.group_length);
+    }
+    ui.horizontal(|ui| {
+        keyword_row(
+            ui,
+            LibText::ElectricalType.tr(lang),
+            "library_group_direction",
+            &mut state.group_direction,
+            &["nc", "in", "out", "io", "oc", "pwr", "pas", "hiz", "sup"],
+        );
+        if ui.small_button(LibText::Set.tr(lang)).clicked() {
+            s.set_selection_pins(Some(&state.group_direction), None);
+        }
+    });
+    ui.horizontal(|ui| {
+        keyword_row(
+            ui,
+            LibText::PinLength.tr(lang),
+            "library_group_length",
+            &mut state.group_length,
+            &["point", "short", "middle", "long"],
+        );
+        if ui.small_button(LibText::Set.tr(lang)).clicked() {
+            s.set_selection_pins(None, Some(&state.group_length));
         }
     });
 }

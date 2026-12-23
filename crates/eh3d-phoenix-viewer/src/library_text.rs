@@ -205,10 +205,30 @@ pub enum LibText {
     NoteOpenedBinary,
     /// The title of what was not read as it is in a binary file.
     BinaryReport,
+    /// The button that turns the items selected by a quarter of a turn.
+    Turn,
+    /// The button that mirrors left and right.
+    MirrorSideways,
+    /// The button that mirrors up and down.
+    MirrorUpDown,
+    /// The title of the device made from a symbol and a footprint.
+    NewDevice,
+    /// The button that makes the device.
+    MakeDevice,
+    /// The title of the box symbol made from a list of pins.
+    BoxSymbol,
+    /// The hint of the lines of the list of pins.
+    PinList,
+    /// The button that makes the box symbol.
+    MakeSymbol,
+    /// The pins of a new device that no pad has the name of.
+    NotePinsNoPad,
+    /// The pads of a new device that no pin has the name of.
+    NotePadsNoPin,
 }
 
 /// Every text with its eight translations, in the order of the variants.
-const TABLE: [(LibText, [&str; 8]); 95] = [
+const TABLE: [(LibText, [&str; 8]); 105] = [
     (
         LibText::Title,
         [
@@ -1444,11 +1464,141 @@ const TABLE: [(LibText, [&str; 8]); 95] = [
             "Leitura do ficheiro binário",
         ],
     ),
+    (
+        LibText::Turn,
+        [
+            "Turn 90°",
+            "Girar 90°",
+            "Um 90° drehen",
+            "Tourner de 90°",
+            "Ruota di 90°",
+            "90°回転",
+            "旋转 90°",
+            "Rodar 90°",
+        ],
+    ),
+    (
+        LibText::MirrorSideways,
+        [
+            "Mirror left-right",
+            "Reflejar izquierda-derecha",
+            "Links-rechts spiegeln",
+            "Miroir gauche-droite",
+            "Specchia sinistra-destra",
+            "左右反転",
+            "左右镜像",
+            "Espelhar esquerda-direita",
+        ],
+    ),
+    (
+        LibText::MirrorUpDown,
+        [
+            "Mirror up-down",
+            "Reflejar arriba-abajo",
+            "Oben-unten spiegeln",
+            "Miroir haut-bas",
+            "Specchia alto-basso",
+            "上下反転",
+            "上下镜像",
+            "Espelhar cima-baixo",
+        ],
+    ),
+    (
+        LibText::NewDevice,
+        [
+            "Device from symbol and footprint",
+            "Dispositivo a partir de símbolo y huella",
+            "Bauteil aus Symbol und Footprint",
+            "Composant à partir d'un symbole et d'une empreinte",
+            "Dispositivo da simbolo e footprint",
+            "シンボルとフットプリントからデバイスを作成",
+            "由符号和封装创建器件",
+            "Dispositivo a partir de símbolo e pegada",
+        ],
+    ),
+    (
+        LibText::MakeDevice,
+        [
+            "Make device",
+            "Crear dispositivo",
+            "Bauteil erstellen",
+            "Créer le composant",
+            "Crea dispositivo",
+            "デバイスを作成",
+            "创建器件",
+            "Criar dispositivo",
+        ],
+    ),
+    (
+        LibText::BoxSymbol,
+        [
+            "Box symbol from a list of pins",
+            "Símbolo de caja a partir de una lista de pines",
+            "Kastensymbol aus einer Pinliste",
+            "Symbole rectangulaire à partir d'une liste de broches",
+            "Simbolo a scatola da un elenco di pin",
+            "ピン一覧から箱形シンボルを作成",
+            "由引脚列表创建方框符号",
+            "Símbolo de caixa a partir de uma lista de pinos",
+        ],
+    ),
+    (
+        LibText::PinList,
+        [
+            "One pin per line: name,side,type (side: left, right, top, bottom; - leaves a gap)",
+            "Un pin por línea: nombre,lado,tipo (lado: left, right, top, bottom; - deja un hueco)",
+            "Ein Pin je Zeile: Name,Seite,Typ (Seite: left, right, top, bottom; - lässt eine Lücke)",
+            "Une broche par ligne : nom,côté,type (côté : left, right, top, bottom ; - laisse un vide)",
+            "Un pin per riga: nome,lato,tipo (lato: left, right, top, bottom; - lascia un vuoto)",
+            "1行に1ピン：名前,辺,種類（辺：left、right、top、bottom。- は空き）",
+            "每行一个引脚：名称,边,类型（边：left、right、top、bottom；- 表示空位）",
+            "Um pino por linha: nome,lado,tipo (lado: left, right, top, bottom; - deixa um espaço)",
+        ],
+    ),
+    (
+        LibText::MakeSymbol,
+        [
+            "Make symbol",
+            "Crear símbolo",
+            "Symbol erstellen",
+            "Créer le symbole",
+            "Crea simbolo",
+            "シンボルを作成",
+            "创建符号",
+            "Criar símbolo",
+        ],
+    ),
+    (
+        LibText::NotePinsNoPad,
+        [
+            "Pins without a pad",
+            "Pines sin pad",
+            "Pins ohne Pad",
+            "Broches sans pastille",
+            "Pin senza pad",
+            "パッドのないピン",
+            "没有焊盘的引脚",
+            "Pinos sem pad",
+        ],
+    ),
+    (
+        LibText::NotePadsNoPin,
+        [
+            "Pads without a pin",
+            "Pads sin pin",
+            "Pads ohne Pin",
+            "Pastilles sans broche",
+            "Pad senza pin",
+            "ピンのないパッド",
+            "没有引脚的焊盘",
+            "Pads sem pino",
+        ],
+    ),
 ];
 
 impl LibText {
     /// How many texts there are: one more than the number of the last variant.
-    pub const COUNT: usize = LibText::BinaryReport as usize + 1;
+    pub const COUNT: usize = LibText::NotePadsNoPin as usize + 1;
 
     /// The text in a language.
     pub fn tr(self, lang: Lang) -> &'static str {

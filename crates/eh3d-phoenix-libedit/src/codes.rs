@@ -40,6 +40,14 @@ pub const NO_NAME_TEXT: &str = "PHOENIX-LIB-012";
 pub const SET_EMPTY: &str = "PHOENIX-LIB-013";
 /// A device set has no reference prefix.
 pub const SET_NO_PREFIX: &str = "PHOENIX-LIB-014";
+/// The connection point of a pin is not on the grid of the schematic.
+pub const PIN_OFF_GRID: &str = "PHOENIX-LIB-015";
+/// Two pins of a symbol share one connection point.
+pub const PIN_OVERLAP: &str = "PHOENIX-LIB-016";
+/// One pad is connected to two pins of a device.
+pub const PAD_TWO_PINS: &str = "PHOENIX-LIB-017";
+/// A pad of the footprint of a device that no pin reaches.
+pub const PAD_NO_PIN: &str = "PHOENIX-LIB-018";
 
 /// A library file cannot be read or is not an EAGLE library.
 pub const FILE_UNUSABLE: &str = "PHOENIX-LIB-020";
@@ -95,6 +103,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (NO_NAME_TEXT, "Footprint without a name or value text"),
     (SET_EMPTY, "Device set without gates or devices"),
     (SET_NO_PREFIX, "Device set without a reference prefix"),
+    (PIN_OFF_GRID, "Pin of a symbol off the schematic grid"),
+    (PIN_OVERLAP, "Two pins of a symbol at one point"),
+    (PAD_TWO_PINS, "Pad connected to two pins"),
+    (PAD_NO_PIN, "Pad of a device that no pin reaches"),
     (FILE_UNUSABLE, "Library file cannot be used"),
     (NAME_INVALID, "Name is not valid"),
     (NAME_USED, "Name is already used"),
@@ -113,7 +125,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 28] = [
+pub const TITLES: [(&str, [&str; 8]); 32] = [
     (
         PIN_NO_NAME,
         [
@@ -294,6 +306,58 @@ pub const TITLES: [(&str, [&str; 8]); 28] = [
             "参照プレフィックスのないデバイスセット",
             "没有参考前缀的器件集",
             "Conjunto de dispositivos sem prefixo de referência",
+        ],
+    ),
+    (
+        PIN_OFF_GRID,
+        [
+            "Pin of a symbol off the schematic grid",
+            "Pin de un símbolo fuera de la rejilla del esquema",
+            "Pin eines Symbols außerhalb des Schaltplanrasters",
+            "Broche d'un symbole hors de la grille du schéma",
+            "Pin di un simbolo fuori dalla griglia dello schema",
+            "回路図グリッドから外れたシンボルのピン",
+            "符号引脚不在原理图网格上",
+            "Pino de um símbolo fora da grelha do esquema",
+        ],
+    ),
+    (
+        PIN_OVERLAP,
+        [
+            "Two pins of a symbol at one point",
+            "Dos pines de un símbolo en el mismo punto",
+            "Zwei Pins eines Symbols an einem Punkt",
+            "Deux broches d'un symbole au même point",
+            "Due pin di un simbolo nello stesso punto",
+            "シンボルの2本のピンが同じ点にあります",
+            "符号的两个引脚位于同一点",
+            "Dois pinos de um símbolo no mesmo ponto",
+        ],
+    ),
+    (
+        PAD_TWO_PINS,
+        [
+            "Pad connected to two pins",
+            "Pad conectado a dos pines",
+            "Pad mit zwei Pins verbunden",
+            "Pastille reliée à deux broches",
+            "Pad collegato a due pin",
+            "2本のピンに接続されたパッド",
+            "焊盘连接到两个引脚",
+            "Pad ligado a dois pinos",
+        ],
+    ),
+    (
+        PAD_NO_PIN,
+        [
+            "Pad of a device that no pin reaches",
+            "Pad de un dispositivo al que no llega ningún pin",
+            "Pad eines Bauteils, das kein Pin erreicht",
+            "Pastille d'un composant qu'aucune broche n'atteint",
+            "Pad di un dispositivo non raggiunto da alcun pin",
+            "どのピンも接続されないデバイスのパッド",
+            "器件中没有任何引脚连接的焊盘",
+            "Pad de um dispositivo que nenhum pino alcança",
         ],
     ),
     (

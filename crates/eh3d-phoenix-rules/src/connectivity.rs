@@ -12,7 +12,8 @@
 //! * [`analyse_board`]: which copper really touches which. Pads, tracks, vias and zones are joined
 //!   by geometry on a layer both are on, allowing a gap of the tolerance of the rule file. A group
 //!   of joined copper that holds two nets is a short (`PHOENIX-CONN-004`); a net whose copper is in
-//!   several groups still has connections to route (`PHOENIX-CONN-005`). A zone joins only the
+//!   several groups still has connections to route (`PHOENIX-CONN-005`); the pads of a net tie that
+//!   no copper joins are told (`PHOENIX-CONN-010`). A zone joins only the
 //!   copper of its own net that lies inside its outline (the clearance of a zone cuts it away from
 //!   other nets). Arcs are judged by their end points, which are copper: a contact found that way is
 //!   proven, and an arc that may touch where its end points do not is said once, as inconclusive.
@@ -178,6 +179,50 @@ fn shares_layer(a: &Node, b: &Node) -> bool {
     a.layers.iter().any(|l| b.layers.contains(l))
 }
 
+/// The net ties whose pads do not touch: the declaration only says that they may, and the bridge
+/// a footprint draws is not part of the model, so the files made from this board may hold two
+/// pieces of copper where one was meant. A pair that cannot be judged counts as touching.
+fn open_ties(nodes: &[Node], tolerance: i128, report: &mut Report) {
+    let mut groups: BTreeMap<(Id, usize), Vec<usize>> = BTreeMap::new();
+    for (i, node) in nodes.iter().enumerate() {
+        if let (Some(tie), Some(_)) = (node.tie, &node.prim) {
+            groups.entry(tie).or_default().push(i);
+        }
+    }
+    for members in groups.values() {
+        let mut sets = Sets::new(members.len());
+        for (a, &i) in members.iter().enumerate() {
+            for (b, &j) in members.iter().enumerate().skip(a + 1) {
+                let (Some(pa), Some(pb)) = (&nodes[i].prim, &nodes[j].prim) else {
+                    continue;
+                };
+                if shares_layer(&nodes[i], &nodes[j])
+                    && pa.may_be_within(pb, tolerance)
+                    && !matches!(contact(pa, pb, tolerance), Contact::No)
+                {
+                    sets.join(a, b);
+                }
+            }
+        }
+        if (0..members.len()).all(|m| sets.find(m) == sets.find(0)) {
+            continue;
+        }
+        let labels: Vec<&str> = members.iter().map(|i| nodes[*i].label.as_str()).collect();
+        let mut finding = make(
+            codes::NET_TIE_OPEN,
+            "net_tie_open",
+            Severity::Warning,
+            labels.join(" and "),
+        )
+        .why("the tie lets these pads touch but no copper of the board joins them");
+        if let Some(prim) = members.first().and_then(|i| nodes[*i].prim.as_ref()) {
+            let at = prim.first_point();
+            finding = finding.at(at.x_nm.get(), at.y_nm.get());
+        }
+        report.confirmed.push(finding);
+    }
+}
+
 /// Which copper of the board touches which, from the geometry alone. `tolerance` is the gap that
 /// still counts as touching.
 pub fn analyse_board(board: &Board, tolerance: Nm) -> Report {
@@ -263,6 +308,8 @@ pub fn analyse_board_with(board: &Board, tolerance: Nm, mode: IndexMode) -> Repo
             }
         }
     }
+
+    open_ties(&nodes, tol, &mut report);
 
     // zones join the copper of their own net that lies inside them
     for (zi, z) in nodes.iter().enumerate() {

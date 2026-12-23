@@ -4,21 +4,23 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The comparison of the footprints of two libraries.
+//! The comparison of the footprints, symbols and device sets of two libraries.
 //!
 //! [`compare_libraries`] matches the footprints of two libraries by name and says which one library
 //! has that the other has not and, for the footprints both have, what is different in their pads:
 //! a pad that only one has, a pad that moved, a pad of another size, another kind (through-hole or
-//! surface-mount), another drill or another copper layer. Only the pads are compared, and the
-//! drawing items that are not pads are left out. A shift or a change of size of no more than the
-//! tolerance is not a difference.
+//! surface-mount), another drill or another copper layer. Of a footprint only the pads are
+//! compared, and the drawing items that are not pads are left out. A shift or a change of size of
+//! no more than the tolerance is not a difference. Of a symbol the pins are compared by name
+//! (place, rotation, type, length and function), and of a device set the prefix, the gates, the
+//! devices and the connections of the pins to the pads.
 //!
 //! The comparison reads both libraries and changes nothing. All the arithmetic is on the integer
 //! nanometres of the model, so the answer is exact and the same every time.
 
 use std::collections::BTreeMap;
 
-use crate::model::{Item, Library, Package};
+use crate::model::{DeviceSet, Item, Library, Package, Pin, Symbol};
 
 /// What the comparison needs to know of a pad.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,16 +166,43 @@ pub struct LibraryComparison {
     pub changed: Vec<FootprintChange>,
     /// How many footprints both have whose pads are the same.
     pub same: usize,
+    /// The differences of the symbols.
+    pub symbols: Differences,
+    /// The differences of the device sets.
+    pub device_sets: Differences,
 }
 
-impl LibraryComparison {
-    /// True when the libraries have the same footprints with the same pads.
-    pub fn is_same(&self) -> bool {
+/// What differs between the symbols, or the device sets, of two libraries, matched by name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Differences {
+    /// The names only the new library has, in alphabetical order.
+    pub added: Vec<String>,
+    /// The names only the old library has, in alphabetical order.
+    pub removed: Vec<String>,
+    /// The ones both have that differ, in alphabetical order of the name.
+    pub changed: Vec<FootprintChange>,
+}
+
+impl Differences {
+    /// True when there is no difference.
+    pub fn is_empty(&self) -> bool {
         self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
     }
 }
 
-/// Compares the footprints of two libraries by name.
+impl LibraryComparison {
+    /// True when the libraries have the same footprints with the same pads, the same symbols
+    /// with the same pins and the same device sets.
+    pub fn is_same(&self) -> bool {
+        self.added.is_empty()
+            && self.removed.is_empty()
+            && self.changed.is_empty()
+            && self.symbols.is_empty()
+            && self.device_sets.is_empty()
+    }
+}
+
+/// Compares the footprints, symbols and device sets of two libraries by name.
 pub fn compare_libraries(old: &Library, new: &Library, tolerance_nm: i64) -> LibraryComparison {
     let by_name = |lib: &Library| -> BTreeMap<String, Vec<PadSummary>> {
         let mut map = BTreeMap::new();
@@ -207,7 +236,156 @@ pub fn compare_libraries(old: &Library, new: &Library, tolerance_nm: i64) -> Lib
             result.added.push(name.clone());
         }
     }
+    result.symbols = differences(
+        named(old.symbols.iter().map(|s| (&s.name, &**s))),
+        named(new.symbols.iter().map(|s| (&s.name, &**s))),
+        |a, b| compare_pins(a, b, tolerance_nm.max(0)),
+    );
+    result.device_sets = differences(
+        named(old.devicesets.iter().map(|s| (&s.name, &**s))),
+        named(new.devicesets.iter().map(|s| (&s.name, &**s))),
+        compare_sets,
+    );
     result
+}
+
+/// The items by name; the first one of a name is the one that counts.
+fn named<'a, T>(items: impl Iterator<Item = (&'a String, &'a T)>) -> BTreeMap<&'a str, &'a T> {
+    let mut map = BTreeMap::new();
+    for (name, value) in items {
+        map.entry(name.as_str()).or_insert(value);
+    }
+    map
+}
+
+fn differences<T>(
+    old: BTreeMap<&str, &T>,
+    new: BTreeMap<&str, &T>,
+    compare: impl Fn(&T, &T) -> Vec<String>,
+) -> Differences {
+    let mut out = Differences::default();
+    for (name, a) in &old {
+        match new.get(name) {
+            None => out.removed.push((*name).to_owned()),
+            Some(b) => {
+                let found = compare(a, b);
+                if !found.is_empty() {
+                    out.changed.push(FootprintChange {
+                        name: (*name).to_owned(),
+                        differences: found,
+                    });
+                }
+            }
+        }
+    }
+    out.added = new
+        .keys()
+        .filter(|name| !old.contains_key(*name))
+        .map(|name| (*name).to_owned())
+        .collect();
+    out
+}
+
+/// What differs between two maps of a key to a value, as sentences in the order of the keys.
+fn compare_maps(
+    what: &str,
+    old: &BTreeMap<String, String>,
+    new: &BTreeMap<String, String>,
+    out: &mut Vec<String>,
+) {
+    for (key, a) in old {
+        match new.get(key) {
+            None => out.push(format!("{what} {key} is only in the old one")),
+            Some(b) if a != b => out.push(format!("{what} {key} changed from {a} to {b}")),
+            Some(_) => {}
+        }
+    }
+    for key in new.keys().filter(|k| !old.contains_key(*k)) {
+        out.push(format!("{what} {key} is only in the new one"));
+    }
+}
+
+/// What differs between the pins of two symbols, matched by name.
+fn compare_pins(old: &Symbol, new: &Symbol, tolerance: i64) -> Vec<String> {
+    let old_pins: BTreeMap<&str, &Pin> = named_pins(old);
+    let new_pins: BTreeMap<&str, &Pin> = named_pins(new);
+    let mut out = Vec::new();
+    for (name, a) in &old_pins {
+        let Some(b) = new_pins.get(name) else {
+            out.push(format!("pin {name} is only in the old symbol"));
+            continue;
+        };
+        if far(a.x, b.x, tolerance) || far(a.y, b.y, tolerance) {
+            out.push(format!(
+                "pin {name} moved from ({}, {}) to ({}, {})",
+                a.x, a.y, b.x, b.y
+            ));
+        }
+        for (what, x, y) in [
+            ("rotation", &a.rot, &b.rot),
+            ("type", &a.direction, &b.direction),
+            ("length", &a.length, &b.length),
+            ("function", &a.function, &b.function),
+        ] {
+            if x != y {
+                out.push(format!("pin {name} changed {what} from {x:?} to {y:?}"));
+            }
+        }
+    }
+    for name in new_pins.keys().filter(|n| !old_pins.contains_key(*n)) {
+        out.push(format!("pin {name} is only in the new symbol"));
+    }
+    out
+}
+
+fn named_pins(symbol: &Symbol) -> BTreeMap<&str, &Pin> {
+    let mut map = BTreeMap::new();
+    for (_, pin) in symbol.pins() {
+        map.entry(pin.name.as_str()).or_insert(pin);
+    }
+    map
+}
+
+/// What differs between two device sets: the prefix, the gates, the devices and the connections.
+fn compare_sets(old: &DeviceSet, new: &DeviceSet) -> Vec<String> {
+    let mut out = Vec::new();
+    if old.prefix != new.prefix {
+        out.push(format!(
+            "prefix changed from {:?} to {:?}",
+            old.prefix, new.prefix
+        ));
+    }
+    let gates = |set: &DeviceSet| -> BTreeMap<String, String> {
+        set.gates
+            .iter()
+            .map(|g| (g.name.clone(), g.symbol.clone()))
+            .collect()
+    };
+    compare_maps("gate", &gates(old), &gates(new), &mut out);
+    let devices = |set: &DeviceSet| -> BTreeMap<String, String> {
+        set.devices
+            .iter()
+            .map(|d| {
+                (
+                    format!("{:?}", d.name),
+                    d.package.clone().unwrap_or_else(|| "-".to_owned()),
+                )
+            })
+            .collect()
+    };
+    compare_maps("device", &devices(old), &devices(new), &mut out);
+    let connects = |set: &DeviceSet| -> BTreeMap<String, String> {
+        set.devices
+            .iter()
+            .flat_map(|d| {
+                d.connects
+                    .iter()
+                    .map(move |c| (format!("{:?} {}.{}", d.name, c.gate, c.pin), c.pad.clone()))
+            })
+            .collect()
+    };
+    compare_maps("connection", &connects(old), &connects(new), &mut out);
+    out
 }
 
 #[cfg(test)]

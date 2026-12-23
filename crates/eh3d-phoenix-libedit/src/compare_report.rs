@@ -16,7 +16,7 @@
 
 use eh3d_phoenix_rules::Lang;
 
-use crate::compare::LibraryComparison;
+use crate::compare::{Differences, FootprintChange, LibraryComparison};
 
 /// The format name of the JSON.
 pub const FORMAT: &str = "phoenix-libcompare/1";
@@ -108,6 +108,120 @@ fn words(lang: Lang) -> Words {
     }
 }
 
+/// The headings of the symbols and of the device sets: only new, only old and changed.
+fn section_words(lang: Lang) -> [[&'static str; 3]; 2] {
+    match lang {
+        Lang::En => [
+            [
+                "Symbols only in the new library",
+                "Symbols only in the old library",
+                "Symbols with other pins",
+            ],
+            [
+                "Device sets only in the new library",
+                "Device sets only in the old library",
+                "Device sets that differ",
+            ],
+        ],
+        Lang::Es => [
+            [
+                "Símbolos solo en la biblioteca nueva",
+                "Símbolos solo en la biblioteca antigua",
+                "Símbolos con otros pines",
+            ],
+            [
+                "Dispositivos solo en la biblioteca nueva",
+                "Dispositivos solo en la biblioteca antigua",
+                "Dispositivos que difieren",
+            ],
+        ],
+        Lang::De => [
+            [
+                "Symbole nur in der neuen Bibliothek",
+                "Symbole nur in der alten Bibliothek",
+                "Symbole mit anderen Pins",
+            ],
+            [
+                "Bauteile nur in der neuen Bibliothek",
+                "Bauteile nur in der alten Bibliothek",
+                "Abweichende Bauteile",
+            ],
+        ],
+        Lang::Fr => [
+            [
+                "Symboles seulement dans la nouvelle bibliothèque",
+                "Symboles seulement dans l'ancienne bibliothèque",
+                "Symboles avec d'autres broches",
+            ],
+            [
+                "Composants seulement dans la nouvelle bibliothèque",
+                "Composants seulement dans l'ancienne bibliothèque",
+                "Composants différents",
+            ],
+        ],
+        Lang::It => [
+            [
+                "Simboli solo nella libreria nuova",
+                "Simboli solo nella libreria vecchia",
+                "Simboli con altri pin",
+            ],
+            [
+                "Dispositivi solo nella libreria nuova",
+                "Dispositivi solo nella libreria vecchia",
+                "Dispositivi diversi",
+            ],
+        ],
+        Lang::Ja => [
+            [
+                "新しいライブラリにだけあるシンボル",
+                "古いライブラリにだけあるシンボル",
+                "ピンが異なるシンボル",
+            ],
+            [
+                "新しいライブラリにだけあるデバイス",
+                "古いライブラリにだけあるデバイス",
+                "異なるデバイス",
+            ],
+        ],
+        Lang::Zh => [
+            ["仅在新库中的符号", "仅在旧库中的符号", "引脚不同的符号"],
+            ["仅在新库中的器件", "仅在旧库中的器件", "不同的器件"],
+        ],
+        Lang::Pt => [
+            [
+                "Símbolos só na biblioteca nova",
+                "Símbolos só na biblioteca antiga",
+                "Símbolos com outros pinos",
+            ],
+            [
+                "Dispositivos só na biblioteca nova",
+                "Dispositivos só na biblioteca antiga",
+                "Dispositivos diferentes",
+            ],
+        ],
+    }
+}
+
+/// The text of the differences of the symbols or of the device sets; nothing when there is none.
+fn section_text(out: &mut String, found: &Differences, words: [&str; 3]) {
+    if found.is_empty() {
+        return;
+    }
+    for (heading, names) in [(words[0], &found.added), (words[1], &found.removed)] {
+        out.push_str(&format!("{heading}: {}\n", names.len()));
+        for name in names {
+            out.push_str(&format!("  {name}\n"));
+        }
+    }
+    out.push_str(&format!("{}: {}\n", words[2], found.changed.len()));
+    for change in &found.changed {
+        out.push_str(&format!("  {}\n", change.name));
+        for difference in &change.differences {
+            out.push_str(&format!("    {difference}\n"));
+        }
+    }
+}
+
 /// The comparison as text in a language.
 pub fn compare_text(found: &LibraryComparison, lang: Lang) -> String {
     let w = words(lang);
@@ -128,6 +242,9 @@ pub fn compare_text(found: &LibraryComparison, lang: Lang) -> String {
         }
     }
     out.push_str(&format!("{}: {}\n", w.same, found.same));
+    let [symbols, sets] = section_words(lang);
+    section_text(&mut out, &found.symbols, symbols);
+    section_text(&mut out, &found.device_sets, sets);
     out.push_str(if found.is_same() {
         w.identical
     } else {
@@ -161,10 +278,8 @@ fn names(list: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// The comparison as JSON of the format `phoenix-libcompare/1`.
-pub fn compare_json(found: &LibraryComparison) -> String {
-    let changed: Vec<String> = found
-        .changed
+fn changes(list: &[FootprintChange]) -> String {
+    let items: Vec<String> = list
         .iter()
         .map(|change| {
             format!(
@@ -174,20 +289,40 @@ pub fn compare_json(found: &LibraryComparison) -> String {
             )
         })
         .collect();
+    format!("[{}]", items.join(","))
+}
+
+/// The key of the differences of the symbols or the device sets, when there are some.
+fn section_json(key: &str, found: &Differences) -> String {
+    if found.is_empty() {
+        return String::new();
+    }
     format!(
-        "{{\"format\":\"{FORMAT}\",\"same\":{},\"added\":{},\"removed\":{},\"changed\":[{}],\"unchanged\":{}}}\n",
+        ",\"{key}\":{{\"added\":{},\"removed\":{},\"changed\":{}}}",
+        names(&found.added),
+        names(&found.removed),
+        changes(&found.changed)
+    )
+}
+
+/// The comparison as JSON of the format `phoenix-libcompare/1`. The keys `symbols` and
+/// `device_sets` are written only when there is a difference in them.
+pub fn compare_json(found: &LibraryComparison) -> String {
+    format!(
+        "{{\"format\":\"{FORMAT}\",\"same\":{},\"added\":{},\"removed\":{},\"changed\":{},\"unchanged\":{}{}{}}}\n",
         found.is_same(),
         names(&found.added),
         names(&found.removed),
-        changed.join(","),
-        found.same
+        changes(&found.changed),
+        found.same,
+        section_json("symbols", &found.symbols),
+        section_json("device_sets", &found.device_sets)
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compare::FootprintChange;
 
     fn sample() -> LibraryComparison {
         LibraryComparison {
@@ -201,6 +336,7 @@ mod tests {
                 ],
             }],
             same: 7,
+            ..LibraryComparison::default()
         }
     }
 
@@ -247,6 +383,7 @@ mod tests {
                 differences: vec!["line\nbreak".to_owned()],
             }],
             same: 0,
+            ..LibraryComparison::default()
         };
         assert_eq!(
             compare_json(&found),

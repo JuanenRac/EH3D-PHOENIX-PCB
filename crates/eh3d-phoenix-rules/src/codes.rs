@@ -80,6 +80,8 @@ pub const NAME_DIFFERS: &str = "PHOENIX-CONN-007";
 pub const CONN_NOT_JUDGED: &str = "PHOENIX-CONN-008";
 /// A pad on a board net whose pin is on no net of the schematic.
 pub const PAD_ONLY_ON_BOARD: &str = "PHOENIX-CONN-009";
+/// The pads of a net tie that no copper of the model joins.
+pub const NET_TIE_OPEN: &str = "PHOENIX-CONN-010";
 
 /// The languages of the suite. Portuguese is the Portuguese of Portugal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -200,6 +202,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
         PAD_ONLY_ON_BOARD,
         "Pad on a board net but its pin is on no schematic net",
     ),
+    (NET_TIE_OPEN, "Pads of a net tie that no copper joins"),
 ];
 
 /// The titles in the eight languages, in the order of [`Lang::ALL`].
@@ -618,6 +621,19 @@ const TITLES: &[(&str, [&str; 8])] = &[
             "パッドは基板のネット上にあるが、そのピンは回路図のどのネットにもない",
             "焊盘在电路板网络上，但其引脚不在任何原理图网络中",
             "Pastilha numa rede da placa mas o seu pino não está em nenhuma rede do esquema",
+        ],
+    ),
+    (
+        NET_TIE_OPEN,
+        [
+            "Pads of a net tie that no copper joins",
+            "Pads de una unión de redes que ningún cobre une",
+            "Pads einer Netzverbindung, die kein Kupfer verbindet",
+            "Pastilles d'une liaison de réseaux qu'aucun cuivre ne relie",
+            "Pad di un collegamento tra reti che nessun rame unisce",
+            "銅箔でつながっていないネットタイのパッド",
+            "网络连接点的焊盘之间没有铜连接",
+            "Pads de uma união de redes que nenhum cobre liga",
         ],
     ),
 ];

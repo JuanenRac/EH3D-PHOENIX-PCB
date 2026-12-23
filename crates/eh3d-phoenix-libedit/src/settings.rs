@@ -35,6 +35,9 @@ pub struct LibSettings {
     pub copper_layers: Vec<u32>,
     /// True when a footprint without the texts `>NAME` and `>VALUE` is reported.
     pub require_name_texts: bool,
+    /// The grid the connection point of a pin should be on, in nanometres (100 mil); zero does
+    /// not check it.
+    pub pin_grid_nm: i64,
     /// The fine grid of the editor of footprints, in nanometres.
     pub grid_nm: i64,
     /// The grid of the editor of symbols, in nanometres (50 mil).
@@ -81,6 +84,7 @@ impl Default for LibSettings {
             silk_layers: vec![21, 22],
             copper_layers: vec![1, 16],
             require_name_texts: true,
+            pin_grid_nm: 2_540_000,
             grid_nm: 50_000,
             symbol_grid_nm: 1_270_000,
             snap: true,
@@ -155,6 +159,7 @@ impl LibSettings {
                 "silk_layers" => s.silk_layers = parse_list(value).ok_or_else(bad)?,
                 "copper_layers" => s.copper_layers = parse_list(value).ok_or_else(bad)?,
                 "require_name_texts" => s.require_name_texts = parse_bool(value).ok_or_else(bad)?,
+                "pin_grid_nm" => s.pin_grid_nm = value.parse().map_err(|_| bad())?,
                 "grid_nm" => s.grid_nm = value.parse().map_err(|_| bad())?,
                 "symbol_grid_nm" => s.symbol_grid_nm = value.parse().map_err(|_| bad())?,
                 "snap" => s.snap = parse_bool(value).ok_or_else(bad)?,
@@ -201,6 +206,9 @@ impl LibSettings {
             || !(1..=100_000_000).contains(&self.symbol_grid_nm)
         {
             return bad("the grids must be between 1 nm and 100 mm");
+        }
+        if !(0..=100_000_000).contains(&self.pin_grid_nm) {
+            return bad("pin_grid_nm must be between 0 and 100 mm");
         }
         if self.origin_tolerance_nm < 0
             || self.silk_clearance_nm < 0

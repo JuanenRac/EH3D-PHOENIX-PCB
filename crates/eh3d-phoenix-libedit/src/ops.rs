@@ -25,6 +25,8 @@ use crate::model::{
     Circle, Connect, Device, DeviceSet, Gate, Item, Library, Package, PadShape, Rect, Symbol,
     LAYER_BOTTOM, LAYER_B_CREAM, LAYER_B_STOP, LAYER_T_CREAM, LAYER_T_STOP,
 };
+use crate::pins::{box_symbol_items, IcSides};
+use crate::transform::{mirror_item, rotate_item, MirrorAxis};
 
 /// Coordinates stay strictly inside this many nanometres, as in the model of the design.
 pub const COORD_LIMIT: i64 = (1 << 30) - 1;
@@ -259,6 +261,61 @@ pub enum Operation {
         /// The y of the new origin, in the coordinates now.
         dy: i64,
     },
+    /// Turns several drawing items by quarter turns about a point, all or none.
+    RotateItems {
+        /// Where.
+        target: Target,
+        /// The places of the items in the list; none may repeat.
+        indices: Vec<usize>,
+        /// How many quarter turns counter-clockwise.
+        quarters: i32,
+        /// The x of the point they turn about, in nanometres.
+        #[serde(default)]
+        x: i64,
+        /// The y of the point they turn about, in nanometres.
+        #[serde(default)]
+        y: i64,
+    },
+    /// Mirrors several drawing items in a vertical or horizontal line, all or none.
+    MirrorItems {
+        /// Where.
+        target: Target,
+        /// The places of the items in the list; none may repeat.
+        indices: Vec<usize>,
+        /// Which way the line goes.
+        axis: MirrorAxis,
+        /// Where the line is (x of a vertical one, y of a horizontal one), in nanometres.
+        #[serde(default)]
+        at: i64,
+    },
+    /// Gives several pins of a symbol the same properties, all or none. A property that is not
+    /// given stays as it is.
+    SetPins {
+        /// The symbol.
+        symbol: String,
+        /// The places of the pins in the list of items; none may repeat.
+        indices: Vec<usize>,
+        /// The electrical type.
+        #[serde(default)]
+        direction: Option<String>,
+        /// The length: `point`, `short`, `middle` or `long`.
+        #[serde(default)]
+        length: Option<String>,
+        /// `none`, `dot`, `clk` or `dotclk`.
+        #[serde(default)]
+        function: Option<String>,
+        /// `off`, `pad`, `pin` or `both`.
+        #[serde(default)]
+        visible: Option<String>,
+    },
+    /// Makes a box symbol from the pins of its four sides.
+    CreateBoxSymbol {
+        /// The name of the symbol.
+        name: String,
+        /// The pins.
+        #[serde(flatten)]
+        sides: IcSides,
+    },
     /// Gives a pad an opening of the solder mask or the paste that is larger (or smaller) than
     /// its copper by `expansion`, drawn as a shape on the layer of the openings; without an
     /// expansion the opening is removed and the pad is left to the automatic one.
@@ -420,6 +477,22 @@ impl Operation {
                 )
             }
             Operation::ShiftOrigin { target, .. } => format!("move the origin of {}", target.name),
+            Operation::RotateItems {
+                target, indices, ..
+            } => {
+                format!("turn {} items of {}", indices.len(), target.name)
+            }
+            Operation::MirrorItems {
+                target, indices, ..
+            } => {
+                format!("mirror {} items of {}", indices.len(), target.name)
+            }
+            Operation::SetPins {
+                symbol, indices, ..
+            } => {
+                format!("set {} pins of {symbol}", indices.len())
+            }
+            Operation::CreateBoxSymbol { name, .. } => format!("create box symbol {name}"),
             Operation::SetOpening { package, pad, .. } => {
                 format!("set an opening of pad {pad} of {package}")
             }
@@ -1424,6 +1497,83 @@ pub fn apply_one(lib: &mut Library, op: &Operation) -> Result<(), LibError> {
             }
         }
         Operation::AutoConnect { set, device } => auto_connect(lib, set, device)?,
+        Operation::RotateItems {
+            target,
+            indices,
+            quarters,
+            x,
+            y,
+        } => change_items(lib, target, indices, |item| {
+            rotate_item(item, *quarters, *x, *y)
+        })?,
+        Operation::MirrorItems {
+            target,
+            indices,
+            axis,
+            at,
+        } => change_items(lib, target, indices, |item| mirror_item(item, *axis, *at))?,
+        Operation::SetPins {
+            symbol,
+            indices,
+            direction,
+            length,
+            function,
+            visible,
+        } => {
+            if direction.is_none() && length.is_none() && function.is_none() && visible.is_none() {
+                return Err(err(VALUE_INVALID, "no property is given"));
+            }
+            let target = Target::symbol(symbol);
+            change_items(lib, &target, indices, |item| {
+                let Item::Pin(pin) = item else {
+                    return Err(err(VALUE_INVALID, "an item that is not a pin"));
+                };
+                for (place, value) in [
+                    (&mut pin.direction, direction),
+                    (&mut pin.length, length),
+                    (&mut pin.function, function),
+                    (&mut pin.visible, visible),
+                ] {
+                    if let Some(value) = value {
+                        place.clone_from(value);
+                    }
+                }
+                validate_item(TargetKind::Symbol, item)
+            })?;
+        }
+        Operation::CreateBoxSymbol { name, sides } => {
+            check_name(name)?;
+            if lib.symbol_index(name).is_some() {
+                return Err(err(NAME_USED, format!("symbol {name}")));
+            }
+            let items = box_symbol_items(sides)?;
+            for item in &items {
+                validate_item(TargetKind::Symbol, item)?;
+            }
+            lib.symbols.push(Arc::new(Symbol {
+                name: name.clone(),
+                items,
+                ..Symbol::default()
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// Changes the items at `indices` of a footprint or a symbol, one by one. The caller works on a
+/// copy of the library, so a refusal leaves the original as it was.
+fn change_items(
+    lib: &mut Library,
+    target: &Target,
+    indices: &[usize],
+    mut change: impl FnMut(&mut Item) -> Result<(), LibError>,
+) -> Result<(), LibError> {
+    let items = items_of(lib, target)?;
+    check_indices(items.len(), target, indices)?;
+    for index in indices {
+        if let Some(item) = items.get_mut(*index) {
+            change(item)?;
+        }
     }
     Ok(())
 }

@@ -229,6 +229,7 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-CONN-007 | Net name differs for the same pins | the pins of a schematic net are exactly those of a board net with another name (a warning) |
 | PHOENIX-CONN-008 | Connection could not be judged | a contact that the shape of a pad or the size of the numbers does not decide, or a track with an arc (information) |
 | PHOENIX-CONN-009 | Pad on a board net but its pin is on no schematic net | a pad of a component whose part is in the schematic but whose pin is on no net there (a warning) |
+| PHOENIX-CONN-010 | Pads of a net tie that no copper joins | the pads of a net tie of a placed part do not touch, and the bridge a footprint draws is not part of the board (a warning) |
 
 ## Advanced design rule checks (`eh3d-phoenix-rules`, `src/advanced/codes.rs`)
 
@@ -483,6 +484,10 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-LIB-012 | Footprint without a name or value text | no text `>NAME` or no text `>VALUE`; turned off with `require_name_texts` (warning) |
 | PHOENIX-LIB-013 | Device set without gates or devices | a device set with no gate or no device (warning) |
 | PHOENIX-LIB-014 | Device set without a reference prefix | a device set whose prefix is empty (warning) |
+| PHOENIX-LIB-015 | Pin of a symbol off the schematic grid | the connection point of a pin is not a multiple of `pin_grid_nm` (a warning) |
+| PHOENIX-LIB-016 | Two pins of a symbol at one point | two pins share one connection point (a warning) |
+| PHOENIX-LIB-017 | Pad connected to two pins | one pad is named by the connections of two pins of a device (an error) |
+| PHOENIX-LIB-018 | Pad of a device that no pin reaches | a device with connections has a pad that none of them names (a warning) |
 | PHOENIX-LIB-020 | Library file cannot be used | a file that cannot be read, is larger than `max_file_bytes`, is an EAGLE binary file, is not XML, or is a board or a schematic and not a library |
 | PHOENIX-LIB-021 | Name is not valid | a name that is empty, longer than 127 characters or has white space, control characters or one of `<>&"` |
 | PHOENIX-LIB-022 | Name is already used | creating or renaming a footprint, symbol, device set, gate or device to a name that is taken, or generating a footprint whose name is in the library given with `--into` |

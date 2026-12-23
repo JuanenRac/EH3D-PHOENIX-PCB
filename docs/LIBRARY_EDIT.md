@@ -24,6 +24,10 @@ An operation is one edit. It is a value that can be written in JSON (`"op"` name
 | `add_item`, `remove_item`, `replace_item`, `move_item` | Adds a drawing item to a footprint or a symbol (at the end, or at a place of the list), removes one, replaces one (this is how a property is edited) or moves one. The item is checked: the right kind for the drawing (no pin in a footprint, no pad in a symbol), values inside the range of the design, sizes above zero, keywords that exist, a rotation written as the file writes it. |
 | `move_items`, `copy_items` | Moves several items of a footprint or a symbol by the same shift (`indices` are their places in the list, none twice), or copies them, shifted, to the end of the list of the same or another footprint or symbol (`to`; the kind of the items is checked for the target, so a pad cannot go into a symbol). Both are all or nothing: an item out of the list, a place named twice, an empty list or a shift out of the range of the design refuses the whole operation. A copied pad keeps its name, so copying a pad into its own footprint is a name used twice, which the check reports (`PHOENIX-LIB-003`). |
 | `set_items_layer`, `set_items_width` | Puts several items on one layer (lines, arcs, rectangles, circles, texts and surface-mount pads have one) or gives several lines, arcs and circles the same width. All or nothing: an item that has no such property (a through-hole pad, a pin, a hole, an item kept as it came), a place named twice or a value the design does not accept refuses the whole operation. |
+| `rotate_items` | Turns several items by `quarters` quarter turns counter-clockwise about (`x`, `y`). A mirrored item, a rectangle with an angle of its own and an item kept as it came are refused. |
+| `mirror_items` | Mirrors several items in the line `x = at` (`axis` `vertical`) or `y = at` (`horizontal`). Pins and pads keep pointing the right way, an arc bends the other way, a text moves and keeps its angle. |
+| `set_pins` | Gives several pins of a symbol the same `direction`, `length`, `function` or `visible`; a property that is not given stays. |
+| `create_box_symbol` | Makes a symbol from the pins of its sides (`left`, `right`, `top`, `bottom`, each a list of `name` and `direction`; the name `-` leaves a place empty): connection points on a 100 mil pitch, a rectangle of lines and the texts `>NAME` and `>VALUE`. |
 | `shift_origin` | Moves the origin to a point: every item moves the other way. |
 | `set_opening` | Gives a pad an opening of the solder mask or of the paste that is larger or smaller than its copper by an expansion, drawn as a shape on the layer of the openings, and switches the automatic opening of the pad off; without an expansion the opening is removed and the pad is left to the automatic one. A through-hole pad is opened on both sides and has no paste. |
 | `add_gate`, `remove_gate` | Adds a gate of a symbol to a device set, or removes it with its connections. |
@@ -50,6 +54,9 @@ A list of operations is applied all or nothing, on a copy: the first operation t
 | `PHOENIX-LIB-011` | A footprint whose origin is not inside the box of its pads, within a tolerance, or that has no pads (warning). |
 | `PHOENIX-LIB-012` | A footprint without the texts `>NAME` or `>VALUE` (warning). |
 | `PHOENIX-LIB-013`, `014` | A device set without gates or devices, or without a prefix (warning). |
+| `PHOENIX-LIB-015`, `016` | A pin whose connection point is not on `pin_grid_nm` (100 mil), or two pins at one point (warning). |
+| `PHOENIX-LIB-017` | A pad named by the connections of two pins of a device (error). |
+| `PHOENIX-LIB-018` | A pad of the footprint of a connected device that no pin reaches (warning). |
 
 The silkscreen is measured against the copper of each pad (a rectangle for a square, long or surface-mount pad, a disc for a round one, the disc that holds a pad turned by an angle that is not a quarter of a turn), less half the width of the line. The titles of the codes exist in the eight languages of the suite, with European Portuguese; the table is in `docs/ERROR_CODES.md`.
 
@@ -73,7 +80,7 @@ Every dimension, tolerance and fillet goal is a value of `config/footprints.cfg`
 
 The command `phoenix libedit --compare NEW.lbr OLD.lbr` runs it: it reads both libraries (with the limits of the settings), prints the footprints that only the new library has, the ones that only the old one has, the ones both have with other pads (each with its differences) and the number of the ones with the same pads, and a last line that says whether the libraries are the same. The exit code is 1 when they differ or a library cannot be read and 2 when `--apply`, `--plan` or `--out` is given with it; nothing is written and neither library changes. A shift or a change of size of no more than `compare_tolerance_nm` of `config/libedit.cfg` (0 by default) is not a difference. `--lang` writes the words in the eight languages of the suite (the differences of the pads are sentences in English), and `--json` prints the format `phoenix-libcompare/1` with the names escaped and the keys in a fixed order, the same bytes for the same libraries; the library functions are `compare_text` and `compare_json`.
 
-The library function `compare_libraries` matches the footprints of two libraries by name and lists, in alphabetical order, the footprints that only the new library has, the ones that only the old one has, and for the footprints both have the differences of their pads: a pad that only one has, a pad that moved, a pad of another size, another kind (through-hole or surface-mount), another drill or another copper layer, each as a sentence with the name of the pad and the figures in nanometres. A shift or a change of no more than the tolerance given (a negative one is read as zero) is not a difference; a pad name used twice in a footprint is compared by its first pad and noted. Only the pads are compared; symbols, device sets and the drawing items that are not pads are not. The arithmetic is on the integer nanometres of the model, so the answer is exact and the same every time, and neither library is changed.
+The library function `compare_libraries` matches the footprints of two libraries by name and lists, in alphabetical order, the footprints that only the new library has, the ones that only the old one has, and for the footprints both have the differences of their pads: a pad that only one has, a pad that moved, a pad of another size, another kind (through-hole or surface-mount), another drill or another copper layer, each as a sentence with the name of the pad and the figures in nanometres. A shift or a change of no more than the tolerance given (a negative one is read as zero) is not a difference; a pad name used twice in a footprint is compared by its first pad and noted. Of a footprint only the pads are compared, not its other drawing items. Symbols are matched by name and compared by their pins (place, rotation, type, length, function), and device sets by prefix, gates, devices and connections; these sections appear in the report only when something differs. The arithmetic is on the integer nanometres of the model, so the answer is exact and the same every time, and neither library is changed.
 
 ## Replacing an item by its master
 
@@ -82,11 +89,15 @@ The sanitizer (`docs/SANITIZER.md`) writes a plan: for each group of duplicates,
 ## The commands
 
 ```
-phoenix libedit [--apply OPERATIONS.json] [--plan SANITIZER.plan.json] [--out NEW.lbr]
-                [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit [--apply OPERATIONS.json] [--symbol NAME=PINS.csv]...
+                [--device SET=SYMBOL:FOOTPRINT[:PREFIX]]... [--plan SANITIZER.plan.json]
+                [--out NEW.lbr] [--config FILE] [--json] [--lang xx] <library.lbr>
+phoenix libedit --pin-table SET <library.lbr>
 phoenix footprint <family> [--param NAME=VALUE ...] [--config FILE] [--into LIBRARY.lbr]
                   [--out NEW.lbr] [--json] [--lang xx]
 ```
+
+`--symbol` reads a CSV with one pin on each line, `name,side,direction` (the side is `left`, `right`, `top` or `bottom`; the direction is `io` when it is not given). `--device` is made after the operations of `--apply` and the symbols of `--symbol`, so it can use them. `--pin-table` prints the columns `device,gate,pin,direction,pad`.
 
 Both are a dry run unless `--out` names a new file: they read, apply, check and report, and write nothing. `--apply` reads a JSON list of operations (or an object with the list under `operations`). `--into` starts a footprint from a copy of a library and refuses a name that is taken. The exit code is 0 when the check finds no error, 1 when it does or the input, an operation or the output could not be used, and 2 for wrong use.
 
@@ -108,7 +119,7 @@ The codes are `PHOENIX-LIB-<NNN>`: 001 to 014 are the findings above and 020 to 
 
 * Binary libraries of versions 3 to 5 are read (`EAGLE_BINARY.md`), by the command, by the window and as the masters of a plan, and never written: saving makes a new XML library, and the window lists what was not read as it is under *Reading of the binary file*. A file written here has not been opened in EAGLE.
 * Polygons, dimensions, frames and the other items the model does not read are kept but cannot be edited or drawn.
-* A copy of a footprint, symbol or device set, moving several items at once, mirroring, and the bulk edit of a property are not written; an edit works on one item.
+* Mirrored items and rectangles with an angle of their own are not turned by `rotate_items`, and a property of several items at once is set for pins, layers and line widths only.
 * The expansion of a mask or paste opening is a shape drawn on the layer of the openings; the rules for the openings of a board are not applied.
 * Footprints with different land rules by density level, and the families not listed above, are not generated; the dimensions are not verified.
 * Replacing a device set by its master, and relinking boards and schematics to the replaced items, are not written: a plan changes one library, and the check that no placed part moves needs the boards.

@@ -532,3 +532,77 @@ fn a_comparison_takes_no_edit_and_both_libraries() {
     }
     assert!(!Path::new(&out_file).exists());
 }
+
+#[test]
+fn a_box_symbol_from_csv_and_its_device_are_made_saved_and_listed() {
+    let (dir, library) = setup();
+    let pins = path_of(dir.path(), "pins.csv");
+    fs::write(
+        &pins,
+        "name,side,direction\n1,left,in\n2,right,out\nGND,bottom,pwr\n",
+    )
+    .unwrap();
+    let out_file = path_of(dir.path(), "out.lbr");
+    let (code, out, err) = call(&[
+        "libedit",
+        "--symbol",
+        &format!("BOX={pins}"),
+        "--device",
+        "PART=BOX:R0603:IC",
+        "--out",
+        &out_file,
+        &library,
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("create box symbol BOX"), "{out}");
+    assert!(
+        out.contains("device set PART: pins without a pad: GND"),
+        "{out}"
+    );
+    let (code, table, err) = call(&["libedit", "--pin-table", "PART", &out_file]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        table,
+        "device,gate,pin,direction,pad\n,G$1,1,in,1\n,G$1,2,out,2\n,G$1,GND,pwr,\n"
+    );
+    // the comparison tells the new symbol and the new device set
+    let (code, out, _) = call(&["libedit", "--compare", &out_file, &library]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("Symbols only in the new library: 1\n  BOX"),
+        "{out}"
+    );
+    assert!(
+        out.contains("Device sets only in the new library: 1\n  PART"),
+        "{out}"
+    );
+}
+
+#[test]
+fn the_options_of_symbols_and_devices_refuse_what_is_not_understood() {
+    let (dir, library) = setup();
+    for args in [
+        vec!["--symbol", "BOX"],
+        vec!["--device", "PART"],
+        vec!["--device", "PART=R"],
+        vec!["--device", "PART=R:R0603:U:more"],
+        vec!["--device", "R=R:R0603"],
+        vec!["--device", "PART=NO:R0603"],
+        vec!["--pin-table", "NO"],
+        vec!["--pin-table", "R", "--json"],
+    ] {
+        let mut all = vec!["libedit"];
+        all.extend(&args);
+        all.push(&library);
+        let (code, _, err) = call(&all);
+        assert_eq!(code, 1, "{args:?} {err}");
+    }
+    let bad = path_of(dir.path(), "bad.csv");
+    fs::write(&bad, "A,middle\n").unwrap();
+    let (code, _, err) = call(&["libedit", "--symbol", &format!("X={bad}"), &library]);
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("PHOENIX-LIB-027") && err.contains("line 1"),
+        "{err}"
+    );
+}
