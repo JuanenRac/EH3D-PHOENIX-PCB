@@ -217,7 +217,7 @@ mod tests {
         assert!(dropped.contains(&("net pins of a reference that is no component", 2)));
         assert!(model
             .quality
-            .preserved
+            .kept
             .iter()
             .any(|i| i.category == "electrical types of the pins" && i.count == 1));
         let kinds: Vec<_> = model.schematic.pin_kinds.values().collect();
