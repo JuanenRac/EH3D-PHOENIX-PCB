@@ -492,7 +492,9 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         match (&options.rules, &options.rules_dru) {
             (Some(_), Some(_)) => return misuse(err, "give --rules or --rules-dru, not both"),
             (Some(path), None) if crate::kicad_dru_rules::is_kicad_rules(path) => {
-                match crate::kicad_dru_rules::rules_from_kicad(path, options.lang) {
+                let language = eh3d_phoenix_kicad::Language::from_tag(options.lang.tag())
+                    .unwrap_or(eh3d_phoenix_kicad::Language::En);
+                match crate::kicad_dru_rules::rules_from_kicad(path, language) {
                     Ok(made) => {
                         for note in &made.notes {
                             let _ = writeln!(err, "left out: {note}");
