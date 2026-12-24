@@ -141,17 +141,39 @@ pub fn keep_away_reaches(outline: &[Point], a: Point, b: Point, radius: i64) -> 
     })
 }
 
+/// The borders of the copper of a pour: its outline and the edges of its cutouts.
+fn borders(zone: &Zone) -> impl Iterator<Item = &[Point]> {
+    std::iter::once(zone.outline.as_slice()).chain(
+        zone.cutouts
+            .iter()
+            .map(Vec::as_slice)
+            .filter(|ring| ring.len() >= 3),
+    )
+}
+
 /// The pairs of pours of different nets and the same priority on one layer that do not lie over
-/// each other but are closer than the larger of their two clearances. Nothing says which of the
-/// two gives way, so the files keep both as they are and the gap is smaller than asked.
+/// each other but are closer than the larger of their two clearances, along their outlines or
+/// along the edge of a cutout that holds one of them. Nothing says which of the two gives way, so
+/// the files keep both as they are and the gap is smaller than asked.
 pub fn pours_too_close(board: &Board, zones: &[(Id, &Zone)]) -> Vec<(Id, Id)> {
     let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|(_, z)| bounds(&z.outline)).collect();
     let mut found = Vec::new();
     for (i, &(ia, a)) in zones.iter().enumerate() {
         for (j, &(ib, b)) in zones.iter().enumerate().skip(i + 1) {
-            if board.zone_priority(ia) == board.zone_priority(ib)
-                && relation(a, b, boxes[i], boxes[j]) == Some(Relation::Near)
+            let reach = a.clearance.get().max(b.clearance.get()).max(0);
+            let (p, q) = (boxes[i], boxes[j]);
+            if a.net == b.net
+                || board.zone_priority(ia) != board.zone_priority(ib)
+                || reach == 0
+                || p.0 > q.2.saturating_add(reach)
+                || q.0 > p.2.saturating_add(reach)
+                || p.1 > q.3.saturating_add(reach)
+                || q.1 > p.3.saturating_add(reach)
+                || zones_overlap(a, b)
             {
+                continue;
+            }
+            if borders(a).any(|x| borders(b).any(|y| ring_gap(x, y) < reach as f64)) {
                 found.push((ia, ib));
             }
         }

@@ -281,6 +281,65 @@ mod tests {
     }
 
     #[test]
+    fn the_form_of_every_command_asks_what_its_usage_says() {
+        use eh3d_phoenix_viewer::commandform::{fields_of, Field, FieldKind};
+        let form = |name: &str| -> Vec<Field> {
+            let (_, page, _) = run_help(&[name]);
+            fields_of(&page, name)
+        };
+        for c in COMMANDS {
+            for field in form(c.name) {
+                let name = &field.name;
+                assert!(
+                    !name.contains(['[', ']', '<', '>', '.'])
+                        || field.kind == FieldKind::Positional,
+                    "{}: {name}",
+                    c.name
+                );
+                // these always take a value
+                if ["--lang", "--out", "--config", "--rules"].contains(&name.as_str()) {
+                    assert!(
+                        matches!(field.kind, FieldKind::Value(_)),
+                        "{}: {name}",
+                        c.name
+                    );
+                }
+            }
+        }
+        // a file of operations to apply is a value; `sync --apply` alone is a switch
+        for name in ["boardedit", "schedit", "libedit"] {
+            let fields = form(name);
+            let apply = fields.iter().find(|f| f.name == "--apply").unwrap();
+            assert!(matches!(apply.kind, FieldKind::Value(_)), "{name}");
+        }
+        let actions = |name: &str| match form(name).first().map(|f| f.kind.clone()) {
+            Some(FieldKind::Action(choices)) => choices,
+            other => panic!("{name}: {other:?}"),
+        };
+        assert_eq!(actions("zones"), ["fill", "check"]);
+        assert_eq!(actions("ai"), ["status", "preview", "ask"]);
+        assert_eq!(actions("kit"), ["list", "info", "copy"]);
+        assert_eq!(actions("materials"), ["list", "show"]);
+        assert_eq!(actions("ulp"), ["check", "report", "run"]);
+        assert_eq!(
+            actions("autoroute"),
+            ["export-dsn", "import-ses", "run", "native"]
+        );
+        // their usage says less than they take: the line of arguments stays
+        for name in [
+            "rf",
+            "ipc",
+            "parts",
+            "eagle-convert",
+            "rfgen",
+            "sim",
+            "corpus",
+        ] {
+            assert!(form(name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn only_the_words_that_run_handles_have_no_function() {
         let mut without: Vec<&str> = COMMANDS
             .iter()

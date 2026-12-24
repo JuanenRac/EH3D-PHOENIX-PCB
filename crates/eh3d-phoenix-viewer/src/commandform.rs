@@ -5,16 +5,20 @@
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The form of a command of `phoenix`, without a screen: the fields read from the lines of usage
-//! that `phoenix help <command>` writes (a flag, an option with a value and the arguments that
-//! name a file), the values typed in them and the list of arguments they make. A field is
-//! required when it is outside every bracket in each line of usage of the command.
+//! that `phoenix help <command>` writes (the action of a command that has several, a flag, an
+//! option with a value and the arguments that name a file), the values typed in them and the list
+//! of arguments they make. A field is required when it is outside every bracket in each line of
+//! usage of the command.
 //!
 //! The usage text is the program's own, so the form follows it without a table of its own; a
-//! command whose usage cannot be read gives no fields and the window keeps the line of arguments.
+//! command whose usage cannot be read, or says less than the command takes (`[options]`, `...`
+//! after the action), gives no fields and the window keeps the line of arguments.
 
 /// What a field asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldKind {
+    /// The words that follow the command (`fill|check`): one of them is chosen.
+    Action(Vec<String>),
     /// An option without a value (`--json`): on or off.
     Flag,
     /// An option with a value (`--csv FILE`); the word is what the usage calls the value.
@@ -26,7 +30,7 @@ pub enum FieldKind {
 /// One field of the form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
-    /// The option (`--csv`) or the word of the argument (`board.brd`).
+    /// The option (`--csv`), the word of the argument (`board.brd`) or the actions.
     pub name: String,
     /// What it asks for.
     pub kind: FieldKind,
@@ -88,9 +92,22 @@ fn tokens(line: &str) -> Vec<(String, usize)> {
         open = trimmed.starts_with('<') && !trimmed.contains('>');
     }
     for word in words.iter().map(String::as_str) {
+        // the dots that repeat a word (`FILE]...`) stand after its closing brackets
+        let word = match word.strip_suffix("...") {
+            Some(rest) if !rest.is_empty() => rest,
+            _ => word,
+        };
         let opens = word.chars().take_while(|c| *c == '[').count();
-        let closes = word.chars().rev().take_while(|c| *c == ']').count();
-        let core = &word[opens..word.len() - closes.min(word.len() - opens)];
+        // brackets inside the word (`FOOTPRINT[:PREFIX]`) close themselves
+        let inner = word[opens..].matches('[').count();
+        let ends = word.chars().rev().take_while(|c| *c == ']').count();
+        let closes = ends.min(word.len() - opens).saturating_sub(inner);
+        let core = &word[opens..word.len() - closes];
+        // the dots of a list of values (`A,B,...`) are part of its name
+        let core = core
+            .strip_suffix("...")
+            .filter(|c| !c.is_empty() && !c.ends_with(','))
+            .unwrap_or(core);
         let at = depth + opens;
         depth = (depth + opens).saturating_sub(closes);
         if core.is_empty() || core == "|" {
@@ -101,27 +118,70 @@ fn tokens(line: &str) -> Vec<(String, usize)> {
     out
 }
 
-/// Whether a word is what a usage line calls the value of an option (`FILE`, `NAME|FILE`, `N`).
+/// Whether a word is what a usage line calls the value of an option (`FILE`, `NEW.lbr`,
+/// `svg|pdf`, `<GHz>`, the `xx` of a language).
 fn is_placeholder(word: &str) -> bool {
-    !word.is_empty()
-        && !word.starts_with('-')
-        && !word.starts_with('<')
+    let word = word.strip_prefix('<').unwrap_or(word);
+    word.starts_with(|c: char| c.is_ascii_uppercase())
+        || (word.contains('|') && !word.starts_with('-') && !word.contains([' ', '>']))
+        || word == "xx"
+}
+
+/// Whether a word is an action, or several of them (`export-dsn|import-ses|run`).
+fn is_action(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_lowercase())
         && word
             .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '|' | '_' | '-'))
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '|'))
+}
+
+/// How many words of a line of usage, at its start and outside every bracket, are actions.
+fn action_words(toks: &[(String, usize)]) -> usize {
+    toks.iter()
+        .take_while(|(word, depth)| *depth == 0 && is_action(word))
+        .count()
+}
+
+/// The actions of a line of usage (`match l|pi|t` gives `match l`, `match pi` and `match t`).
+fn actions_of(toks: &[(String, usize)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (word, _) in &toks[..action_words(toks)] {
+        let choices = word.split('|');
+        out = if out.is_empty() {
+            choices.map(str::to_owned).collect()
+        } else {
+            out.iter()
+                .flat_map(|head| choices.clone().map(move |tail| format!("{head} {tail}")))
+                .collect()
+        };
+    }
+    out
+}
+
+/// Whether a line of usage says less than the command takes, so that a form made from it would
+/// leave something out: `[options]`, `--`, `--<name>` or dots right after the action.
+fn is_open(toks: &[(String, usize)]) -> bool {
+    let actions = action_words(toks);
+    toks.iter().enumerate().any(|(i, (word, depth))| {
+        (word == "options" && *depth > 0)
+            || word == "--"
+            || word.starts_with("--<")
+            || (word == "..." && i == actions && actions > 0)
+    })
 }
 
 /// The fields of one line of usage, each with the depth it stands at.
-fn line_fields(line: &str) -> Vec<(Field, usize)> {
-    let toks = tokens(line);
+fn line_fields(toks: &[(String, usize)]) -> Vec<(Field, usize)> {
     let mut out: Vec<(Field, usize)> = Vec::new();
-    let mut i = 0;
+    let mut i = action_words(toks);
     while i < toks.len() {
         let (word, depth) = (&toks[i].0, toks[i].1);
         if word.starts_with("--") || (word.starts_with('-') && word.len() == 2) {
+            // a word in angle brackets is the value only when it stands beside the option:
+            // in `[--json] <board>` it is an argument of its own
             let value = toks
                 .get(i + 1)
-                .filter(|(w, _)| is_placeholder(w))
+                .filter(|(w, d)| is_placeholder(w) || (w.starts_with('<') && *d == depth))
                 .map(|(w, _)| w.clone());
             if value.is_some() {
                 i += 1;
@@ -150,19 +210,26 @@ fn line_fields(line: &str) -> Vec<(Field, usize)> {
     out
 }
 
-/// The fields of a command, from the usage that `phoenix help <command>` wrote: the union of the
-/// fields of its lines of usage in the order they first appear. An empty list when the usage
-/// has no line for the command or has more than [`MAX_FIELDS`] fields.
+/// The fields of a command, from the usage that `phoenix help <command>` wrote: its actions first,
+/// then the union of the fields of its lines of usage in the order they first appear. An empty
+/// list when the usage has no line for the command, when a line says less than the command takes
+/// or when there are more than [`MAX_FIELDS`] fields.
 pub fn fields_of(usage: &str, command: &str) -> Vec<Field> {
-    let lines = usage_lines(usage, command);
-    if lines.is_empty() {
+    let lines: Vec<Vec<(String, usize)>> = usage_lines(usage, command)
+        .iter()
+        .map(|l| tokens(l))
+        .collect();
+    if lines.is_empty() || lines.iter().any(|l| is_open(l)) {
         return Vec::new();
     }
     let per_line: Vec<Vec<(Field, usize)>> = lines.iter().map(|l| line_fields(l)).collect();
     let mut fields: Vec<Field> = Vec::new();
     for found in per_line.iter().flatten() {
-        if !fields.iter().any(|f| f.name == found.0.name) {
-            fields.push(found.0.clone());
+        match fields.iter_mut().find(|f| f.name == found.0.name) {
+            // a word that is a flag in one line and takes a value in another takes a value
+            Some(field) if field.kind == FieldKind::Flag => field.kind = found.0.kind.clone(),
+            Some(_) => {}
+            None => fields.push(found.0.clone()),
         }
     }
     for field in &mut fields {
@@ -170,6 +237,20 @@ pub fn fields_of(usage: &str, command: &str) -> Vec<Field> {
             line.iter()
                 .any(|(f, depth)| f.name == field.name && *depth == 0)
         });
+    }
+    let mut actions: Vec<String> = Vec::new();
+    for action in lines.iter().flat_map(|l| actions_of(l)) {
+        if !actions.contains(&action) {
+            actions.push(action);
+        }
+    }
+    if !actions.is_empty() {
+        let action = Field {
+            name: actions.join("|"),
+            kind: FieldKind::Action(actions),
+            required: lines.iter().all(|l| action_words(l) > 0),
+        };
+        fields.insert(0, action);
     }
     if fields.len() > MAX_FIELDS {
         return Vec::new();
@@ -211,13 +292,15 @@ impl Form {
             .collect()
     }
 
-    /// The arguments the form makes, in the order of its fields: an option that is on, an option
-    /// with its value (a value with spaces is one argument), an argument that stands alone.
+    /// The arguments the form makes, in the order of its fields: the words of the action, an
+    /// option that is on, an option with its value (a value with spaces is one argument), an
+    /// argument that stands alone.
     pub fn arguments(&self) -> Vec<String> {
         let mut out = Vec::new();
         for (field, value) in self.fields.iter().zip(&self.values) {
             let value = value.trim();
             match &field.kind {
+                FieldKind::Action(_) => out.extend(value.split_whitespace().map(str::to_owned)),
                 FieldKind::Flag => {
                     if value == "1" {
                         out.push(field.name.clone());
@@ -321,6 +404,81 @@ mod tests {
         let fields = fields_of(usage, "bom");
         assert_eq!(names(&fields), ["--csv", "--json", "board"]);
         assert!(fields_of(usage, "nothing").is_empty());
+    }
+
+    #[test]
+    fn the_actions_of_a_command_are_one_field_that_goes_first() {
+        let usage = "phoenix zones fill [--out FILE] <board>\nphoenix zones check [--fill FILE]\n                    <board>\n\n  zones  does it\n";
+        let mut form = Form::new(fields_of(usage, "zones"));
+        assert_eq!(
+            names(&form.fields),
+            ["fill|check", "--out", "board", "--fill"]
+        );
+        assert_eq!(
+            form.fields[0].kind,
+            FieldKind::Action(vec!["fill".into(), "check".into()])
+        );
+        assert!(form.fields[0].required);
+        assert_eq!(form.missing(), ["fill|check", "board"]);
+        form.values[0] = "check".into();
+        form.values[2] = "b.brd".into();
+        assert_eq!(form.arguments(), ["check", "b.brd"]);
+        // several words in an action, and alternatives in one of them
+        let fields = fields_of("phoenix rf match l|pi --load Z\nphoenix rf filter\n", "rf");
+        assert_eq!(
+            fields[0].kind,
+            FieldKind::Action(vec!["match l".into(), "match pi".into(), "filter".into()])
+        );
+        let mut form = Form::new(fields);
+        form.values[0] = "match pi".into();
+        assert_eq!(form.arguments(), ["match", "pi"]);
+    }
+
+    #[test]
+    fn an_option_takes_a_value_however_the_usage_calls_it() {
+        let usage = "phoenix demo [--lang xx] --apply OPERATIONS.json [--out NEW.lbr] [--kind svg|pdf] [--freq-ghz <GHz>] [--dnp R1,R2,...] [--json] <board>\n";
+        let fields = fields_of(usage, "demo");
+        for field in &fields[..6] {
+            assert!(matches!(field.kind, FieldKind::Value(_)), "{}", field.name);
+        }
+        assert_eq!(fields[6].kind, FieldKind::Flag);
+        assert_eq!(fields[7].kind, FieldKind::Positional);
+        // a flag in one line that takes a value in another takes a value
+        let fields = fields_of(
+            "phoenix demo --library list\nphoenix demo --library <ID>\n",
+            "demo",
+        );
+        assert_eq!(fields[0].kind, FieldKind::Value("<ID>".into()));
+    }
+
+    #[test]
+    fn the_dots_that_repeat_an_option_do_not_hide_its_bracket() {
+        let usage = "phoenix demo [--symbol NAME=PINS.csv]... [--device SET=SYMBOL:FOOTPRINT[:PREFIX]]... <library.lbr> [<name>...]\n";
+        let fields = fields_of(usage, "demo");
+        assert_eq!(
+            names(&fields),
+            ["--symbol", "--device", "library.lbr", "name"]
+        );
+        let required: Vec<bool> = fields.iter().map(|f| f.required).collect();
+        assert_eq!(required, [false, false, true, false]);
+    }
+
+    #[test]
+    fn a_usage_that_says_less_than_the_command_takes_keeps_the_line_of_arguments() {
+        for usage in [
+            "phoenix demo search|show [--base PATH] [options] (run it alone)\n",
+            "phoenix demo list|show ...\n",
+            "phoenix demo reduce --out FILE -- COMMAND...\n",
+            "phoenix demo <type> [--<parameter> VALUE ...]\n",
+        ] {
+            assert!(fields_of(usage, "demo").is_empty(), "{usage}");
+        }
+        // dots after a file repeat the file only
+        let usage = "phoenix demo [--json] <file or folder> ...\n";
+        assert_eq!(
+            names(&fields_of(usage, "demo")),
+            ["--json", "file or folder"]
+        );
     }
 
     #[test]

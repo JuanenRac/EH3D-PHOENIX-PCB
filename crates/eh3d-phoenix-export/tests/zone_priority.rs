@@ -267,6 +267,27 @@ fn a_pour_inside_the_cutout_of_another_needs_no_priority() {
 }
 
 #[test]
+fn a_pour_that_spans_the_arms_of_a_cutout_stops_the_export() {
+    // the hole is shaped as a U and every corner of the other pour is in one of its arms, but its
+    // long sides cross the copper between them: the two nets would be one
+    let mut b = board();
+    b.zones.get_mut(&id(30)).unwrap().cutouts = vec![vec![
+        mm(3, 2),
+        mm(11, 2),
+        mm(11, 8),
+        mm(8, 8),
+        mm(8, 4),
+        mm(6, 4),
+        mm(6, 8),
+        mm(3, 8),
+    ]];
+    let inner = b.zones.get_mut(&id(34)).unwrap();
+    inner.outline = vec![mm(4, 5), mm(10, 5), mm(10, 7), mm(4, 7)];
+    let error = build(&b, &Profile::default()).unwrap_err();
+    assert_eq!(error.code(), "PHOENIX-EXPORT-023");
+}
+
+#[test]
 fn a_cutout_of_the_pour_that_wins_is_said_not_to_be_given_back() {
     let mut b = board();
     b.set_zone_priority(id(34), 1);

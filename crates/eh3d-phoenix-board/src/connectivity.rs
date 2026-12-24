@@ -308,33 +308,30 @@ pub fn point_in_polygon(p: Point, polygon: &[Point]) -> bool {
     inside
 }
 
+/// Whether a side of one ring meets a side of the other (crosses it or touches it).
+fn rings_meet(a: &[Point], b: &[Point]) -> bool {
+    let (n, m) = (a.len(), b.len());
+    (0..n).any(|k| (0..m).any(|l| segments_intersect(a[k], a[(k + 1) % n], b[l], b[(l + 1) % m])))
+}
+
 /// Whether two pours lie over each other: their outlines cross, or one is inside the other. A pour
-/// that lies wholly in a cutout of the other does not count. Exact integer arithmetic; the pours
-/// are not compared by layer or net here.
+/// that lies wholly in a cutout of the other, without touching its edge, does not count: every
+/// corner inside the cutout is not enough, since a side between two corners can leave a cutout
+/// that is not convex and run over the copper. Exact integer arithmetic; the pours are not
+/// compared by layer or net here.
 pub fn zones_overlap(a: &Zone, b: &Zone) -> bool {
     if a.outline.len() < 3 || b.outline.len() < 3 {
         return false;
     }
     let within_cutout = |of: &Zone, other: &Zone| {
-        of.cutouts
-            .iter()
-            .any(|c| other.outline.iter().all(|p| point_in_polygon(*p, c)))
+        of.cutouts.iter().any(|c| {
+            other.outline.iter().all(|p| point_in_polygon(*p, c)) && !rings_meet(c, &other.outline)
+        })
     };
     if within_cutout(a, b) || within_cutout(b, a) {
         return false;
     }
-    let (n, m) = (a.outline.len(), b.outline.len());
-    let crossing = (0..n).any(|k| {
-        (0..m).any(|l| {
-            segments_intersect(
-                a.outline[k],
-                a.outline[(k + 1) % n],
-                b.outline[l],
-                b.outline[(l + 1) % m],
-            )
-        })
-    });
-    crossing
+    rings_meet(&a.outline, &b.outline)
         || point_in_polygon(a.outline[0], &b.outline)
         || point_in_polygon(b.outline[0], &a.outline)
 }
