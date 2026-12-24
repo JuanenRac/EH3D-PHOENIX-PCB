@@ -213,7 +213,7 @@ pub const NOT_READ_LIBRARY: [[&str; 8]; 3] = [
 /// The line that comes before the list, in the eight languages.
 pub const NOT_READ_TITLE: [&str; 8] = [
     "What the reader of Altium files does not read:",
-    "Lo que el lector de ficheros de Altium no lee:",
+    "Lo que el lector de archivos de Altium no lee:",
     "Was der Leser für Altium-Dateien nicht liest:",
     "Ce que le lecteur de fichiers Altium ne lit pas :",
     "Ciò che il lettore dei file Altium non legge:",

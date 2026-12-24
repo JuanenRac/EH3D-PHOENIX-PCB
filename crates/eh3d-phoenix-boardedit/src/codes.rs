@@ -42,7 +42,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         SETTINGS_INVALID,
         [
             "Settings file is not valid",
-            "El fichero de configuración no es válido",
+            "El archivo de configuración no es válido",
             "Die Einstellungsdatei ist ungültig",
             "Le fichier de réglages n'est pas valide",
             "Il file delle impostazioni non è valido",
@@ -55,7 +55,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OPERATIONS_INVALID,
         [
             "File of operations is not valid",
-            "El fichero de operaciones no es válido",
+            "El archivo de operaciones no es válido",
             "Die Operationsdatei ist ungültig",
             "Le fichier d'opérations n'est pas valide",
             "Il file delle operazioni non è valido",
@@ -68,7 +68,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_NOT_ALLOWED,
         [
             "Output file is not allowed",
-            "El fichero de salida no está permitido",
+            "El archivo de salida no está permitido",
             "Die Ausgabedatei ist nicht erlaubt",
             "Le fichier de sortie n'est pas autorisé",
             "Il file di uscita non è consentito",

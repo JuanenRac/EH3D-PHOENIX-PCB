@@ -11,7 +11,7 @@ Esta página pone las ideas y comandos de EAGLE y KiCad junto a los de este prog
 | Placa frente a esquema | Forward & Back Annotation | Update PCB from Schematic | `phoenix connectivity`, `phoenix sync`, `phoenix annotate` |
 | Conexiones por rutar | RATSNEST | ratsnest | `phoenix ratsnest` |
 | Rutear | ROUTE, AUTO | interactive router, Freerouting | `phoenix route`, `phoenix boardedit`, `phoenix autoroute` |
-| Ficheros de fabricación | CAM Processor | Plot, Fabrication Outputs | `phoenix export`, `phoenix fabpack` |
+| Archivos de fabricación | CAM Processor | Plot, Fabrication Outputs | `phoenix export`, `phoenix fabpack` |
 | Lista de materiales y posición | ULP | BOM and position files | `phoenix bom`, `phoenix pnp`, `phoenix stencil` |
 | Panel | ULP | KiKit and similar | `phoenix panel` |
 | Ejecutar un script | SCRIPT, RUN | Python console | `phoenix script run` |
@@ -20,7 +20,7 @@ Esta página pone las ideas y comandos de EAGLE y KiCad junto a los de este prog
 
 ## Qué se lee y qué se escribe
 
-| Fichero | Lectura | Escritura |
+| Archivo | Lectura | Escritura |
 |---|---|---|
 | EAGLE `.sch`, `.brd`, `.lbr` (XML) | `eagle-import --to-board`, `eagle-check` y todos los comandos que toman una placa o un esquema | placas y esquemas como XML de EAGLE: `boardedit`, `sync --apply`, `annotate --apply`; bibliotecas: `libedit`, `footprint`, `ipc` |
 | EAGLE binary `.lbr` (versiones 3 a 5) | `libedit` | no |
@@ -42,13 +42,13 @@ Esta página pone las ideas y comandos de EAGLE y KiCad junto a los de este prog
 
 * El modelo de diseño no guarda gráficos de KiCad, buses, marcas de no conexión, la configuración de la placa, el cobre relleno de las zonas, las zonas de exclusión ni los modelos 3D; los lectores los cuentan como omitidos y lo dicen en el informe.
 * EAGLE: los esquemáticos binarios no se leen (las bibliotecas y las placas binarias sí, `EAGLE_BINARY.md`), los programas ULP solo se ejecutan en parte (`phoenix ulp report` dice qué usa un programa, si la lista de nombres lo cubre y si el evaluador lo ejecuta; `phoenix ulp run` ejecuta cálculo puro y recorridos de solo lectura, y nunca un archivo, un comando ni un cambio del diseño), y `phoenix eagle-check` lista los elementos que el modelo simplifica, con códigos en ocho idiomas.
-* Nada se escribe sobre una entrada: una conversión siempre crea un fichero nuevo.
+* Nada se escribe sobre una entrada: una conversión siempre crea un archivo nuevo.
 
 ## Primeros pasos
 
 1. Lea su proyecto con `phoenix kicad-import` (KiCad) o `phoenix eagle-check` (EAGLE) y lea el informe.
-2. Compruébelo con `phoenix check --rules FICHERO` (los límites de sus reglas, o `phoenix eagle-convert dru-to-rules` para un fichero de reglas de EAGLE) y `phoenix erc`.
-3. Escriba los ficheros de fabricación con `phoenix export` y compárelos con los de su herramienta habitual antes de fiarse de ellos.
+2. Compruébelo con `phoenix check --rules ARCHIVO` (los límites de sus reglas, o `phoenix eagle-convert dru-to-rules` para un archivo de reglas de EAGLE) y `phoenix erc`.
+3. Escriba los archivos de fabricación con `phoenix export` y compárelos con los de su herramienta habitual antes de fiarse de ellos.
 
 ## Véase también
 

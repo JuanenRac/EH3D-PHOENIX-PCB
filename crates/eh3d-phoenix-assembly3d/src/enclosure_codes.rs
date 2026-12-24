@@ -44,7 +44,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         SPEC_INVALID,
         [
             "Enclosure file is not valid",
-            "El fichero de la carcasa no es válido",
+            "El archivo de la carcasa no es válido",
             "Die Gehäusedatei ist ungültig",
             "Le fichier du boîtier n'est pas valide",
             "Il file dell'involucro non è valido",
@@ -57,7 +57,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "Input file of the enclosure check cannot be read",
-            "No se puede leer un fichero de entrada de la comprobación de la carcasa",
+            "No se puede leer un archivo de entrada de la comprobación de la carcasa",
             "Eine Eingabedatei der Gehäuseprüfung kann nicht gelesen werden",
             "Un fichier d'entrée de la vérification du boîtier est illisible",
             "Un file di ingresso della verifica dell'involucro non è leggibile",
@@ -83,7 +83,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_FAILED,
         [
             "Output file of the enclosure check exists or cannot be written",
-            "El fichero de salida de la comprobación de la carcasa existe o no se puede escribir",
+            "El archivo de salida de la comprobación de la carcasa existe o no se puede escribir",
             "Die Ausgabedatei der Gehäuseprüfung existiert oder kann nicht geschrieben werden",
             "Le fichier de sortie de la vérification du boîtier existe ou ne peut pas être écrit",
             "Il file di uscita della verifica dell'involucro esiste o non può essere scritto",

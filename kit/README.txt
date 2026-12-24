@@ -4,7 +4,7 @@ EH3D-PHOENIX-PCB starter kit
 This kit is NOT VERIFIED. Its footprints have not been checked against datasheets, and no file of it has been opened in EAGLE or in KiCad. Check every footprint against the datasheet of your part before you order anything.
 
 [es] Español
-Este kit NO ESTÁ VERIFICADO. Sus huellas no se han contrastado con hojas de datos y ningún fichero suyo se ha abierto en EAGLE ni en KiCad. Compruebe cada huella con la hoja de datos de su componente antes de pedir nada.
+Este kit NO ESTÁ VERIFICADO. Sus huellas no se han contrastado con hojas de datos y ningún archivo suyo se ha abierto en EAGLE ni en KiCad. Compruebe cada huella con la hoja de datos de su componente antes de pedir nada.
 
 [de] Deutsch
 Dieses Kit ist NICHT GEPRÜFT. Seine Footprints wurden nicht mit Datenblättern verglichen, und keine seiner Dateien wurde in EAGLE oder KiCad geöffnet. Prüfen Sie jeden Footprint anhand des Datenblatts Ihres Bauteils, bevor Sie etwas bestellen.

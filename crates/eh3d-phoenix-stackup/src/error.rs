@@ -236,7 +236,7 @@ const TITLES: [(&str, [&str; 8]); 16] = [
         "PHOENIX-STACK-010",
         [
             "The job file is not valid",
-            "El fichero de trabajo no es válido",
+            "El archivo de trabajo no es válido",
             "Die Auftragsdatei ist ungültig",
             "Le fichier de travail n'est pas valide",
             "Il file di lavoro non è valido",

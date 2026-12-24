@@ -22,7 +22,7 @@ def row(*texts: str, key: str = "K") -> Row:
 
 GOOD = row(
     "File {n} is not valid",
-    "El fichero {n} no es válido",
+    "El archivo {n} no es válido",
     "Die Datei {n} ist ungültig",
     "Le fichier {n} n'est pas valide",
     "Il file {n} non è valido",

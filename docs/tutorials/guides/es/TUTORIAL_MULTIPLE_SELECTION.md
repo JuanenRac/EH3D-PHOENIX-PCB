@@ -1,16 +1,16 @@
 # Seleccionar varios objetos en el editor de placas y moverlos, alinearlos o borrarlos como un solo paso
 
-La selección del editor de placas es un conjunto ordenado de componentes, pistas, vías, zonas y elementos de serigrafía. Sin pantalla se maneja con `phoenix boardedit` y un fichero de operaciones: `select` cambia la selección, y `move_selection`, `delete_selection` y `align_selection` actúan sobre ella como un solo paso del historial con inversa exacta. `examples/guides/select_ops.json` selecciona con un rectángulo lo que queda entero dentro, que aquí es la resistencia R1 y no la pista, y la mueve 2 mm hacia arriba.
+La selección del editor de placas es un conjunto ordenado de componentes, pistas, vías, zonas y elementos de serigrafía. Sin pantalla se maneja con `phoenix boardedit` y un archivo de operaciones: `select` cambia la selección, y `move_selection`, `delete_selection` y `align_selection` actúan sobre ella como un solo paso del historial con inversa exacta. `examples/guides/select_ops.json` selecciona con un rectángulo lo que queda entero dentro, que aquí es la resistencia R1 y no la pista, y la mueve 2 mm hacia arriba.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las guías](README.md).
 
-1. Aplique las operaciones como simulacro. El informe lista las tres operaciones y los errores de reglas antes y después; no se escribe nada. Se da el fichero de reglas porque la placa EAGLE no tiene reglas de diseño propias.
+1. Aplique las operaciones como simulacro. El informe lista las tres operaciones y los errores de reglas antes y después; no se escribe nada. Se da el archivo de reglas porque la placa EAGLE no tiene reglas de diseño propias.
 
 ```console
 $ phoenix boardedit --rules examples/tutorials/rules_relaxed.json --apply examples/guides/select_ops.json examples/tutorials/tut.brd
 ```
 
-2. Escriba la placa editada en un fichero nuevo (`.json` para el modelo de diseño, `.brd` para EAGLE). La entrada nunca se sobrescribe. El código de salida es 0 si las reglas no demuestran ningún error en el resultado y 1 si demuestran alguno.
+2. Escriba la placa editada en un archivo nuevo (`.json` para el modelo de diseño, `.brd` para EAGLE). La entrada nunca se sobrescribe. El código de salida es 0 si las reglas no demuestran ningún error en el resultado y 1 si demuestran alguno.
 
 ```console
 $ phoenix boardedit --rules examples/tutorials/rules_relaxed.json --apply examples/guides/select_ops.json --out build/moved.json examples/tutorials/tut.brd

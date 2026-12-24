@@ -87,6 +87,15 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "the number of the process in the name of a temporary folder of a test",
         ),
     ];
+    // the comparison of the simulator starts an ngspice that the person has installed, only when
+    // the settings allow it (`ngspice_allowed`, false as shipped) and the command asks for it
+    for word in [concat!("std", "::process"), concat!("Command", "::new")] {
+        list.push((
+            "crates/eh3d-phoenix-sim/src/ngspice.rs".to_owned(),
+            word.to_owned(),
+            "the comparison of the simulator (`phoenix sim --compare-ngspice`) starts the installed ngspice directly, with no shell, on a deck written by this program in a private folder and with a time limit, only when the settings allow it; this program opens no connection",
+        ));
+    }
     // the sandbox of the user programs starts this same program, and no other, as a child with an
     // empty environment and a private folder; its tests start the program that was built
     for word in [concat!("std", "::process"), concat!("Command", "::new")] {

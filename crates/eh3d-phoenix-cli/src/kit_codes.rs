@@ -59,7 +59,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         FILE_UNUSABLE,
         [
             "A file of the kit cannot be used",
-            "No se puede usar un fichero del kit",
+            "No se puede usar un archivo del kit",
             "Eine Datei des Kits kann nicht verwendet werden",
             "Un fichier du kit ne peut pas être utilisé",
             "Un file del kit non può essere usato",
@@ -72,7 +72,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         FILE_CHANGED,
         [
             "A file of the kit does not match the catalogue",
-            "Un fichero del kit no coincide con el catálogo",
+            "Un archivo del kit no coincide con el catálogo",
             "Eine Datei des Kits stimmt nicht mit dem Katalog überein",
             "Un fichier du kit ne correspond pas au catalogue",
             "Un file del kit non corrisponde al catalogo",
@@ -85,7 +85,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         DESTINATION_EXISTS,
         [
             "A destination file already exists; nothing is copied",
-            "Ya existe un fichero de destino; no se copia nada",
+            "Ya existe un archivo de destino; no se copia nada",
             "Eine Zieldatei ist bereits vorhanden; nichts wird kopiert",
             "Un fichier de destination existe déjà ; rien n'est copié",
             "Un file di destinazione esiste già; non viene copiato nulla",
@@ -124,7 +124,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         COPY_FAILED,
         [
             "A file of the kit could not be copied",
-            "No se pudo copiar un fichero del kit",
+            "No se pudo copiar un archivo del kit",
             "Eine Datei des Kits konnte nicht kopiert werden",
             "Un fichier du kit n'a pas pu être copié",
             "Non è stato possibile copiare un file del kit",

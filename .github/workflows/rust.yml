@@ -80,6 +80,11 @@ jobs:
       - name: Libraries of the window
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev mesa-vulkan-drivers libvulkan1
+      # the engine of the comparison of the simulator: installed from the distribution and run as
+      # a program of its own; it is not a part of the build
+      - name: ngspice for the comparison of the simulator
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ngspice
       - name: Format
         run: cargo fmt --check
         working-directory: EH3D-PHOENIX-PCB
@@ -97,6 +102,13 @@ jobs:
         working-directory: EH3D-PHOENIX-PCB
       - name: Tests
         run: cargo test --all-targets --no-fail-fast
+        working-directory: EH3D-PHOENIX-PCB
+      # on Linux the comparison has to run; the log shows every difference
+      - name: Comparison of the simulator with ngspice
+        if: runner.os == 'Linux'
+        env:
+          EH3D_NGSPICE_REQUIRED: "1"
+        run: cargo test -p eh3d-phoenix-sim --test ngspice -- --nocapture
         working-directory: EH3D-PHOENIX-PCB
       # the tests of the window draw it with no screen
       - name: Tests of the window

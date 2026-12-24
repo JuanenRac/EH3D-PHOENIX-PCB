@@ -152,7 +152,7 @@ fn a_job_with_no_bad_file_gives_exit_0_and_the_messages_follow_the_language() {
     assert!(text.contains("findings 0:"), "{text}");
     let bad = write(dir.path(), "demo.tar", &tar(&job_files()));
     let (_, es, _) = command(&["odb-import", "--lang", "es", bad.as_str()]);
-    assert!(es.contains("El fichero ODB++ no es válido"), "{es}");
+    assert!(es.contains("El archivo ODB++ no es válido"), "{es}");
 }
 
 #[test]

@@ -89,7 +89,7 @@ pub const HEAT_TITLES: &[(&str, [&str; 8])] = &[
         HEAT_CURRENTS_INVALID,
         [
             "The file of currents is not valid",
-            "El fichero de corrientes no es válido",
+            "El archivo de corrientes no es válido",
             "Die Stromdatei ist ungültig",
             "Le fichier des courants n'est pas valide",
             "Il file delle correnti non è valido",
@@ -141,7 +141,7 @@ pub const HEAT_TITLES: &[(&str, [&str; 8])] = &[
         HEAT_NET_UNKNOWN,
         [
             "A net of the file of currents is not on the board",
-            "Una red del fichero de corrientes no está en la placa",
+            "Una red del archivo de corrientes no está en la placa",
             "Ein Netz der Stromdatei ist nicht auf der Platine",
             "Un réseau du fichier des courants n'est pas sur la carte",
             "Una rete del file delle correnti non è sulla scheda",
@@ -180,7 +180,7 @@ pub const HEAT_TITLES: &[(&str, [&str; 8])] = &[
         HEAT_OUTPUT_FAILED,
         [
             "The output file exists or cannot be written",
-            "El fichero de salida existe o no se puede escribir",
+            "El archivo de salida existe o no se puede escribir",
             "Die Ausgabedatei existiert oder lässt sich nicht schreiben",
             "Le fichier de sortie existe ou ne peut pas être écrit",
             "Il file di uscita esiste o non si può scrivere",
@@ -193,7 +193,7 @@ pub const HEAT_TITLES: &[(&str, [&str; 8])] = &[
         HEAT_INPUT_UNREADABLE,
         [
             "An input file cannot be read",
-            "No se puede leer un fichero de entrada",
+            "No se puede leer un archivo de entrada",
             "Eine Eingabedatei lässt sich nicht lesen",
             "Un fichier d'entrée ne peut pas être lu",
             "Non si può leggere un file di ingresso",

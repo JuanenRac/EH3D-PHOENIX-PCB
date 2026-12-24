@@ -21,7 +21,7 @@ $ phoenix hier examples/guides/bus.sch
 ~ MID
 ```
 
-3. Escriba el esquema como ficheros de KiCad. El bus se escribe como su etiqueta y una línea desde su ancla por los extremos de sus entradas, y cada entrada como un `bus_entry` con la etiqueta de su miembro.
+3. Escriba el esquema como archivos de KiCad. El bus se escribe como su etiqueta y una línea desde su ancla por los extremos de sus entradas, y cada entrada como un `bus_entry` con la etiqueta de su miembro.
 
 ```console
 $ phoenix kicad-export --out build/bus.kicad_sch schematic examples/guides/bus.sch

@@ -190,6 +190,24 @@ pub struct SimSettings {
     /// A term of the numerator of the fit of the highest degrees that adds less than this
     /// fraction of the largest term at the top of the band is taken as zero.
     pub pole_trim: f64,
+    /// True when a comparison may start ngspice (an external program that a person installs).
+    pub ngspice_allowed: bool,
+    /// The program of ngspice; empty looks in `EH3D_NGSPICE` and then in `PATH`.
+    pub ngspice_path: String,
+    /// The relative difference accepted in an operating point, a DC sweep and an AC sweep.
+    pub compare_reltol: f64,
+    /// The difference accepted in a transient, as a fraction of the largest value of the signal.
+    pub compare_tran_reltol: f64,
+    /// The difference of a voltage that is always accepted, in volts.
+    pub compare_vtol: f64,
+    /// The difference of a current that is always accepted, in amperes.
+    pub compare_itol: f64,
+    /// The relative tolerance of both solvers while they are compared.
+    pub compare_solver_reltol: f64,
+    /// The longest one run of ngspice may take, in milliseconds.
+    pub compare_timeout_ms: u64,
+    /// The largest result file of ngspice that is read, in bytes.
+    pub compare_max_output_bytes: u64,
 }
 
 impl Default for SimSettings {
@@ -281,6 +299,15 @@ impl Default for SimSettings {
             pole_root_iterations: 1_000,
             pole_root_tolerance: 1e-13,
             pole_trim: 1e-6,
+            ngspice_allowed: false,
+            ngspice_path: String::new(),
+            compare_reltol: 2e-3,
+            compare_tran_reltol: 2e-2,
+            compare_vtol: 1e-4,
+            compare_itol: 1e-7,
+            compare_solver_reltol: 1e-6,
+            compare_timeout_ms: 60_000,
+            compare_max_output_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -443,6 +470,21 @@ impl SimSettings {
                     s.pole_root_tolerance = value.parse().map_err(|_| bad())?
                 }
                 "pole_trim" => s.pole_trim = value.parse().map_err(|_| bad())?,
+                "ngspice_allowed" => s.ngspice_allowed = parse_bool(value).ok_or_else(bad)?,
+                "ngspice_path" => s.ngspice_path = value.to_string(),
+                "compare_reltol" => s.compare_reltol = value.parse().map_err(|_| bad())?,
+                "compare_tran_reltol" => {
+                    s.compare_tran_reltol = value.parse().map_err(|_| bad())?
+                }
+                "compare_vtol" => s.compare_vtol = value.parse().map_err(|_| bad())?,
+                "compare_itol" => s.compare_itol = value.parse().map_err(|_| bad())?,
+                "compare_solver_reltol" => {
+                    s.compare_solver_reltol = value.parse().map_err(|_| bad())?
+                }
+                "compare_timeout_ms" => s.compare_timeout_ms = value.parse().map_err(|_| bad())?,
+                "compare_max_output_bytes" => {
+                    s.compare_max_output_bytes = value.parse().map_err(|_| bad())?
+                }
                 _ => {
                     return Err(SimError::at(
                         SETTINGS_INVALID,
@@ -610,6 +652,17 @@ impl SimSettings {
             || self.pole_trim >= 1.0
         {
             return fail("pole_fit_tolerance and pole_root_tolerance must be positive and pole_trim between 0 and 1");
+        }
+        if !positive(self.compare_reltol)
+            || !positive(self.compare_tran_reltol)
+            || !positive(self.compare_vtol)
+            || !positive(self.compare_itol)
+            || !positive(self.compare_solver_reltol)
+        {
+            return fail("compare_reltol, compare_tran_reltol, compare_vtol, compare_itol and compare_solver_reltol must be positive");
+        }
+        if self.compare_timeout_ms < 1 || self.compare_max_output_bytes < 1 {
+            return fail("compare_timeout_ms and compare_max_output_bytes must be at least 1");
         }
         Ok(())
     }

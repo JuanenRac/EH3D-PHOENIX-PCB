@@ -123,7 +123,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_FAILED,
         [
             "The output file exists or cannot be written",
-            "El fichero de salida existe o no se puede escribir",
+            "El archivo de salida existe o no se puede escribir",
             "Die Ausgabedatei existiert oder lässt sich nicht schreiben",
             "Le fichier de sortie existe ou ne peut pas être écrit",
             "Il file di uscita esiste o non si può scrivere",
@@ -136,7 +136,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "An input file cannot be read",
-            "No se puede leer un fichero de entrada",
+            "No se puede leer un archivo de entrada",
             "Eine Eingabedatei lässt sich nicht lesen",
             "Un fichier d'entrée ne peut pas être lu",
             "Non si può leggere un file di ingresso",

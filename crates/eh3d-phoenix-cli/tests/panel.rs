@@ -177,7 +177,7 @@ fn out_writes_the_layers_of_every_copy_to_a_new_folder() {
     let (code, _, err) = call(&["panel", "--lang", "es", "--out", name, json.as_str()]);
     assert_eq!(code, 1);
     assert!(
-        err.contains("El fichero de salida no está permitido"),
+        err.contains("El archivo de salida no está permitido"),
         "{err}"
     );
     assert_eq!(std::fs::read(&json).unwrap(), board().to_bytes().unwrap());

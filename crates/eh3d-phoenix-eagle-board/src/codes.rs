@@ -54,7 +54,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         ITEM_LEFT_OUT,
         [
             "Item left out of the EAGLE file",
-            "Elemento omitido del fichero EAGLE",
+            "Elemento omitido del archivo EAGLE",
             "Element nicht in die EAGLE-Datei geschrieben",
             "Élément omis du fichier EAGLE",
             "Elemento omesso dal file EAGLE",
@@ -67,7 +67,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         NOT_READ,
         [
             "Part of the EAGLE file not read into the board",
-            "Parte del fichero EAGLE no leída en la placa",
+            "Parte del archivo EAGLE no leída en la placa",
             "Teil der EAGLE-Datei nicht in die Platine eingelesen",
             "Partie du fichier EAGLE non lue dans la carte",
             "Parte del file EAGLE non letta nella scheda",
@@ -80,7 +80,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         UNREADABLE,
         [
             "EAGLE file cannot be read into a board",
-            "El fichero EAGLE no se puede leer como placa",
+            "El archivo EAGLE no se puede leer como placa",
             "Die EAGLE-Datei kann nicht als Platine gelesen werden",
             "Le fichier EAGLE ne peut pas être lu comme une carte",
             "Il file EAGLE non può essere letto come scheda",
@@ -106,7 +106,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_UNUSABLE,
         [
             "Board file cannot be written",
-            "No se puede escribir el fichero de la placa",
+            "No se puede escribir el archivo de la placa",
             "Die Platinendatei kann nicht geschrieben werden",
             "Le fichier de la carte ne peut pas être écrit",
             "Il file della scheda non può essere scritto",

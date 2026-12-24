@@ -77,7 +77,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         DRU_INVALID,
         [
             "Design rule file is not valid",
-            "El fichero de reglas de diseño no es válido",
+            "El archivo de reglas de diseño no es válido",
             "Die Datei mit den Entwurfsregeln ist ungültig",
             "Le fichier des règles de conception n'est pas valide",
             "Il file delle regole di progetto non è valido",
@@ -207,7 +207,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         VARIANT_UNKNOWN,
         [
             "Variant is not defined in the file",
-            "La variante no está definida en el fichero",
+            "La variante no está definida en el archivo",
             "Die Variante ist in der Datei nicht definiert",
             "La variante n'est pas définie dans le fichier",
             "La variante non è definita nel file",
@@ -220,7 +220,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         VARIANT_INCONSISTENT,
         [
             "Variant data of the file is inconsistent",
-            "Los datos de variantes del fichero son incoherentes",
+            "Los datos de variantes del archivo son incoherentes",
             "Die Variantendaten der Datei sind widersprüchlich",
             "Les données de variantes du fichier sont incohérentes",
             "I dati delle varianti del file sono incoerenti",
@@ -324,7 +324,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         REWRITE_CHANGED,
         [
             "Rewriting the tree changed the file",
-            "Reescribir el árbol cambió el fichero",
+            "Reescribir el árbol cambió el archivo",
             "Das Zurückschreiben des Baums hat die Datei verändert",
             "Réécrire l'arbre a modifié le fichier",
             "Riscrivere l'albero ha modificato il file",
@@ -337,7 +337,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         NOT_EAGLE_FILE,
         [
             "File cannot be read as an EAGLE file",
-            "El fichero no se puede leer como fichero de EAGLE",
+            "El archivo no se puede leer como archivo de EAGLE",
             "Die Datei kann nicht als EAGLE-Datei gelesen werden",
             "Le fichier ne peut pas être lu comme un fichier EAGLE",
             "Il file non può essere letto come file EAGLE",
@@ -363,7 +363,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_FAILED,
         [
             "The output file exists or cannot be written",
-            "El fichero de salida existe o no se puede escribir",
+            "El archivo de salida existe o no se puede escribir",
             "Die Ausgabedatei existiert oder kann nicht geschrieben werden",
             "Le fichier de sortie existe ou ne peut pas être écrit",
             "Il file di uscita esiste o non può essere scritto",
@@ -376,7 +376,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "Input file cannot be read",
-            "No se puede leer el fichero de entrada",
+            "No se puede leer el archivo de entrada",
             "Die Eingabedatei kann nicht gelesen werden",
             "Le fichier d'entrée ne peut pas être lu",
             "Il file di ingresso non può essere letto",
@@ -389,7 +389,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         PROJECT_INVALID,
         [
             "Project file is not valid",
-            "El fichero de proyecto no es válido",
+            "El archivo de proyecto no es válido",
             "Die Projektdatei ist ungültig",
             "Le fichier de projet n'est pas valide",
             "Il file di progetto non è valido",

@@ -128,7 +128,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         KEY_UNUSABLE,
         [
             "The file of the key cannot be used",
-            "No se puede usar el fichero de la clave",
+            "No se puede usar el archivo de la clave",
             "Die Schlüsseldatei kann nicht verwendet werden",
             "Le fichier de la clé ne peut pas être utilisé",
             "Il file della chiave non può essere usato",

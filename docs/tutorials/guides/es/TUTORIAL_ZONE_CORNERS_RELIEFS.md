@@ -1,6 +1,6 @@
-# Redondear las esquinas de un relleno de cobre y escribir alivios térmicos y límites de islas en los ficheros Gerber
+# Redondear las esquinas de un relleno de cobre y escribir alivios térmicos y límites de islas en los archivos Gerber
 
-La placa `examples/guides/pour.brd` tiene un relleno de masa en la capa `Top` alrededor de dos resistencias y una pista. Se rellena con esquinas vivas y con esquinas redondeadas y se comparan, y después se escriben los ficheros Gerber con un perfil que da alivio térmico a las almohadillas rectangulares del relleno y deja fuera sus islas pequeñas. Se da el fichero de reglas `rules_relaxed.json` porque una placa EAGLE sin reglas de diseño no tiene límites propios.
+La placa `examples/guides/pour.brd` tiene un relleno de masa en la capa `Top` alrededor de dos resistencias y una pista. Se rellena con esquinas vivas y con esquinas redondeadas y se comparan, y después se escriben los archivos Gerber con un perfil que da alivio térmico a las almohadillas rectangulares del relleno y deja fuera sus islas pequeñas. Se da el archivo de reglas `rules_relaxed.json` porque una placa EAGLE sin reglas de diseño no tiene límites propios.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las guías](README.md).
 
@@ -22,13 +22,13 @@ $ phoenix zones fill --config examples/guides/zones_round.cfg --rules examples/t
 $ phoenix zones check --config examples/guides/zones_round.cfg --rules examples/tutorials/rules_relaxed.json examples/guides/pour.brd
 ```
 
-4. Escriba primero los ficheros Gerber con el perfil genérico. La almohadilla `R2.2` de la red de masa está dentro del relleno y queda unida a él sin alivio.
+4. Escriba primero los archivos Gerber con el perfil genérico. La almohadilla `R2.2` de la red de masa está dentro del relleno y queda unida a él sin alivio.
 
 ```console
 $ phoenix export --out build/pour_plain examples/guides/pour.brd
 ```
 
-5. Ahora con el perfil `pour` de `export_pour.json`: cuatro radios (`gerber.zone_thermal_spokes`), un hueco y un radio de 0,25 mm, el mismo alivio para las almohadillas rectangulares y oblongas (`gerber.zone_thermal_non_round`) y ninguna isla por debajo de 1 milímetro cuadrado (`gerber.zone_island_min_area_nm2`). Compare el fichero de cobre de la capa `Top` en las dos carpetas: el segundo lleva los huecos del alivio escritos como regiones de polaridad clara alrededor de la almohadilla.
+5. Ahora con el perfil `pour` de `export_pour.json`: cuatro radios (`gerber.zone_thermal_spokes`), un hueco y un radio de 0,25 mm, el mismo alivio para las almohadillas rectangulares y oblongas (`gerber.zone_thermal_non_round`) y ninguna isla por debajo de 1 milímetro cuadrado (`gerber.zone_island_min_area_nm2`). Compare el archivo de cobre de la capa `Top` en las dos carpetas: el segundo lleva los huecos del alivio escritos como regiones de polaridad clara alrededor de la almohadilla.
 
 ```console
 $ phoenix export --profiles examples/guides/export_pour.json --profile pour --out build/pour_relief examples/guides/pour.brd

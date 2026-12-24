@@ -1,6 +1,6 @@
 # Importar un proyecto de KiCad o EAGLE y revisarlo
 
-Se lee un proyecto de KiCad completo en el modelo de diseño del programa, se ve lo que se conservó y lo que quedó fuera, se escribe el modelo como ficheros nuevos y se comprueba la placa con un fichero de reglas. Después se hace la misma revisión con una placa EAGLE.
+Se lee un proyecto de KiCad completo en el modelo de diseño del programa, se ve lo que se conservó y lo que quedó fuera, se escribe el modelo como archivos nuevos y se comprueba la placa con un archivo de reglas. Después se hace la misma revisión con una placa EAGLE.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar los tutoriales](README.md).
 
@@ -16,7 +16,7 @@ $ phoenix kicad-import examples/tutorials/kicad/demo.kicad_pro
 ~ dry run: nothing was written
 ```
 
-2. Escriba el modelo como ficheros nuevos con el nombre que indique. Un fichero que existe, o una entrada, nunca se sobrescribe.
+2. Escriba el modelo como archivos nuevos con el nombre que indique. Un archivo que existe, o una entrada, nunca se sobrescribe.
 
 ```console
 # test
@@ -24,7 +24,7 @@ $ phoenix kicad-import --out build/demo.json examples/tutorials/kicad/demo.kicad
 ~ written:
 ```
 
-3. Compruebe la placa importada. Una placa de KiCad no da reglas de diseño al programa, así que los límites salen de un fichero de reglas. El fichero pide pistas de 0,3 mm como mínimo y la pista de la placa mide 0,25 mm: un hallazgo confirmado y código de salida 1.
+3. Compruebe la placa importada. Una placa de KiCad no da reglas de diseño al programa, así que los límites salen de un archivo de reglas. El archivo pide pistas de 0,3 mm como mínimo y la pista de la placa mide 0,25 mm: un hallazgo confirmado y código de salida 1.
 
 ```console
 # test
@@ -34,7 +34,7 @@ Confirmed: 1
 ~ PHOENIX-CHECK-001
 ```
 
-4. Un fichero EAGLE: pregunte qué conserva una reescritura. El informe prueba que escribir el árbol XML y leerlo de nuevo no cambia nada, y lista lo que el modelo de diseño simplifica o deja fuera.
+4. Un archivo EAGLE: pregunte qué conserva una reescritura. El informe prueba que escribir el árbol XML y leerlo de nuevo no cambia nada, y lista lo que el modelo de diseño simplifica o deja fuera.
 
 ```console
 # test
@@ -43,7 +43,7 @@ board (version 9.6.2)
 ~ rewrite of the tree: identical
 ```
 
-5. Pase el mismo fichero de reglas por la placa EAGLE. La pista de la red `MID` mide 0,2 mm.
+5. Pase el mismo archivo de reglas por la placa EAGLE. La pista de la red `MID` mide 0,2 mm.
 
 ```console
 # test

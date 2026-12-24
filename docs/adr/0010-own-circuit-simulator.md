@@ -1,6 +1,6 @@
 # 0010: a circuit simulator of our own for linear circuits, diodes, transistors and op-amps, compared in the CI with an external engine
 
-Status: accepted. The simulator stays our own; an existing engine is used to compare it, in the CI, as an external program that is started and read back and never linked. The comparison itself has not been made yet, so the results of the simulator keep saying that they are an own numerical approximation and a prototype until it has.
+Status: accepted. The simulator stays our own; an existing engine is used to compare it, in the CI, as an external program that is started and read back and never linked. The comparison is made on a first set of reference circuits (`docs/SIM.md`); it does not cover every model and analysis, so the results of the simulator keep saying that they are an own numerical approximation and a prototype.
 
 ## Context
 
@@ -41,7 +41,7 @@ The first version had no transistors, and the last point of the list of things t
 * A solver that is correct on a divider may be wrong, or slow, on circuits nobody has tried. The solver is dense: the time grows with the cube of the number of unknowns, which the limit `max_unknowns` bounds.
 * Convergence of the non-linear cases is the hard part of a simulator. The techniques are the plain ones (limiting, gmin stepping and source stepping), and a circuit that SPICE solves may not converge here; a loop with a high-gain op-amp that clips is the likely case. The soft limit of the op-amp output (a hyperbolic tangent) is a choice made for convergence, and it makes the open-loop transfer curve rounder than a real one near the rails.
 * The reader of netlists covers a part of the SPICE language and says so with a code; it is not a replacement for a netlist written for another program.
-* Nothing here has been compared with SPICE or with a measurement.
+* Only the reference circuits have been compared with ngspice, and nothing with a measurement.
 
 ## What has to be shown before the results stop being called a prototype
 

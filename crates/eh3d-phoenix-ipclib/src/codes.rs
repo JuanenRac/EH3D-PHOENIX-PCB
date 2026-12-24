@@ -112,7 +112,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         FAMILY_INVALID,
         [
             "Family file is not valid",
-            "El fichero de familia no es válido",
+            "El archivo de familia no es válido",
             "Die Familiendatei ist ungültig",
             "Le fichier de famille n'est pas valide",
             "Il file della famiglia non è valido",
@@ -320,7 +320,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         FILE_UNUSABLE,
         [
             "File cannot be read",
-            "No se puede leer el fichero",
+            "No se puede leer el archivo",
             "Die Datei kann nicht gelesen werden",
             "Le fichier ne peut pas être lu",
             "Il file non può essere letto",
@@ -333,7 +333,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         WRITE_FAILED,
         [
             "File cannot be written, or it exists",
-            "No se puede escribir el fichero, o ya existe",
+            "No se puede escribir el archivo, o ya existe",
             "Die Datei kann nicht geschrieben werden oder existiert bereits",
             "Le fichier ne peut pas être écrit ou existe déjà",
             "Il file non può essere scritto o esiste già",
@@ -346,7 +346,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         SETTINGS_INVALID,
         [
             "Settings file is not valid",
-            "El fichero de ajustes no es válido",
+            "El archivo de ajustes no es válido",
             "Die Einstellungsdatei ist ungültig",
             "Le fichier de réglages n'est pas valide",
             "Il file delle impostazioni non è valido",
@@ -554,7 +554,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         IDX_FILE_UNREADABLE,
         [
             "File cannot be read or is not a library",
-            "No se puede leer el fichero o no es una biblioteca",
+            "No se puede leer el archivo o no es una biblioteca",
             "Die Datei kann nicht gelesen werden oder ist keine Bibliothek",
             "Le fichier ne peut pas être lu ou n'est pas une bibliothèque",
             "Il file non può essere letto o non è una libreria",
@@ -567,7 +567,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         IDX_FILE_TOO_BIG,
         [
             "File is larger than the limit and was skipped",
-            "El fichero supera el límite y se omitió",
+            "El archivo supera el límite y se omitió",
             "Die Datei überschreitet das Limit und wurde übersprungen",
             "Le fichier dépasse la limite et a été ignoré",
             "Il file supera il limite ed è stato saltato",
@@ -580,7 +580,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         IDX_TOO_MANY_FILES,
         [
             "Folder has more files than the limit",
-            "La carpeta tiene más ficheros que el límite",
+            "La carpeta tiene más archivos que el límite",
             "Der Ordner enthält mehr Dateien als das Limit",
             "Le dossier contient plus de fichiers que la limite",
             "La cartella ha più file del limite",
@@ -645,7 +645,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         IDX_WRITE_FAILED,
         [
             "Index cannot be written, or the file exists",
-            "No se puede escribir el índice, o el fichero ya existe",
+            "No se puede escribir el índice, o el archivo ya existe",
             "Der Index kann nicht geschrieben werden oder die Datei existiert bereits",
             "L'index ne peut pas être écrit ou le fichier existe déjà",
             "L'indice non può essere scritto o il file esiste già",
@@ -658,7 +658,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         IDX_SETTINGS_INVALID,
         [
             "Settings file of the import is not valid",
-            "El fichero de ajustes de la importación no es válido",
+            "El archivo de ajustes de la importación no es válido",
             "Die Einstellungsdatei des Imports ist ungültig",
             "Le fichier de réglages de l'import n'est pas valide",
             "Il file delle impostazioni dell'importazione non è valido",

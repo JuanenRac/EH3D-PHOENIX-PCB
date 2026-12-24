@@ -1,10 +1,10 @@
 # Revisar la integridad de señal de un par diferencial
 
-La placa `examples/tutorials/diffpair.kicad_pcb` tiene dos pistas de 0,25 mm, `D_P` y `D_N`, una junto a otra a lo largo de 20 mm, con 0,75 mm entre sus bordes. Se comprueba el par con un fichero que dice cómo debe ser, se ve el hallazgo cuando la separación es incorrecta, se lee en español y se estima la diafonía. Las herramientas de integridad de señal son estimaciones cuasi estáticas con fórmulas cerradas, no un solucionador de campos.
+La placa `examples/tutorials/diffpair.kicad_pcb` tiene dos pistas de 0,25 mm, `D_P` y `D_N`, una junto a otra a lo largo de 20 mm, con 0,75 mm entre sus bordes. Se comprueba el par con un archivo que dice cómo debe ser, se ve el hallazgo cuando la separación es incorrecta, se lee en español y se estima la diafonía. Las herramientas de integridad de señal son estimaciones cuasi estáticas con fórmulas cerradas, no un solucionador de campos.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar los tutoriales](README.md).
 
-1. El fichero `pairs.json` dice que el par es `D_P` y `D_N`, con pistas de 0,25 mm y una separación de 0,75 mm. La placa coincide: sin errores ni avisos.
+1. El archivo `pairs.json` dice que el par es `D_P` y `D_N`, con pistas de 0,25 mm y una separación de 0,75 mm. La placa coincide: sin errores ni avisos.
 
 ```console
 # test
@@ -13,7 +13,7 @@ $ phoenix pairs --pairs examples/tutorials/pairs.json examples/tutorials/diffpai
 ~ pair p (D_P / D_N)
 ```
 
-2. Ahora el fichero pide una separación de 0,3 mm y la placa tiene 0,75 mm: la separación está fuera de tolerancia, el código es `PHOENIX-PAIR-003` y el código de salida es 1.
+2. Ahora el archivo pide una separación de 0,3 mm y la placa tiene 0,75 mm: la separación está fuera de tolerancia, el código es `PHOENIX-PAIR-003` y el código de salida es 1.
 
 ```console
 # test

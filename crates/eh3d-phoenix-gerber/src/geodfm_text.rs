@@ -265,7 +265,7 @@ const WORDS: &[(&str, [&str; 8])] = &[
         "files",
         [
             "files read",
-            "ficheros leídos",
+            "archivos leídos",
             "Dateien gelesen",
             "fichiers lus",
             "file letti",

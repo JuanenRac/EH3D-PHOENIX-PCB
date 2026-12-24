@@ -490,7 +490,7 @@ def _features(text: str) -> dict[str, int]:
 
 
 def _spans(text: str) -> set[str]:
-    """The code spans of a page without the words in capitals that stand for a value (FILE, FICHERO) and the `<...>` parts."""
+    """The code spans of a page without the words in capitals that stand for a value (FILE, ARCHIVO) and the `<...>` parts."""
     spans = set()
     for span in re.findall(r"`([^`\n]+)`", text):
         span = re.sub(r"<[^>]*>|\b[A-Z]{3,}\b|[^\x00-\x7f]+", "", span)

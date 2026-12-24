@@ -83,7 +83,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         DXF_INVALID,
         [
             "DXF file is not valid",
-            "El fichero DXF no es válido",
+            "El archivo DXF no es válido",
             "Die DXF-Datei ist ungültig",
             "Le fichier DXF n'est pas valide",
             "Il file DXF non è valido",
@@ -161,7 +161,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_FAILED,
         [
             "Output file exists or cannot be written",
-            "El fichero de salida existe o no se puede escribir",
+            "El archivo de salida existe o no se puede escribir",
             "Die Ausgabedatei existiert oder kann nicht geschrieben werden",
             "Le fichier de sortie existe ou ne peut pas être écrit",
             "Il file di uscita esiste o non può essere scritto",
@@ -174,7 +174,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "Input file cannot be read",
-            "No se puede leer el fichero de entrada",
+            "No se puede leer el archivo de entrada",
             "Die Eingabedatei kann nicht gelesen werden",
             "Le fichier d'entrée est illisible",
             "Il file di ingresso non è leggibile",

@@ -184,7 +184,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_REFUSED,
         [
             "Output file is not allowed",
-            "Fichero de salida no permitido",
+            "Archivo de salida no permitido",
             "Ausgabedatei nicht erlaubt",
             "Fichier de sortie non autorisé",
             "File di uscita non consentito",
