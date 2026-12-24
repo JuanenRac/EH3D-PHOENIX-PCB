@@ -11,6 +11,7 @@ All notable changes to this project are documented here.
 - **A pour inside a cutout of another is no longer reported as a short by the rule check:** `PHOENIX-CHECK-010` did not look at cutouts; it now uses the same test as the files.
 - **Pours too close along the edge of a cutout are said:** two pours of different nets and one priority nearer than the clearance across the edge of a cutout get the same warning as along their outlines.
 - **Tests of the checks of pours on synthetic copper made from fixed seeds:** 3000 pairs whose touching and distance are known from the cells they are made of, and the same pairs moved, turned, mirrored and with their corners renumbered.
+- **The test count of the eight READMEs and `docs/STATUS.md` is the one the CI measures:** 7160 tests of the Rust code on Linux.
 
 ## [0.3.2] - Net ties drawn and exported, KiCad symbol libraries edited, KiCad power flags no longer join supplies (not tried with KiCad or a real board)
 
