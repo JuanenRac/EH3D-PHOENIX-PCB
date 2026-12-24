@@ -15,7 +15,7 @@ The corpus is the test material of this repository for the readers and the write
 | `route/` | the same small board and three sessions of an autorouter, and the same board with cutouts in its pour and an opening in its outline | the file for the autorouter (DSN, written from the board), the session (SES, read) |
 | `spice/` | a divider, a netlist with a byte order mark, mixed line ends and a continuation, and the netlists that must be refused | SPICE-style netlists |
 
-There are 112 expectations (72 files that must be read and 40 that must be refused) over 84 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
+There are 112 expectations (73 files that must be read and 39 that must be refused) over 84 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
 
 ### The adversarial files
 
