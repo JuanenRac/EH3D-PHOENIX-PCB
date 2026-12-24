@@ -260,7 +260,6 @@ impl LibSettings {
             max_depth: self.xml_max_depth,
             max_nodes: self.xml_max_nodes,
             max_memory_bytes: self.xml_max_memory_mb.saturating_mul(1024 * 1024),
-            ..eh3d_phoenix_eagle::Limits::default()
         }
     }
 }
