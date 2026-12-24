@@ -5,9 +5,16 @@
   "kind": "board-json",
   "input": "unknown_field.board.json",
   "how": [
-    "The board accepts no field it does not know: refused."
+    "A field that the model does not know is ignored and kept for the next save: the board is read."
   ],
   "expect": {
-    "outcome": "refused"
+    "outcome": "read",
+    "measures": {
+      "layers": 1,
+      "copper_layers": 1,
+      "nets": 1,
+      "outline_points": 4,
+      "consistent": true
+    }
   }
 }
