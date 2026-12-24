@@ -60,7 +60,6 @@ pub enum PadForm {
 
 /// What the copper of a pad is when it is not its shape centred on it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PadCopper {
     /// The form; `None` is the plain shape of the pad.
     #[serde(default, skip_serializing_if = "Option::is_none")]

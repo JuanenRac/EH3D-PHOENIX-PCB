@@ -54,7 +54,7 @@ fn is_false(b: &bool) -> bool {
 
 /// One item printed on a silkscreen layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SilkItem {
     /// Characters of the built-in stroke font.
     Text {

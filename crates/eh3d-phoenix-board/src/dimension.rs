@@ -84,7 +84,6 @@ impl DimensionKind {
 
 /// One dimension of the board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Dimension {
     /// The documentation layer it is drawn on.
     pub layer: Id,

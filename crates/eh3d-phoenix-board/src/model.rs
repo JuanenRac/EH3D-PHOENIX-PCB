@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use eh3d_phoenix_model::{Arc, Nm, ObjectId, Point, Udeg};
+use eh3d_phoenix_model::{Arc, Nm, ObjectId, Point, Udeg, Unknown};
 use serde::{Deserialize, Serialize};
 
 /// The identity of any part.
@@ -39,7 +39,6 @@ pub enum LayerKind {
 
 /// A layer of the board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Layer {
     /// The name shown to the user.
     pub name: String,
@@ -53,7 +52,6 @@ pub struct Layer {
 
 /// An electrical net.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Net {
     /// The name, an attribute: renaming never changes the identity.
     pub name: String,
@@ -86,7 +84,6 @@ pub enum PadShape {
 
 /// A pad of a footprint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Pad {
     /// The number or name printed on the part (`1`, `A3`).
     pub number: String,
@@ -134,7 +131,6 @@ pub struct Pad {
 /// The margins of the openings of one pad, per side, in nanometres. A positive value is an
 /// opening larger than the pad, a negative one smaller.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PadMargins {
     /// The solder mask margin. It takes the place of the expansion of the export profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -172,7 +168,6 @@ impl PadMargins {
 
 /// The length of the hole of a pad and the axis it lies on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct DrillSlot {
     /// From one end of the hole to the other. Equal to the drill: the hole is round.
     pub length: Nm,
@@ -270,7 +265,6 @@ impl Pad {
 
 /// A footprint: a named set of pads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Footprint {
     /// The name.
     pub name: String,
@@ -304,7 +298,6 @@ impl Component {
 
 /// A placed component.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Component {
     /// The reference designator (`R1`).
     pub refdes: String,
@@ -334,7 +327,6 @@ pub struct PadRef {
 
 /// The net a pad belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PadNet {
     /// The component.
     pub component: Id,
@@ -404,7 +396,6 @@ impl Segment {
 
 /// A connected run of copper of one width on one layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Track {
     /// Its net.
     pub net: Id,
@@ -418,7 +409,6 @@ pub struct Track {
 
 /// A via.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Via {
     /// Its net.
     pub net: Id,
@@ -436,7 +426,6 @@ pub struct Via {
 
 /// A copper pour.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Zone {
     /// Its net.
     pub net: Id,
@@ -468,7 +457,6 @@ pub enum ZoneConnection {
 /// What the design says of the relief of one zone. What it does not say is left to the settings
 /// of the program that fills or writes the zone.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ZoneRelief {
     /// How the pads are joined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -486,7 +474,6 @@ pub struct ZoneRelief {
 
 /// The whole board.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Board {
     /// The name.
     pub name: String,
@@ -564,11 +551,14 @@ pub struct Board {
     /// before it existed reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub net_tie_copper: BTreeMap<Id, Vec<TieCopper>>,
+    /// What the file the board was read from holds that this program does not know, in any
+    /// object of the board. It is written back by [`Board::to_bytes`].
+    #[serde(skip)]
+    pub unknown: Unknown,
 }
 
 /// One piece of the bridge of a net tie: a stroked line through its points, or a filled polygon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct TieCopper {
     /// The copper layer.
     pub layer: Id,
@@ -610,13 +600,23 @@ impl Board {
 
     /// The canonical bytes of the board (`design/board.json`).
     pub fn to_bytes(&self) -> Result<Vec<u8>, eh3d_container::CanonicalError> {
-        eh3d_container::to_canonical_file_bytes(self)
+        if self.unknown.is_empty() {
+            return eh3d_container::to_canonical_file_bytes(self);
+        }
+        let value = self
+            .unknown
+            .write(self)
+            .map_err(|e| eh3d_container::CanonicalError::Serialise(e.to_string()))?;
+        eh3d_container::canonical_file_bytes(&value)
     }
 
-    /// Reads a board. Values outside the checked ranges, malformed ids and unknown fields are
-    /// errors; whether the references hold is a separate check ([`Board::validate`]).
+    /// Reads a board. Values outside the checked ranges and malformed ids are errors; members
+    /// that this program does not know are ignored and kept in [`Board::unknown`]. Whether the
+    /// references hold is a separate check ([`Board::validate`]).
     pub fn from_bytes(bytes: &[u8]) -> Result<Board, serde_json::Error> {
-        serde_json::from_slice(bytes)
+        let mut board: Board = serde_json::from_slice(bytes)?;
+        board.unknown = Unknown::read(bytes, &board)?;
+        Ok(board)
     }
 
     /// The priority of a zone (see [`Board::zone_priorities`]); 0 when none is given.

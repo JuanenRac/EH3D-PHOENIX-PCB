@@ -62,7 +62,6 @@ pub const REGISTRY: &[(&str, &str)] = &[
 
 /// A sheet of the drawing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Sheet {
     /// The name shown to the user.
     pub name: String,
@@ -74,7 +73,6 @@ pub struct Sheet {
 
 /// Where a part is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Placement {
     /// The sheet.
     pub sheet: Id,
@@ -86,7 +84,6 @@ pub struct Placement {
 
 /// A wire: a path of points on one sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Wire {
     /// The sheet.
     pub sheet: Id,

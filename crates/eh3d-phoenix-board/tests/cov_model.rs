@@ -233,10 +233,10 @@ fn bytes_that_are_not_a_board_are_refused() {
     board.copper_stack = vec![id(1), id(2), id(3)];
     let bytes = board.to_bytes().unwrap();
     assert_eq!(Board::from_bytes(&bytes).unwrap(), board);
-    // an unknown field is an error, not something to skip
+    // an unknown field is ignored
     let text = String::from_utf8(bytes.clone()).unwrap();
     let extra = text.replacen('{', "{\"bogus\":1,", 1);
-    assert!(Board::from_bytes(extra.as_bytes()).is_err());
+    assert!(Board::from_bytes(extra.as_bytes()).is_ok());
     // half of the bytes, and nothing
     assert!(Board::from_bytes(&bytes[..bytes.len() / 2]).is_err());
     assert!(Board::from_bytes(b"").is_err());

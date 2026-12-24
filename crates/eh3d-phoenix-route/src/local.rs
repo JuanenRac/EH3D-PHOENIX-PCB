@@ -220,6 +220,7 @@ fn changed(before: &Board, after: &Board) -> Option<Changed> {
         zone_reliefs,
         net_ties,
         net_tie_copper,
+        unknown: _,
     } = before;
     if *outline != after.outline
         || *outline_cutouts != after.outline_cutouts
@@ -412,6 +413,7 @@ fn small(board: &Board, what: &Changed, near: &Picked, pours: bool) -> Board {
         zone_reliefs: board.zone_reliefs.clone(),
         net_ties,
         net_tie_copper,
+        unknown: Default::default(),
     }
 }
 

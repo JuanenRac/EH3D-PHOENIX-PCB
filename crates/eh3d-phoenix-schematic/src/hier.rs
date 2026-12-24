@@ -259,7 +259,6 @@ impl PortDir {
 
 /// A sheet symbol: a block drawn on one sheet that shows another sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SheetBlock {
     /// The sheet it is drawn on.
     pub sheet: Id,
@@ -278,7 +277,6 @@ pub struct SheetBlock {
 
 /// A pin of a sheet symbol, at a point of the sheet the symbol is drawn on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct HierPin {
     /// The sheet symbol.
     pub block: Id,
@@ -292,7 +290,6 @@ pub struct HierPin {
 
 /// A port of a sheet that other sheets show, at a point of that sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SheetPort {
     /// The sheet.
     pub sheet: Id,

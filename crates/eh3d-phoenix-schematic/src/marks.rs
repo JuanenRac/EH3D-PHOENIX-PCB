@@ -24,7 +24,6 @@ pub const MAX_NAME_CHARS: usize = 128;
 
 /// A net label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct NetLabel {
     /// The sheet.
     pub sheet: Id,
@@ -36,7 +35,6 @@ pub struct NetLabel {
 
 /// A power port: the global name of a supply net.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PowerPort {
     /// The sheet.
     pub sheet: Id,
@@ -48,7 +46,6 @@ pub struct PowerPort {
 
 /// A junction dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Junction {
     /// The sheet.
     pub sheet: Id,

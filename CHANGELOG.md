@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A board or a schematic with something added by a newer version was refused:** members of `board.json` and `schematic.json` that this program does not know are now ignored when the file is read and written back when it is saved, as the specification of the `.eh3d` format asks. A branch `pcb/` of a newer minor version keeps its number when it is saved; a newer major version is still neither read nor written over.
 - **The rule checks did not see how close copper came to the bridge of a net tie, except for tracks and vias:** a pad of another net, another bridge, the board edge and a hole that is not plated could be closer than the rules with no finding. They are judged now, and the clearance of a net class counts the bridge too.
 
 ### Changed
