@@ -19,7 +19,8 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use eh3d_container::{sha256_hex, ContainerError};
-use eh3d_project::meta::{ConversionReport, Converter, Counted, SourceFile, REPORT_FILE};
+use eh3d_project::appbranch::{conversion_report, counted, Conversion};
+use eh3d_project::meta::{ConversionReport, REPORT_FILE};
 use eh3d_project::{BranchUpdate, NewProject, OpenOptions, Project, SaveOptions, Writer};
 
 /// The name of the branch of this program.
@@ -183,32 +184,29 @@ fn put_origin(
 ) -> Result<(), PcbError> {
     files.retain(|name, _| !name.starts_with("origin/"));
     let kept = format!("origin/source.{}", extension_of(&origin.name));
-    let report = ConversionReport {
-        schema: 1,
-        source: SourceFile {
-            format: origin.format.clone(),
-            name: origin.name.clone(),
-            sha256: sha256_hex(&origin.bytes),
-            size: origin.bytes.len() as u64,
-        },
-        converter: Converter {
-            name: "eh3d-phoenix-pcb".to_owned(),
-            version: app_version.to_owned(),
-        },
-        original: Some(kept.clone()),
-        read: Vec::new(),
-        not_read: if origin.not_read == 0 {
-            Vec::new()
-        } else {
-            vec![Counted {
-                item: "parts".to_owned(),
-                count: origin.not_read,
-                reason: Some("not read or read in a simpler form".to_owned()),
-            }]
-        },
-        export_losses: Vec::new(),
-        extra: BTreeMap::new(),
+    // built by the helpers of the shared library, so that members it adds later need no change here
+    let not_read = if origin.not_read == 0 {
+        Vec::new()
+    } else {
+        vec![counted(
+            "parts",
+            usize::try_from(origin.not_read).unwrap_or(usize::MAX),
+            Some("not read or read in a simpler form"),
+        )]
     };
+    let mut report = conversion_report(
+        "eh3d-phoenix-pcb",
+        app_version,
+        &origin.format,
+        &origin.name,
+        &origin.bytes,
+        Conversion {
+            not_read,
+            ..Conversion::default()
+        },
+    );
+    // the original is kept under a name of its own, not under the name it had
+    report.original = Some(kept.clone());
     let bytes = eh3d_container::to_canonical_file_bytes(&report)
         .map_err(|e| PcbError::from(io::Error::other(e.to_string())))?;
     files.insert(kept, origin.bytes.clone());
