@@ -57,10 +57,10 @@ fn the_corpus_of_the_repository_runs_and_every_piece_is_as_expected() {
         "{out}"
     );
     assert!(out.contains("difference 0 | failed 0"), "{out}");
-    // 112 expectations: the 73 that must be read are ok and the 39 that must be refused are
+    // 122 expectations: the 74 that must be read are ok and the 48 that must be refused are
     // expected errors (docs/CORPUS.md gives the same numbers)
     assert!(
-        out.contains("corpus: 112 | ok 73 | expected error 39 | difference 0 | failed 0"),
+        out.contains("corpus: 122 | ok 74 | expected error 48 | difference 0 | failed 0"),
         "{out}"
     );
     assert!(err.is_empty(), "{err}");
@@ -70,12 +70,12 @@ fn the_corpus_of_the_repository_runs_and_every_piece_is_as_expected() {
 fn the_list_has_as_many_lines_as_the_corpus_has_expectations() {
     let (code, all, _) = command(&["corpus", "list", "--dir", &corpus_dir()]);
     assert_eq!(code, 0);
-    assert_eq!(all.lines().count(), 112, "{all}");
+    assert_eq!(all.lines().count(), 122, "{all}");
     assert_eq!(
         all.lines().filter(|l| l.contains(" | refused | ")).count(),
-        39
+        48
     );
-    assert_eq!(all.lines().filter(|l| l.contains(" | read | ")).count(), 73);
+    assert_eq!(all.lines().filter(|l| l.contains(" | read | ")).count(), 74);
 }
 
 #[test]

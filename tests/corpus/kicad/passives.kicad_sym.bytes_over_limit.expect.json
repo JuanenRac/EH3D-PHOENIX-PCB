@@ -1,0 +1,20 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-KICAD-031",
+  "title": "A symbol library one byte larger than the configured limit",
+  "kind": "kicad-symbols",
+  "input": "passives.kicad_sym",
+  "limits": {
+    "max_file_bytes": "@size-1"
+  },
+  "how": [
+    "The limit max_file_bytes is `@size-1`, one byte less than the file;",
+    "the file is refused with PHOENIX-KICAD-002 (larger or deeper than the limit)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-KICAD-002"
+    ]
+  }
+}

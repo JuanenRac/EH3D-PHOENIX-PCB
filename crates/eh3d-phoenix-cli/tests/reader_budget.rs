@@ -15,8 +15,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use eh3d_phoenix_eagle::xml::{parse, Limits, NODE_BYTES};
+use eh3d_phoenix_eaglebin::read_any_library;
 use eh3d_phoenix_gerber::odb_archive::{read_odb_archive, ArchiveLimits};
 use eh3d_phoenix_ipc2581::{read_bytes, ReadOptions};
+use eh3d_phoenix_libedit::LibSettings;
 
 /// The time limit of one input, from `config/fuzz.cfg`.
 fn time_limit() -> Duration {
@@ -68,6 +70,28 @@ fn the_eagle_xml_reader_stops_at_the_estimated_memory_and_not_before() {
     assert!(error.to_string().contains("estimated memory"), "{error}");
     // a node costs what the constant says, so the limit of the nodes and the one of the memory agree
     assert_eq!(Limits::estimated_memory(1, 0), NODE_BYTES);
+    // the libraries have their own, lower limit, which is a setting; XML and binary
+    let library = format!(
+        "<eagle><drawing><library><packages>{}</packages></library></drawing></eagle>",
+        "<package name=\"p\"/>".repeat(6000)
+    );
+    let mut binary = vec![0u8; 24 * 6000];
+    binary[0] = 0x10;
+    binary[4..8].copy_from_slice(&6000u32.to_le_bytes());
+    binary[8] = 4;
+    let tight = LibSettings {
+        xml_max_memory_mb: 1,
+        ..LibSettings::default()
+    };
+    for bytes in [library.as_bytes(), binary.as_slice()] {
+        let error = timed(|| read_any_library(bytes, &tight)).unwrap_err();
+        assert!(
+            error.detail.contains("estimated memory") && error.detail.contains("xml_max_memory_mb"),
+            "{}",
+            error.detail
+        );
+    }
+    assert!(timed(|| read_any_library(library.as_bytes(), &LibSettings::default())).is_ok());
 }
 
 #[test]

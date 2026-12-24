@@ -117,7 +117,7 @@ The library mode opens with a `.lbr` file, XML or binary of versions 3 to 5, or 
 
 ## Settings
 
-`config/libedit.cfg` holds the limits of the file that is read, the length of the history, the tolerance of the origin and the clearance of the silkscreen, the layers that count, whether the texts of name and value are asked for, the grids and the snap, the distance of a click, the expansions of the openings, what the tools make (the size of a new pad, the width of a new line, the height of a text, the length of a pin) and the limit of the automatic check. `config/footprints.cfg` holds the values of the generators. Both are plain `key = value` text; an unknown key or a value out of range is refused with its line number (`PHOENIX-LIB-029`).
+`config/libedit.cfg` holds the limits of the file that is read (size, depth, elements and the memory it may take, `xml_max_memory_mb`, 256 MiB by default), the length of the history, the tolerance of the origin and the clearance of the silkscreen, the layers that count, whether the texts of name and value are asked for, the grids and the snap, the distance of a click, the expansions of the openings, what the tools make (the size of a new pad, the width of a new line, the height of a text, the length of a pin) and the limit of the automatic check. `config/footprints.cfg` holds the values of the generators. Both are plain `key = value` text; an unknown key or a value out of range is refused with its line number (`PHOENIX-LIB-029`).
 
 ## Codes
 

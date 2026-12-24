@@ -555,7 +555,7 @@ Codes 001 to 010 are the findings of the quality report of an imported footprint
 | PHOENIX-LIBIDX-022 | Folder has more files than the limit | more library files than `max_files`; the first ones in the order of the paths are read |
 | PHOENIX-LIBIDX-023 | Folder is deeper than the limit | a folder more than `max_depth` levels below the one given; it is not entered |
 | PHOENIX-LIBIDX-024 | Link or path outside the folder was skipped | a link, or a path whose real path is outside the folder; it is never followed or read |
-| PHOENIX-LIBIDX-025 | More items than the limit | more footprints and symbols than `max_items`; the rest are not indexed |
+| PHOENIX-LIBIDX-025 | More items than the limit | more footprints and symbols than `max_items`, or an index that would take more memory than `max_index_mb`; the rest are not indexed |
 | PHOENIX-LIBIDX-026 | Command option is not valid | an option that does not exist, lacks its value or does not apply, no folder or two, a language that is not one of the eight, an `--out` that does not end in `.json` |
 | PHOENIX-LIBIDX-027 | Index cannot be written, or the file exists | the file named with `--out` exists (it is never written over) or cannot be written |
 | PHOENIX-LIBIDX-028 | Settings file of the import is not valid | a line of `config/import_bulk.cfg` that is not `key = value`, an unknown key or a value out of range; the message names the line |

@@ -1,0 +1,27 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-035",
+  "title": "A library with as many elements as the configured limit",
+  "kind": "eagle",
+  "input": "parts.lbr",
+  "limits": {
+    "max_nodes": 53
+  },
+  "how": [
+    "Elements opened in parts.lbr, counted as the `<` followed by a letter: 53;",
+    "with max_nodes 53 the last one is allowed and the library is read with its three findings."
+  ],
+  "expect": {
+    "outcome": "read",
+    "codes": [
+      "PHOENIX-EAGLE-006",
+      "PHOENIX-EAGLE-007",
+      "PHOENIX-EAGLE-008"
+    ],
+    "measures": {
+      "kind": "library",
+      "packages": 2,
+      "symbols": 2
+    }
+  }
+}

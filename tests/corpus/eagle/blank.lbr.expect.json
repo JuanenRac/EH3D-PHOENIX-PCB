@@ -1,0 +1,16 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-031",
+  "title": "A library with nothing but white space",
+  "kind": "eagle",
+  "input": "blank.lbr",
+  "how": [
+    "No element at all, so there is no root element: not well-formed XML (PHOENIX-EAGLE-001)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-EAGLE-001"
+    ]
+  }
+}

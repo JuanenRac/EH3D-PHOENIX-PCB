@@ -1,0 +1,16 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-033",
+  "title": "A closing tag that does not match",
+  "kind": "eagle",
+  "input": "crossed_tags.lbr",
+  "how": [
+    "`</library>` closes while `drawing` is open: not well-formed XML (PHOENIX-EAGLE-001)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-EAGLE-001"
+    ]
+  }
+}

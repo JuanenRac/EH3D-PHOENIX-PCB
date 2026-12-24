@@ -99,6 +99,8 @@ The limits of the EAGLE readers (`config/eagle_board.cfg`) and of the checks of 
 | Parts tables | config/parts.cfg | max_file_bytes | 16777216 |
 | Parts tables | config/parts.cfg | max_parts | 200000 |
 | Libraries (editor) | config/libedit.cfg | max_file_bytes | 268435456 |
+| Libraries (editor) | config/libedit.cfg | xml_max_memory_mb | 256 |
+| Library index | config/import_bulk.cfg | max_index_mb | 256 |
 | Footprint families | config/ipc.cfg | max_family_bytes | 1048576 |
 | Footprint families | config/ipc.cfg | max_file_bytes | 67108864 |
 | Sanitizer | config/sanitizer.cfg | max_files | 200000 |

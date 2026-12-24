@@ -15,14 +15,15 @@ The corpus is the test material of this repository for the readers and the write
 | `route/` | the same small board and three sessions of an autorouter, and the same board with cutouts in its pour and an opening in its outline | the file for the autorouter (DSN, written from the board), the session (SES, read) |
 | `spice/` | a divider, a netlist with a byte order mark, mixed line ends and a continuation, and the netlists that must be refused | SPICE-style netlists |
 
-There are 112 expectations (73 files that must be read and 39 that must be refused) over 84 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
+There are 122 expectations (74 files that must be read and 48 that must be refused) over 90 data files. `tests/corpus/.gitattributes` marks the folder as `-text`, so that git never changes a byte order mark or a line end.
 
 ### The adversarial files
 
 | Case | Pieces |
 |---|---|
-| Truncated files | an EAGLE board cut inside a tag, a KiCad board, footprint and schematic cut inside a list, a KiCad project cut inside the JSON, a Gerber layer cut inside an aperture, a board as JSON cut in half, a session cut inside a list |
+| Truncated files | an EAGLE board and library cut inside a tag, a KiCad symbol library, a KiCad board, footprint and schematic cut inside a list, a KiCad project cut inside the JSON, a Gerber layer cut inside an aperture, a board as JSON cut in half, a session cut inside a list |
 | Numbers that are too large | EAGLE coordinates beyond the range of the model, a KiCad track that ends 99999999999999 mm away, a Gerber coordinate of 14 digits, a JSON coordinate of 1073741824 nm (refused) next to 1073741823 nm (read), a coordinate with a fraction, a coordinate written as text |
+| Damaged XML | an EAGLE library with nothing but white space, with two root elements, with a closing tag that does not match and with an attribute written twice |
 | Deep nesting | EAGLE elements, KiCad lists and JSON arrays nested deeper than the limit |
 | Names that are not ASCII | accents, Greek, Japanese and an emoji in the names of libraries, packages, parts, values and nets of EAGLE, KiCad and JSON, and in the title of a netlist |
 | Line ends and marks | a byte order mark, lines ended by CRLF and LF in turn, in EAGLE, KiCad, Gerber, JSON and SPICE files; bytes that are not UTF-8 in EAGLE and KiCad |

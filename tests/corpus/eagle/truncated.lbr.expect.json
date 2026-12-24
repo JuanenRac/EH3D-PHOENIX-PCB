@@ -1,0 +1,16 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-030",
+  "title": "A library cut in the middle of a tag",
+  "kind": "eagle",
+  "input": "truncated.lbr",
+  "how": [
+    "The file is parts.lbr cut after the three characters `<sm` of its first pad: the text ends inside a tag (PHOENIX-EAGLE-001)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-EAGLE-001"
+    ]
+  }
+}

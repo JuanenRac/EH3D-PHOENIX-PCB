@@ -11,7 +11,7 @@
 //! content of every item. Nothing is copied: the index holds names, hashes and findings, and the
 //! files are only read.
 //!
-//! The walk is bounded (files, bytes, depth and items) by `config/import_bulk.cfg`. Links are
+//! The walk is bounded (files, bytes, depth, items and memory) by `config/import_bulk.cfg`. Links are
 //! never followed and nothing whose real path is outside the folder is read. The order of
 //! everything is that of the sorted paths, so the same folder gives the same index.
 
@@ -40,6 +40,22 @@ pub const INDEX_FORMAT: &str = "phoenix-libindex/1";
 
 /// How many names a finding lists before it says how many more there are.
 const LISTED: usize = 5;
+
+/// What one item of the index is counted to take in memory, without its texts: the record, the
+/// notes about duplicates and its part of the JSON that is written.
+const ITEM_BYTES: usize = 1536;
+/// What one finding of an item is counted to take, without its detail.
+const FINDING_BYTES: usize = 256;
+
+/// The estimate of the memory that an item takes in the index.
+fn item_bytes(item: &ItemRecord) -> usize {
+    let findings: usize = item
+        .findings
+        .iter()
+        .map(|f| FINDING_BYTES + f.detail.len())
+        .sum();
+    ITEM_BYTES + 2 * (item.file.len() + item.name.len()) + findings
+}
 
 /// A finding about an item or a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,7 +446,13 @@ fn read_file(rel: &str, kind: &'static str, bytes: &[u8], s: &BulkSettings) -> R
         ..Read::default()
     };
     match kind {
-        "eagle_library" => match read_any_library(bytes, &LibSettings::default()) {
+        "eagle_library" => match read_any_library(
+            bytes,
+            &LibSettings {
+                xml_max_memory_mb: s.max_index_mb,
+                ..LibSettings::default()
+            },
+        ) {
             Err(e) => unreadable(e.to_string()),
             Ok((lib, report)) => {
                 let mut items: Vec<ItemRecord> = Vec::new();
@@ -631,6 +653,9 @@ pub fn index_folder(folder: &Path, s: &BulkSettings) -> Result<Index, IpcError> 
     w.files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut index = Index::default();
     let mut full = false;
+    let memory = s.max_index_mb.saturating_mul(1024 * 1024);
+    let mut used = 0usize;
+    let mut no_memory = false;
     for (rel, path, kind) in w.files {
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         if size > s.max_file_bytes {
@@ -665,6 +690,28 @@ pub fn index_folder(folder: &Path, s: &BulkSettings) -> Result<Index, IpcError> 
                 });
             }
         }
+        let mut kept = 0;
+        if !no_memory {
+            for item in &read.items {
+                let next = used.saturating_add(item_bytes(item));
+                if next > memory {
+                    no_memory = true;
+                    w.skipped.push(Skipped {
+                        path: rel.clone(),
+                        code: IDX_TOO_MANY_ITEMS,
+                        detail: format!(
+                            "the index would take more than max_index_mb = {} MiB; \
+                             the rest are not indexed",
+                            s.max_index_mb
+                        ),
+                    });
+                    break;
+                }
+                used = next;
+                kept += 1;
+            }
+        }
+        read.items.truncate(kept);
         index.files.push(FileRecord {
             path: rel,
             kind,
@@ -1037,6 +1084,31 @@ mod tests {
         let index = index_folder(dir.path(), &items).unwrap();
         assert_eq!(index.items.len(), 3);
         assert!(index.skipped.iter().any(|s| s.code == IDX_TOO_MANY_ITEMS));
+        // many footprints under a limit of 1 MiB of index: some are kept and the rest are told
+        let large = tempfile::tempdir().unwrap();
+        let packages: String = (0..1000)
+            .map(|n| format!("<package name=\"P{n}\"/>"))
+            .collect();
+        std::fs::write(
+            large.path().join("many.lbr"),
+            format!(
+                "<eagle version=\"9.6.2\"><drawing><library><packages>{packages}\
+                 </packages></library></drawing></eagle>"
+            ),
+        )
+        .unwrap();
+        let all = index_folder(large.path(), &BulkSettings::default()).unwrap();
+        assert_eq!(all.items.len(), 1000);
+        let tight = BulkSettings {
+            max_index_mb: 1,
+            ..BulkSettings::default()
+        };
+        let index = index_folder(large.path(), &tight).unwrap();
+        assert!(!index.items.is_empty() && index.items.len() < 1000);
+        assert!(index
+            .skipped
+            .iter()
+            .any(|s| s.code == IDX_TOO_MANY_ITEMS && s.detail.contains("max_index_mb = 1 MiB")));
     }
 
     #[test]
