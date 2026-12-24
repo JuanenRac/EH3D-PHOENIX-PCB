@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Category, Diagnostic, Recoverability, Severity};
-use eh3d_phoenix_model::Point;
+use eh3d_phoenix_model::{Point, Unknown};
 use serde::{Deserialize, Serialize};
 
 use crate::bus::{Bus, BusAlias, BusEntry};
