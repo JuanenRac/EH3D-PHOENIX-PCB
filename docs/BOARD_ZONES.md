@@ -31,7 +31,7 @@ They are operations of the file of `phoenix boardedit --apply`, like all the oth
 | `zone_cutout` | Cuts a hole: a polygon of at least three points, with an area, inside the outline of the zone and crossing none of its sides. |
 | `paste_group` | Pastes a net or a group, see below. |
 
-The rules of the board call two zones of different nets that overlap on one layer an error (`PHOENIX-CHECK-010`). The editor does not count the overlap of two zones whose priorities differ, because the fill of the one above makes room for the other; two zones of one priority that overlap are still refused.
+The rules of the board call two zones of different nets that overlap on one layer an error (`PHOENIX-CHECK-010`). The editor does not count the overlap of two zones whose priorities differ, because the fill of the one above makes room for the other; two zones of one priority that overlap are still refused. A zone that lies wholly inside a cutout of another, without touching its edge, does not overlap it.
 
 ### The report
 

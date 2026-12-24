@@ -5,6 +5,10 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 - The workflows build against the EH3D-CORE-LIBS whose file readers limit what a small hostile file can make them do.
+- **Two pours of different nets could be joined in the files without a word:** a pour with every corner inside a cutout of another counted as clear of it, also when one of its sides left a cutout that is not convex and ran over the copper; the export (Gerber and IPC-2581) now stops with the overlap, and the other readers of this test see it too.
+- **A pour inside a cutout of another is no longer reported as a short by the rule check:** `PHOENIX-CHECK-010` did not look at cutouts; it now uses the same test as the files.
+- **Pours too close along the edge of a cutout are said:** two pours of different nets and one priority nearer than the clearance across the edge of a cutout get the same warning as along their outlines.
+- **Tests of the checks of pours on synthetic copper made from fixed seeds:** 3000 pairs whose touching and distance are known from the cells they are made of, and the same pairs moved, turned, mirrored and with their corners renumbered.
 
 ## [0.3.2] - Net ties drawn and exported, KiCad symbol libraries edited, KiCad power flags no longer join supplies (not tried with KiCad or a real board)
 

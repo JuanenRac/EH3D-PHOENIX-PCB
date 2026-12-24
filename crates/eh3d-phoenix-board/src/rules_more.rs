@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use eh3d_diagnostic::Severity;
 use eh3d_phoenix_model::{segments_intersect, Nm, Point};
 
-use crate::connectivity::{near_segment_exact, pad_position, point_in_polygon};
+use crate::connectivity::{near_segment_exact, pad_position, zones_overlap};
 use crate::model::{Board, Id, LayerKind, PadRef, PadShape, Segment, Side, Track, Via};
 use crate::outline_arc::{arc_chords, ArcSettings};
 use crate::rules::{
@@ -934,7 +934,8 @@ impl Board {
                 {
                     continue;
                 }
-                if polygons_overlap(&a.outline, &b.outline) {
+                // the same test as the one the files use: a pour in a cutout of the other is clear
+                if zones_overlap(a, b) {
                     report.confirmed.push(make(
                         ZONES_OVERLAP,
                         Severity::Error,
@@ -944,17 +945,6 @@ impl Board {
             }
         }
     }
-}
-
-fn polygons_overlap(a: &[Point], b: &[Point]) -> bool {
-    let edges = |p: &[Point]| -> Vec<(Point, Point)> {
-        (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])).collect()
-    };
-    let (ea, eb) = (edges(a), edges(b));
-    ea.iter()
-        .any(|x| eb.iter().any(|y| segments_intersect(x.0, x.1, y.0, y.1)))
-        || a.iter().any(|p| point_in_polygon(*p, b))
-        || b.iter().any(|p| point_in_polygon(*p, a))
 }
 
 #[cfg(test)]
