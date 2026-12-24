@@ -355,8 +355,17 @@ fn notices_box(ui: &mut egui::Ui, form: &mut Toolbox, words: eh3d_view::texts::L
     }
 }
 
-/// A box for each field of the command: a check box for a flag, a text box for an option with a
-/// value and for an argument that stands alone.
+/// The mark of the field of the actions: what the usage writes before the options.
+fn form_action(choices: &[String]) -> &'static str {
+    if choices.iter().any(|c| c.contains(' ')) {
+        "<action ...>"
+    } else {
+        "<action>"
+    }
+}
+
+/// A box for each field of the command: a list for the action, a check box for a flag, a text box
+/// for an option with a value and for an argument that stands alone.
 fn fields_form(ui: &mut egui::Ui, form: &mut Form, words: eh3d_view::texts::Lang) {
     ui.label(dim(FIELDS.get(words)));
     egui::ScrollArea::vertical()
@@ -370,6 +379,23 @@ fn fields_form(ui: &mut egui::Ui, form: &mut Form, words: eh3d_view::texts::Lang
                     for (field, value) in form.fields.iter().zip(form.values.iter_mut()) {
                         let star = if field.required { " *" } else { "" };
                         match &field.kind {
+                            FieldKind::Action(choices) => {
+                                ui.label(
+                                    egui::RichText::new(format!("{}{star}", form_action(choices)))
+                                        .monospace(),
+                                );
+                                egui::ComboBox::from_id_salt("all_tools_action")
+                                    .selected_text(value.as_str())
+                                    .width(380.0)
+                                    .show_ui(ui, |ui| {
+                                        if !field.required {
+                                            ui.selectable_value(value, String::new(), "-");
+                                        }
+                                        for choice in choices {
+                                            ui.selectable_value(value, choice.clone(), choice);
+                                        }
+                                    });
+                            }
                             FieldKind::Flag => {
                                 ui.label(
                                     egui::RichText::new(format!("{}{star}", field.name))

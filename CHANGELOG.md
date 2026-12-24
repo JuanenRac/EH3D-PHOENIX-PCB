@@ -5,6 +5,8 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 - The workflows build against the EH3D-CORE-LIBS whose file readers limit what a small hostile file can make them do.
+- **The forms of the window of all the tools ask for what the commands need:** the commands with several actions (`zones fill|check`, `ai`, `kit`, `ulp` and others) lost the action, so their `Run` could not work, and options whose value the usage writes as `NEW.lbr`, `OPERATIONS.json`, `svg|pdf`, `<folder>` or `xx` (the language) were offered as check boxes. The action is now a list and these options take their value.
+- **A command whose usage says less than it takes keeps the line of arguments** (`[options]`, more actions not written out), instead of a form that could not say the rest.
 - **Two pours of different nets could be joined in the files without a word:** a pour with every corner inside a cutout of another counted as clear of it, also when one of its sides left a cutout that is not convex and ran over the copper; the export (Gerber and IPC-2581) now stops with the overlap, and the other readers of this test see it too.
 - **A pour inside a cutout of another is no longer reported as a short by the rule check:** `PHOENIX-CHECK-010` did not look at cutouts; it now uses the same test as the files.
 - **Pours too close along the edge of a cutout are said:** two pours of different nets and one priority nearer than the clearance across the edge of a cutout get the same warning as along their outlines.
