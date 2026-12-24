@@ -166,7 +166,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_FAILED,
         [
             "Netlist output file could not be written",
-            "No se pudo escribir el fichero de salida de la lista de redes",
+            "No se pudo escribir el archivo de salida de la lista de redes",
             "Die Ausgabedatei der Netzliste konnte nicht geschrieben werden",
             "Le fichier de sortie de la liste de réseaux n'a pas pu être écrit",
             "Il file di uscita della lista di reti non ha potuto essere scritto",

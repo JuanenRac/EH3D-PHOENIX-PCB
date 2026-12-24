@@ -1,6 +1,6 @@
 # Del esquema a la netlist y a la simulación
 
-El fichero `examples/tutorials/divider.json` es un esquema con una fuente de 10 V y dos resistencias de 1 kΩ y 3 kΩ en serie. Se crea su netlist de simulación sin escribirla a mano, se simula y se comprueba el resultado con la fórmula del divisor: 10 V × 3 / (1 + 3) = 7,5 V.
+El archivo `examples/tutorials/divider.json` es un esquema con una fuente de 10 V y dos resistencias de 1 kΩ y 3 kΩ en serie. Se crea su netlist de simulación sin escribirla a mano, se simula y se comprueba el resultado con la fórmula del divisor: 10 V × 3 / (1 + 3) = 7,5 V.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar los tutoriales](README.md).
 
@@ -15,7 +15,7 @@ divider
 ~ V1 in 0 1e1
 ```
 
-2. Escríbala en un fichero nuevo. Un fichero que ya existe nunca se sobrescribe.
+2. Escríbala en un archivo nuevo. Un archivo que ya existe nunca se sobrescribe.
 
 ```console
 # test
@@ -32,7 +32,7 @@ name,value
 v(out),7.5e0
 ```
 
-4. Sin fichero: `--schematic` crea la netlist del esquema y se la pasa directamente al solucionador.
+4. Sin archivo: `--schematic` crea la netlist del esquema y se la pasa directamente al solucionador.
 
 ```console
 # test

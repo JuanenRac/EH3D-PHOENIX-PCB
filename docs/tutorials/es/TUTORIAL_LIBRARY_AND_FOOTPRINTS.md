@@ -1,6 +1,6 @@
 # Editar una biblioteca y generar huellas IPC
 
-Se comprueba una biblioteca EAGLE, se le añade una huella con un fichero de operaciones (todo o nada, y se guarda una copia del original) y se generan huellas por el método de IPC-7351B, con sus nombres canónicos. Las dimensiones de las huellas generadas son un prototipo y no se han comprobado con ninguna hoja de datos.
+Se comprueba una biblioteca EAGLE, se le añade una huella con un archivo de operaciones (todo o nada, y se guarda una copia del original) y se generan huellas por el método de IPC-7351B, con sus nombres canónicos. Las dimensiones de las huellas generadas son un prototipo y no se han comprobado con ninguna hoja de datos.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar los tutoriales](README.md).
 
@@ -14,7 +14,7 @@ $ phoenix libedit examples/tutorials/parts.lbr
 ~ dry run: nothing was written
 ```
 
-2. Aplique un fichero de operaciones que crea el paquete `HDR1X2` y le añade dos pads. La biblioteca nueva se escribe en un fichero nuevo, se lee de nuevo y se compara; junto a él se guarda una copia del original.
+2. Aplique un archivo de operaciones que crea el paquete `HDR1X2` y le añade dos pads. La biblioteca nueva se escribe en un archivo nuevo, se lee de nuevo y se compara; junto a él se guarda una copia del original.
 
 ```console
 # test
@@ -32,7 +32,7 @@ RESC1608X55N (density B,
 ~ dry run: nothing was written
 ```
 
-4. Escríbala en un fichero `.lbr` nuevo (un nombre `.kicad_mod` escribe en su lugar una huella de KiCad).
+4. Escríbala en un archivo `.lbr` nuevo (un nombre `.kicad_mod` escribe en su lugar una huella de KiCad).
 
 ```console
 # test

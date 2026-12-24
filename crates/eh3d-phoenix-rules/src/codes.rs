@@ -458,7 +458,7 @@ const TITLES: &[(&str, [&str; 8])] = &[
         RULEFILE_UNREADABLE,
         [
             "Rule file cannot be read",
-            "No se puede leer el fichero de reglas",
+            "No se puede leer el archivo de reglas",
             "Regeldatei nicht lesbar",
             "Fichier de règles illisible",
             "File delle regole illeggibile",
@@ -497,7 +497,7 @@ const TITLES: &[(&str, [&str; 8])] = &[
         RULEFILE_NO_RULES,
         [
             "Board file holds no design rules",
-            "El fichero de placa no contiene reglas de diseño",
+            "El archivo de placa no contiene reglas de diseño",
             "Die Platinendatei enthält keine Entwurfsregeln",
             "Le fichier de carte ne contient pas de règles de conception",
             "Il file della scheda non contiene regole di progetto",

@@ -365,7 +365,7 @@ pub struct Circuit {
 
 /// The models in use after the subcircuits are expanded. A model of a subcircuit is kept under
 /// the name of the instance in front of it, so two instances never share a name.
-type Resolved = BTreeMap<String, Model>;
+pub(crate) type Resolved = BTreeMap<String, Model>;
 
 #[allow(clippy::too_many_arguments)]
 fn flatten(
@@ -484,22 +484,32 @@ fn flatten(
     Ok(())
 }
 
+/// The elements of a netlist with the subcircuits expanded (ground is node `0`) and the models
+/// they use, by the name each element refers to.
+pub(crate) fn flatten_netlist(
+    netlist: &Netlist,
+    settings: &SimSettings,
+) -> Result<(Vec<Element>, Resolved), SimError> {
+    let mut flat: Vec<Element> = Vec::new();
+    let mut resolved: Resolved = BTreeMap::new();
+    flatten(
+        netlist,
+        settings,
+        &netlist.elements,
+        "",
+        &BTreeMap::new(),
+        None,
+        0,
+        &mut flat,
+        &mut resolved,
+    )?;
+    Ok((flat, resolved))
+}
+
 impl Circuit {
     /// Expands the subcircuits, numbers the nodes and sorts the elements by kind.
     pub fn compile(netlist: &Netlist, settings: &SimSettings) -> Result<Circuit, SimError> {
-        let mut flat: Vec<Element> = Vec::new();
-        let mut resolved: Resolved = BTreeMap::new();
-        flatten(
-            netlist,
-            settings,
-            &netlist.elements,
-            "",
-            &BTreeMap::new(),
-            None,
-            0,
-            &mut flat,
-            &mut resolved,
-        )?;
+        let (flat, resolved) = flatten_netlist(netlist, settings)?;
 
         let mut names: BTreeSet<String> = BTreeSet::new();
         for element in &flat {

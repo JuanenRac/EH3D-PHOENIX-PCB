@@ -1,4 +1,4 @@
-# Guardar varias disposiciones de panel en un solo fichero de ajustes con plantillas
+# Guardar varias disposiciones de panel en un solo archivo de ajustes con plantillas
 
 `examples/guides/panel_templates.cfg` contiene una disposición base (dos placas una junto a otra, unidas por un corte en V, sin marco) y dos plantillas con nombre. Cada plantilla cambia solo las líneas que nombra, y se elige una con `--template`. La placa es la del tutorial del panel, de 30 mm por 20 mm; todos los comandos son simulacros.
 
@@ -28,13 +28,13 @@ $ phoenix panel --config examples/guides/panel_templates.cfg --template grid exa
 $ phoenix panel --config examples/guides/panel_templates.cfg --template four --columns 3 examples/tutorials/kicad/demo.kicad_pcb
 ```
 
-5. Un nombre que el fichero no tiene se rechaza con el código `PHOENIX-PANEL-001` y código de salida 2.
+5. Un nombre que el archivo no tiene se rechaza con el código `PHOENIX-PANEL-001` y código de salida 2.
 
 ```console
 $ phoenix panel --config examples/guides/panel_templates.cfg --template ring examples/tutorials/kicad/demo.kicad_pcb
 ```
 
-6. Escriba los ficheros de la disposición elegida en una carpeta nueva, como en el tutorial del panel.
+6. Escriba los archivos de la disposición elegida en una carpeta nueva, como en el tutorial del panel.
 
 ```console
 $ phoenix panel --config examples/guides/panel_templates.cfg --template four --out build/panel_four examples/tutorials/kicad/demo.kicad_pcb

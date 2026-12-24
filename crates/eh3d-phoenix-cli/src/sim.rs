@@ -27,9 +27,11 @@ use eh3d_phoenix_rf::filter::{design, prototype, Approximation, Band, Position};
 use eh3d_phoenix_rf::RfSettings;
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_sim::codes::{SimError, INPUT_UNREADABLE, OPTION_INVALID, SETTINGS_INVALID};
+use eh3d_phoenix_sim::compare::compare;
 use eh3d_phoenix_sim::filter::check_frequencies;
 use eh3d_phoenix_sim::measure::figures;
 use eh3d_phoenix_sim::montecarlo::parse_default_tolerances;
+use eh3d_phoenix_sim::ngspice::Analysis as EngineAnalysis;
 use eh3d_phoenix_sim::output::{
     ac_csv, ac_json, dc_csv, dc_json, op_csv, op_json, select, tran_csv, tran_json, write_outputs,
 };
@@ -56,10 +58,14 @@ phoenix sim [options] <input> [<analysis>] [--step TEXT]... [--measure TEXT]... 
             [--tol R=1%,C=5%]] [--sens TARGET[,TARGET]]
 phoenix sim [options] <input> --ac KIND N F1 F2 --noise SIGNAL | --poles SIGNAL [--pole-order N] |
             --figures SIGNAL
+phoenix sim --config FILE [--lang xx] [--json] [--out BASE] <input> [<analysis>] --compare-ngspice
 
   sim         simulate a circuit with the solver of this program (modified nodal analysis; a
-              prototype, never compared with SPICE). <input> is a SPICE-style netlist, or the
-              schematic of a project (a .json file), which is translated first and reported on
+              prototype). <input> is a SPICE-style netlist, or the schematic of a project (a .json
+              file), which is translated first and reported on
+  --compare-ngspice       run the analysis in ngspice too and compare every voltage and current;
+                          ngspice must be installed and the settings must allow it
+                          (ngspice_allowed = true); the report says whether it ran
   --op                    the DC operating point (Newton-Raphson for the non-linear devices; the
                           iterations, the strategy and the residual are reported in the JSON)
   --dc SRC START STOP STEP
@@ -158,6 +164,7 @@ struct Options {
     poles: Option<String>,
     pole_order: Option<usize>,
     figures: Option<String>,
+    compare: bool,
 }
 
 fn bad(why: impl Into<String>) -> SimError {
@@ -198,6 +205,7 @@ fn parse_options(args: &[&str]) -> Result<Options, SimError> {
         poles: None,
         pole_order: None,
         figures: None,
+        compare: false,
     };
     let mut iter = args.iter();
     let take = |what: &str, iter: &mut std::slice::Iter<'_, &str>| -> Result<String, SimError> {
@@ -209,6 +217,7 @@ fn parse_options(args: &[&str]) -> Result<Options, SimError> {
         match *arg {
             "--json" => options.json = true,
             "--uic" => options.uic = true,
+            "--compare-ngspice" => options.compare = true,
             "--adaptive" => options.adaptive = true,
             "--op" => options.analysis = Some(Analysis::Op),
             "--netlist" => options.analysis = Some(Analysis::Netlist),
@@ -668,6 +677,54 @@ fn check_filter(
     }
 }
 
+/// `--compare-ngspice`: the analysis run by both solvers. The text says whether it ran; 0 only
+/// when it ran and agrees.
+fn compare_command(
+    options: &Options,
+    analysis: &Analysis,
+    netlist: &Netlist,
+    settings: &SimSettings,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<i32, SimError> {
+    let analysis = match analysis {
+        Analysis::Op => EngineAnalysis::Op,
+        Analysis::Dc(source, start, stop, step) => EngineAnalysis::Dc(DcRequest {
+            source: source.clone(),
+            start: *start,
+            stop: *stop,
+            step: *step,
+        }),
+        Analysis::Ac(kind, points, start, stop) => EngineAnalysis::Ac(AcRequest {
+            kind: *kind,
+            points: *points,
+            start_hz: *start,
+            stop_hz: *stop,
+        }),
+        Analysis::Tran(step, stop, uic) => EngineAnalysis::Tran(TranRequest {
+            tstep: *step,
+            tstop: *stop,
+            method: options.method,
+            adaptive: options.adaptive,
+            uic: options.uic || *uic,
+        }),
+        Analysis::Netlist | Analysis::CheckFilter(_) => {
+            return Err(bad("--compare-ngspice needs --op, --dc, --ac or --tran"))
+        }
+    };
+    let found = compare(netlist, settings, &analysis)?;
+    if options.json || options.out.is_some() {
+        emit(options, settings, found.to_csv(), found.to_json(), out)?;
+    }
+    if !options.json {
+        let _ = out.write_all(found.to_text(options.lang).as_bytes());
+    }
+    if let Err(e) = found.verify() {
+        let _ = writeln!(err, "error: {}", e.message(options.lang));
+    }
+    Ok(if found.agrees() { 0 } else { 1 })
+}
+
 fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, SimError> {
     let options = parse_options(args)?;
     let settings = match &options.config {
@@ -744,6 +801,16 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
         .iter()
         .filter(|o| o.is_some())
         .count();
+    let extra = advanced > 0
+        || !options.steps.is_empty()
+        || !options.measures.is_empty()
+        || options.mc
+        || !options.sens.is_empty();
+    if options.compare && extra {
+        return Err(bad(
+            "--compare-ngspice compares one analysis: --op, --dc, --ac or --tran alone",
+        ));
+    }
     if advanced > 1 {
         return Err(bad(
             "--noise, --poles and --figures cannot be given together",
@@ -759,7 +826,7 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
         || !options.measures.is_empty()
         || options.mc
         || !options.sens.is_empty()
-        || (options.analysis.is_none() && !netlist.measures.is_empty());
+        || (!options.compare && options.analysis.is_none() && !netlist.measures.is_empty());
     if study_asked {
         return study_command(&options, &netlist, &settings, file_input, out);
     }
@@ -790,6 +857,9 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
     if let Analysis::Netlist = analysis {
         let _ = out.write_all(to_spice(&netlist).as_bytes());
         return Ok(0);
+    }
+    if options.compare {
+        return compare_command(&options, analysis, &netlist, &settings, out, err);
     }
     let circuit = Circuit::compile(&netlist, &settings)?;
     let labels = circuit.labels();

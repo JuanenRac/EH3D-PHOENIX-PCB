@@ -1,6 +1,6 @@
 # Rutar una placa con el autorruteador integrado, con un par y con las vías que ya hay en la placa
 
-`phoenix autoroute native` rutea las conexiones abiertas de una placa con una búsqueda propia y no necesita ningún programa externo. `examples/guides/open.brd` tiene una red cuyas dos almohadillas no están unidas; `examples/guides/open_pair.brd` tiene las dos redes `D_P` y `D_N` de un par, también sin unir. El plan solo añade pistas y vías, y las reglas se comprueban antes y después. Se da el fichero de reglas porque las placas EAGLE de los ejemplos no tienen reglas de diseño propias.
+`phoenix autoroute native` rutea las conexiones abiertas de una placa con una búsqueda propia y no necesita ningún programa externo. `examples/guides/open.brd` tiene una red cuyas dos almohadillas no están unidas; `examples/guides/open_pair.brd` tiene las dos redes `D_P` y `D_N` de un par, también sin unir. El plan solo añade pistas y vías, y las reglas se comprueban antes y después. Se da el archivo de reglas porque las placas EAGLE de los ejemplos no tienen reglas de diseño propias.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las guías](README.md).
 
@@ -10,7 +10,7 @@ Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las 
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json examples/guides/open.brd
 ```
 
-2. Escriba la placa con las rutas en un fichero nuevo. El fichero es el JSON del modelo de diseño, sea cual sea su nombre, y nunca se reemplaza uno que exista.
+2. Escriba la placa con las rutas en un archivo nuevo. El archivo es el JSON del modelo de diseño, sea cual sea su nombre, y nunca se reemplaza uno que exista.
 
 ```console
 $ phoenix autoroute native --rules examples/tutorials/rules_relaxed.json --out build/open_routed.json examples/guides/open.brd

@@ -69,6 +69,10 @@ pub const MEASURE_FAILED: &str = "PHOENIX-SIM-027";
 pub const MC_INVALID: &str = "PHOENIX-SIM-028";
 /// The poles and zeros cannot be found reliably.
 pub const FIT_FAILED: &str = "PHOENIX-SIM-029";
+/// The results differ from the ones of the external engine.
+pub const COMPARE_DIFFERENCE: &str = "PHOENIX-SIM-030";
+/// The external engine could not be used.
+pub const ENGINE_FAILED: &str = "PHOENIX-SIM-031";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -363,7 +367,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INCLUDE_REFUSED,
         [
             "Include file is not allowed",
-            "El fichero incluido no está permitido",
+            "El archivo incluido no está permitido",
             "Die eingebundene Datei ist nicht erlaubt",
             "Le fichier inclus n'est pas autorisé",
             "Il file incluso non è consentito",
@@ -448,6 +452,32 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "極と零点を確実には求められません",
             "无法可靠地求出极点和零点",
             "Não é possível encontrar os polos e os zeros de forma fiável",
+        ],
+    ),
+    (
+        COMPARE_DIFFERENCE,
+        [
+            "Results differ from the external engine",
+            "Los resultados difieren de los del motor externo",
+            "Die Ergebnisse weichen von der externen Engine ab",
+            "Les résultats diffèrent de ceux du moteur externe",
+            "I risultati differiscono da quelli del motore esterno",
+            "結果が外部エンジンと異なります",
+            "结果与外部引擎不一致",
+            "Os resultados diferem dos do motor externo",
+        ],
+    ),
+    (
+        ENGINE_FAILED,
+        [
+            "The external engine could not be used",
+            "No se pudo usar el motor externo",
+            "Die externe Engine konnte nicht verwendet werden",
+            "Le moteur externe n'a pas pu être utilisé",
+            "Non è stato possibile usare il motore esterno",
+            "外部エンジンを使用できませんでした",
+            "无法使用外部引擎",
+            "Não foi possível usar o motor externo",
         ],
     ),
 ];

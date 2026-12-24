@@ -312,10 +312,11 @@ phoenix sim <netlist or schematic.json> --op | --dc SRC START STOP STEP | --ac K
 phoenix sim --schematic <schematic> --op | --dc SRC START STOP STEP | --ac KIND N F1 F2 | --tran STEP STOP
               [--models FILE] [--no-erc] [options]
 phoenix sim --check-filter FAMILY ORDER BAND F1 [F2] [options]
+phoenix sim --config FILE <netlist> [<analysis>] --compare-ngspice
 
   sim           simulate a circuit with the solver of this program (modified nodal analysis, a
-                prototype never compared with SPICE): the DC operating point, a DC sweep, an AC
-                sweep with group delay or a transient analysis of a SPICE-style netlist (diodes,
+                prototype that can be compared with an installed ngspice): the DC operating
+                point, a DC sweep, an AC sweep with group delay or a transient analysis of a SPICE-style netlist (diodes,
                 LEDs, Zener diodes, bipolar and MOS transistors, switches, op-amps; a file of
                 models with --model; the .op, .dc, .ac or .tran line of the netlist when no
                 analysis is named) or of a schematic, as CSV or JSON; run `phoenix sim` alone

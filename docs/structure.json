@@ -5,7 +5,7 @@
   "exempt": [],
   "tagline": {
     "en": "Two levels: the folders, and the files that carry the logic.",
-    "es": "Dos niveles: las carpetas y los ficheros que llevan la lógica.",
+    "es": "Dos niveles: las carpetas y los archivos que llevan la lógica.",
     "de": "Zwei Ebenen: die Ordner und die Dateien, die die Logik tragen.",
     "fr": "Deux niveaux : les dossiers et les fichiers qui portent la logique.",
     "it": "Due livelli: le cartelle e i file che portano la logica.",
@@ -813,7 +813,7 @@
           "name": "GERBER_IMPORT.md",
           "desc": {
             "en": "import of Gerber and Excellon files for review, and the round trip",
-            "es": "importación de ficheros Gerber y Excellon para revisión, e ida y vuelta",
+            "es": "importación de archivos Gerber y Excellon para revisión, e ida y vuelta",
             "de": "Import von Gerber- und Excellon-Dateien zur Prüfung, und der Hin-und-zurück-Test",
             "fr": "import de fichiers Gerber et Excellon pour revue, et l'aller-retour",
             "it": "importazione di file Gerber ed Excellon per revisione, e l'andata e ritorno",
@@ -1111,7 +1111,7 @@
           "name": "config/",
           "desc": {
             "en": "the settings file (every tuned value)",
-            "es": "el fichero de ajustes (todo valor afinado)",
+            "es": "el archivo de ajustes (todo valor afinado)",
             "de": "die Einstellungsdatei (jeder abgestimmte Wert)",
             "fr": "le fichier de réglages (chaque valeur ajustée)",
             "it": "il file delle impostazioni (ogni valore regolato)",
@@ -1124,7 +1124,7 @@
           "name": "examples/",
           "desc": {
             "en": "example scripts, their output and the files of tutorials and guides",
-            "es": "scripts de ejemplo, su salida y los ficheros de tutoriales y guías",
+            "es": "scripts de ejemplo, su salida y los archivos de tutoriales y guías",
             "de": "Beispielskripte, ihre Ausgabe, Dateien der Anleitungen und Guides",
             "fr": "scripts d'exemple, leur sortie, fichiers des tutoriels et guides",
             "it": "script di esempio, il loro output e i file di tutorial e guide",

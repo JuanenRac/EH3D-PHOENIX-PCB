@@ -49,6 +49,54 @@ fn the_operating_point_is_printed_as_csv_and_as_json() {
 }
 
 #[test]
+fn the_comparison_with_ngspice_says_whether_it_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "divider.cir", DIVIDER);
+    // not allowed by the settings in force
+    let (code, out, err) = command(&["sim", &file, "--op", "--compare-ngspice"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(out.starts_with("NOT compared with ngspice"), "{out}");
+    let (code, out, _) = command(&[
+        "sim",
+        &file,
+        "--op",
+        "--compare-ngspice",
+        "--lang",
+        "es",
+        "--json",
+    ]);
+    assert_eq!(code, 1);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(json["ran"], false);
+    assert_eq!(json["reason"], "not-allowed");
+    // a program that was named and is not there is an error, not a silent skip
+    let settings = write(
+        dir.path(),
+        "sim.cfg",
+        "ngspice_allowed = true\nngspice_path = no-such-program-here\n",
+    );
+    let (code, _, err) = command(&[
+        "sim",
+        &file,
+        "--op",
+        "--config",
+        &settings,
+        "--compare-ngspice",
+    ]);
+    assert_eq!(code, 1);
+    assert!(err.contains("PHOENIX-SIM-031"), "{err}");
+    let (code, _, err) = command(&[
+        "sim",
+        &file,
+        "--op",
+        "--compare-ngspice",
+        "--measure",
+        "dc x at v(out) 0",
+    ]);
+    assert_eq!(code, 2, "{err}");
+}
+
+#[test]
 fn an_ac_sweep_gives_the_table_of_the_filter() {
     let dir = tempfile::tempdir().unwrap();
     let file = write(dir.path(), "rc.cir", RC_AC);

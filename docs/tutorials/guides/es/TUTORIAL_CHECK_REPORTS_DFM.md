@@ -1,10 +1,10 @@
 # Escribir los hallazgos de una revisión como tabla y como página, y revisar una placa con el perfil de un fabricante
 
-Se ejecutan las reglas de diseño, se guardan los hallazgos como tabla CSV y como página HTML agrupada por categorías, y después se revisa una placa EAGLE pequeña con un perfil de capacidades de un fabricante. El perfil del ejemplo es inventado: muestra la forma del fichero y no es la capacidad de ningún fabricante.
+Se ejecutan las reglas de diseño, se guardan los hallazgos como tabla CSV y como página HTML agrupada por categorías, y después se revisa una placa EAGLE pequeña con un perfil de capacidades de un fabricante. El perfil del ejemplo es inventado: muestra la forma del archivo y no es la capacidad de ningún fabricante.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar las guías](README.md).
 
-1. Ejecute las reglas de un fichero de reglas y escriba los dos informes. Cada opción escribe un fichero nuevo: nunca se reemplaza uno que exista, y no se escribe nada si se rechaza alguna de las salidas (código de salida 1). La pista de la placa es más fina de lo que pide el fichero: hay un hallazgo confirmado y el código de salida es 1.
+1. Ejecute las reglas de un archivo de reglas y escriba los dos informes. Cada opción escribe un archivo nuevo: nunca se reemplaza uno que exista, y no se escribe nada si se rechaza alguna de las salidas (código de salida 1). La pista de la placa es más fina de lo que pide el archivo: hay un hallazgo confirmado y el código de salida es 1.
 
 ```console
 # test
@@ -41,8 +41,8 @@ $ phoenix check --dfm config/dfm/example.cfg --html build/dfm_example.html examp
 ## Cómo leer el resultado
 
 * El CSV tiene la cabecera `list,category,severity,code,title,location,x_nm,y_nm,measured_nm,limit_nm,detail` y una fila por hallazgo, los demostrados primero (`list` es `confirmed` o `inconclusive`). Una celda de texto que una hoja de cálculo ejecutaría como fórmula lleva una comilla delante.
-* La página HTML no lleva script ni fichero externo y escapa todo texto que viene de la placa, así que se puede abrir sin riesgo en un navegador. Empieza con el recuento de hallazgos demostrados e inconcluyentes de cada categoría y sigue con una tabla por cada categoría que tiene hallazgos; los del perfil están en la categoría `capability`.
-* El perfil es un fichero de texto de líneas `clave = valor` en nanómetros; una línea que falta o vale 0 está desactivada. Copie `config/dfm/example.cfg`, ponga las cifras que lea en la documentación de su fabricante, anote en `source` dónde las leyó y solo entonces ponga `verified = true`. Nada comprueba el fichero contra un fabricante.
+* La página HTML no lleva script ni archivo externo y escapa todo texto que viene de la placa, así que se puede abrir sin riesgo en un navegador. Empieza con el recuento de hallazgos demostrados e inconcluyentes de cada categoría y sigue con una tabla por cada categoría que tiene hallazgos; los del perfil están en la categoría `capability`.
+* El perfil es un archivo de texto de líneas `clave = valor` en nanómetros; una línea que falta o vale 0 está desactivada. Copie `config/dfm/example.cfg`, ponga las cifras que lea en la documentación de su fabricante, anote en `source` dónde las leyó y solo entonces ponga `verified = true`. Nada comprueba el archivo contra un fabricante.
 
 ## Véase también
 

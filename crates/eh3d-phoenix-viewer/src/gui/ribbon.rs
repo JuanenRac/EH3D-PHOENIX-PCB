@@ -305,7 +305,7 @@ pub(super) const NOT_YET: [(Icon, Words); 5] = [
         Icon::Export,
         Words([
             "Write the panel files from the window",
-            "Escribir los ficheros del panel desde la ventana",
+            "Escribir los archivos del panel desde la ventana",
             "Nutzendateien aus dem Fenster schreiben",
             "Écrire les fichiers du flan depuis la fenêtre",
             "Scrivere i file del pannello dalla finestra",

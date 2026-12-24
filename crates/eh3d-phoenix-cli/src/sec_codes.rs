@@ -37,7 +37,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         SIDE_FILE_EXISTS,
         [
             "The side file of the write is already there",
-            "Ya existe el fichero auxiliar de la escritura",
+            "Ya existe el archivo auxiliar de la escritura",
             "Die Hilfsdatei des Schreibvorgangs ist bereits vorhanden",
             "Le fichier auxiliaire de l'écriture existe déjà",
             "Il file ausiliario della scrittura esiste già",
@@ -50,7 +50,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         SETTINGS_TOO_LARGE,
         [
             "Settings file is larger than its limit",
-            "El fichero de ajustes supera su límite",
+            "El archivo de ajustes supera su límite",
             "Die Einstellungsdatei ist größer als ihr Grenzwert",
             "Le fichier de réglages dépasse sa limite",
             "Il file delle impostazioni supera il suo limite",

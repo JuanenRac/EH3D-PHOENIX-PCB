@@ -87,7 +87,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_TOO_LARGE,
         [
             "Input file is larger than the limit",
-            "El fichero de entrada supera el límite",
+            "El archivo de entrada supera el límite",
             "Die Eingabedatei ist größer als das Limit",
             "Le fichier d'entrée dépasse la limite",
             "Il file di ingresso supera il limite",
@@ -256,7 +256,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "File could not be read",
-            "No se pudo leer el fichero",
+            "No se pudo leer el archivo",
             "Die Datei konnte nicht gelesen werden",
             "Le fichier n'a pas pu être lu",
             "Il file non può essere letto",
@@ -269,7 +269,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         ROUND_TRIP_DIFFERENCE,
         [
             "Imported files differ from the board",
-            "Los ficheros importados difieren de la placa",
+            "Los archivos importados difieren de la placa",
             "Die importierten Dateien weichen von der Platine ab",
             "Les fichiers importés diffèrent de la carte",
             "I file importati differiscono dalla scheda",
@@ -282,7 +282,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         NO_END,
         [
             "File ends without an end command",
-            "El fichero termina sin comando de fin",
+            "El archivo termina sin comando de fin",
             "Die Datei endet ohne Endbefehl",
             "Le fichier se termine sans commande de fin",
             "Il file termina senza comando di fine",
@@ -321,7 +321,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         ODB_UNSUPPORTED,
         [
             "ODB++ file is not valid or not supported",
-            "El fichero ODB++ no es válido o no se admite",
+            "El archivo ODB++ no es válido o no se admite",
             "Die ODB++-Datei ist ungültig oder wird nicht unterstützt",
             "Le fichier ODB++ n'est pas valide ou n'est pas pris en charge",
             "Il file ODB++ non è valido o non è supportato",

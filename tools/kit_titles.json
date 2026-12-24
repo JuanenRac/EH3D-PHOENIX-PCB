@@ -55,5 +55,5 @@
   "rules-default": ["Design rules: general", "Reglas de diseño: generales", "Entwurfsregeln: allgemein", "Règles de conception : générales", "Regole di progetto: generali", "設計ルール：汎用", "设计规则：通用", "Regras de projeto: gerais"],
   "rules-power-classes": ["Design rules with a supply class", "Reglas de diseño con clase de alimentación", "Entwurfsregeln mit Versorgungsklasse", "Règles de conception avec classe d'alimentation", "Regole di progetto con classe di alimentazione", "電源クラス付き設計ルール", "带电源类别的设计规则", "Regras de projeto com classe de alimentação"],
   "cam-gerber-basic": ["Output: Gerber and drill", "Salida: Gerber y taladros", "Ausgabe: Gerber und Bohren", "Sortie : Gerber et perçage", "Uscita: Gerber e foratura", "出力：Gerber とドリル", "输出：Gerber 和钻孔", "Saída: Gerber e furação"],
-  "cam-assembly-files": ["Output: files for assembly", "Salida: ficheros para montaje", "Ausgabe: Dateien für die Bestückung", "Sortie : fichiers d'assemblage", "Uscita: file per il montaggio", "出力：実装用ファイル", "输出：装配文件", "Saída: ficheiros para montagem"]
+  "cam-assembly-files": ["Output: files for assembly", "Salida: archivos para montaje", "Ausgabe: Dateien für die Bestückung", "Sortie : fichiers d'assemblage", "Uscita: file per il montaggio", "出力：実装用ファイル", "输出：装配文件", "Saída: ficheiros para montagem"]
 }

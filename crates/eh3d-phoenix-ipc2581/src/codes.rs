@@ -263,7 +263,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         READ_ZIP_NO_IPC2581,
         [
             "The ZIP archive holds no IPC-2581 file",
-            "El archivo ZIP no contiene ningún fichero IPC-2581",
+            "El archivo ZIP no contiene ningún archivo IPC-2581",
             "Das ZIP-Archiv enthält keine IPC-2581-Datei",
             "L'archive ZIP ne contient aucun fichier IPC-2581",
             "L'archivio ZIP non contiene alcun file IPC-2581",

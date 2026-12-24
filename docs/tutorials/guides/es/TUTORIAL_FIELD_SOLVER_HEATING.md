@@ -44,7 +44,7 @@ $ phoenix thermal --currents examples/guides/currents_high.cfg --stackup example
 
 * El solucionador toma la línea como cuasi-TEM en una malla rectangular dentro de una caja cuyas paredes están a potencial cero, lo que deja la impedancia algo más baja que en una región abierta. Los conductores son rectángulos y se omiten la máscara de soldadura y la pérdida del cobre. Una diferencia con la fórmula cerrada superior a `compare_warn_percent` es el aviso `PHOENIX-FIELD-009`.
 * La estimación de calentamiento hace pasar toda la corriente de la red por cada pista y cada vía, así que una red que reparte su corriente se juzga del lado seguro. IPC-2152 no se aplica y todo informe lo dice (`PHOENIX-HEAT-012`). Una capa que el apilado no nombra toma los valores por defecto de los ajustes (`PHOENIX-HEAT-008`).
-* Los dos comandos son simulacros y solo escriben un informe JSON en un fichero nuevo indicado con `--out`. Las constantes y los límites viven en `config/field2d.cfg` y `config/heating.cfg`, no en el código. El código de salida es 0 si todo va bien, 1 si una línea no se pudo resolver o una pista supera el límite, y 2 si los argumentos o la entrada no son utilizables.
+* Los dos comandos son simulacros y solo escriben un informe JSON en un archivo nuevo indicado con `--out`. Las constantes y los límites viven en `config/field2d.cfg` y `config/heating.cfg`, no en el código. El código de salida es 0 si todo va bien, 1 si una línea no se pudo resolver o una pista supera el límite, y 2 si los argumentos o la entrada no son utilizables.
 
 ## Véase también
 

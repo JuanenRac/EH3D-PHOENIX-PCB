@@ -92,7 +92,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         INPUT_UNREADABLE,
         [
             "Input file cannot be read",
-            "No se puede leer el fichero de entrada",
+            "No se puede leer el archivo de entrada",
             "Die Eingabedatei kann nicht gelesen werden",
             "Le fichier d'entrée ne peut pas être lu",
             "Il file di ingresso non può essere letto",

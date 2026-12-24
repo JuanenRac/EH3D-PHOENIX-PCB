@@ -50,18 +50,21 @@
 //!   the poles and zeros of a circuit from a rational fit of its AC response, and the tables of
 //!   all of them (`phoenix-sim-measure/1` and others);
 //! * [`settings`] and [`codes`]: every limit and tolerance, read from `config/sim.cfg`, and the
-//!   codes `PHOENIX-SIM-001` to `PHOENIX-SIM-029` with their titles in the eight languages.
+//!   codes `PHOENIX-SIM-001` to `PHOENIX-SIM-031` with their titles in the eight languages;
+//! * [`ngspice`] and [`compare`]: the comparison with ngspice, when a person has installed it: it
+//!   is run as a program of its own, never linked.
 //!
 //! **State: prototype.** The results are an own numerical approximation: the tests use values of
-//! the textbooks and properties, but nothing has been compared with SPICE or with a measurement.
-//! The device models are simple (no high-injection effects, no temperature dependence, no
-//! flicker noise) and the op-amp is a macromodel.
+//! the textbooks, properties and a set of reference circuits compared with ngspice, but nothing
+//! has been compared with a measurement. The device models are simple (no high-injection
+//! effects, no temperature dependence, no flicker noise) and the op-amp is a macromodel.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod ac;
 pub mod circuit;
 pub mod codes;
+pub mod compare;
 pub mod dc;
 pub mod export;
 pub mod expr;
@@ -73,6 +76,7 @@ pub mod modeltable;
 pub mod montecarlo;
 pub mod netcodes;
 pub mod netlist;
+pub mod ngspice;
 pub mod noise;
 pub mod output;
 pub mod parse;

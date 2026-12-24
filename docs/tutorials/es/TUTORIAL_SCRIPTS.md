@@ -1,6 +1,6 @@
 # Usar scripts: una matriz de LED y un panel
 
-Los scripts del lenguaje `phoenix-script/2` tienen variables, bucles con límite, consultas sobre una placa y ediciones que forman un único paso reversible, en un entorno aislado: sin red, sin programas, sin ficheros fuera de la carpeta de datos de los ajustes. Una ejecución es un simulacro salvo que `--out` nombre un fichero nuevo. Los ejemplos están en `examples/scripts/`.
+Los scripts del lenguaje `phoenix-script/2` tienen variables, bucles con límite, consultas sobre una placa y ediciones que forman un único paso reversible, en un entorno aislado: sin red, sin programas, sin archivos fuera de la carpeta de datos de los ajustes. Una ejecución es un simulacro salvo que `--out` nombre un archivo nuevo. Los ejemplos están en `examples/scripts/`.
 
 Ejecute los comandos desde la raíz del repositorio; véase [cómo ejecutar los tutoriales](README.md).
 
@@ -41,7 +41,7 @@ $ phoenix script run examples/scripts/panelize_matrix.phs --board examples/tutor
 ~ components: 2 -> 8
 ```
 
-5. Con `--out` el resultado se escribe una vez en un fichero nuevo. Un fichero que existe nunca se reemplaza.
+5. Con `--out` el resultado se escribe una vez en un archivo nuevo. Un archivo que existe nunca se reemplaza.
 
 ```console
 # test

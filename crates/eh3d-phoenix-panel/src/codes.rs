@@ -168,7 +168,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         OUTPUT_NOT_ALLOWED,
         [
             "Output file is not allowed",
-            "El fichero de salida no está permitido",
+            "El archivo de salida no está permitido",
             "Die Ausgabedatei ist nicht erlaubt",
             "Le fichier de sortie n'est pas autorisé",
             "Il file di uscita non è consentito",
@@ -311,7 +311,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         ROUNDTRIP_MISMATCH,
         [
             "Panel files differ from the plan when read back",
-            "Los ficheros del panel difieren del plan al releerlos",
+            "Los archivos del panel difieren del plan al releerlos",
             "Die Dateien des Nutzens weichen beim Zurücklesen vom Plan ab",
             "Les fichiers du panneau diffèrent du plan à la relecture",
             "I file del pannello differiscono dal piano alla rilettura",

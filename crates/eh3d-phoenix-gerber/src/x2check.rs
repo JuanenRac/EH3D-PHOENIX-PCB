@@ -66,7 +66,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         REQUIRED_MISSING,
         [
             "Required file attribute missing",
-            "Falta un atributo de fichero obligatorio",
+            "Falta un atributo de archivo obligatorio",
             "Ein erforderliches Dateiattribut fehlt",
             "Attribut de fichier obligatoire absent",
             "Attributo di file obbligatorio mancante",
@@ -79,7 +79,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         RECOMMENDED_MISSING,
         [
             "Recommended file attribute missing",
-            "Falta un atributo de fichero recomendado",
+            "Falta un atributo de archivo recomendado",
             "Ein empfohlenes Dateiattribut fehlt",
             "Attribut de fichier recommandé absent",
             "Attributo di file raccomandato mancante",

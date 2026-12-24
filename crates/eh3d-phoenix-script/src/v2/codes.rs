@@ -273,7 +273,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         DATA_PATH,
         [
             "Data file path is not allowed",
-            "La ruta del fichero de datos no está permitida",
+            "La ruta del archivo de datos no está permitida",
             "Der Pfad der Datendatei ist nicht erlaubt",
             "Le chemin du fichier de données n'est pas autorisé",
             "Il percorso del file di dati non è consentito",
@@ -286,7 +286,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         DATA_LIMIT,
         [
             "Data file cannot be used or a file limit was reached",
-            "No se puede usar el fichero de datos o se alcanzó un límite de ficheros",
+            "No se puede usar el archivo de datos o se alcanzó un límite de archivos",
             "Die Datendatei kann nicht verwendet werden oder eine Dateigrenze wurde erreicht",
             "Le fichier de données est inutilisable ou une limite de fichiers est atteinte",
             "Il file di dati non è utilizzabile o è stato raggiunto un limite di file",

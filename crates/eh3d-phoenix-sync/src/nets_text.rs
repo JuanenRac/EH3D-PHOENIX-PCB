@@ -1553,7 +1553,7 @@ mod tests {
         let e = NetsError::new(codes::OUTPUT_FAILED, "");
         assert_eq!(
             e.message(1),
-            "PHOENIX-NETS-009: No se pudo escribir el fichero de salida de la lista de redes"
+            "PHOENIX-NETS-009: No se pudo escribir el archivo de salida de la lista de redes"
         );
         assert_eq!(shown(&"x".repeat(50)).chars().count(), SHOWN + 3);
     }

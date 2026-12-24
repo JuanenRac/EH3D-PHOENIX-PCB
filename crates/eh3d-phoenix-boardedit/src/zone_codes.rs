@@ -171,7 +171,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
         ZONE_DATA_INVALID,
         [
             "File of zone data is not valid",
-            "El fichero de datos de zonas no es válido",
+            "El archivo de datos de zonas no es válido",
             "Die Zonendatendatei ist ungültig",
             "Le fichier de données de zones n'est pas valide",
             "Il file dei dati delle zone non è valido",

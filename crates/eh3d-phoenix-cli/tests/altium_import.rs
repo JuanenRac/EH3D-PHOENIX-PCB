@@ -114,7 +114,7 @@ fn what_is_not_read_comes_in_each_of_the_eight_languages() {
         }
     }
     let (_, es, _) = call(&["altium-import", "--lang", "es", &file]);
-    assert!(es.contains("Lo que el lector de ficheros de Altium no lee:"));
+    assert!(es.contains("Lo que el lector de archivos de Altium no lee:"));
     let (_, pt, _) = call(&["altium-import", "--lang", "pt-PT", &file]);
     assert!(pt.contains("O que o leitor de ficheiros do Altium não lê:"));
 }

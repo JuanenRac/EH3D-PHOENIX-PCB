@@ -124,7 +124,7 @@ const LABELS: [[&str; 8]; 9] = [
     ],
     [
         "Files",
-        "Ficheros",
+        "Archivos",
         "Dateien",
         "Fichiers",
         "File",
@@ -139,7 +139,7 @@ const LABELS: [[&str; 8]; 9] = [
 /// What a copy says at the end, with the number of files.
 const COPIED: [&str; 8] = [
     "files copied",
-    "ficheros copiados",
+    "archivos copiados",
     "Dateien kopiert",
     "fichiers copiés",
     "file copiati",
