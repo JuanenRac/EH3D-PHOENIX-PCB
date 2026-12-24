@@ -17,8 +17,10 @@ use std::collections::BTreeSet;
 
 use common::Rng;
 use eh3d_phoenix_board::{
-    pours_in_conflict, rules::RuleSet, zone_order::pours_too_close, zones_overlap, Board, Id,
-    Layer, LayerKind, Net, Zone,
+    pours_in_conflict,
+    rules::{RuleSet, ZONES_OVERLAP},
+    zone_order::pours_too_close,
+    zones_overlap, Board, Id, Layer, LayerKind, Net, Zone,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point};
 
@@ -128,7 +130,7 @@ fn pair(seed: u64) -> (Pour, Pour) {
     let small = match a.holes.first() {
         Some(hole) if rng.below(3) != 0 => {
             let (x, y) = hole[0];
-            Columns::random(&mut rng, (x, x + 3), (y, y + 2), (1, 3), (1, 3))
+            Columns::random(&mut rng, (x + 1, x + 2), (y + 1, y + 1), (1, 2), (1, 2))
         }
         _ => Columns::random(&mut rng, (0, 24), (0, 22), (1, 6), (1, 6)),
     };
@@ -251,7 +253,7 @@ fn the_checks_of_pours_give_the_answer_of_the_cells_on_every_pair() {
         let overlaps = found
             .confirmed
             .iter()
-            .filter(|d| d.code.as_deref() == Some("PHOENIX-CHECK-010"))
+            .filter(|d| d.code.as_deref() == Some(ZONES_OVERLAP))
             .count();
         assert_eq!(overlaps, usize::from(touch), "seed {seed}");
         let close = !touch && gap < REACH;

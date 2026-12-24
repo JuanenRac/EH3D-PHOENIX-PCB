@@ -297,7 +297,7 @@ mod tests {
                     c.name
                 );
                 // these always take a value
-                if ["--lang", "--out", "--config", "--apply", "--rules"].contains(&name.as_str()) {
+                if ["--lang", "--out", "--config", "--rules"].contains(&name.as_str()) {
                     assert!(
                         matches!(field.kind, FieldKind::Value(_)),
                         "{}: {name}",
@@ -305,6 +305,12 @@ mod tests {
                     );
                 }
             }
+        }
+        // a file of operations to apply is a value; `sync --apply` alone is a switch
+        for name in ["boardedit", "schedit", "libedit"] {
+            let fields = form(name);
+            let apply = fields.iter().find(|f| f.name == "--apply").unwrap();
+            assert!(matches!(apply.kind, FieldKind::Value(_)), "{name}");
         }
         let actions = |name: &str| match form(name).first().map(|f| f.kind.clone()) {
             Some(FieldKind::Action(choices)) => choices,
