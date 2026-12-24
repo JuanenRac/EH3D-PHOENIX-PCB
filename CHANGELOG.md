@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **One word for one thing, as the glossary of translations of the suite says:** a warning is aviso in Spanish and a deleted attribute is apagado in Portuguese.
+
 - The workflows build against the EH3D-CORE-LIBS whose file readers limit what a small hostile file can make them do.
 - **The forms of the window of all the tools ask for what the commands need:** the commands with several actions (`zones fill|check`, `ai`, `kit`, `ulp` and others) lost the action, so their `Run` could not work, and options whose value the usage writes as `NEW.lbr`, `OPERATIONS.json`, `svg|pdf`, `<folder>` or `xx` (the language) were offered as check boxes. The action is now a list and these options take their value.
 - **A command whose usage says less than it takes keeps the line of arguments** (`[options]`, more actions not written out), instead of a form that could not say the rest.

@@ -498,7 +498,7 @@ const TABLE: [(EditMsg, [&str; 8]); EditMsg::COUNT] = [
         EditMsg::SevWarning,
         [
             "warning",
-            "advertencia",
+            "aviso",
             "Warnung",
             "avertissement",
             "avviso",

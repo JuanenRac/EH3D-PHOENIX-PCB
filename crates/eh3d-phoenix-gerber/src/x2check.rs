@@ -111,7 +111,7 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "Attributo eliminato senza essere stato impostato",
             "設定されていない属性を削除しています",
             "删除了未设置的属性",
-            "Atributo eliminado sem ter sido definido",
+            "Atributo apagado sem ter sido definido",
         ],
     ),
     (
