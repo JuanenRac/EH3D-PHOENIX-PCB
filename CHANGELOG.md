@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The rule checks did not see how close copper came to the bridge of a net tie, except for tracks and vias:** a pad of another net, another bridge, the board edge and a hole that is not plated could be closer than the rules with no finding. They are judged now, and the clearance of a net class counts the bridge too.
+
 ### Changed
 
 - **One word for one thing, as the glossary of translations of the suite says:** a warning is aviso in Spanish and a deleted attribute is apagado in Portuguese.

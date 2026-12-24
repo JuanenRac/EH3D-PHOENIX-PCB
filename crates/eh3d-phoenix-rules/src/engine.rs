@@ -31,7 +31,7 @@ use crate::advanced::IndexMode;
 use crate::codes;
 use crate::geometry::{outline_edges, polygons_touch, Area, Dist2, Near, Prim};
 use crate::items::{
-    bridges, hole_prim, pad_prim, placed_pads, tie_nets, track_prim, via_prim, PlacedPad,
+    bridges, hole_prim, pad_prim, placed_pads, tie_nets, track_prim, via_prim, Bridge, PlacedPad,
 };
 use crate::report::{Finding, Report, Severity};
 use crate::rulefile::RuleValues;
@@ -521,46 +521,56 @@ impl Run<'_> {
         }
     }
 
-    /// The pours of different nets that come nearer than the clearance without overlapping
-    /// (an overlap has its own finding): nothing in the files keeps them apart.
-    /// The copper of the tracks and vias against the bridges of the net ties, for the nets that
-    /// are not those of the tie (a contact is a short and is told by the connectivity).
+    /// The copper of the tracks, vias and pads, and of the other bridges, against the bridges of
+    /// the net ties, for the nets that are not those of the tie (a contact is a short and is told
+    /// by the connectivity).
     fn bridge_clearances(&mut self) {
         let limit = self.rules.min_clearance;
         if !on(limit) {
             return;
         }
-        let c = i128::from(limit.get());
-        for bridge in bridges(self.board) {
-            let own = tie_nets(&self.pads, bridge.component);
+        let all = bridges(self.board);
+        let nets: Vec<_> = all
+            .iter()
+            .map(|b| tie_nets(&self.pads, b.component))
+            .collect();
+        let pads: Vec<(&PlacedPad, Prim)> = self
+            .pads
+            .iter()
+            .filter(|p| p.drill.is_none() || p.plated)
+            .filter_map(|p| pad_prim(p).map(|prim| (p, prim)))
+            .collect();
+        for (i, (bridge, own)) in all.iter().zip(&nets).enumerate() {
             for item in &self.copper {
-                if own.contains(&item.net)
-                    || !item.layers.contains(&bridge.layer)
-                    || !item.prim.may_be_within(&bridge.prim, c)
+                if own.contains(&item.net) || !item.layers.contains(&bridge.layer) {
+                    continue;
+                }
+                near_bridge(&mut self.report, limit, &item.label, &item.prim, bridge);
+            }
+            for (pad, prim) in &pads {
+                if pad.net.is_some_and(|n| own.contains(&n))
+                    || pad.tie.is_some_and(|t| t.0 == bridge.component)
+                    || !pad.layers.contains(&bridge.layer)
                 {
                     continue;
                 }
-                let location = format!("{} and {}", item.label, bridge.label);
-                let at = item.prim.first_point();
-                let near = item.prim.within(&bridge.prim, c, false);
-                match (near, item.prim.distance(&bridge.prim)) {
-                    (Near::Yes, Some(d)) => self.report.confirmed.push(
-                        make(Rule::CopperClearance, Severity::Error, location)
-                            .at(at.x_nm.get(), at.y_nm.get())
-                            .values(gap_nm(d, item.prim.lo, bridge.prim.lo), limit.get()),
-                    ),
-                    (Near::No, _) => {}
-                    (near, _) => self.report.inconclusive.push(
-                        make(Rule::NotJudged, Severity::Info, location)
-                            .at(at.x_nm.get(), at.y_nm.get())
-                            .limit(limit.get())
-                            .why(why_unjudged(near)),
-                    ),
+                near_bridge(&mut self.report, limit, &pad.label, prim, bridge);
+            }
+            // each pair of bridges once; two ties that share a net are one piece of the circuit
+            for (other, theirs) in all.iter().zip(&nets).skip(i + 1) {
+                if other.component == bridge.component
+                    || other.layer != bridge.layer
+                    || !own.is_disjoint(theirs)
+                {
+                    continue;
                 }
+                near_bridge(&mut self.report, limit, &bridge.label, &bridge.prim, other);
             }
         }
     }
 
+    /// The pours of different nets that come nearer than the clearance without overlapping
+    /// (an overlap has its own finding): nothing in the files keeps them apart.
     fn zone_gaps(&mut self) {
         let limit = self.rules.min_clearance;
         if !on(limit) {
@@ -681,15 +691,21 @@ impl Run<'_> {
         let e = i128::from(limit.get());
         let edge_index = edge_index_of(&edges, self.mode, &SpatialConfig::default());
         let every_edge: Vec<usize> = (0..edges.len()).collect();
-        for item in &self.copper {
-            let at = item.prim.first_point();
+        let tie_copper = bridges(self.board);
+        let items = self
+            .copper
+            .iter()
+            .map(|c| (&c.label, &c.prim))
+            .chain(tie_copper.iter().map(|b| (&b.label, &b.prim)));
+        for (label, prim) in items {
+            let at = prim.first_point();
             let mut broken = false;
             let mut unknown = None;
             let mut nearest = f64::MAX;
             let near;
             let to_compare: &[usize] = match edge_index
                 .as_ref()
-                .and_then(|index| edge_candidates(index, &item.prim, e))
+                .and_then(|index| edge_candidates(index, prim, e))
             {
                 Some(found) => {
                     near = found;
@@ -698,27 +714,27 @@ impl Run<'_> {
                 None => &every_edge,
             };
             for edge in to_compare.iter().map(|i| &edges[*i]) {
-                let Some(d) = item.prim.distance(edge) else {
+                let Some(d) = prim.distance(edge) else {
                     unknown = Some(Near::Unknown);
                     continue;
                 };
                 nearest = nearest.min(d.nm_f64());
-                match item.prim.within(edge, e, false) {
+                match prim.within(edge, e, false) {
                     Near::Yes => broken = true,
                     Near::No => {}
                     other => unknown = Some(other),
                 }
             }
             if broken {
-                let gap = (nearest - item.prim.lo as f64 / 2.0).round().max(0.0) as i64;
+                let gap = (nearest - prim.lo as f64 / 2.0).round().max(0.0) as i64;
                 self.report.confirmed.push(
-                    make(Rule::EdgeClearance, Severity::Error, item.label.clone())
+                    make(Rule::EdgeClearance, Severity::Error, label.clone())
                         .at(at.x_nm.get(), at.y_nm.get())
                         .values(gap, limit.get()),
                 );
             } else if let Some(near) = unknown {
                 self.report.inconclusive.push(
-                    make(Rule::NotJudged, Severity::Info, item.label.clone())
+                    make(Rule::NotJudged, Severity::Info, label.clone())
                         .at(at.x_nm.get(), at.y_nm.get())
                         .limit(limit.get())
                         .why(why_unjudged(near)),
@@ -804,11 +820,13 @@ impl Run<'_> {
             return;
         }
         let reach = i128::from(limit.get());
+        // the pads and the bridges of the net ties, which are copper too
         let pads: Vec<(String, Prim)> = self
             .pads
             .iter()
             .filter(|p| p.drill.is_none() || p.plated)
             .filter_map(|p| pad_prim(p).map(|prim| (p.label.clone(), prim)))
+            .chain(bridges(self.board).into_iter().map(|b| (b.label, b.prim)))
             .collect();
         for hole in self.pads.iter().filter(|p| !p.plated) {
             let Some(drill) = hole.drill else {
@@ -1007,6 +1025,33 @@ impl Run<'_> {
             )
             .why(title),
         )
+    }
+}
+
+/// Judges one piece of copper against the bridge of a net tie.
+fn near_bridge(report: &mut Report, limit: Nm, label: &str, prim: &Prim, bridge: &Bridge) {
+    let c = i128::from(limit.get());
+    if !prim.may_be_within(&bridge.prim, c) {
+        return;
+    }
+    let location = format!("{label} and {}", bridge.label);
+    let at = prim.first_point();
+    match (
+        prim.within(&bridge.prim, c, false),
+        prim.distance(&bridge.prim),
+    ) {
+        (Near::Yes, Some(d)) => report.confirmed.push(
+            make(Rule::CopperClearance, Severity::Error, location)
+                .at(at.x_nm.get(), at.y_nm.get())
+                .values(gap_nm(d, prim.lo, bridge.prim.lo), limit.get()),
+        ),
+        (Near::No, _) => {}
+        (near, _) => report.inconclusive.push(
+            make(Rule::NotJudged, Severity::Info, location)
+                .at(at.x_nm.get(), at.y_nm.get())
+                .limit(limit.get())
+                .why(why_unjudged(near)),
+        ),
     }
 }
 

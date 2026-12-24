@@ -16,7 +16,8 @@ use eh3d_phoenix_board::{
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use eh3d_phoenix_rules::{
-    analyse_board, check_advanced, check_classes, AdvancedConfig, NetClass, NetClasses, Report,
+    analyse_board, check_advanced, check_board, check_classes, AdvancedConfig, NetClass,
+    NetClasses, Report, RuleValues,
 };
 
 const TOP: u32 = 1;
@@ -260,6 +261,185 @@ fn copper_of_another_net_on_a_bridge_is_a_short() {
         "{:?}",
         report.confirmed
     );
+}
+
+/// The tied board with a bridge of 0.4 mm from pad 1 to pad 2, along y = 10 mm.
+fn bridged() -> Board {
+    let mut b = tied(board());
+    b.set_tie_copper(
+        id(40),
+        vec![strip(pt(10 * MM, 10 * MM), pt(11_300_000, 10 * MM))],
+    );
+    b
+}
+
+/// A second part, U2, with one round pad under the middle of the bridge: a surface pad on the net
+/// given, or a hole that is not plated.
+fn add_u2(b: &mut Board, at: Point, diameter: i64, net: u32, npth: bool) {
+    let mut pads = BTreeMap::new();
+    pads.insert(
+        id(72),
+        Pad {
+            number: "1".into(),
+            shape: PadShape::Circle {
+                diameter: nm(diameter),
+            },
+            at,
+            rotation: Udeg::ZERO,
+            drill: npth.then(|| nm(diameter)),
+            layers: vec![id(TOP)],
+            roundness: 0,
+            plated: !npth,
+            slot: None,
+            margins: Default::default(),
+            copper: None,
+        },
+    );
+    b.footprints.insert(
+        id(70),
+        Footprint {
+            name: "ONE".into(),
+            pads,
+        },
+    );
+    b.components.insert(
+        id(71),
+        Component {
+            refdes: "U2".into(),
+            value: "x".into(),
+            symbol: None,
+            footprint: id(70),
+            at: pt(0, 0),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    if !npth {
+        b.pad_nets.push(PadNet {
+            component: id(71),
+            pad: id(72),
+            net: id(net),
+        });
+        b.pad_nets.sort_by_key(|p| p.pad_ref());
+    }
+}
+
+/// The measured values of the findings of a rule that name both things.
+fn gaps(report: &Report, rule: &str, a: &str, b: &str) -> Vec<Option<i64>> {
+    report
+        .confirmed
+        .iter()
+        .filter(|f| f.rule == rule && f.location.contains(a) && f.location.contains(b))
+        .map(|f| f.measured_nm)
+        .collect()
+}
+
+#[test]
+fn a_pad_of_another_net_keeps_the_clearance_from_a_bridge() {
+    let rules = |limit: i64| RuleValues {
+        min_clearance: nm(limit),
+        ..RuleValues::default()
+    };
+    // 0.3 mm between the pad of U2 (net C) and the bridge
+    let mut b = bridged();
+    add_u2(&mut b, pt(10_650_000, 10_700_000), 400_000, 12, false);
+    let near = check_board(&b, &rules(350_000));
+    assert_eq!(
+        gaps(&near, "copper_clearance", "U2 pad 1", "bridge of U1"),
+        vec![Some(300_000)]
+    );
+    let enough = check_board(&b, &rules(300_000));
+    assert!(gaps(&enough, "copper_clearance", "U2 pad 1", "bridge of U1").is_empty());
+    // a pad on a net of the tie is not judged against its bridge
+    let mut same = bridged();
+    add_u2(&mut same, pt(10_650_000, 10_700_000), 400_000, 10, false);
+    let same = check_board(&same, &rules(350_000));
+    assert!(gaps(&same, "copper_clearance", "U2 pad 1", "bridge of U1").is_empty());
+    // the third pad of the part of the tie is 0.6 mm from the end of the bridge
+    let third = check_board(&bridged(), &rules(700_000));
+    assert_eq!(
+        gaps(&third, "copper_clearance", "U1 pad 3", "bridge of U1"),
+        vec![Some(600_000)]
+    );
+    assert!(gaps(&third, "copper_clearance", "U1 pad 1", "bridge of U1").is_empty());
+}
+
+#[test]
+fn two_bridges_of_different_nets_keep_their_clearance() {
+    let mut b = bridged();
+    // the same part again 0.8 mm below, with no net: its bridge is 0.4 mm from the first one
+    b.components.insert(
+        id(44),
+        Component {
+            refdes: "U3".into(),
+            value: "x".into(),
+            symbol: None,
+            footprint: id(40),
+            at: pt(0, 800_000),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    let rules = RuleValues {
+        min_clearance: nm(500_000),
+        ..RuleValues::default()
+    };
+    let report = check_board(&b, &rules);
+    assert_eq!(
+        gaps(&report, "copper_clearance", "bridge of U1", "bridge of U3"),
+        vec![Some(400_000)]
+    );
+}
+
+#[test]
+fn a_bridge_keeps_away_from_the_edge_and_from_holes_that_are_not_plated() {
+    let mut b = bridged();
+    // the lower edge of the board 0.4 mm from the bridge
+    b.outline = vec![
+        pt(0, 9_400_000),
+        pt(30 * MM, 9_400_000),
+        pt(30 * MM, 20 * MM),
+        pt(0, 20 * MM),
+    ];
+    // a hole of 0.6 mm whose wall is 0.5 mm from the bridge
+    add_u2(&mut b, pt(10_650_000, 11 * MM), 600_000, 12, true);
+    let rules = RuleValues {
+        min_edge_clearance: nm(500_000),
+        min_hole_clearance: nm(600_000),
+        ..RuleValues::default()
+    };
+    let report = check_board(&b, &rules);
+    assert_eq!(
+        gaps(&report, "edge_clearance", "bridge of U1", "bridge of U1"),
+        vec![Some(400_000)]
+    );
+    assert_eq!(
+        gaps(&report, "hole_clearance", "bridge of U1", "U2 pad 1"),
+        vec![Some(500_000)]
+    );
+}
+
+#[test]
+fn the_clearance_of_a_class_judges_a_bridge_against_other_nets_only() {
+    let general = nm(200_000);
+    let mut b = bridged();
+    add_u2(&mut b, pt(10_650_000, 10_700_000), 400_000, 12, false);
+    let report = check_classes(&b, &classes(), general);
+    assert_eq!(
+        gaps(&report, "class_clearance", "bridge of U1", "U2 pad 1"),
+        vec![Some(300_000)]
+    );
+    let found = pairs_of(&report, "class_clearance");
+    assert!(!between(&found, "bridge of U1", "U1 pad 1"), "{found:?}");
+    assert!(!between(&found, "bridge of U1", "U1 pad 2"), "{found:?}");
+
+    let mut same = bridged();
+    add_u2(&mut same, pt(10_650_000, 10_700_000), 400_000, 10, false);
+    let found = pairs_of(
+        &check_classes(&same, &classes(), general),
+        "class_clearance",
+    );
+    assert!(!between(&found, "bridge of U1", "U2 pad 1"), "{found:?}");
 }
 
 #[test]

@@ -30,7 +30,9 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig};
 use crate::codes::{CLASS_CLEARANCE, CLASS_TRACK_NARROW, CLASS_VIA_SMALL, NOT_JUDGED};
 use crate::engine::why_unjudged;
 use crate::geometry::{polygons_touch, Area, Near, Prim};
-use crate::items::{leads_into, pad_prim, placed_pads, tie_contacts, track_prim, via_prim};
+use crate::items::{
+    bridges, leads_into, pad_prim, placed_pads, tie_contacts, tie_nets, track_prim, via_prim,
+};
 use crate::report::{Finding, Report, Severity};
 use crate::rulefile::RuleFileError;
 
@@ -124,9 +126,23 @@ struct Item {
     tie: Option<(Id, usize)>,
     /// The net ties a track or a via leads into (see `items::tie_contacts`).
     reaches: Vec<(Id, usize)>,
+    /// For the bridge of a net tie, its component and the nets of the tie, which it may touch.
+    bridge: Option<(Id, BTreeSet<Id>)>,
 }
 
-/// Every track, via and pad that shows copper.
+/// Whether `a` is a bridge that is not judged against `b`: copper of a net of its tie, a tied pad
+/// of its own part, or another bridge of that part or of a tie that shares a net.
+fn of_its_tie(a: &Item, b: &Item) -> bool {
+    a.bridge.as_ref().is_some_and(|(component, own)| {
+        b.net.is_some_and(|n| own.contains(&n))
+            || b.tie.is_some_and(|t| t.0 == *component)
+            || b.bridge
+                .as_ref()
+                .is_some_and(|(other, theirs)| other == component || !own.is_disjoint(theirs))
+    })
+}
+
+/// Every track, via, pad and net tie bridge that shows copper.
 fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
     let item = |label: String, net: Option<Id>, layers: Vec<Id>, prim: Prim| {
         let class = net
@@ -141,6 +157,7 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
             prim,
             tie: None,
             reaches: Vec::new(),
+            bridge: None,
         }
     };
     let pads = placed_pads(board);
@@ -171,6 +188,20 @@ fn copper_items(board: &Board, classes: &NetClasses) -> Vec<Item> {
                 last.reaches = reaches.clone();
             }
         }
+    }
+    // a bridge asks for the most that any net of its tie asks for
+    for bridge in bridges(board) {
+        let own = tie_nets(&pads, bridge.component);
+        let mut it = item(bridge.label, None, vec![bridge.layer], bridge.prim);
+        for net in &own {
+            let class = board.nets.get(net).and_then(|n| classes.class_of(&n.name));
+            if let Some(class) = class.filter(|c| c.min_clearance.get() > it.asks) {
+                it.asks = class.min_clearance.get();
+                it.class.clone_from(&class.name);
+            }
+        }
+        it.bridge = Some((bridge.component, own));
+        out.push(it);
     }
     for pad in pads {
         if pad.drill.is_some() && !pad.plated {
@@ -231,6 +262,8 @@ fn check_clearances(board: &Board, classes: &NetClasses, general: Nm, report: &m
                 || crate::items::tied(a.tie, b.tie)
                 || leads_into(&a.reaches, b.tie)
                 || leads_into(&b.reaches, a.tie)
+                || of_its_tie(a, b)
+                || of_its_tie(b, a)
             {
                 continue;
             }
@@ -329,7 +362,15 @@ fn check_zone_clearances(board: &Board, classes: &NetClasses, general: Nm, repor
                 pads.iter()
                     .any(|p| p.tie == Some(t) && p.net == Some(zone.net))
             });
-            if item.net == Some(zone.net) || tied_to_pour || !item.layers.contains(&zone.layer) {
+            let bridge_of_pour = item
+                .bridge
+                .as_ref()
+                .is_some_and(|(_, own)| own.contains(&zone.net));
+            if item.net == Some(zone.net)
+                || tied_to_pour
+                || bridge_of_pour
+                || !item.layers.contains(&zone.layer)
+            {
                 continue;
             }
             let (limit, class) = if item.asks > own {
