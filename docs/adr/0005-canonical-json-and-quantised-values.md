@@ -1,6 +1,6 @@
 # 0005: new JSON files use the canonical form of RFC 8785 and quantised values
 
-Status: accepted. The decision was applied in the code before this record was written. The number 0005 and the subject are to be confirmed by the project owner: the development plan leaves this number without a stated subject and cites this decision under another number, which this repository uses for the circuit simulator.
+Status: accepted. The decision was applied in the code before this record was written. The project owner has reviewed this record and confirmed its number and subject: the development plan leaves this number without a stated subject and cites this decision under another number, which this repository uses for the circuit simulator.
 
 ## Context
 

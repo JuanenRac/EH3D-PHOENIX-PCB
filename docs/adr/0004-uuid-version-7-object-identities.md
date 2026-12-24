@@ -1,6 +1,6 @@
 # 0004: every design object has an immutable UUID version 7
 
-Status: accepted. The decision was applied in the code before this record was written; the record is pending a review by the project owner (to be confirmed).
+Status: accepted. The decision was applied in the code before this record was written. The project owner has reviewed this record.
 
 ## Context
 
