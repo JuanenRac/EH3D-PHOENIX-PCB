@@ -1,0 +1,16 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-KICAD-030",
+  "title": "A symbol library cut inside its second symbol",
+  "kind": "kicad-symbols",
+  "input": "truncated.kicad_sym",
+  "how": [
+    "The file ends with lists still open: the reader says that it ends before it is complete (PHOENIX-KICAD-004)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-KICAD-004"
+    ]
+  }
+}

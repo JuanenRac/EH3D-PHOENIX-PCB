@@ -1,0 +1,16 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-032",
+  "title": "Two documents in one file",
+  "kind": "eagle",
+  "input": "two_roots.lbr",
+  "how": [
+    "A second root element follows the first: not well-formed XML (PHOENIX-EAGLE-001)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-EAGLE-001"
+    ]
+  }
+}

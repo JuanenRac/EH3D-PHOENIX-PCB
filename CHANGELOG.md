@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **The memory that libraries take has a limit:** reading one EAGLE library (XML or binary) is limited to `xml_max_memory_mb` of `config/libedit.cfg`, and the index of `phoenix libindex` to `max_index_mb` of `config/import_bulk.cfg`, both 256 MiB by default. A library over its limit is refused with a message that names the setting; an index over it keeps what fits and lists the rest as skipped (`PHOENIX-LIBIDX-025`). A large collection needs a higher `max_index_mb`, given with `--config`.
+- **Ten more pieces in the own corpus:** damaged and truncated EAGLE and KiCad libraries, and libraries at and over the limits.
 - The design records 0003, 0004 and 0005 are marked as reviewed by the project owner.
 
 ## [0.3.3] - Unknown members of board and schematic files are kept, newer shared libraries

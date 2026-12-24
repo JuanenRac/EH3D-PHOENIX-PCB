@@ -127,6 +127,22 @@ pub fn read_any_library(
     settings: &LibSettings,
 ) -> Result<(Library, Option<Report>), LibError> {
     if looks_binary(bytes) {
+        // The records that the header announces, never more than the file can hold.
+        let announced = bytes
+            .get(4..8)
+            .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+        let count = announced.min(bytes.len() / records::RECORD);
+        let memory = settings.limits().max_memory_bytes;
+        if eh3d_phoenix_eagle::Limits::estimated_memory(count, bytes.len()) > memory {
+            return Err(LibError::new(
+                FILE_UNUSABLE,
+                format!(
+                    "limit exceeded: the estimated memory is over the limit of {} MiB \
+                     (xml_max_memory_mb of the settings of the libraries)",
+                    memory / (1024 * 1024)
+                ),
+            ));
+        }
         let limits = Limits {
             max_bytes: usize::try_from(settings.max_file_bytes).unwrap_or(usize::MAX),
             ..Limits::default()

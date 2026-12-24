@@ -1,0 +1,20 @@
+{
+  "format": "phoenix-corpus/1",
+  "id": "CORPUS-EAGLE-036",
+  "title": "A library with one element more than the configured limit",
+  "kind": "eagle",
+  "input": "parts.lbr",
+  "limits": {
+    "max_nodes": 52
+  },
+  "how": [
+    "Elements opened in parts.lbr, counted as the `<` followed by a letter: 53;",
+    "with max_nodes 52 the last one is refused (PHOENIX-EAGLE-004)."
+  ],
+  "expect": {
+    "outcome": "refused",
+    "codes": [
+      "PHOENIX-EAGLE-004"
+    ]
+  }
+}

@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use eh3d_phoenix_eagle::xml::parse;
+use eh3d_phoenix_eagle::xml::{parse, XmlError};
 use eh3d_phoenix_eagle::{Element, Limits};
 
 use crate::codes::{LibError, FILE_UNUSABLE};
@@ -512,7 +512,15 @@ pub fn read_library(bytes: &[u8], limits: &Limits) -> Result<Library, LibError> 
         Ok(t) => t.into(),
         Err(_) => bytes.iter().map(|&b| b as char).collect::<String>().into(),
     };
-    let root = parse(&text, limits).map_err(|e| unusable(e.to_string()))?;
+    let root = parse(&text, limits).map_err(|e| {
+        unusable(match e {
+            XmlError::Limit(what) if what.contains("estimated memory") => format!(
+                "{e} of {} MiB (xml_max_memory_mb of the settings of the libraries)",
+                limits.max_memory_bytes / (1024 * 1024)
+            ),
+            _ => e.to_string(),
+        })
+    })?;
     from_tree(root)
 }
 

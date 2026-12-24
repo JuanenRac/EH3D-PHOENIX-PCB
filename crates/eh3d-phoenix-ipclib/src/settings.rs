@@ -163,6 +163,9 @@ pub struct BulkSettings {
     pub max_depth: usize,
     /// The most footprints and symbols that are indexed.
     pub max_items: usize,
+    /// The most memory, in MiB, that the items of the index may take, by an estimate, and that
+    /// the reading of one EAGLE library may take.
+    pub max_index_mb: usize,
     /// The grid to which the geometry of a pad is rounded before it is compared, in nanometres.
     pub geometry_round_nm: i64,
     /// The distance from the pads beyond which the origin of a footprint is reported, in
@@ -177,6 +180,7 @@ impl Default for BulkSettings {
             max_file_bytes: 64 * 1024 * 1024,
             max_depth: 16,
             max_items: 500_000,
+            max_index_mb: 256,
             geometry_round_nm: 10_000,
             origin_far_nm: 10_000_000,
         }
@@ -203,6 +207,9 @@ impl BulkSettings {
                 "max_depth" => s.max_depth = whole(&value, &key, 0, 64).map_err(bad)? as usize,
                 "max_items" => {
                     s.max_items = whole(&value, &key, 1, 100_000_000).map_err(bad)? as usize
+                }
+                "max_index_mb" => {
+                    s.max_index_mb = whole(&value, &key, 1, 65_536).map_err(bad)? as usize
                 }
                 "geometry_round_mm" => {
                     let v = length(&value, &key, 1.0).map_err(bad)?;
@@ -260,6 +267,8 @@ mod tests {
     #[test]
     fn the_bulk_settings_refuse_a_zero_grid_and_unknown_keys() {
         assert!(BulkSettings::parse("geometry_round_mm = 0\n").is_err());
+        assert!(BulkSettings::parse("max_index_mb = 0\n").is_err());
+        assert_eq!(BulkSettings::default().max_index_mb, 256);
         let e = BulkSettings::parse("max_files = 10\nfoo = 1\n").unwrap_err();
         assert_eq!(e.code, IDX_SETTINGS_INVALID);
         assert_eq!(

@@ -21,6 +21,9 @@ pub struct LibSettings {
     pub xml_max_depth: usize,
     /// The most elements of one library file.
     pub xml_max_nodes: usize,
+    /// The most memory, in MiB, that the tree of one library file may take, by the estimate of
+    /// the XML reader (for a binary file, of its records); a file over it is refused.
+    pub xml_max_memory_mb: usize,
     /// How far outside the box of the pads the origin of a footprint may be before it is
     /// reported, in nanometres.
     pub origin_tolerance_nm: i64,
@@ -78,6 +81,7 @@ impl Default for LibSettings {
             max_file_bytes: 256 * 1024 * 1024,
             xml_max_depth: 256,
             xml_max_nodes: 20_000_000,
+            xml_max_memory_mb: 256,
             origin_tolerance_nm: 100_000,
             silk_clearance_nm: 0,
             compare_tolerance_nm: 0,
@@ -149,6 +153,7 @@ impl LibSettings {
                 "max_file_bytes" => s.max_file_bytes = value.parse().map_err(|_| bad())?,
                 "xml_max_depth" => s.xml_max_depth = value.parse().map_err(|_| bad())?,
                 "xml_max_nodes" => s.xml_max_nodes = value.parse().map_err(|_| bad())?,
+                "xml_max_memory_mb" => s.xml_max_memory_mb = value.parse().map_err(|_| bad())?,
                 "origin_tolerance_nm" => {
                     s.origin_tolerance_nm = value.parse().map_err(|_| bad())?
                 }
@@ -202,6 +207,9 @@ impl LibSettings {
         if self.xml_max_depth == 0 || self.xml_max_nodes == 0 || self.max_file_bytes == 0 {
             return bad("the limits of the file must not be zero");
         }
+        if !(1..=65_536).contains(&self.xml_max_memory_mb) {
+            return bad("xml_max_memory_mb must be between 1 and 65536");
+        }
         if !(1..=100_000_000).contains(&self.grid_nm)
             || !(1..=100_000_000).contains(&self.symbol_grid_nm)
         {
@@ -251,7 +259,7 @@ impl LibSettings {
             max_bytes: usize::try_from(self.max_file_bytes).unwrap_or(usize::MAX),
             max_depth: self.xml_max_depth,
             max_nodes: self.xml_max_nodes,
-            ..eh3d_phoenix_eagle::Limits::default()
+            max_memory_bytes: self.xml_max_memory_mb.saturating_mul(1024 * 1024),
         }
     }
 }
@@ -317,5 +325,11 @@ mod tests {
         };
         assert_eq!(s.limits().max_depth, 7);
         assert_eq!(s.limits().max_bytes, 256 * 1024 * 1024);
+        assert_eq!(s.limits().max_memory_bytes, 256 * 1024 * 1024);
+        let s = LibSettings::parse("xml_max_memory_mb = 3\n").unwrap();
+        assert_eq!(s.limits().max_memory_bytes, 3 * 1024 * 1024);
+        for bad in ["xml_max_memory_mb = 0\n", "xml_max_memory_mb = 65537\n"] {
+            assert_eq!(LibSettings::parse(bad).unwrap_err().code, SETTINGS_INVALID);
+        }
     }
 }
