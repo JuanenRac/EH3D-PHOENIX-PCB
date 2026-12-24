@@ -164,13 +164,15 @@ fn damaged_board_text_is_an_error_and_never_a_panic() {
         1,
     );
     assert!(Board::from_bytes(text.as_bytes()).is_err());
-    // an unknown field is refused, because it could change the meaning
+    // an unknown field is ignored and written back
     let text = std::str::from_utf8(&good).unwrap().replacen(
         "{\"components\"",
         "{\"extra\":1,\"components\"",
         1,
     );
-    assert!(Board::from_bytes(text.as_bytes()).is_err());
+    let read = Board::from_bytes(text.as_bytes()).unwrap();
+    let written = String::from_utf8(read.to_bytes().unwrap()).unwrap();
+    assert!(written.contains("\"extra\":1"));
 }
 
 #[test]

@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A board or a schematic with something added by a newer version was refused:** members of `board.json` and `schematic.json` that this program does not know are now ignored when the file is read and written back when it is saved, as the specification of the `.eh3d` format asks. A branch `pcb/` of a newer minor version keeps its number when it is saved; a newer major version is still neither read nor written over.
 - **The rule checks did not see how close copper came to the bridge of a net tie, except for tracks and vias:** a pad of another net, another bridge, the board edge and a hole that is not plated could be closer than the rules with no finding. They are judged now, and the clearance of a net class counts the bridge too.
 
 ### Changed
@@ -17,6 +18,7 @@ All notable changes to this project are documented here.
 - **The Spanish texts say "archivo" for a file everywhere** (messages, help, the window, the kit, the documents and the tutorials), where some said another word.
 - **One word for one thing, as the glossary of translations of the suite says:** a warning is aviso in Spanish and a deleted attribute is apagado in Portuguese.
 
+- The workflows build against EH3D-COMMON 0.5.1, whose file readers are bounded, and the pictures of the window are made with the same tags of EH3D-COMMON and EH3D-CORE-LIBS as the other builds.
 - The workflows build against the EH3D-CORE-LIBS whose file readers limit what a small hostile file can make them do.
 - **The forms of the window of all the tools ask for what the commands need:** the commands with several actions (`zones fill|check`, `ai`, `kit`, `ulp` and others) lost the action, so their `Run` could not work, and options whose value the usage writes as `NEW.lbr`, `OPERATIONS.json`, `svg|pdf`, `<folder>` or `xx` (the language) were offered as check boxes. The action is now a list and these options take their value.
 - **A command whose usage says less than it takes keeps the line of arguments** (`[options]`, more actions not written out), instead of a form that could not say the rest.

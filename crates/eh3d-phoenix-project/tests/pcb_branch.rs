@@ -185,3 +185,24 @@ fn a_project_without_the_branch_a_newer_one_and_a_damaged_one_are_refused() {
         assert!(read_pcb(&bad).is_err(), "cut at {cut}");
     }
 }
+
+#[test]
+fn a_branch_of_a_newer_minor_keeps_its_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.eh3d");
+    write_pcb(&path, None, &board("one"), &named("demo"), VERSION).unwrap();
+    let project = Project::open(&path, &OpenOptions::default()).unwrap();
+    let update = BranchUpdate::new(PCB_BRANCH, "1.3", "9.9.9").with_entry("later.txt", b"kept");
+    project
+        .save_branch(
+            &Writer::for_app(PCB_BRANCH),
+            update,
+            &SaveOptions::default(),
+        )
+        .unwrap();
+    write_pcb(&path, None, &board("two"), &named("demo"), VERSION).unwrap();
+    let project = Project::open(&path, &OpenOptions::default()).unwrap();
+    let branch = project.branch(PCB_BRANCH).unwrap();
+    assert_eq!(branch.record.as_ref().unwrap().format, "1.3");
+    assert!(branch.files.contains_key("later.txt"));
+}

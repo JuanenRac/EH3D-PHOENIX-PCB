@@ -36,7 +36,6 @@ const PIECES_CEILING: u32 = 65_536;
 /// An arc of the outline: the edge that starts at corner `edge` and ends at the next corner is a
 /// circular arc of the signed sweep, and not a straight piece.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct OutlineArc {
     /// The index in `Board::outline` of the corner where the edge starts.
     pub edge: u32,
@@ -48,7 +47,6 @@ pub struct OutlineArc {
 /// `Board::outline_cutouts`) that starts at corner `edge` and ends at the next corner of that
 /// cutout is a circular arc of the signed sweep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CutoutArc {
     /// The index of the cutout in `Board::outline_cutouts`.
     pub cutout: u32,

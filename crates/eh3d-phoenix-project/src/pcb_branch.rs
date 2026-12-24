@@ -116,6 +116,11 @@ fn check_format(project: &Project) -> Result<bool, PcbError> {
     Ok(true)
 }
 
+/// The minor number of a format `major.minor`.
+fn minor_of(format: &str) -> Option<u64> {
+    format.split_once('.')?.1.parse().ok()
+}
+
 /// Every file of the branch except its record.
 fn files(project: &mut Project) -> Result<BTreeMap<String, Vec<u8>>, PcbError> {
     let names: Vec<String> = project.branch(PCB_BRANCH).map_or_else(Vec::new, |branch| {
@@ -311,7 +316,14 @@ pub fn write_pcb(
         .and_then(|b| b.record.as_ref())
         .map(|r| (r.depends.clone(), r.extra.clone()))
         .unwrap_or_default();
-    let mut update = BranchUpdate::new(PCB_BRANCH, PCB_FORMAT, app_version);
+    // a newer minor of the format keeps its number: what it added is still in the files
+    let format = project
+        .branch(PCB_BRANCH)
+        .and_then(|b| b.record.as_ref())
+        .map(|r| r.format.clone())
+        .filter(|f| minor_of(f) > minor_of(PCB_FORMAT));
+    let format = format.as_deref().unwrap_or(PCB_FORMAT);
+    let mut update = BranchUpdate::new(PCB_BRANCH, format, app_version);
     update.entries = entries;
     update.depends = depends;
     update.extra = extra;

@@ -16,8 +16,8 @@ concurrency:
 
 env:
   # The sibling repositories the window is built against, the same ones as in rust.yml.
-  COMMON_REF: "e04dcb2a1e7f6b9e74a47dca6dd9b7926f87a833"
-  CORE_LIBS_REF: "v0.1.9"
+  COMMON_REF: "v0.5.1"
+  CORE_LIBS_REF: "v0.2.1"
 
 jobs:
   pictures:

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_diagnostic::{Category, Diagnostic, Recoverability, Severity};
-use eh3d_phoenix_model::Point;
+use eh3d_phoenix_model::{Point, Unknown};
 use serde::{Deserialize, Serialize};
 
 use crate::bus::{Bus, BusAlias, BusEntry};
@@ -21,7 +21,6 @@ pub type Id = eh3d_container::ObjectId;
 
 /// A pin of a symbol.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Pin {
     /// The number or name printed on the symbol (`1`, `A3`); it is the number of the pad that the
     /// pin goes to.
@@ -99,7 +98,6 @@ impl PinKind {
 
 /// A symbol: a named set of pins.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Symbol {
     /// The name.
     pub name: String,
@@ -109,7 +107,6 @@ pub struct Symbol {
 
 /// A placed symbol.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Part {
     /// The reference designator (`R1`).
     pub refdes: String,
@@ -137,7 +134,6 @@ pub struct NetPin {
 
 /// A net: the pins that are connected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SchematicNet {
     /// The name, an attribute: renaming never changes the identity.
     pub name: String,
@@ -147,7 +143,6 @@ pub struct SchematicNet {
 
 /// The whole schematic.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Schematic {
     /// The name.
     pub name: String,
@@ -202,6 +197,10 @@ pub struct Schematic {
     /// Not written when not set (a schematic made by hand follows `bus_join` of the settings).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bus_join: Option<crate::bus::BusJoin>,
+    /// What the file the schematic was read from holds that this program does not know, in
+    /// any object of the schematic. It is written back by [`Schematic::to_bytes`].
+    #[serde(skip)]
+    pub unknown: Unknown,
 }
 
 /// A reference to a part, symbol or pin that does not exist.
@@ -232,12 +231,23 @@ fn make(code: &'static str, detail: String) -> Diagnostic {
 impl Schematic {
     /// The canonical bytes of the schematic (`design/schematic.json`).
     pub fn to_bytes(&self) -> Result<Vec<u8>, eh3d_container::CanonicalError> {
-        eh3d_container::to_canonical_file_bytes(self)
+        if self.unknown.is_empty() {
+            return eh3d_container::to_canonical_file_bytes(self);
+        }
+        let value = self
+            .unknown
+            .write(self)
+            .map_err(|e| eh3d_container::CanonicalError::Serialise(e.to_string()))?;
+        eh3d_container::canonical_file_bytes(&value)
     }
 
-    /// Reads a schematic. Whether the references hold is a separate check ([`Schematic::validate`]).
+    /// Reads a schematic. Members that this program does not know are ignored and kept in
+    /// [`Schematic::unknown`]. Whether the references hold is a separate check
+    /// ([`Schematic::validate`]).
     pub fn from_bytes(bytes: &[u8]) -> Result<Schematic, serde_json::Error> {
-        serde_json::from_slice(bytes)
+        let mut schematic: Schematic = serde_json::from_slice(bytes)?;
+        schematic.unknown = Unknown::read(bytes, &schematic)?;
+        Ok(schematic)
     }
 
     /// The number of a pin of a part, when both exist.
@@ -372,7 +382,6 @@ mod tests {
             let _ = Schematic::from_bytes(&good[..cut]);
         }
         assert!(Schematic::from_bytes(b"{\"name\":1}").is_err());
-        assert!(Schematic::from_bytes(b"{\"name\":\"x\",\"extra\":1}").is_err());
     }
 
     #[test]

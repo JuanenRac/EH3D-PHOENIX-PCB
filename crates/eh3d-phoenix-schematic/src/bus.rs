@@ -164,7 +164,6 @@ pub const TITLES: [(&str, [&str; 8]); 7] = [
 /// A bus placed on a sheet. Its anchor is the point where the bus is drawn and where its name
 /// is written; the entries are drawn from it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Bus {
     /// The sheet.
     pub sheet: Id,
@@ -181,7 +180,6 @@ pub struct Bus {
 
 /// A member taken out of a bus at a point of its sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct BusEntry {
     /// The bus.
     pub bus: Id,
@@ -194,7 +192,6 @@ pub struct BusEntry {
 /// A name for a group of items: the alias `USB` with the items `DP` and `DM` expands like
 /// `USB{DP DM}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct BusAlias {
     /// The name.
     pub name: String,
