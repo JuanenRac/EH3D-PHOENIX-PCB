@@ -1,6 +1,6 @@
 # 0003: design coordinates are integer nanometres inside plus or minus 2^30
 
-Status: accepted. The decision was applied in the code before this record was written; the record is pending a review by the project owner (to be confirmed).
+Status: accepted. The decision was applied in the code before this record was written. The project owner has reviewed this record.
 
 ## Context
 

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The design records 0003, 0004 and 0005 are marked as reviewed by the project owner.
+
 ## [0.3.3] - Unknown members of board and schematic files are kept, newer shared libraries
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
