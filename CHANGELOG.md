@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.3] - Unknown members of board and schematic files are kept, newer shared libraries
+
 ### Added
 
 - **The circuit simulator can be compared with ngspice:** `phoenix sim ... --compare-ngspice` runs one analysis (operating point, DC sweep, AC or transient) with the solver of the program and with an ngspice that the person installed (never linked or shipped, started only when `ngspice_allowed = true` too), and compares every voltage and current within the tolerances of `config/sim.cfg`. The report says in the eight languages whether it ran, and names what has no equivalent. A first set of reference circuits is checked against its formulas always and compared with ngspice where it is installed (the CI on Linux).
