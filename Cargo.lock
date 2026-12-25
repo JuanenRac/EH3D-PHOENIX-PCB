@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-common"
-version = "0.4.9"
+version = "0.5.3"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-geometry"
-version = "0.1.9"
+version = "0.2.3"
 dependencies = [
  "eh3d-parser-excellon",
  "eh3d-parser-gerber",
@@ -889,22 +889,22 @@ dependencies = [
 
 [[package]]
 name = "eh3d-model3d"
-version = "0.1.9"
+version = "0.2.3"
 
 [[package]]
 name = "eh3d-parser-common"
-version = "0.1.9"
+version = "0.2.3"
 
 [[package]]
 name = "eh3d-parser-excellon"
-version = "0.1.9"
+version = "0.2.3"
 dependencies = [
  "eh3d-parser-common",
 ]
 
 [[package]]
 name = "eh3d-parser-gerber"
-version = "0.1.9"
+version = "0.2.3"
 dependencies = [
  "eh3d-parser-common",
 ]
@@ -1668,14 +1668,14 @@ dependencies = [
 
 [[package]]
 name = "eh3d-writer-excellon"
-version = "0.1.9"
+version = "0.2.3"
 dependencies = [
  "eh3d-parser-excellon",
 ]
 
 [[package]]
 name = "eh3d-writer-gerber"
-version = "0.1.9"
+version = "0.2.3"
 dependencies = [
  "eh3d-parser-gerber",
 ]
