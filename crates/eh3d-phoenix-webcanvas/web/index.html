@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PHOENIX-PCB - canvas test page</title>
+<style>body { margin: 0; background: #111; color: #ddd; font: 14px monospace; } canvas { max-width: 100%; }</style>
+</head>
+<body>
+<pre id="result">running</pre>
+<canvas id="board" width="1280" height="720"></canvas>
+<script type="module">
+import init from "./pkg/eh3d_phoenix_webcanvas.js";
+// with ?report the result also goes to serve.py, which prints it
+if (new URLSearchParams(location.search).has("report")) {
+  const result = document.getElementById("result");
+  new MutationObserver(() => fetch("/result", { method: "POST", body: result.textContent }))
+    .observe(result, { childList: true });
+}
+init().catch((error) => { document.getElementById("result").textContent = "ERROR " + error; });
+</script>
+</body>
+</html>

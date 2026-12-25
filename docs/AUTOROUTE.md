@@ -2,7 +2,7 @@
 
 The exchange with an external autorouter is the part of requirement PPCB-016 that was called the remote auto-routing task. It goes by files and has three parts, all in the crate `eh3d-phoenix-route` and in the command `phoenix autoroute`: the export of the board as a Specctra DSN file, the import of a Specctra session (SES) as a plan that is checked before anything is changed, and an optional adapter that starts a program. It reuses the settings of the router (`config/route.cfg`: default width, size of the vias, margin of the clearances) and the rules and net classes of a rule file.
 
-**State: prototype.** It has been tried with boards and sessions made by hand and by the tests only. No autorouter has ever read a file written here, and no file written by an autorouter has ever been read. The adapter has never started a real program. Nothing here has been compared with the files of the reference tool. To route with no outside program see `docs/AUTOROUTE_NATIVE.md`.
+**State: prototype.** It has been tried with boards and sessions made by hand and by the tests only. No autorouter has ever read a file written here, and no file written by an autorouter has ever been read. The adapter has started only the test program of its own tests, never an autorouter. Nothing here has been compared with the files of the reference tool. To route with no outside program see `docs/AUTOROUTE_NATIVE.md`.
 
 ## The DSN file
 
@@ -34,7 +34,8 @@ The report is the same for the same plan: the new tracks and vias and their leng
 
 * The program is the absolute path in `executable`. It is started directly, never through a shell, with the arguments of the `arg` lines (`{dsn}` and `{ses}` stand for the two files), in a new folder inside `temp_dir`, with an empty environment except for the variables named in `env`. A variable whose name suggests a secret (key, token, secret, pass, credential, auth) is refused.
 * `timeout_s` ends the program (`PHOENIX-ROUTE-027`). The program must leave the session where `{ses}` says (`PHOENIX-ROUTE-028` if it does not); a session larger than `max_session_bytes` is not read. An exit status other than success is `PHOENIX-ROUTE-026` with the end of its error output.
-* The adapter opens no network connection and the settings accept no address (`://` or a network path). It does not stop the program from opening one: that is the choice of whoever sets `executable`, and the program is not confined by this code.
+* The adapter opens no network connection and the settings accept no address (`://` or a network path). It does not stop the program from opening one, or from reading and writing files: that is the choice of whoever sets `executable`.
+* **Confinement.** With `confine = true` (the default on Windows) the program runs in a job object of the system: it can start no other process, has no window or clipboard of other programs, stops at `max_memory_mb` MiB (2048) and ends with this program. It is put in the job just after it starts. Other systems have no such limit for another program here: the default there is `confine = false`, and `true` refuses to run.
 * The folder of the run is named after the design (a hash of the text) and is removed at the end unless `keep_temp = true`. Settings that cannot work are `PHOENIX-ROUTE-024`; a switched-off adapter asked to run is `PHOENIX-ROUTE-025`.
 
 ## The command
@@ -49,6 +50,17 @@ phoenix autoroute run [--config FILE] [--settings FILE] [--rules FILE] [--json] 
 ```
 
 Every sub-command is a dry run until an output file is named: `export-dsn` prints a summary, `import-ses` prints the report, `run` prints the command it would start. An output file is written only if it does not exist yet; the input is never overwritten. Exit code 0 is done, 1 is any refusal of the input, the session or the rules and 2 is wrong use, with its code in the language of `--lang`.
+
+## Comparing the two autorouters
+
+```
+phoenix autoroute compare [--synthetic] [--execute] [--times] [--config FILE] [--native-config FILE]
+                          [--settings FILE] [--rules FILE] [--lang CODE] [--out FILE] [<board>...]
+```
+
+One table with a line for each board and router: connections routed, tracks, vias, length and a note. The boards are the ones named, and with `--synthetic` also four made from fixed formulas (`eh3d-phoenix-autoroute`, module `synthetic`), which are not real designs. The external autorouter is started only with `enabled = true`, `--execute` and a program that exists; otherwise its line says why and the command goes on with our own, ending with 0. A session that it writes is imported as by `import-ses`, so one that adds a rule error is refused whole and the line says so. The report holds no time unless `--times` is given, so the same boards, settings and programs give the same report. No routed board is written.
+
+To compare with Freerouting, install it yourself (it is not part of this program and its code is not used), name your Java and your jar in `config/autorouter.cfg` as the comments there show, set `enabled = true` and `temp_dir`, and run `phoenix autoroute compare --synthetic --execute --out report.md`. This has not been done yet: no file of Freerouting has been read by this program and none written here has been read by it.
 
 ## The codes
 

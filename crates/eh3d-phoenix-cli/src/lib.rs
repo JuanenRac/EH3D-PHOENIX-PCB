@@ -58,6 +58,7 @@ mod altium_import;
 mod annotate;
 mod assembly3d;
 mod autoroute;
+mod autoroute_compare;
 mod autoroute_native;
 mod boarddiff;
 mod boardedit;
@@ -117,6 +118,7 @@ mod rfgen;
 mod rfx;
 mod rfx_text;
 mod route;
+mod router_texts;
 mod sanitize;
 mod schedit;
 mod script;
@@ -353,7 +355,8 @@ phoenix route [--settings FILE] [--rules FILE] [--layer NAME] [--mode around|sto
                 run `phoenix route` alone for its options
 
 phoenix autoroute export-dsn|import-ses|run [--rules FILE] [--out FILE] [--lang xx] <board> [<session>]
-phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--out FILE] <board>
+phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--push] [--out FILE] <board>
+phoenix autoroute compare [--synthetic] [--execute] [--out FILE] [<board>...]
 
   autoroute     routing by an external autorouter through files: write the board as a Specctra
                 DSN file, read a Specctra session as a plan checked against the rules (all or
@@ -362,7 +365,7 @@ phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--out 
                 `phoenix autoroute` alone for its options. `native` routes with the
                 autorouter that needs no outside program (a grid, a search per layer with
                 vias, rip-up and reroute within limits that count nodes); a dry run unless
-                --out names a new file
+                --out names a new file; `compare` reports both on the same boards
 
 phoenix gerber-import [--config FILE] [--json] [--lang xx] [--out FILE] <file or folder> ...
 phoenix gerber-import [--config FILE] [--json] [--lang xx] [--profile NAME] [--profiles FILE]

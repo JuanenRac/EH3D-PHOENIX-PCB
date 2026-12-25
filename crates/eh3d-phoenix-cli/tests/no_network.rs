@@ -48,8 +48,18 @@ fn allowed() -> Vec<(String, String, &'static str)> {
         ),
         (
             "crates/eh3d-phoenix-route/src/autorouter.rs".to_owned(),
-            command,
+            command.clone(),
             "the same adapter: the only place that starts a program",
+        ),
+        (
+            "crates/eh3d-phoenix-route/tests/autoroute.rs".to_owned(),
+            process.clone(),
+            "the tests of the same adapter: the test binary is the program that it starts",
+        ),
+        (
+            "crates/eh3d-phoenix-route/tests/autoroute.rs".to_owned(),
+            command.clone(),
+            "the same tests: the program that is started tries to start another one, which a confined run refuses",
         ),
         (
             "crates/eh3d-phoenix-cli/src/main.rs".to_owned(),

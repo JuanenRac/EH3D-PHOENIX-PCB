@@ -46,6 +46,7 @@ mod geom;
 mod obstacles;
 pub mod plan;
 mod search;
+pub mod synthetic;
 
 #[cfg(test)]
 mod testboard;
