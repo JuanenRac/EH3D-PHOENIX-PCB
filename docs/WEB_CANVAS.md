@@ -26,4 +26,13 @@ The times are those between two frames of `requestAnimationFrame`, so the rate i
 
 ## What has been measured
 
-The run of the continuous integration uses the software card of the browser (SwiftShader) with 4000 things and 30 frames: it shows that the page draws, and its times say nothing about a graphics card. The frame times on a real card have not been recorded here.
+The run of the continuous integration uses the software card of the browser (SwiftShader) with 4000 things and 30 frames: it shows that the page draws, and its times say nothing about a graphics card.
+
+One measure on an integrated card (AMD Radeon 610M, Windows 11, Microsoft Edge with no window, WebGPU, 240 frames):
+
+| things | median ms | 95th percentile ms | frames per second |
+|---:|---:|---:|---:|
+| 20000 | 16.70 | 17.30 | 59.9 |
+| 100000 | 16.70 | 17.40 | 59.9 |
+
+Both are at the rate of the frames of the browser (60 per second), so they say that the card keeps up, not how much faster it could draw. It has not been measured in a window on a screen, with WebGL2 on a real card or on another card.
