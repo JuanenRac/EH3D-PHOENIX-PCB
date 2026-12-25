@@ -5,10 +5,12 @@
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Aperture macros (`%AM`): the expressions with variables and the basic primitives (circle,
-//! vector line, centre line, lower-left line, outline and polygon). The thermal and the moire
-//! primitives are counted and skipped.
+//! vector line, centre line, lower-left line, outline and polygon), and the thermal and the moire
+//! primitives, which become outlines, circles and rectangles that only add, so that their gaps do
+//! not take away what earlier primitives drew.
 
 use std::collections::BTreeMap;
+use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::model::{MacroShape, P};
 use crate::settings::ImportSettings;
@@ -170,20 +172,92 @@ fn to_exposure(value: f64) -> Result<bool, String> {
     }
 }
 
-/// The primitives of the macro `name` for the parameters of one `%AD`, and how many primitives
-/// were skipped because the import does not read them.
+/// The most rings that a moire primitive draws.
+const MAX_RINGS: f64 = 1000.0;
+
+/// The points of an arc from angle `from` to angle `to` (radians), both ends included, no farther
+/// than the chord tolerance from the circle.
+fn arc(centre: (f64, f64), radius: f64, from: f64, to: f64, settings: &ImportSettings) -> Vec<P> {
+    let tolerance = settings.arc_chord_nm as f64;
+    let step = if radius > tolerance {
+        (2.0 * (1.0 - tolerance / radius).acos()).max(1e-4)
+    } else {
+        FRAC_PI_2
+    };
+    let pieces = (((to - from).abs() / step).ceil() as usize).clamp(1, settings.arc_max_segments);
+    (0..=pieces)
+        .map(|k| {
+            let angle = from + (to - from) * (k as f64) / (pieces as f64);
+            P {
+                x: (centre.0 + radius * angle.cos()).round() as i64,
+                y: (centre.1 + radius * angle.sin()).round() as i64,
+            }
+        })
+        .collect()
+}
+
+/// A closed outline that adds.
+fn solid(mut points: Vec<P>, rotation: i64) -> MacroShape {
+    if let Some(first) = points.first().copied() {
+        points.push(first);
+    }
+    MacroShape::Outline {
+        exposure: true,
+        points,
+        rotation,
+    }
+}
+
+/// The four quadrants that are left of a ring when a cross of width `gap` is taken from it. Sizes
+/// are radii in nanometres.
+fn thermal(
+    centre: (f64, f64),
+    outer: f64,
+    inner: f64,
+    half_gap: f64,
+    rotation: i64,
+    settings: &ImportSettings,
+) -> Vec<MacroShape> {
+    let start = (half_gap / outer).asin();
+    let mut quadrant = arc((0.0, 0.0), outer, start, FRAC_PI_2 - start, settings);
+    if inner * inner > 2.0 * half_gap * half_gap {
+        let start = (half_gap / inner).asin();
+        quadrant.extend(arc((0.0, 0.0), inner, FRAC_PI_2 - start, start, settings));
+    } else {
+        let corner = half_gap.round() as i64;
+        quadrant.push(P {
+            x: corner,
+            y: corner,
+        });
+    }
+    [(1, 1), (-1, 1), (-1, -1), (1, -1)]
+        .iter()
+        .map(|(sx, sy)| {
+            let points = quadrant
+                .iter()
+                .map(|p| P {
+                    x: (centre.0 + (sx * p.x) as f64).round() as i64,
+                    y: (centre.1 + (sy * p.y) as f64).round() as i64,
+                })
+                .collect();
+            solid(points, rotation)
+        })
+        .collect()
+}
+
+/// The primitives of the macro `name` for the parameters of one `%AD`.
 pub fn instantiate(
     statements: &[String],
     params: &[f64],
     unit_nm: i64,
     settings: &ImportSettings,
-) -> Result<(Vec<MacroShape>, usize), String> {
+) -> Result<Vec<MacroShape>, String> {
     let mut vars: BTreeMap<u32, f64> = BTreeMap::new();
     for (i, v) in params.iter().enumerate() {
         vars.insert(i as u32 + 1, *v);
     }
     let mut shapes: Vec<MacroShape> = Vec::new();
-    let mut skipped = 0usize;
+    let mut primitives = 0usize;
     for statement in statements {
         let statement = statement.trim();
         if statement.is_empty() || statement.starts_with('0') {
@@ -212,9 +286,10 @@ pub fn instantiate(
         for expression in parts {
             args.push(eval(expression, &vars, settings.max_expression_chars)?);
         }
-        if shapes.len() + skipped >= settings.max_macro_primitives {
+        if primitives >= settings.max_macro_primitives {
             return Err("the macro has more primitives than the limit".to_owned());
         }
+        primitives += 1;
         let need = |low: usize, high: usize| -> Result<(), String> {
             if (low..=high).contains(&args.len()) {
                 Ok(())
@@ -312,11 +387,86 @@ pub fn instantiate(
                     rotation: rotation(5)?,
                 });
             }
-            6 | 7 => skipped += 1,
+            6 => {
+                need(8, 9)?;
+                let length = |v: f64| -> Result<f64, String> {
+                    let nm = to_nm(v, unit_nm)?;
+                    if nm < 0 {
+                        return Err("a moire size is negative".to_owned());
+                    }
+                    Ok(nm as f64)
+                };
+                let centre = point(args[0], args[1])?;
+                let at = (centre.x as f64, centre.y as f64);
+                let radius = length(args[2])? / 2.0;
+                let thickness = length(args[3])?;
+                let gap = length(args[4])?;
+                let rings = args[5];
+                if !(0.0..=MAX_RINGS).contains(&rings) || rings.fract() != 0.0 {
+                    return Err("a moire has 0 to 1000 rings".to_owned());
+                }
+                let hair = length(args[6])?;
+                let reach = length(args[7])?;
+                let turned = rotation(8)?;
+                for k in 0..rings as u32 {
+                    let outer = radius - f64::from(k) * (thickness + gap);
+                    if outer <= 0.0 || thickness <= 0.0 {
+                        break;
+                    }
+                    let inner = outer - thickness;
+                    if inner <= 0.0 {
+                        shapes.push(MacroShape::Circle {
+                            exposure: true,
+                            diameter: (2.0 * outer).round() as i64,
+                            centre,
+                            rotation: turned,
+                        });
+                        break;
+                    }
+                    // two halves, so that every outline is a simple polygon
+                    for (from, to) in [(0.0, PI), (PI, 2.0 * PI)] {
+                        let mut points = arc(at, outer, from, to, settings);
+                        points.extend(arc(at, inner, to, from, settings));
+                        shapes.push(solid(points, turned));
+                    }
+                }
+                if hair > 0.0 && reach > 0.0 {
+                    for (width, height) in [(reach, hair), (hair, reach)] {
+                        shapes.push(MacroShape::CenterLine {
+                            exposure: true,
+                            width: width as i64,
+                            height: height as i64,
+                            centre,
+                            rotation: turned,
+                        });
+                    }
+                }
+            }
+            7 => {
+                need(5, 6)?;
+                let centre = point(args[0], args[1])?;
+                let outer = to_nm(args[2], unit_nm)? as f64;
+                let inner = to_nm(args[3], unit_nm)? as f64;
+                let gap = to_nm(args[4], unit_nm)? as f64;
+                if outer <= 0.0 || inner < 0.0 || inner >= outer {
+                    return Err("a thermal needs an outer diameter above the inner one".to_owned());
+                }
+                if gap < 0.0 || gap * std::f64::consts::SQRT_2 >= outer {
+                    return Err("the gap of a thermal does not fit its outer diameter".to_owned());
+                }
+                shapes.extend(thermal(
+                    (centre.x as f64, centre.y as f64),
+                    outer / 2.0,
+                    inner / 2.0,
+                    gap / 2.0,
+                    rotation(5)?,
+                    settings,
+                ));
+            }
             other => return Err(format!("primitive {other} is not known")),
         }
     }
-    Ok((shapes, skipped))
+    Ok(shapes)
 }
 
 #[cfg(test)]
@@ -384,10 +534,8 @@ mod tests {
             "22,1,1,2,0.5,0.25,0",
             "4,1,3,0,0,1,0,1,1,0,0,10",
             "5,1,6,0,0,2,15",
-            "7,0,0,1,0.8,0.1,45",
         ]);
-        let (shapes, skipped) = instantiate(&body, &[1.0, 2.0], 1_000_000, &settings).unwrap();
-        assert_eq!(skipped, 1);
+        let shapes = instantiate(&body, &[1.0, 2.0], 1_000_000, &settings).unwrap();
         assert_eq!(shapes.len(), 6);
         assert_eq!(
             shapes[0],
@@ -432,6 +580,98 @@ mod tests {
                 vertices, diameter, ..
             } => assert_eq!((*vertices, *diameter), (6, 2_000_000)),
             other => panic!("{other:?}"),
+        }
+    }
+
+    fn corners(shape: &MacroShape) -> &[P] {
+        match shape {
+            MacroShape::Outline {
+                exposure: true,
+                points,
+                ..
+            } => points,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn radius(p: &P) -> f64 {
+        (p.x as f64).hypot(p.y as f64)
+    }
+
+    #[test]
+    fn a_thermal_is_four_pieces_of_a_ring_with_a_cross_left_open() {
+        let settings = ImportSettings::default();
+        let body = statements(&["7,0,0,4,2,0.4,45"]);
+        let shapes = instantiate(&body, &[], 1_000_000, &settings).unwrap();
+        assert_eq!(shapes.len(), 4);
+        for shape in &shapes {
+            let points = corners(shape);
+            assert_eq!(points.first(), points.last());
+            assert!(points.iter().all(|p| {
+                let r = radius(p);
+                (999_000.0..=2_001_000.0).contains(&r)
+                    && p.x.abs() >= 199_999
+                    && p.y.abs() >= 199_999
+            }));
+            assert!(matches!(
+                shape,
+                MacroShape::Outline {
+                    rotation: 45_000_000,
+                    ..
+                }
+            ));
+        }
+        // with no inner circle beyond the gap the pieces end in the corner of the cross
+        let body = statements(&["7,0,0,4,0,0.4,0"]);
+        let shapes = instantiate(&body, &[], 1_000_000, &settings).unwrap();
+        assert!(corners(&shapes[0]).contains(&P {
+            x: 200_000,
+            y: 200_000
+        }));
+        for bad in ["7,0,0,1,1,0.1,0", "7,0,0,1,0.5,0.8,0", "7,0,0,0,0,0,0"] {
+            assert!(
+                instantiate(&statements(&[bad]), &[], 1_000_000, &settings).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_moire_is_rings_in_halves_and_a_crosshair() {
+        let settings = ImportSettings::default();
+        // rings of radius 5..4 and 3..2 and a disk of radius 1, then the two hairs
+        let body = statements(&["6,0,0,10,1,1,5,0.1,12,0"]);
+        let shapes = instantiate(&body, &[], 1_000_000, &settings).unwrap();
+        assert_eq!(shapes.len(), 7);
+        let outer = corners(&shapes[0]);
+        assert!(outer
+            .iter()
+            .all(|p| (3_999_000.0..=5_001_000.0).contains(&radius(p))));
+        assert!(matches!(
+            shapes[4],
+            MacroShape::Circle {
+                diameter: 2_000_000,
+                ..
+            }
+        ));
+        assert!(matches!(
+            shapes[5],
+            MacroShape::CenterLine {
+                width: 12_000_000,
+                height: 100_000,
+                ..
+            }
+        ));
+        let one = statements(&["6,1,1,10,1,1,1,0,0,0"]);
+        assert_eq!(
+            instantiate(&one, &[], 1_000_000, &settings).unwrap().len(),
+            2
+        );
+        for bad in ["6,0,0,10,1,1,2.5,0.1,12,0", "6,0,0,10,-1,1,2,0.1,12,0"] {
+            assert!(
+                instantiate(&statements(&[bad]), &[], 1_000_000, &settings).is_err(),
+                "{bad}"
+            );
         }
     }
 

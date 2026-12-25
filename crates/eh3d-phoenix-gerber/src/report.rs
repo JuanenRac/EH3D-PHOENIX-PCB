@@ -45,6 +45,15 @@ fn macros_in(file: &ImportedFile) -> usize {
     })
 }
 
+/// The line that says what the object attributes name, empty when they name nothing.
+fn named_text((nets, components): (usize, usize)) -> String {
+    if nets == 0 && components == 0 {
+        String::new()
+    } else {
+        format!("  object attributes name {nets} nets and {components} components\n")
+    }
+}
+
 /// The summary of one file: its layer, its counts and its findings.
 pub fn file_text(file: &ImportedFile, lang: Lang) -> String {
     let role = match file.identified {
@@ -75,6 +84,7 @@ pub fn file_text(file: &ImportedFile, lang: Lang) -> String {
                 "  bounds of the centre lines: {}\n",
                 bounds_text(layer.centre_bounds())
             ));
+            out.push_str(&named_text(layer.named()));
             if !layer.complete {
                 out.push_str("  incomplete: something that changes the picture was skipped\n");
             }
@@ -91,6 +101,7 @@ pub fn file_text(file: &ImportedFile, lang: Lang) -> String {
                 "  bounds: {}\n",
                 bounds_text(drill.centre_bounds())
             ));
+            out.push_str(&named_text(drill.named()));
             if let Some(span) = file.drill_span() {
                 out.push_str(&format!(
                     "  {} vias between layers {} and {}\n",
@@ -166,6 +177,8 @@ pub fn summary_json(set: &ImportedSet) -> Value {
                     "lines": layer.lines(),
                     "arcs": layer.arcs(),
                     "regions": layer.regions(),
+                    "nets": layer.named().0,
+                    "components": layer.named().1,
                     "complete": layer.complete,
                     "bounds": bounds_json(layer.centre_bounds()),
                     "findings": findings,
@@ -178,6 +191,8 @@ pub fn summary_json(set: &ImportedSet) -> Value {
                     "tools": drill.tools.len(),
                     "holes": drill.hits.len(),
                     "slots": drill.slots.len(),
+                    "nets": drill.named().0,
+                    "components": drill.named().1,
                     "bounds": bounds_json(drill.centre_bounds()),
                     "span": file.drill_span().map(|s| json!({
                         "from": s.from,
@@ -266,6 +281,27 @@ mod tests {
             german.contains("Koordinatenformat oder Einheiten fehlen"),
             "{german}"
         );
+    }
+
+    #[test]
+    fn the_nets_and_components_of_the_object_attributes_are_counted() {
+        let set = import_files(
+            &[(
+                "n.gtl".to_owned(),
+                b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.2*%\nD10*\n%TO.P,R1,1*%\n%TO.N,GND*%\nX0Y0D03*\n%TO.P,R1,2*%\n%TO.N,VCC*%\nX1000000Y0D03*\n%TO.C,C3*%\nX2000000Y0D03*\nM02*\n"
+                    .to_vec(),
+            )],
+            &ImportSettings::default(),
+        )
+        .unwrap();
+        let text = summary_text(&set, Lang::En);
+        assert!(
+            text.contains("object attributes name 2 nets and 2 components"),
+            "{text}"
+        );
+        let value = summary_json(&set);
+        assert_eq!(value["files"][0]["nets"], 2);
+        assert_eq!(value["files"][0]["components"], 2);
     }
 
     #[test]

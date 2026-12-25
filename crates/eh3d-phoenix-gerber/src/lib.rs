@@ -48,8 +48,8 @@
 //! The geometry of an import is kept apart from the board model: nothing is merged into a board
 //! and nothing is written, except by the conversion of an ODB++ job (`odb_to_board`), which makes
 //! a new board. Coordinates are integer nanometres; a coordinate that fits the declared format is
-//! exact. Not read: step and repeat, aperture blocks and transforms, thermal and moire macro
-//! primitives, incremental coordinates and arcs in drill routes.
+//! exact. Not read: negative image polarity and the obsolete image commands, incremental
+//! coordinates, and arcs and repeats in drill files.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -86,6 +86,7 @@ pub mod odb_zones;
 pub mod parse;
 pub mod report;
 pub mod settings;
+mod transform;
 pub mod units;
 pub mod x2check;
 

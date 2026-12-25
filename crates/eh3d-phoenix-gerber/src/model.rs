@@ -8,7 +8,7 @@
 //! objects of a layer. It is a separate, read-only description for review; it is never merged into
 //! the board and never written back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::codes::Finding;
 use crate::settings::ZeroOmission;
@@ -293,6 +293,13 @@ pub struct DrillFile {
     /// The attributes of the tools (`.AperFunction`) by tool number, found in the comments before
     /// the definition of the tool; only the tools that were defined with some are here.
     pub tool_attributes: BTreeMap<u32, BTreeMap<String, Vec<String>>>,
+    /// The distinct sets of object attributes (`TO`, such as `.N` and `.C`) of the holes and slots;
+    /// the first is always the empty set.
+    pub attribute_sets: Vec<BTreeMap<String, Vec<String>>>,
+    /// For each hole of `hits`, in the same order, the index in `attribute_sets` of its set.
+    pub hit_sets: Vec<usize>,
+    /// The same for each slot of `slots`.
+    pub slot_sets: Vec<usize>,
     /// What was found while reading.
     pub findings: Vec<Finding>,
     /// True when the file ends with its end command.
@@ -306,6 +313,34 @@ impl DrillFile {
     pub fn diameter(&self, tool: u32) -> i64 {
         self.tools.get(&tool).copied().unwrap_or(0)
     }
+}
+
+/// How many different nets (`.N`) and components (`.C`, or the part of a `.P`) the sets of object
+/// attributes of some objects name.
+fn named_by<'a>(
+    attribute_sets: &[BTreeMap<String, Vec<String>>],
+    used: impl Iterator<Item = &'a usize>,
+) -> (usize, usize) {
+    let used: BTreeSet<usize> = used.copied().collect();
+    let mut nets = BTreeSet::new();
+    let mut components = BTreeSet::new();
+    for set in used.iter().filter_map(|i| attribute_sets.get(*i)) {
+        if let Some(names) = set.get(".N") {
+            nets.extend(
+                names
+                    .iter()
+                    .filter(|n| !n.is_empty() && n.as_str() != "N/C"),
+            );
+        }
+        for key in [".C", ".P"] {
+            if let Some(name) = set.get(key).and_then(|v| v.first()) {
+                if !name.is_empty() {
+                    components.insert(name);
+                }
+            }
+        }
+    }
+    (nets.len(), components.len())
 }
 
 /// The corners of the box around some points.
@@ -335,6 +370,11 @@ impl GerberLayer {
         self.item_sets
             .get(index)
             .and_then(|set| self.attribute_sets.get(*set))
+    }
+
+    /// The number of nets and of components that the object attributes of the objects name.
+    pub fn named(&self) -> (usize, usize) {
+        named_by(&self.attribute_sets, self.item_sets.iter())
     }
 
     /// The corners of the box around the centre lines of the objects (the width of a line and the
@@ -390,6 +430,28 @@ impl GerberLayer {
 }
 
 impl DrillFile {
+    /// The object attributes of the hole number `index` of `hits`.
+    pub fn hit_attributes(&self, index: usize) -> Option<&BTreeMap<String, Vec<String>>> {
+        self.hit_sets
+            .get(index)
+            .and_then(|set| self.attribute_sets.get(*set))
+    }
+
+    /// The object attributes of the slot number `index` of `slots`.
+    pub fn slot_attributes(&self, index: usize) -> Option<&BTreeMap<String, Vec<String>>> {
+        self.slot_sets
+            .get(index)
+            .and_then(|set| self.attribute_sets.get(*set))
+    }
+
+    /// The number of nets and of components that the object attributes of the holes and slots name.
+    pub fn named(&self) -> (usize, usize) {
+        named_by(
+            &self.attribute_sets,
+            self.hit_sets.iter().chain(&self.slot_sets),
+        )
+    }
+
     /// The corners of the box around the holes and the ends of the slots.
     pub fn centre_bounds(&self) -> Option<(P, P)> {
         let mut points: Vec<P> = self.hits.iter().map(|h| h.at).collect();
