@@ -112,6 +112,16 @@ impl<'a> Args<'a> {
         self.flags.contains(&flag)
     }
 
+    /// Whether every option given is one of `used`, besides `--lang` and `--settings`, which every
+    /// command reads: an option that the command would not read is a wrong use.
+    fn only(&self, used: &[&str]) -> bool {
+        self.options
+            .iter()
+            .map(|(key, _)| *key)
+            .chain(self.flags.iter().copied())
+            .all(|key| matches!(key, "--lang" | "--settings") || used.contains(&key))
+    }
+
     /// A number option: `Ok(None)` when absent, `Err` when it is not a finite number.
     pub(crate) fn number(&self, key: &str) -> Result<Option<f64>, String> {
         match self.get(key) {
@@ -221,6 +231,69 @@ pub fn rf(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(parsed) = Args::split(tail, &VALUED, &FLAGS) else {
         return usage(err);
     };
+    let used: &[&str] = match command {
+        "touchstone" => &["--freq-ghz"],
+        "match" => &[
+            "--load",
+            "--freq-ghz",
+            "--z0",
+            "--source",
+            "--stub",
+            "--end",
+            "--eps-eff",
+            "--q",
+            "--pass",
+            "--pick",
+            "--svg",
+            "--out",
+            "--json",
+            "--stackup",
+            "--line",
+            "--spacing-deg",
+        ],
+        "filter" => &[
+            "--first",
+            "--ripple-db",
+            "--z0",
+            "--fc-ghz",
+            "--f1-ghz",
+            "--f2-ghz",
+            "--sweep-ghz",
+            "--log",
+            "--snap",
+            "--simulate",
+            "--netlist",
+            "--out",
+            "--json",
+        ],
+        "sparams" => &[
+            "--net",
+            "--s2p",
+            "--sweep-ghz",
+            "--log",
+            "--s2p-out",
+            "--format",
+            "--mask",
+            "--out",
+            "--json",
+        ],
+        "stability" => &[
+            "--s2p",
+            "--freq-ghz",
+            "--s11",
+            "--s12",
+            "--s21",
+            "--s22",
+            "--out",
+            "--json",
+        ],
+        _ => return usage(err),
+    };
+    // the commands on a network take no word of their own
+    let extra_word = matches!(command, "sparams" | "stability") && !parsed.positional.is_empty();
+    if extra_word || !parsed.only(used) {
+        return usage(err);
+    }
     let language = match parsed.get("--lang") {
         None => Language::En,
         Some(tag) => match Language::from_tag(tag) {
