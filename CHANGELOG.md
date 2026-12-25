@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Blind and buried vias are chosen on purpose:** a line `via_pair = 1-2` (layers counted from 1 at the top of the stack, optionally with `,DRILL_NM,DIAMETER_NM`) in `config/route.cfg` or `config/boardedit.cfg` offers that pair to the router, to the autorouter of our own and to the change of layer of the board editor; the shortest listed pair that joins the two layers is taken, and a through via when none does
+- **A capability profile says which pairs of layers the maker drills:** `via_pair` lines in a profile make `phoenix check --dfm` report `PHOENIX-DFM-021` for a blind or buried via on a pair that is not listed and `PHOENIX-DFM-022` for a via smaller than its pair asks, in the eight languages
+- **The Specctra files carry blind and buried vias and the clearance of zones:** each listed pair and each partial via of the board has a padstack on its layers only, a session that uses one is imported with those layers, and a zone clearance above the general one is written as the clearance to areas (no autorouter has read these files yet)
+
+### Changed
+
+- **Without a `via_pair` line every new via of a change of layer is a through via (changes behaviour):** on a board of more than two copper layers the router, the autorouter and the editor made a via between just the two layers of the change, a blind or buried one, without asking whether the maker drills it
+
 ## [0.3.4] - Security fix in the reading of .eh3d files
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.

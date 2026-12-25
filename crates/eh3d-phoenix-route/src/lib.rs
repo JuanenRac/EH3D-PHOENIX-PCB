@@ -57,7 +57,8 @@ pub use live::{diff, findings, LiveDiff, RuleContext};
 pub use local::{findings_after, findings_near};
 pub use ratsnest::{item_label, ratsnest, ratsnest_with, RatLine, RatsnestWork};
 pub use router::{
-    copper_layers, route, track_width, via_size, Element, Mode, RoutePlan, RouteRequest,
+    change_layers, copper_layers, route, track_width, via_size, via_size_for, Element, Mode,
+    RoutePlan, RouteRequest,
 };
 pub use ses::{import as import_ses, SesPlan};
 pub use settings::RouteSettings;

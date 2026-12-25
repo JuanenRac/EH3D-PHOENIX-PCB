@@ -24,6 +24,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+eh3d-phoenix-route = { path = "../eh3d-phoenix-route" }
+eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
 tempfile.workspace = true
 
 [lints]

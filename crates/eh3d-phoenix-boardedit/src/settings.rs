@@ -7,6 +7,7 @@
 //! The settings of the board editor, read from `config/boardedit.cfg` (which is also built into
 //! the program as the default). Nothing that is tuned is written in the code of the editor.
 
+use eh3d_phoenix_board::ViaPair;
 use eh3d_phoenix_route::RouteSettings;
 
 use crate::codes::{BoardEditError, SETTINGS_INVALID};
@@ -47,6 +48,9 @@ pub struct BoardEditSettings {
     pub via_drill_nm: i64,
     /// The pad diameter of a via, in nanometres.
     pub via_diameter_nm: i64,
+    /// The pairs of copper layers of blind and buried vias (the lines `via_pair`); empty: a change
+    /// of layer takes a through via.
+    pub via_pairs: Vec<ViaPair>,
     /// The amplitude the meanders start with, in nanometres.
     pub meander_amplitude_nm: i64,
     /// The largest amplitude of a meander, in nanometres.
@@ -138,6 +142,7 @@ impl BoardEditSettings {
             track_width_nm: 1,
             via_drill_nm: 1,
             via_diameter_nm: 1,
+            via_pairs: Vec::new(),
             meander_amplitude_nm: 1,
             meander_max_amplitude_nm: 1,
             meander_pitch_nm: 1,
@@ -219,6 +224,11 @@ impl BoardEditSettings {
                 "track_width_nm" => self.track_width_nm = value.parse().map_err(|_| bad())?,
                 "via_drill_nm" => self.via_drill_nm = value.parse().map_err(|_| bad())?,
                 "via_diameter_nm" => self.via_diameter_nm = value.parse().map_err(|_| bad())?,
+                "via_pair" => {
+                    if !ViaPair::add_to(&mut self.via_pairs, value) {
+                        return Err(bad());
+                    }
+                }
                 "meander_amplitude_nm" => {
                     self.meander_amplitude_nm = value.parse().map_err(|_| bad())?;
                 }
@@ -342,6 +352,7 @@ impl BoardEditSettings {
             default_width_nm: self.track_width_nm,
             via_drill_nm: self.via_drill_nm,
             via_diameter_nm: self.via_diameter_nm,
+            via_pairs: self.via_pairs.clone(),
             ..RouteSettings::default()
         }
     }

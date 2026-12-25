@@ -24,6 +24,7 @@ use crate::dfm::{sides, DfmProfile};
 use crate::geometry::{pad_min_side, point_segment};
 use crate::items::{placed_pads, PlacedPad};
 use crate::report::{Finding, Severity};
+use eh3d_phoenix_board::ViaPair;
 
 /// More different drill sizes than the profile accepts.
 pub const DRILL_SIZES: &str = "PHOENIX-DFM-007";
@@ -53,6 +54,10 @@ pub const CUTOUT_NARROW: &str = "PHOENIX-DFM-018";
 pub const UNPLATED_DRILL_SMALL: &str = "PHOENIX-DFM-019";
 /// Two surface-mount parts closer than the table of the profile asks.
 pub const PARTS_TOO_CLOSE: &str = "PHOENIX-DFM-020";
+/// A blind or buried via between two layers that the profile does not offer.
+pub const VIA_PAIR_MISSING: &str = "PHOENIX-DFM-021";
+/// A via smaller than the profile accepts for its pair of layers.
+pub const VIA_PAIR_SMALL: &str = "PHOENIX-DFM-022";
 
 /// Every code of this module with its English title, in order.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -109,9 +114,43 @@ pub const REGISTRY: &[(&str, &str)] = &[
         PARTS_TOO_CLOSE,
         "Surface-mount parts closer than the profile asks",
     ),
+    (
+        VIA_PAIR_MISSING,
+        "Blind or buried via on a pair of layers the profile does not offer",
+    ),
+    (
+        VIA_PAIR_SMALL,
+        "Via smaller than the profile accepts for its pair of layers",
+    ),
 ];
 
 const TITLES: &[(&str, [&str; 8])] = &[
+    (
+        VIA_PAIR_MISSING,
+        [
+            "Blind or buried via on a pair of layers the profile does not offer",
+            "Vía ciega o enterrada en un par de capas que el perfil no ofrece",
+            "Sackloch- oder vergrabene Durchkontaktierung zwischen Lagen, die das Profil nicht anbietet",
+            "Via borgne ou enterré sur une paire de couches que le profil ne propose pas",
+            "Via cieca o interrata su una coppia di strati che il profilo non offre",
+            "プロファイルが提供しない層ペアのブラインドまたはベリードビア",
+            "配置文件不提供的层对上的盲孔或埋孔",
+            "Via cega ou enterrada num par de camadas que o perfil não oferece",
+        ],
+    ),
+    (
+        VIA_PAIR_SMALL,
+        [
+            "Via smaller than the profile accepts for its pair of layers",
+            "Vía más pequeña de lo que acepta el perfil para su par de capas",
+            "Durchkontaktierung kleiner, als das Profil für ihr Lagenpaar zulässt",
+            "Via plus petit que ce que le profil accepte pour sa paire de couches",
+            "Via più piccola di quanto il profilo accetti per la sua coppia di strati",
+            "その層ペアに対してプロファイルの許容より小さいビア",
+            "过孔小于配置文件对该层对允许的尺寸",
+            "Via mais pequena do que o perfil aceita para o seu par de camadas",
+        ],
+    ),
     (
         DRILL_SIZES,
         [
@@ -331,6 +370,7 @@ pub(crate) fn findings(board: &Board, profile: &DfmProfile, name: &str, out: &mu
     cutouts(board, profile, out);
     unplated_drills(board, profile, out);
     blind_vias(board, profile, out);
+    via_pairs(board, profile, out);
     board_proportion(board, profile, out);
     even_layers(board, profile, out);
     silk_size(board, profile, out);
@@ -614,6 +654,52 @@ fn blind_vias(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
                 .at(via.at.x_nm.get(), via.at.y_nm.get())
                 .why("the via does not join the first and the last copper layer"),
             );
+        }
+    }
+}
+
+/// The vias against the pairs of layers of the profile: a blind or buried via must be on a listed
+/// pair, and a via of a listed pair must be as large as that line asks.
+fn via_pairs(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
+    if profile.via_pairs.is_empty() || board.copper_stack.len() < 2 {
+        return;
+    }
+    let last = board.copper_stack.len() - 1;
+    for (vid, via) in &board.vias {
+        let Some((lo, hi)) = board.via_span(via) else {
+            continue;
+        };
+        let finding = |code, kind| {
+            Finding::new(53, kind, code, Severity::Error, format!("via {vid}"))
+                .at(via.at.x_nm.get(), via.at.y_nm.get())
+        };
+        let Some(pair) = ViaPair::of(&profile.via_pairs, lo, hi) else {
+            if (lo, hi) != (0, last) {
+                out.push(
+                    finding(VIA_PAIR_MISSING, "dfm_via_pair_missing").why(&format!(
+                        "the profile offers no via from layer {} to layer {}",
+                        lo + 1,
+                        hi + 1
+                    )),
+                );
+            }
+            continue;
+        };
+        for (what, have, least) in [
+            ("drill", via.drill.get(), pair.drill_nm),
+            ("pad diameter", via.diameter.get(), pair.diameter_nm),
+        ] {
+            if let Some(least) = least.filter(|least| have < *least) {
+                out.push(
+                    finding(VIA_PAIR_SMALL, "dfm_via_pair_small")
+                        .values(have, least)
+                        .why(&format!(
+                            "the {what} of a via from layer {} to layer {}",
+                            lo + 1,
+                            hi + 1
+                        )),
+                );
+            }
         }
     }
 }
@@ -1279,6 +1365,20 @@ mod tests {
         assert_eq!(codes(&with_layers(4), ""), Vec::<&str>::new());
         // the two-layer board of the tests has only through vias
         assert_eq!(codes(&with_layers(2), on), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_vias_are_judged_by_the_pair_of_layers_they_join() {
+        use crate::dfm::tests::id;
+        // four layers: the via 30 goes from 1 to 4, the via 31 from 1 to 2
+        let mut board = with_layers(4);
+        board.vias.get_mut(&id(30)).unwrap().to_layer = id(4);
+        assert_eq!(codes(&board, "via_pair = 1-2\n"), Vec::<&str>::new());
+        assert_eq!(codes(&board, "via_pair = 3-4\n"), vec![VIA_PAIR_MISSING]);
+        let small = "via_pair = 1-2,900000000,900000001\n";
+        assert_eq!(codes(&board, small), vec![VIA_PAIR_SMALL, VIA_PAIR_SMALL]);
+        assert!(DfmProfile::parse("via_pair = 1-2\nvia_pair = 1-2\n").is_err());
+        assert!(DfmProfile::parse("via_pair = 2\n").is_err());
     }
 
     #[test]
