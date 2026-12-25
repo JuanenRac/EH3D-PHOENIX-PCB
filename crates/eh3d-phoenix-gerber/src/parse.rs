@@ -8,9 +8,12 @@
 //!
 //! Read: the format (`FS`) and the units (`MO`), standard apertures (`C`, `R`, `O`, `P`) and
 //! macro apertures (`AM`), the polarity (`LPD`, `LPC`), lines, flashes and arcs (`G01`, `G02`,
-//! `G03`, `G74`, `G75`), regions (`G36`, `G37`), the file attributes (`TF`) and the old unit
-//! codes (`G70`, `G71`). Skipped with a finding: step and repeat, aperture blocks and transforms
-//! (the file is marked incomplete). Everything is bounded by the settings.
+//! `G03`, `G74`, `G75`), regions (`G36`, `G37`), the attributes (`TF`, `TA`, `TO`, `TD`), step
+//! and repeat (`SR`), aperture blocks (`AB`), the aperture transforms (`LM`, `LR`, `LS`) and the
+//! old unit codes (`G70`, `G71`). Blocks and repetitions are written out as plain objects while
+//! the file is read, so what comes after the reader sees flashes, lines, arcs and regions only.
+//! Skipped with a finding: negative image polarity and the obsolete image commands (the file is
+//! marked incomplete). Everything is bounded by the settings.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -23,7 +26,47 @@ use crate::codes::{
 use crate::macros::instantiate;
 use crate::model::{Aperture, ApertureShape, GerberLayer, Item, Units, P};
 use crate::settings::{ImportSettings, ZeroOmission};
+use crate::transform::Transform;
 use crate::units::{decimal_to_nm, integer_to_nm, split_sign};
+
+/// The numbers from here on are not D codes of a file: the reader gives them to the apertures that
+/// it makes from a transformed one.
+const DERIVED_APERTURES: u32 = 1 << 31;
+
+/// The aperture a derived one comes from, and the transform (`Transform::key`) that made it.
+type DerivedKey = (u32, (bool, bool, i64, u64));
+
+/// Drawn objects, each with the index of its set of object attributes.
+#[derive(Default)]
+struct Objects {
+    items: Vec<Item>,
+    sets: Vec<usize>,
+}
+
+/// A step and repeat that is open: the objects from `start` on are the ones repeated.
+#[derive(Clone, Copy)]
+struct StepRepeat {
+    start: usize,
+    columns: u32,
+    rows: u32,
+    step_x: i64,
+    step_y: i64,
+}
+
+/// An aperture block that is being defined, with what was set aside while it is.
+struct OpenBlock {
+    number: u32,
+    outer: Objects,
+    step: Option<StepRepeat>,
+}
+
+/// An object moved to `offset`; a transform is applied about the origin first.
+struct Placement {
+    offset: P,
+    transform: Transform,
+    /// True when a dark object becomes clear and the other way round.
+    toggle: bool,
+}
 
 /// The most findings that one file keeps; the rest are counted out.
 const MAX_FINDINGS: usize = 1000;
@@ -172,6 +215,9 @@ struct Reader<'a> {
     at: P,
     last_op: Option<u32>,
     items: Vec<Item>,
+    item_sets: Vec<usize>,
+    /// Every object made, the ones inside blocks included: the limit of objects is on this.
+    produced: usize,
     region_points: usize,
     findings: Vec<Finding>,
     noted: BTreeSet<&'static str>,
@@ -180,8 +226,14 @@ struct Reader<'a> {
     object_attributes: BTreeMap<String, Vec<String>>,
     aperture_attribute_map: BTreeMap<u32, BTreeMap<String, Vec<String>>>,
     attribute_sets: Vec<BTreeMap<String, Vec<String>>>,
-    set_runs: Vec<(usize, usize)>,
-    block_depth: u32,
+    current_set: usize,
+    merged_sets: BTreeMap<(usize, usize), usize>,
+    blocks: BTreeMap<u32, Objects>,
+    open_blocks: Vec<OpenBlock>,
+    step: Option<StepRepeat>,
+    transform: Transform,
+    derived: BTreeMap<DerivedKey, u32>,
+    next_derived: u32,
     ended: bool,
     complete: bool,
 }
@@ -221,6 +273,8 @@ impl<'a> Reader<'a> {
             at: P { x: 0, y: 0 },
             last_op: None,
             items: Vec::new(),
+            item_sets: Vec::new(),
+            produced: 0,
             region_points: 0,
             findings: Vec::new(),
             noted: BTreeSet::new(),
@@ -229,8 +283,14 @@ impl<'a> Reader<'a> {
             object_attributes: BTreeMap::new(),
             aperture_attribute_map: BTreeMap::new(),
             attribute_sets: vec![BTreeMap::new()],
-            set_runs: Vec::new(),
-            block_depth: 0,
+            current_set: 0,
+            merged_sets: BTreeMap::new(),
+            blocks: BTreeMap::new(),
+            open_blocks: Vec::new(),
+            step: None,
+            transform: Transform::IDENTITY,
+            derived: BTreeMap::new(),
+            next_derived: DERIVED_APERTURES,
             ended: false,
             complete: true,
         }
@@ -327,21 +387,367 @@ impl<'a> Reader<'a> {
         self.check_range(value, line)
     }
 
+    fn too_many_objects(&self, line: usize) -> GbrError {
+        GbrError::at(
+            LIMIT_EXCEEDED,
+            line,
+            format!("more than {} objects", self.settings.max_objects),
+        )
+    }
+
     fn push(&mut self, item: Item, line: usize) -> Result<(), GbrError> {
-        if self.items.len() >= self.settings.max_objects {
+        self.push_with(item, self.current_set, line)
+    }
+
+    fn push_with(&mut self, item: Item, set: usize, line: usize) -> Result<(), GbrError> {
+        if self.produced >= self.settings.max_objects {
+            return Err(self.too_many_objects(line));
+        }
+        self.produced += 1;
+        self.items.push(item);
+        self.item_sets.push(set);
+        Ok(())
+    }
+
+    fn aperture_room(&self, line: usize) -> Result<(), GbrError> {
+        if self.apertures.len() + self.blocks.len() >= self.settings.max_apertures {
             return Err(GbrError::at(
                 LIMIT_EXCEEDED,
                 line,
-                format!("more than {} objects", self.settings.max_objects),
+                format!("more than {} apertures", self.settings.max_apertures),
             ));
         }
-        self.items.push(item);
+        Ok(())
+    }
+
+    /// The number of the aperture `number` under `transform`, made the first time it is asked for.
+    fn derived_aperture(
+        &mut self,
+        number: u32,
+        transform: Transform,
+        line: usize,
+    ) -> Result<u32, GbrError> {
+        if transform.is_identity() {
+            return Ok(number);
+        }
+        let key = (number, transform.key());
+        if let Some(made) = self.derived.get(&key) {
+            return Ok(*made);
+        }
+        let Some(source) = self.apertures.get(&number) else {
+            return Ok(number);
+        };
+        let aperture = transform.aperture(source);
+        self.aperture_room(line)?;
+        let made = self.next_derived;
+        self.next_derived = made.saturating_add(1);
+        self.apertures.insert(made, aperture);
+        if let Some(attributes) = self.aperture_attribute_map.get(&number).cloned() {
+            self.aperture_attribute_map.insert(made, attributes);
+        }
+        self.derived.insert(key, made);
+        Ok(made)
+    }
+
+    fn placed(&self, p: P, placement: &Placement, line: usize) -> Result<P, GbrError> {
+        let moved = placement.transform.point(p);
+        Ok(P {
+            x: self.check_range(moved.x.saturating_add(placement.offset.x), line)?,
+            y: self.check_range(moved.y.saturating_add(placement.offset.y), line)?,
+        })
+    }
+
+    fn place(&mut self, item: &Item, placement: &Placement, line: usize) -> Result<Item, GbrError> {
+        let transform = placement.transform;
+        Ok(match item {
+            Item::Flash { at, aperture, dark } => Item::Flash {
+                at: self.placed(*at, placement, line)?,
+                aperture: self.derived_aperture(*aperture, transform, line)?,
+                dark: *dark != placement.toggle,
+            },
+            Item::Line {
+                from,
+                to,
+                width,
+                dark,
+            } => Item::Line {
+                from: self.placed(*from, placement, line)?,
+                to: self.placed(*to, placement, line)?,
+                width: self.check_range(transform.length(*width), line)?,
+                dark: *dark != placement.toggle,
+            },
+            Item::Arc {
+                from,
+                to,
+                centre,
+                clockwise,
+                width,
+                dark,
+            } => Item::Arc {
+                from: self.placed(*from, placement, line)?,
+                to: self.placed(*to, placement, line)?,
+                centre: self.placed(*centre, placement, line)?,
+                clockwise: *clockwise != transform.flips(),
+                width: self.check_range(transform.length(*width), line)?,
+                dark: *dark != placement.toggle,
+            },
+            Item::Region { points, dark } => {
+                self.count_region_points(points.len(), line)?;
+                let mut moved = Vec::with_capacity(points.len());
+                for p in points {
+                    moved.push(self.placed(*p, placement, line)?);
+                }
+                Item::Region {
+                    points: moved,
+                    dark: *dark != placement.toggle,
+                }
+            }
+        })
+    }
+
+    /// The set of attributes of an object of a block flashed while other object attributes are in
+    /// force: its own, completed with the ones of the flash.
+    fn merged_set(&mut self, own: usize, flash: usize) -> usize {
+        if flash == 0 || own == flash {
+            return own;
+        }
+        if own == 0 {
+            return flash;
+        }
+        if let Some(index) = self.merged_sets.get(&(own, flash)) {
+            return *index;
+        }
+        let mut set = self.attribute_sets[flash].clone();
+        set.extend(self.attribute_sets[own].clone());
+        let index = self.set_index(set);
+        self.merged_sets.insert((own, flash), index);
+        index
+    }
+
+    fn set_index(&mut self, set: BTreeMap<String, Vec<String>>) -> usize {
+        match self.attribute_sets.iter().position(|s| *s == set) {
+            Some(index) => index,
+            None => {
+                self.attribute_sets.push(set);
+                self.attribute_sets.len() - 1
+            }
+        }
+    }
+
+    /// The flash of an aperture block: its objects, transformed and moved to `at`.
+    fn flash_block(&mut self, number: u32, at: P, line: usize) -> Result<(), GbrError> {
+        let Some(block) = self.blocks.remove(&number) else {
+            return Ok(());
+        };
+        let placement = Placement {
+            offset: at,
+            transform: self.transform,
+            toggle: !self.dark,
+        };
+        let mut done = Ok(());
+        for (item, set) in block.items.iter().zip(&block.sets) {
+            done = self.place(item, &placement, line).and_then(|moved| {
+                let set = self.merged_set(*set, self.current_set);
+                self.push_with(moved, set, line)
+            });
+            if done.is_err() {
+                break;
+            }
+        }
+        self.blocks.insert(number, block);
+        done
+    }
+
+    /// Writes out the copies of the open step and repeat, if any: along y first, then x.
+    fn close_step(&mut self, line: usize) -> Result<(), GbrError> {
+        let Some(step) = self.step.take() else {
+            return Ok(());
+        };
+        let end = self.items.len();
+        let block = end.saturating_sub(step.start);
+        if block == 0 {
+            return Ok(());
+        }
+        let copies = u64::from(step.columns) * u64::from(step.rows);
+        let room = (self.settings.max_objects - self.produced) as u64;
+        if (copies - 1)
+            .checked_mul(block as u64)
+            .is_none_or(|n| n > room)
+        {
+            return Err(self.too_many_objects(line));
+        }
+        let originals: Vec<(Item, usize)> = self.items[step.start..end]
+            .iter()
+            .cloned()
+            .zip(self.item_sets[step.start..end].iter().copied())
+            .collect();
+        for column in 0..step.columns {
+            for row in 0..step.rows {
+                if column == 0 && row == 0 {
+                    continue;
+                }
+                let placement = Placement {
+                    offset: P {
+                        x: step.step_x.saturating_mul(i64::from(column)),
+                        y: step.step_y.saturating_mul(i64::from(row)),
+                    },
+                    transform: Transform::IDENTITY,
+                    toggle: false,
+                };
+                for (item, set) in &originals {
+                    let moved = self.place(item, &placement, line)?;
+                    self.push_with(moved, *set, line)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `%SRX3Y2I5.0J4.0*%` opens a step and repeat and `%SR*%` closes it; opening one closes the
+    /// one that is open.
+    fn step_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
+        if self.region {
+            return Err(GbrError::at(
+                REGION_INVALID,
+                line,
+                "a step and repeat command inside a region",
+            ));
+        }
+        self.close_step(line)?;
+        if command.len() == 2 {
+            return Ok(());
+        }
+        let bad = || syntax(line, format!("'{command}' is not a step and repeat"));
+        let mut step = StepRepeat {
+            start: self.items.len(),
+            columns: 1,
+            rows: 1,
+            step_x: 0,
+            step_y: 0,
+        };
+        for (letter, value) in words(&command[2..]).ok_or_else(bad)? {
+            let count = || {
+                value
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| *n >= 1)
+                    .ok_or_else(bad)
+            };
+            let distance = |unit_nm: i64| {
+                decimal_to_nm(value, unit_nm)
+                    .filter(|d| *d >= 0)
+                    .ok_or_else(bad)
+            };
+            match letter {
+                'X' => step.columns = count()?,
+                'Y' => step.rows = count()?,
+                'I' => {
+                    step.step_x = self.check_range(distance(self.unit_nm(line)?)?, line)?;
+                }
+                'J' => {
+                    step.step_y = self.check_range(distance(self.unit_nm(line)?)?, line)?;
+                }
+                _ => return Err(bad()),
+            }
+        }
+        self.step = Some(step);
+        Ok(())
+    }
+
+    /// `%ABD12*%` opens the definition of a block aperture and `%AB*%` closes it.
+    fn block_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
+        if self.region {
+            return Err(GbrError::at(
+                REGION_INVALID,
+                line,
+                "an aperture block command inside a region",
+            ));
+        }
+        if command.len() == 2 {
+            if self.open_blocks.is_empty() {
+                return Ok(());
+            }
+            self.close_step(line)?;
+            if let Some(open) = self.open_blocks.pop() {
+                let block = Objects {
+                    items: std::mem::replace(&mut self.items, open.outer.items),
+                    sets: std::mem::replace(&mut self.item_sets, open.outer.sets),
+                };
+                self.blocks.insert(open.number, block);
+                self.step = open.step;
+            }
+            return Ok(());
+        }
+        let number = command[2..]
+            .strip_prefix('D')
+            .and_then(|n| n.parse::<u32>().ok())
+            .filter(|n| (10..DERIVED_APERTURES).contains(n))
+            .ok_or_else(|| {
+                GbrError::at(
+                    APERTURE_INVALID,
+                    line,
+                    format!("'{command}' is not an aperture block"),
+                )
+            })?;
+        if self.apertures.contains_key(&number)
+            || self.blocks.contains_key(&number)
+            || self.open_blocks.iter().any(|b| b.number == number)
+        {
+            return Err(GbrError::at(
+                APERTURE_INVALID,
+                line,
+                format!("D{number} is already defined"),
+            ));
+        }
+        self.aperture_room(line)?;
+        let outer = Objects {
+            items: std::mem::take(&mut self.items),
+            sets: std::mem::take(&mut self.item_sets),
+        };
+        self.open_blocks.push(OpenBlock {
+            number,
+            outer,
+            step: self.step.take(),
+        });
+        Ok(())
+    }
+
+    /// `LM`, `LR` and `LS`: the mirroring, the rotation and the scaling of what is flashed and drawn
+    /// from here on.
+    fn transform_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
+        let bad = || syntax(line, format!("'{command}' is not an aperture transform"));
+        let value = &command[2..];
+        match &command[..2] {
+            "LM" => {
+                let (x, y) = match value {
+                    "N" => (false, false),
+                    "X" => (true, false),
+                    "Y" => (false, true),
+                    "XY" => (true, true),
+                    _ => return Err(bad()),
+                };
+                self.transform.mirror_x = x;
+                self.transform.mirror_y = y;
+            }
+            "LR" => {
+                let degrees = parse_number(value)
+                    .filter(|d| d.abs() <= 1.0e6)
+                    .ok_or_else(bad)?;
+                self.transform.rotation =
+                    ((degrees * 1.0e6).round() as i64).rem_euclid(360_000_000);
+            }
+            _ => {
+                self.transform.scale = parse_number(value)
+                    .filter(|s| *s > 0.0 && *s <= 1.0e6)
+                    .ok_or_else(bad)?;
+            }
+        }
         Ok(())
     }
 
     /// `TA`, `TO` and `TD`: the attributes of the apertures defined next and of the objects drawn
-    /// next. The sets of object attributes are kept apart, each once, and the places where the set
-    /// in force changes are recorded to give every object its set.
+    /// next. The sets of object attributes are kept apart, each once, and every object takes the
+    /// one in force when it is drawn.
     fn attribute_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
         let kind = &command[..2];
         let mut values = command[2..].split(',');
@@ -373,21 +779,7 @@ impl<'a> Reader<'a> {
     }
 
     fn note_object_set(&mut self) {
-        let index = match self
-            .attribute_sets
-            .iter()
-            .position(|set| *set == self.object_attributes)
-        {
-            Some(index) => index,
-            None => {
-                self.attribute_sets.push(self.object_attributes.clone());
-                self.attribute_sets.len() - 1
-            }
-        };
-        let last = self.set_runs.last().map_or(0, |run| run.1);
-        if index != last {
-            self.set_runs.push((self.items.len(), index));
-        }
+        self.current_set = self.set_index(self.object_attributes.clone());
     }
 
     fn extended(&mut self, text: &str, line: usize) -> Result<(), GbrError> {
@@ -446,40 +838,9 @@ impl<'a> Reader<'a> {
             }
             "TA" | "TO" | "TD" => self.attribute_command(command, line),
             "IN" | "LN" => Ok(()),
-            "SR" => {
-                if command.len() > 2 {
-                    self.skipped("SR", line, "step and repeat (SR)");
-                }
-                Ok(())
-            }
-            "AB" => {
-                if command.len() > 2 {
-                    self.block_depth += 1;
-                    self.skipped("AB", line, "aperture blocks (AB)");
-                    if let Some(number) = command[2..]
-                        .strip_prefix('D')
-                        .and_then(|n| n.parse::<u32>().ok())
-                    {
-                        self.apertures.insert(
-                            number,
-                            Aperture {
-                                shape: ApertureShape::Macro {
-                                    name: "AB".to_owned(),
-                                    shapes: Vec::new(),
-                                },
-                                hole: None,
-                            },
-                        );
-                    }
-                } else {
-                    self.block_depth = self.block_depth.saturating_sub(1);
-                }
-                Ok(())
-            }
-            "LM" | "LR" | "LS" => {
-                self.skipped("LT", line, "aperture transforms (LM, LR, LS)");
-                Ok(())
-            }
+            "SR" => self.step_command(command, line),
+            "AB" => self.block_command(command, line),
+            "LM" | "LR" | "LS" => self.transform_command(command, line),
             "IP" => {
                 if command == "IPNEG" {
                     self.skipped("IPNEG", line, "negative image polarity (IPNEG)");
@@ -579,16 +940,14 @@ impl<'a> Reader<'a> {
         let number: u32 = body[..digits]
             .parse()
             .map_err(|_| bad("an aperture without a number".to_owned()))?;
-        if number < 10 {
+        if !(10..DERIVED_APERTURES).contains(&number) {
             return Err(bad(format!("D{number} is reserved")));
         }
-        if self.apertures.len() >= self.settings.max_apertures {
-            return Err(GbrError::at(
-                LIMIT_EXCEEDED,
-                line,
-                format!("more than {} apertures", self.settings.max_apertures),
-            ));
+        if self.blocks.contains_key(&number) || self.open_blocks.iter().any(|b| b.number == number)
+        {
+            return Err(bad(format!("D{number} is already an aperture block")));
         }
+        self.aperture_room(line)?;
         let rest = &body[digits..];
         let (name, list) = rest.split_once(',').unwrap_or((rest, ""));
         let params: Vec<&str> = if list.is_empty() {
@@ -673,15 +1032,8 @@ impl<'a> Reader<'a> {
                     })?);
                 }
                 let unit_nm = self.unit_nm(line)?;
-                let (shapes, skipped) = instantiate(statements, &values, unit_nm, self.settings)
+                let shapes = instantiate(statements, &values, unit_nm, self.settings)
                     .map_err(|e| GbrError::at(MACRO_INVALID, line, format!("{other}: {e}")))?;
-                if skipped > 0 {
-                    self.skipped(
-                        "MACRO",
-                        line,
-                        "a thermal or moire primitive of a macro was left out",
-                    );
-                }
                 Aperture {
                     shape: ApertureShape::Macro {
                         name: other.to_owned(),
@@ -876,7 +1228,7 @@ impl<'a> Reader<'a> {
             }
         }
         if let Some(n) = select {
-            if !self.apertures.contains_key(&n) {
+            if !self.apertures.contains_key(&n) && !self.blocks.contains_key(&n) {
                 return Err(GbrError::at(
                     APERTURE_INVALID,
                     line,
@@ -963,10 +1315,18 @@ impl<'a> Reader<'a> {
                 let number = self.selected.ok_or_else(|| {
                     GbrError::at(APERTURE_INVALID, line, "a line is drawn with no aperture")
                 })?;
+                if self.blocks.contains_key(&number) {
+                    return Err(GbrError::at(
+                        APERTURE_INVALID,
+                        line,
+                        "a line is drawn with an aperture block",
+                    ));
+                }
                 let (width, round) = match self.apertures.get(&number) {
                     Some(a) => (a.stroke_width(), a.is_circle()),
                     None => (0, true),
                 };
+                let width = self.check_range(self.transform.length(width), line)?;
                 if !round {
                     self.note_once(
                         "STROKE",
@@ -1015,11 +1375,15 @@ impl<'a> Reader<'a> {
                 let number = self.selected.ok_or_else(|| {
                     GbrError::at(APERTURE_INVALID, line, "a flash is made with no aperture")
                 })?;
+                if self.blocks.contains_key(&number) {
+                    return self.flash_block(number, to, line);
+                }
                 let dark = self.dark;
+                let aperture = self.derived_aperture(number, self.transform, line)?;
                 self.push(
                     Item::Flash {
                         at: to,
-                        aperture: number,
+                        aperture,
                         dark,
                     },
                     line,
@@ -1074,7 +1438,7 @@ pub fn parse_gerber(text: &str, settings: &ImportSettings) -> Result<GerberLayer
         }
         if block.extended {
             reader.extended(&block.text, block.line)?;
-        } else if block.text.starts_with("G04") || reader.block_depth > 0 {
+        } else if block.text.starts_with("G04") {
             continue;
         } else {
             reader.graphic(&block.text, block.line)?;
@@ -1090,21 +1454,20 @@ pub fn parse_gerber(text: &str, settings: &ImportSettings) -> Result<GerberLayer
         );
         reader.finish_contour(last_line)?;
     }
+    if !reader.open_blocks.is_empty() {
+        return Err(syntax(last_line, "an aperture block is not closed"));
+    }
+    if reader.step.is_some() {
+        reader.note(
+            GERBER_SYNTAX,
+            Severity::Warning,
+            last_line,
+            "a step and repeat is not closed; it ends with the file",
+        );
+        reader.close_step(last_line)?;
+    }
     if !reader.ended {
         reader.note(NO_END, Severity::Warning, last_line, "no M02");
-    }
-    let mut item_sets = Vec::with_capacity(reader.items.len());
-    let mut runs = reader.set_runs.iter().peekable();
-    let mut in_force = 0usize;
-    for index in 0..reader.items.len() {
-        while let Some(&&(start, set)) = runs.peek() {
-            if start > index {
-                break;
-            }
-            in_force = set;
-            runs.next();
-        }
-        item_sets.push(in_force);
     }
     Ok(GerberLayer {
         units: reader.units.unwrap_or(Units::Millimetres),
@@ -1112,7 +1475,7 @@ pub fn parse_gerber(text: &str, settings: &ImportSettings) -> Result<GerberLayer
         apertures: reader.apertures,
         aperture_attributes: reader.aperture_attribute_map,
         attribute_sets: reader.attribute_sets,
-        item_sets,
+        item_sets: reader.item_sets,
         items: reader.items,
         findings: reader.findings,
         ended: reader.ended,
@@ -1462,7 +1825,7 @@ M02*
     #[test]
     fn features_that_are_not_read_are_reported_and_the_file_is_incomplete() {
         let layer = read(&format!(
-            "{HEAD}%ADD10C,0.1*%\n%SRX2Y2I1J1*%\nD10*\nX0Y0D03*\n%SR*%\n%LMX*%\n%ABD11*%\nX5Y5D03*\n%AB*%\nM02*\n"
+            "{HEAD}%IPNEG*%\n%OFA0B0*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n"
         ));
         assert!(!layer.complete);
         assert_eq!(layer.flashes(), 1);
@@ -1471,7 +1834,247 @@ M02*
             .iter()
             .filter(|f| f.code == FEATURE_SKIPPED)
             .count();
-        assert_eq!(skipped, 3);
+        assert_eq!(skipped, 2);
+    }
+
+    fn flashes(layer: &GerberLayer) -> Vec<(i64, i64, u32, bool)> {
+        layer
+            .items
+            .iter()
+            .map(|i| match i {
+                Item::Flash { at, aperture, dark } => (at.x, at.y, *aperture, *dark),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn step_and_repeat_copies_its_objects_along_y_then_x() {
+        let layer = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\nD10*\n%TO.N,A*%\n%SRX2Y3I10J1.5*%\nX0Y0D03*\n%SR*%\n%TD*%\nX5000000Y0D03*\nM02*\n"
+        ));
+        assert!(layer.complete);
+        assert_eq!(layer.findings, Vec::new());
+        let places: Vec<(i64, i64)> = flashes(&layer).iter().map(|f| (f.0, f.1)).collect();
+        assert_eq!(
+            places,
+            vec![
+                (0, 0),
+                (0, 1_500_000),
+                (0, 3_000_000),
+                (10_000_000, 0),
+                (10_000_000, 1_500_000),
+                (10_000_000, 3_000_000),
+                (5_000_000, 0),
+            ]
+        );
+        for index in 0..6 {
+            assert_eq!(layer.object_attributes(index).unwrap()[".N"], vec!["A"]);
+        }
+        assert!(layer.object_attributes(6).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_new_step_and_repeat_closes_the_open_one_and_the_end_of_the_file_too() {
+        let layer = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\nD10*\n%SRX2Y1I1J0*%\nX0Y0D03*\n%SRX1Y2I0J2*%\nX0Y0D03*\nM02*\n"
+        ));
+        assert_eq!(layer.flashes(), 4);
+        assert!(layer
+            .findings
+            .iter()
+            .any(|f| f.code == GERBER_SYNTAX && f.detail.contains("not closed")));
+        // an empty one, as written between two objects, does nothing
+        let empty = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\nD10*\n%SR*%\nX0Y0D03*\n%SR*%\nM02*\n"
+        ));
+        assert_eq!((empty.flashes(), empty.findings.len()), (1, 0));
+    }
+
+    #[test]
+    fn step_and_repeat_is_bounded_and_checked() {
+        let small = ImportSettings {
+            max_objects: 10,
+            ..ImportSettings::default()
+        };
+        let text =
+            format!("{HEAD}%ADD10C,0.1*%\nD10*\n%SRX100000Y100000I1J1*%\nX0Y0D03*\n%SR*%\nM02*\n");
+        assert_eq!(
+            parse_gerber(&text, &small).unwrap_err().code,
+            LIMIT_EXCEEDED
+        );
+        for bad in ["SRX0Y1I1J1", "SRX2Y2I-1J1", "SRQ2"] {
+            let e = fail(&format!("{HEAD}%{bad}*%\nM02*\n"));
+            assert_eq!(e.code, GERBER_SYNTAX, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_aperture_block_is_flashed_as_its_objects() {
+        let layer = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\n%ABD20*%\nD10*\nX1000000Y0D03*\n%LPC*%\nX0Y1000000D03*\n%LPD*%\nX0Y0D02*\nG01*\nX1000000Y1000000D01*\n%AB*%\nD20*\nX10000000Y0D03*\n%LPC*%\nX0Y10000000D03*\nM02*\n"
+        ));
+        assert!(layer.complete);
+        assert_eq!(layer.findings, Vec::new());
+        assert_eq!(layer.items.len(), 6);
+        assert_eq!((layer.flashes(), layer.lines()), (4, 2));
+        assert_eq!(
+            layer.items[0],
+            Item::Flash {
+                at: P {
+                    x: 11_000_000,
+                    y: 0
+                },
+                aperture: 10,
+                dark: true
+            }
+        );
+        // the clear flash of the block turns the polarity of every object over
+        assert_eq!(
+            layer.items[3],
+            Item::Flash {
+                at: P {
+                    x: 1_000_000,
+                    y: 10_000_000
+                },
+                aperture: 10,
+                dark: false
+            }
+        );
+        assert!(matches!(layer.items[4], Item::Flash { dark: true, .. }));
+        assert!(matches!(layer.items[5], Item::Line { dark: false, .. }));
+    }
+
+    #[test]
+    fn blocks_nest_repeat_and_take_the_attributes_of_the_flash() {
+        let layer = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\n%ABD20*%\n%ABD21*%\nD10*\n%TO.N,IN*%\nX0Y0D03*\n%TD*%\nX0Y1000000D03*\n%AB*%\nD21*\nX0Y0D03*\nX2000000Y0D03*\n%AB*%\nD20*\n%TO.C,R1*%\n%SRX2Y1I100J0*%\nX0Y0D03*\n%SR*%\nM02*\n"
+        ));
+        assert_eq!(layer.findings, Vec::new());
+        assert_eq!(layer.flashes(), 8);
+        // an object of the block keeps its own attributes and gets the ones of the flash
+        let first = layer.object_attributes(0).unwrap();
+        assert_eq!(
+            (&first[".N"], &first[".C"]),
+            (&vec!["IN".to_owned()], &vec!["R1".to_owned()])
+        );
+        let second = layer.object_attributes(1).unwrap();
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[".C"], vec!["R1"]);
+        assert_eq!(flashes(&layer)[4].0, 100_000_000);
+    }
+
+    #[test]
+    fn a_block_is_checked() {
+        for (body, code) in [
+            ("%ADD10C,1*%\n%ABD10*%\n%AB*%\n", APERTURE_INVALID),
+            ("%ABD20*%\n%ABD20*%\n", APERTURE_INVALID),
+            ("%ABD9*%\n", APERTURE_INVALID),
+            ("%ABD20*%\n%AB*%\n%ADD20C,1*%\n", APERTURE_INVALID),
+            (
+                "%ABD20*%\n%AB*%\nD20*\nX0Y0D02*\nX1000000Y0D01*\n",
+                APERTURE_INVALID,
+            ),
+            ("%ABD20*%\n", GERBER_SYNTAX),
+        ] {
+            let e = fail(&format!("{HEAD}{body}M02*\n"));
+            assert_eq!(e.code, code, "{body}");
+        }
+        // every object made counts, also the ones inside blocks
+        let small = ImportSettings {
+            max_objects: 5,
+            ..ImportSettings::default()
+        };
+        let text = format!(
+            "{HEAD}%ADD10C,0.1*%\n%ABD20*%\nD10*\nX0Y0D03*\nX1Y0D03*\nX2Y0D03*\n%AB*%\nD20*\nX0Y0D03*\nM02*\n"
+        );
+        assert_eq!(
+            parse_gerber(&text, &small).unwrap_err().code,
+            LIMIT_EXCEEDED
+        );
+    }
+
+    #[test]
+    fn scaling_and_rotation_make_new_apertures_for_flashes_and_widths_for_lines() {
+        let layer = read(&format!(
+            "{HEAD}%TA.AperFunction,SMDPad*%\n%ADD10R,0.4X0.2*%\n%TD*%\nD10*\n%LS2*%\n%LR90*%\nX0Y0D03*\nX1000000Y0D03*\n%LS1*%\n%LR0*%\nX2000000Y0D03*\n%ADD11C,0.1*%\nD11*\n%LS3*%\nX0Y0D02*\nX1000000Y0D01*\nM02*\n"
+        ));
+        assert!(layer.complete);
+        let made = match (&layer.items[0], &layer.items[1], &layer.items[2]) {
+            (
+                Item::Flash { aperture: a, .. },
+                Item::Flash { aperture: b, .. },
+                Item::Flash { aperture: c, .. },
+            ) => {
+                assert_eq!((a, *c), (b, 10));
+                *a
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_ne!(made, 10);
+        assert_eq!(
+            layer.apertures[&made].shape,
+            ApertureShape::Rect {
+                width: 400_000,
+                height: 800_000
+            }
+        );
+        assert_eq!(
+            layer.aperture_attributes[&made][".AperFunction"],
+            vec!["SMDPad"]
+        );
+        assert!(matches!(layer.items[3], Item::Line { width: 300_000, .. }));
+    }
+
+    #[test]
+    fn a_mirrored_block_mirrors_positions_apertures_and_the_direction_of_arcs() {
+        let layer = read(&format!(
+            "{HEAD}%ADD10C,0.1*%\n%ADD11P,1X3*%\n%ABD20*%\nD11*\nX1000000Y0D03*\nD10*\nG75*\nX2000000Y0D02*\nG03*\nX0Y2000000I-2000000J0D01*\nG01*\n%AB*%\n%LMX*%\nD20*\nX0Y0D03*\nM02*\n"
+        ));
+        assert_eq!(layer.findings, Vec::new());
+        match (&layer.items[0], &layer.items[1]) {
+            (
+                Item::Flash { at, aperture, .. },
+                Item::Arc {
+                    from,
+                    to,
+                    clockwise,
+                    ..
+                },
+            ) => {
+                assert_eq!(
+                    *at,
+                    P {
+                        x: -1_000_000,
+                        y: 0
+                    }
+                );
+                assert_eq!(
+                    layer.apertures[aperture].shape,
+                    ApertureShape::Polygon {
+                        diameter: 1_000_000,
+                        vertices: 3,
+                        rotation: 180_000_000
+                    }
+                );
+                assert_eq!(
+                    (*from, *to),
+                    (
+                        P {
+                            x: -2_000_000,
+                            y: 0
+                        },
+                        P { x: 0, y: 2_000_000 }
+                    )
+                );
+                assert!(*clockwise);
+            }
+            other => panic!("{other:?}"),
+        }
+        for bad in ["LMZ", "LS0", "LS-1", "LRx"] {
+            let e = fail(&format!("{HEAD}%{bad}*%\nM02*\n"));
+            assert_eq!(e.code, GERBER_SYNTAX, "{bad}");
+        }
     }
 
     #[test]

@@ -14,10 +14,19 @@ All notable changes to this project are documented here.
 - **Blind and buried vias are chosen on purpose:** a line `via_pair = 1-2` (layers counted from 1 at the top of the stack, optionally with `,DRILL_NM,DIAMETER_NM`) in `config/route.cfg` or `config/boardedit.cfg` offers that pair to the router, to the autorouter of our own and to the change of layer of the board editor; the shortest listed pair that joins the two layers is taken, and a through via when none does
 - **A capability profile says which pairs of layers the maker drills:** `via_pair` lines in a profile make `phoenix check --dfm` report `PHOENIX-DFM-021` for a blind or buried via on a pair that is not listed and `PHOENIX-DFM-022` for a via smaller than its pair asks, in the eight languages
 - **The Specctra files carry blind and buried vias and the clearance of zones:** each listed pair and each partial via of the board has a padstack on its layers only, a session that uses one is imported with those layers, and a zone clearance above the general one is written as the clearance to areas (no autorouter has read these files yet)
+- **The Gerber import reads step and repeat (`SR`):** every copy is written out as plain objects with the net and component names of the original, so the summary and the checks see the whole panel (tried on files written by the tests only, like the next five points)
+- **The Gerber import reads aperture blocks (`AB`)**, also nested: a flash of a block gives its objects, a clear flash turns their polarity over, and they take the object attributes in force at the flash
+- **The Gerber import reads the aperture transforms (`LM`, `LR`, `LS`):** mirroring, turning and scaling of flashes, of blocks and of the width of drawn lines
+- **The thermal primitive of an aperture macro is read**, as the four pieces of its ring
+- **The moire primitive of an aperture macro is read**, as its rings and its crosshair
+- **The object attributes of holes and slots are kept:** the `TO` comments of a drill file (net, pin, component) give each hole and slot its names
+- **The summary of an import says how many nets and components the object attributes name**, as text and in the JSON (`nets`, `components`)
 
 ### Changed
 
 - **Without a `via_pair` line every new via of a change of layer is a through via (changes behaviour):** on a board of more than two copper layers the router, the autorouter and the editor made a via between just the two layers of the change, a blind or buried one, without asking whether the maker drills it
+- **The Gerber import refuses what it used to pass over (changes behaviour):** an aperture block that is not closed or is defined twice, a line drawn with a block, a `D` code of 2147483648 or more, and a step and repeat or a transform that is not well written
+- **The limit of objects also counts the copies of a step and repeat and what is inside aperture blocks (changes behaviour)**, so a small file cannot grow past `max_objects`
 
 ## [0.3.4] - Security fix in the reading of .eh3d files
 

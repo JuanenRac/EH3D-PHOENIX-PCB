@@ -100,8 +100,8 @@ const EAGLE_LIBRARY: &[u8] = include_bytes!("../../../tests/corpus/eagle/parts.l
 
 // ---- the files written here ----
 
-/// A Gerber file with file attributes, a region and an aperture block (which the reader skips and says so).
-const GERBER_REGION: &str = "%TF.FileFunction,Copper,L1,Top*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nG36*\nX0Y0D02*\nG01*\nX1000000Y0D01*\nX1000000Y1000000D01*\nX0Y0D01*\nG37*\n%ABD11*%\nX5Y5D03*\n%AB*%\nD10*\nX2000000Y2000000D03*\nM02*\n";
+/// A Gerber file with file attributes, a region and an aperture block that is defined and not used.
+const GERBER_REGION: &str = "%TF.FileFunction,Copper,L1,Top*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nG36*\nX0Y0D02*\nG01*\nX1000000Y0D01*\nX1000000Y1000000D01*\nX0Y0D01*\nG37*\n%ABD11*%\nD10*\nX5Y5D03*\n%AB*%\nD10*\nX2000000Y2000000D03*\nM02*\n";
 
 const LEGACY_SCHEMATIC: &str = "EESchema Schematic File Version 4\nEELAYER 30 0\nEELAYER END\n$Descr A4 11693 8268\nSheet 1 2\nTitle \"Top\"\n$EndDescr\n$Comp\nL Device:R R1\nU 1 1 5A000001\nP 4000 3000\nF 0 \"R1\" H 4030 3050 50  0000 L CNN\nF 1 \"10k\" H 4030 2950 50  0000 L CNN\nF 2 \"Resistor_SMD:R_0603\" V 3930 3000 50  0001 C CNN\n$EndComp\nWire Wire Line\n\t4000 3150 4000 3350\nConnection ~ 4000 3150\nText Label 3000 3000 0 60 ~ 0\nIN\n$Sheet\nS 6000 3000 800 600\nU 5A00000A\nF0 \"power\" 50\nF1 \"power.sch\" 50\n$EndSheet\n$EndSCHEMATC\n";
 

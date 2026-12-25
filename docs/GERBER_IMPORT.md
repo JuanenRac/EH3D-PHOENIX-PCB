@@ -6,10 +6,23 @@ The crate `eh3d-phoenix-gerber` and the command `phoenix gerber-import` read man
 
 ## What is read
 
-* **Gerber.** The format (`FS`, absolute coordinates, either zero omission, 1 to 8 digits) and the units (`MO`, and the old `G70` and `G71`); standard apertures `C`, `R`, `O` and `P` with their holes; macro apertures (`AM`) with variables and expressions (`+ - x / ( )`, `$n`, `$n=`) and the primitives circle (1), vector line (20), centre line (21), lower-left line (22), outline (4) and polygon (5); the polarity (`LPD`, `LPC`) kept on each object; lines, flashes and arcs (`G01`, `G02`, `G03`, with `G75` multi quadrant and `G74` single quadrant); regions (`G36`, `G37`) with several contours and arcs in them; the file attributes (`TF`, so `.FileFunction`); coordinates with a decimal point. Everything is converted to integer nanometres with `i128` arithmetic, so a coordinate that fits the declared format is exact.
-* **Excellon.** The units (`METRIC`, `INCH`, `M71`, `M72`), the zeros that are left out (`LZ`, `TZ`) and the digits (a `FILE_FORMAT=i:d` comment or a pattern such as `000.000`), tools with their diameter (`T01C0.8`), holes, slots (`G85`) and routed paths (`G00`, `M15`, `G01`, `M16`) as slots, and the `TF.FileFunction` attribute that a comment may carry. A drill file of blind or buried vias (`Plated,<from>,<to>,Blind` or `Plated,<from>,<to>,Buried`) is a plated drill file whose layers are told by `drill_span` (`ImportedFile::drill_span`); the round trip compares its holes with the vias of that pair of layers. A file that does not say its units, its zeros or its digits is read with the defaults of `config/gerber_import.cfg` and a finding.
+* **Gerber.** The format (`FS`, absolute coordinates, either zero omission, 1 to 8 digits) and the units (`MO`, and the old `G70` and `G71`); standard apertures `C`, `R`, `O` and `P` with their holes; macro apertures (`AM`) with variables and expressions (`+ - x / ( )`, `$n`, `$n=`) and the primitives circle (1), vector line (20), centre line (21), lower-left line (22), outline (4), polygon (5), moire (6) and thermal (7); step and repeat (`SR`), aperture blocks (`AB`, also nested) and the aperture transforms (`LM`, `LR`, `LS`); the object attributes (`TO`, `TD`) and the attributes of apertures (`TA`); the polarity (`LPD`, `LPC`) kept on each object; lines, flashes and arcs (`G01`, `G02`, `G03`, with `G75` multi quadrant and `G74` single quadrant); regions (`G36`, `G37`) with several contours and arcs in them; the file attributes (`TF`, so `.FileFunction`); coordinates with a decimal point. Everything is converted to integer nanometres with `i128` arithmetic, so a coordinate that fits the declared format is exact.
+* **Excellon.** The units (`METRIC`, `INCH`, `M71`, `M72`), the zeros that are left out (`LZ`, `TZ`) and the digits (a `FILE_FORMAT=i:d` comment or a pattern such as `000.000`), tools with their diameter (`T01C0.8`), holes, slots (`G85`) and routed paths (`G00`, `M15`, `G01`, `M16`) as slots, and the attributes that comments may carry: of the file (`TF.FileFunction`), of the tools (`TA`) and of the holes and slots (`TO` and `TD`). A drill file of blind or buried vias (`Plated,<from>,<to>,Blind` or `Plated,<from>,<to>,Buried`) is a plated drill file whose layers are told by `drill_span` (`ImportedFile::drill_span`); the round trip compares its holes with the vias of that pair of layers. A file that does not say its units, its zeros or its digits is read with the defaults of `config/gerber_import.cfg` and a finding.
 * **Outline files.** A profile layer is an ordinary Gerber file; it is told from the others by its attribute or its name, and the round trip compares its lines (the outline and the cutouts inside it) and its bounding box with the outline of the board.
 * **Clear polarity.** The round trip counts the dark objects only: an object of clear polarity (the cutout of a pour or the keep-away around the copper of another net) takes copper away and has no counterpart in the board, and it carries no object attributes.
+
+## Blocks, repetitions and transforms
+
+What is repeated or flashed from a block is written out as plain flashes, lines, arcs and regions while the file is read, so the summary, the checks and the viewer see every copy and need nothing else.
+
+* **Step and repeat.** The copies go along y first and then x, after the objects of the block as drawn. Each keeps the polarity and the object attributes of its original. Opening a step and repeat closes the one that is open; one that is still open at the end of the file ends there, with `PHOENIX-GBR-006`.
+* **Aperture blocks.** A flash of a block places its objects at the point of the flash. A clear flash turns the polarity of each object over. An object keeps its own object attributes and takes, of the ones in force at the flash, those it does not have. A block that is not closed or is defined twice, and a line drawn with a block, are refused.
+* **Transforms.** Mirroring, then rotation, then scaling, about the origin of the aperture, for flashes and blocks; the width of a drawn line is scaled; regions and the coordinates are not touched. An aperture under a transform is kept as a new aperture, numbered from 2147483648, with the attributes of the one it comes from (a rectangle or an obround turned by other than a quarter turn becomes shapes).
+* **Thermal and moire.** They become outlines, circles and rectangles that only add, so that their gaps do not take away what earlier primitives of the macro drew.
+
+The number of objects in `config/gerber_import.cfg` counts every object made, the copies and the ones inside blocks too.
+
+The summary says how many nets (`.N`) and components (`.C`, or the part of a `.P`) the object attributes of a layer or of a drill file name. No file of a CAD program that uses any of this has been read yet.
 
 ## What each file is
 
@@ -17,7 +30,7 @@ The layer comes from the `.FileFunction` attribute when the file has one (`Coppe
 
 ## What is not read
 
-Step and repeat (`SR`), aperture blocks (`AB`) and aperture transforms (`LM`, `LR`, `LS`), negative image polarity and the obsolete image commands, the thermal and moire primitives of a macro, incremental coordinates, and arcs and repeats in a drill file are skipped with `PHOENIX-GBR-010` and the layer is marked incomplete. A line drawn with an aperture that is not round takes the smaller side of the aperture as its width. Arcs inside a region are replaced by straight pieces that stay within `arc_chord_nm` of the curve. The geometry is not drawn, filled or merged: a flash is a point and an aperture, a line is two points and a width.
+Negative image polarity, the obsolete image commands, and arcs and repeats in a drill file are skipped with `PHOENIX-GBR-010` and the layer is marked incomplete. Incremental coordinates are refused. A line drawn with an aperture that is not round takes the smaller side of the aperture as its width. Arcs inside a region are replaced by straight pieces that stay within `arc_chord_nm` of the curve. The geometry is not drawn, filled or merged: a flash is a point and an aperture, a line is two points and a width.
 
 ## Limits and errors
 
@@ -108,7 +121,7 @@ The structure of Gerber X2 and Excellon files can be checked with `phoenix gerbe
 
 ## What is not here
 
-The imported layers are shown by the window of the viewer (`docs/VIEWER.md`). See `docs/NOT_YET.md`: showing them over the board in one drawing, the step and repeat and aperture blocks, a comparison with a reference viewer and with files of real CAD programs, and the comparison of copper pours and silkscreen text.
+The imported layers are shown by the window of the viewer (`docs/VIEWER.md`). See `docs/NOT_YET.md`: showing them over the board in one drawing, a comparison with a reference viewer and with files of real CAD programs, and the comparison of copper pours and silkscreen text.
 
 ## Moving the reader to the shared one
 

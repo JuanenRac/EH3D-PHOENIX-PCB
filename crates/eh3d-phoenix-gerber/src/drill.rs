@@ -9,7 +9,8 @@
 //! Read: the units (`METRIC`, `INCH`, `M71`, `M72`), the zeros that are left out (`LZ`, `TZ`) and
 //! the digits of the coordinates (`FILE_FORMAT=i:d` comments or a `000.000` pattern), the tools
 //! (`T01C0.8`), holes, slots (`G85`) and routed paths (`G00`, `M15`, `G01`, `M16`) as slots, and
-//! the `TF.FileFunction` attribute written in a comment. Skipped with a finding: arcs and repeats.
+//! the attributes written in comments: of the file (`TF`), of the tools (`TA`) and of the holes and
+//! slots (`TO`). Skipped with a finding: arcs and repeats.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,6 +41,11 @@ struct Reader<'a> {
     attributes: BTreeMap<String, Vec<String>>,
     pending: BTreeMap<String, Vec<String>>,
     tool_attributes: BTreeMap<u32, BTreeMap<String, Vec<String>>>,
+    object_attributes: BTreeMap<String, Vec<String>>,
+    attribute_sets: Vec<BTreeMap<String, Vec<String>>>,
+    current_set: usize,
+    hit_sets: Vec<usize>,
+    slot_sets: Vec<usize>,
     findings: Vec<Finding>,
     noted: BTreeSet<&'static str>,
     ended: bool,
@@ -147,13 +153,26 @@ impl Reader<'_> {
                 }
                 return;
             }
+            if let Some(attribute) = command.strip_prefix("TO") {
+                let mut values = attribute.split(',');
+                let name = values.next().unwrap_or("").trim().to_owned();
+                if !name.is_empty() {
+                    let rest: Vec<String> = values.map(|v| v.trim().to_owned()).collect();
+                    self.object_attributes.insert(name, rest);
+                    self.note_object_set();
+                }
+                return;
+            }
             if let Some(name) = command.strip_prefix("TD") {
                 let name = name.trim();
                 if name.is_empty() {
                     self.pending.clear();
+                    self.object_attributes.clear();
                 } else {
                     self.pending.remove(name);
+                    self.object_attributes.remove(name);
                 }
+                self.note_object_set();
                 return;
             }
         }
@@ -187,6 +206,26 @@ impl Reader<'_> {
                     .or_insert_with(|| vec![value.to_owned()]);
             }
         }
+    }
+
+    /// The set of object attributes in force, each distinct one kept once.
+    fn note_object_set(&mut self) {
+        self.current_set = match self
+            .attribute_sets
+            .iter()
+            .position(|set| *set == self.object_attributes)
+        {
+            Some(index) => index,
+            None => {
+                self.attribute_sets.push(self.object_attributes.clone());
+                self.attribute_sets.len() - 1
+            }
+        };
+    }
+
+    fn push_slot(&mut self, slot: Slot) {
+        self.slots.push(slot);
+        self.slot_sets.push(self.current_set);
     }
 
     /// `METRIC,TZ`, `INCH,LZ,00.0000` and the like.
@@ -477,7 +516,7 @@ impl Reader<'_> {
                 },
             };
             self.push_check(line)?;
-            self.slots.push(Slot {
+            self.push_slot(Slot {
                 tool,
                 from: first,
                 to: end,
@@ -491,7 +530,7 @@ impl Reader<'_> {
                     GbrError::at(DRILL_TOOL_INVALID, line, "a route is cut with no tool")
                 })?;
                 self.push_check(line)?;
-                self.slots.push(Slot {
+                self.push_slot(Slot {
                     tool,
                     from: self.at,
                     to: first,
@@ -505,6 +544,7 @@ impl Reader<'_> {
         })?;
         self.push_check(line)?;
         self.hits.push(Hit { tool, at: first });
+        self.hit_sets.push(self.current_set);
         self.at = first;
         Ok(())
     }
@@ -538,6 +578,11 @@ pub fn parse_drill(text: &str, settings: &ImportSettings) -> Result<DrillFile, G
         attributes: BTreeMap::new(),
         pending: BTreeMap::new(),
         tool_attributes: BTreeMap::new(),
+        object_attributes: BTreeMap::new(),
+        attribute_sets: vec![BTreeMap::new()],
+        current_set: 0,
+        hit_sets: Vec::new(),
+        slot_sets: Vec::new(),
         findings: Vec::new(),
         noted: BTreeSet::new(),
         ended: false,
@@ -578,6 +623,9 @@ pub fn parse_drill(text: &str, settings: &ImportSettings) -> Result<DrillFile, G
         slots: reader.slots,
         attributes: reader.attributes,
         tool_attributes: reader.tool_attributes,
+        attribute_sets: reader.attribute_sets,
+        hit_sets: reader.hit_sets,
+        slot_sets: reader.slot_sets,
         findings: reader.findings,
         ended: reader.ended,
         omission,
@@ -621,6 +669,39 @@ M30
             file.attributes[".FileFunction"],
             vec!["Plated", "1", "2", "PTH", "Drill"]
         );
+    }
+
+    #[test]
+    fn object_attributes_are_kept_for_every_hole_and_slot() {
+        let file = read(
+            "M48
+METRIC,TZ
+T01C0.3
+%
+T01
+; #@! TO.N,GND
+X1.0Y1.0
+; #@! TO.C,J1
+X2.0Y1.0
+X3.0Y1.0G85X4.0Y1.0
+; #@! TD.N
+X5.0Y1.0
+; #@! TD
+X6.0Y1.0
+M30
+",
+        );
+        assert_eq!(file.findings, Vec::new());
+        let hit = |i: usize| file.hit_attributes(i).unwrap();
+        assert_eq!(hit(0)[".N"], vec!["GND"]);
+        assert_eq!(hit(0).len(), 1);
+        assert_eq!(hit(1)[".C"], vec!["J1"]);
+        assert_eq!(hit(1)[".N"], vec!["GND"]);
+        assert_eq!(hit(2).len(), 1);
+        assert!(hit(3).is_empty());
+        assert_eq!(file.slot_attributes(0).unwrap()[".N"], vec!["GND"]);
+        assert!(file.slot_attributes(1).is_none());
+        assert_eq!(file.named(), (1, 1));
     }
 
     #[test]
