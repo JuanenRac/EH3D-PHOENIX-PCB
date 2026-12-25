@@ -240,10 +240,10 @@ fn a_board_of_six_layers_takes_pairs_with_their_own_sizes() {
     // the design file has a padstack for each pair, with copper on its layers only
     let ctx = RuleContext::default();
     let dsn = export_dsn(&b, &ctx, &settings).unwrap().text;
-    let start = dsn.find("(padstack Via_350000_100000_1-2_nm").unwrap();
+    let start = dsn.find("(padstack \"Via_350000_100000_1-2_nm\"").unwrap();
     let stack = &dsn[start..start + dsn[start..].find("(attach off)").unwrap()];
     assert!(stack.contains(" L1 ") && stack.contains(" L2 ") && !stack.contains(" L3 "));
-    assert!(dsn.contains("(via Via_600000_300000_3-4_nm)"));
+    assert!(dsn.contains("(via \"Via_600000_300000_3-4_nm\")"));
     assert!(dsn.contains("(via Via_600000_300000_nm)"));
 
     // and a session that answers with one of them gives a via of those layers
