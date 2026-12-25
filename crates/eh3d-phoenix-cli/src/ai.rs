@@ -893,6 +893,10 @@ fn selftest_bridge(mode: &str, out: &mut dyn Write) -> i32 {
 
 pub(crate) fn ai_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.first() == Some(&"selftest-bridge") {
+        if args.len() > 2 {
+            let _ = writeln!(err, "error: selftest-bridge takes one mode");
+            return 2;
+        }
         return selftest_bridge(args.get(1).copied().unwrap_or(""), out);
     }
     let options = match parse_options(args) {

@@ -396,3 +396,39 @@ fn rf_arguments_that_cannot_be_used_exit_2_with_the_usage() {
         assert!(err.contains("phoenix rf"), "{list:?}: {err}");
     }
 }
+
+#[test]
+fn a_word_or_an_option_that_a_command_does_not_read_is_a_wrong_use() {
+    for list in [
+        &["rf", "sparams", "extra", "--s2p", "a.s2p"][..],
+        &["rf", "stability", "extra", "--s2p", "a.s2p"],
+        &["rf", "stability", "--s2p", "a.s2p", "--mask", "m.txt"],
+        &["rf", "touchstone", "a.s1p", "--stub", "series"],
+        &[
+            "rf",
+            "match",
+            "l",
+            "--load",
+            "100",
+            "--freq-ghz",
+            "0.1",
+            "--log",
+        ],
+        &[
+            "rf",
+            "filter",
+            "butterworth",
+            "3",
+            "lowpass",
+            "--fc-ghz",
+            "1",
+            "--load",
+            "50",
+        ],
+        &["stackup", "job.json", "--freq-ghz", "1", "--settings"],
+        &["ai", "selftest-bridge", "reply", "extra"],
+    ] {
+        let (code, _, err) = call(list);
+        assert_eq!(code, 2, "{list:?}: {err}");
+    }
+}

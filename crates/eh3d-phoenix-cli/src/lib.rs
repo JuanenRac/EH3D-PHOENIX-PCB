@@ -970,7 +970,13 @@ fn stackup_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
                 }
             },
             "--freq-ghz" => freq = iter.next().and_then(|v| v.parse::<f64>().ok()),
-            "--settings" => settings_path = iter.next(),
+            "--settings" => match iter.next() {
+                Some(path) => settings_path = Some(path),
+                None => {
+                    let _ = err.write_all(USAGE.as_bytes());
+                    return 2;
+                }
+            },
             "--lang" => match iter.next().and_then(Language::from_tag) {
                 Some(found) => language = found,
                 None => {
