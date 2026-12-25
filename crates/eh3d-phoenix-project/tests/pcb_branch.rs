@@ -45,14 +45,52 @@ fn branch_hash(path: &Path, branch: &str) -> String {
 }
 
 #[test]
-fn a_new_project_holds_the_board_and_the_same_content_gives_the_same_bytes() {
+fn a_new_project_holds_the_board_and_the_same_identifier_gives_the_same_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a.eh3d"), dir.path().join("b.eh3d"));
+    let new = NewPcbProject {
+        id: "0190b5a0-0000-7000-8000-000000000001".to_owned(),
+        ..named("demo")
+    };
+    for path in [&a, &b] {
+        write_pcb(path, None, &board("one"), &new, VERSION).unwrap();
+    }
+    assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
+    assert_eq!(read_pcb(&a).unwrap(), board("one"));
+}
+
+fn project_id(path: &Path) -> String {
+    Project::open(path, &OpenOptions::default())
+        .unwrap()
+        .record()
+        .id
+        .clone()
+}
+
+#[test]
+fn a_new_project_without_an_identifier_gets_a_uuid_of_version_7_and_keeps_it() {
     let dir = tempfile::tempdir().unwrap();
     let (a, b) = (dir.path().join("a.eh3d"), dir.path().join("b.eh3d"));
     for path in [&a, &b] {
         write_pcb(path, None, &board("one"), &named("demo"), VERSION).unwrap();
     }
-    assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
-    assert_eq!(read_pcb(&a).unwrap(), board("one"));
+    let id = project_id(&a);
+    let text: Vec<char> = id.chars().collect();
+    assert_eq!(text.len(), 36, "{id}");
+    for (at, c) in text.iter().enumerate() {
+        if [8, 13, 18, 23].contains(&at) {
+            assert_eq!(*c, '-', "{id}");
+        } else {
+            assert!(matches!(c, '0'..='9' | 'a'..='f'), "{id}");
+        }
+    }
+    assert_eq!(text[14], '7', "{id}");
+    assert!(matches!(text[19], '8' | '9' | 'a' | 'b'), "{id}");
+    // two projects of the same content are two projects
+    assert_ne!(id, project_id(&b));
+    // saving again does not change it
+    write_pcb(&a, None, &board("two"), &named("demo"), VERSION).unwrap();
+    assert_eq!(project_id(&a), id);
 }
 
 #[test]
