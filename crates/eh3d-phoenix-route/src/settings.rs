@@ -9,6 +9,8 @@
 //! missing line keeps the default; an unknown key or a value out of range is refused with its line
 //! number.
 
+use eh3d_phoenix_board::ViaPair;
+
 use crate::codes::{RouteError, SETTINGS_INVALID};
 
 /// The largest length a setting may take, in nanometres (the coordinate range of the model).
@@ -40,6 +42,9 @@ pub struct RouteSettings {
     pub via_drill_nm: i64,
     /// The pad diameter of a via made by the router.
     pub via_diameter_nm: i64,
+    /// The pairs of copper layers that blind and buried vias may be drilled between (the lines
+    /// `via_pair`). Empty, the default: every via is a through via.
+    pub via_pairs: Vec<ViaPair>,
     /// A margin added to every clearance.
     pub clearance_margin_nm: i64,
     /// The side of the squares of the index of obstacles.
@@ -73,6 +78,7 @@ impl Default for RouteSettings {
             default_width_nm: 250_000,
             via_drill_nm: 300_000,
             via_diameter_nm: 600_000,
+            via_pairs: Vec::new(),
             clearance_margin_nm: 1_000,
             bucket_nm: 2_000_000,
             stop_min_length_nm: 100_000,
@@ -125,6 +131,11 @@ impl RouteSettings {
                 "default_width_nm" => s.default_width_nm = value.parse().map_err(|_| bad())?,
                 "via_drill_nm" => s.via_drill_nm = value.parse().map_err(|_| bad())?,
                 "via_diameter_nm" => s.via_diameter_nm = value.parse().map_err(|_| bad())?,
+                "via_pair" => {
+                    if !ViaPair::add_to(&mut s.via_pairs, value) {
+                        return Err(bad());
+                    }
+                }
                 "clearance_margin_nm" => {
                     s.clearance_margin_nm = value.parse().map_err(|_| bad())?
                 }
@@ -225,6 +236,8 @@ mod tests {
             ("final_reach_cells = 99", "final_reach_cells"),
             ("via_diameter_nm = 100", "via_drill_nm"),
             ("bucket_nm = 5", "bucket_nm"),
+            ("via_pair = 2-1", "via_pair"),
+            ("via_pair = 1-2\nvia_pair = 1-2", "via_pair"),
         ] {
             let e = RouteSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

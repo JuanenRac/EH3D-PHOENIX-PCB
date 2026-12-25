@@ -59,3 +59,4 @@ pub use outline_arc::{
 pub use pad_form::{PadCopper, PadForm};
 pub use rules_more::PadCheckWork;
 pub use silk::{DrawError, Drawn, SilkItem};
+pub use stack::{via_kind, via_span_for, ViaKind, ViaPair};

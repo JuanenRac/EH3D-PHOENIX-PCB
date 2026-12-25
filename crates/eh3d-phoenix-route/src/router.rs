@@ -21,10 +21,12 @@
 //! error with a code and the board is as it was.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use eh3d_phoenix_board::connectivity::{pad_position, Item};
-use eh3d_phoenix_board::{Board, Id, LayerKind, Operation, PadRef, Segment, Track, Via};
+use eh3d_phoenix_board::{
+    via_span_for, Board, Id, LayerKind, Operation, PadRef, Segment, Track, Via, ViaPair,
+};
 use eh3d_phoenix_model::{Nm, Point};
 
 use crate::codes::{
@@ -270,15 +272,56 @@ pub fn track_width(ctx: &RuleContext, settings: &RouteSettings, net_name: &str) 
 /// The drill and the pad diameter of a via of a net: the settings, raised to what the rules and the
 /// net class ask for, and the diameter raised to the drill plus two annular rings.
 pub fn via_size(ctx: &RuleContext, settings: &RouteSettings, net_name: &str) -> (i64, i64) {
+    size_from(
+        ctx,
+        net_name,
+        settings.via_drill_nm,
+        settings.via_diameter_nm,
+    )
+}
+
+/// Like [`via_size`] for a via that joins the layers `lo` and `hi` of the stack (from 0): a
+/// `via_pair` of those two layers with sizes of its own replaces the sizes of the settings.
+pub fn via_size_for(
+    ctx: &RuleContext,
+    settings: &RouteSettings,
+    net_name: &str,
+    lo: usize,
+    hi: usize,
+) -> (i64, i64) {
+    let pair = ViaPair::of(&settings.via_pairs, lo, hi);
+    size_from(
+        ctx,
+        net_name,
+        pair.and_then(|p| p.drill_nm)
+            .unwrap_or(settings.via_drill_nm),
+        pair.and_then(|p| p.diameter_nm)
+            .unwrap_or(settings.via_diameter_nm),
+    )
+}
+
+/// The two layers (in the order of the change) of the via that changes from the layer `a` to the
+/// layer `b`, as the `via_pair` lines of the settings allow: a through via without them.
+pub fn change_layers(board: &Board, settings: &RouteSettings, a: Id, b: Id) -> (Id, Id) {
+    let copper = copper_layers(board);
+    let place = |id: Id| copper.iter().position(|l| *l == id);
+    let (Some(i), Some(j)) = (place(a), place(b)) else {
+        return (a, b);
+    };
+    let (lo, hi) = via_span_for(&settings.via_pairs, copper.len(), i, j);
+    if i <= j {
+        (copper[lo], copper[hi])
+    } else {
+        (copper[hi], copper[lo])
+    }
+}
+
+fn size_from(ctx: &RuleContext, net_name: &str, drill: i64, diameter: i64) -> (i64, i64) {
     let (class_drill, class_diameter) = ctx.classes.class_of(net_name).map_or((0, 0), |c| {
         (c.min_via_drill.get(), c.min_via_diameter.get())
     });
-    let drill = settings
-        .via_drill_nm
-        .max(ctx.rules.min_drill.get())
-        .max(class_drill);
-    let mut diameter = settings
-        .via_diameter_nm
+    let drill = drill.max(ctx.rules.min_drill.get()).max(class_drill);
+    let mut diameter = diameter
         .max(ctx.rules.min_via_diameter.get())
         .max(class_diameter);
     let needed = drill.saturating_add(2 * ctx.rules.min_annular_ring.get());
@@ -372,8 +415,46 @@ fn final_candidates(q: P, e: P) -> Vec<Vec<P>> {
     vec![vec![q, diagonal_first, e], vec![q, straight_first, e]]
 }
 
+/// The via of one change of layer: the layers it spans and its sizes.
+#[derive(Debug, Clone, Copy)]
+struct ViaChoice {
+    lo: usize,
+    hi: usize,
+    drill: i64,
+    diameter: i64,
+}
+
+/// The via for every change between two layers, by the two layers with the upper one first.
+type ViaChoices = BTreeMap<(usize, usize), ViaChoice>;
+
+fn via_choices(
+    ctx: &RuleContext,
+    settings: &RouteSettings,
+    net_name: &str,
+    layers: usize,
+) -> ViaChoices {
+    let mut out = ViaChoices::new();
+    for a in 0..layers {
+        for b in a + 1..layers {
+            let (lo, hi) = via_span_for(&settings.via_pairs, layers, a, b);
+            let (drill, diameter) = via_size_for(ctx, settings, net_name, lo, hi);
+            out.insert(
+                (a, b),
+                ViaChoice {
+                    lo,
+                    hi,
+                    drill,
+                    diameter,
+                },
+            );
+        }
+    }
+    out
+}
+
 /// What a search needs.
 struct Job<'a> {
+    vias: &'a ViaChoices,
     space: &'a Space,
     settings: &'a RouteSettings,
     a: P,
@@ -550,8 +631,19 @@ fn search(job: &Job) -> Result<Vec<(P, usize)>, RouteError> {
                 heap.push(Reverse((next_cost, next)));
             }
         }
+        // no via right after a via: two at one place would be stacked vias, which nothing checks
+        let after_via = d == NO_DIR && prev[state] != u32::MAX;
         for l2 in 0..job.layers {
-            if l2 == l || !job.space.via_clear(l, l2, q) {
+            if l2 == l || after_via {
+                continue;
+            }
+            let Some(via) = job.vias.get(&(l.min(l2), l.max(l2))) else {
+                continue;
+            };
+            if !job
+                .space
+                .via_clear(via.lo, via.hi, q, half_up(via.diameter))
+            {
                 continue;
             }
             let next = dims.enc(ix, iy, l2, NO_DIR);
@@ -778,7 +870,7 @@ pub fn route(
         .map(|n| n.name.clone())
         .unwrap_or_default();
     let width = track_width(ctx, settings, &net_name);
-    let (via_drill, via_diameter) = via_size(ctx, settings, &net_name);
+    let choices = via_choices(ctx, settings, &net_name, copper.len());
     let class_clearance = ctx
         .classes
         .class_of(&net_name)
@@ -796,7 +888,6 @@ pub fn route(
             layers: copper.clone(),
             net: from.net,
             half_track: half_up(width),
-            via_half: half_up(via_diameter),
             clear,
             edge_clear: ctx
                 .rules
@@ -808,6 +899,7 @@ pub fn route(
         },
     );
     let job = Job {
+        vias: &choices,
         space: &space,
         settings,
         a,
@@ -840,14 +932,26 @@ pub fn route(
     let mut vias: Vec<(Id, Via)> = Vec::new();
     for (place, l0, l1) in &via_places {
         let id = fresh_id(board, new_id, &mut taken, settings.id_attempts)?;
+        let Some(choice) = choices.get(&(*l0.min(l1), *l0.max(l1))) else {
+            return Err(RouteError::new(
+                NO_PATH,
+                "there is no via between the layers",
+            ));
+        };
+        let (first, last) = if l0 < l1 {
+            (choice.lo, choice.hi)
+        } else {
+            (choice.hi, choice.lo)
+        };
         let via = Via {
             net: from.net,
             at: to_point(*place)?,
-            drill: Nm::new(via_drill).map_err(|e| RouteError::new(OUT_OF_RANGE, e.to_string()))?,
-            diameter: Nm::new(via_diameter)
+            drill: Nm::new(choice.drill)
                 .map_err(|e| RouteError::new(OUT_OF_RANGE, e.to_string()))?,
-            from_layer: copper[*l0],
-            to_layer: copper[*l1],
+            diameter: Nm::new(choice.diameter)
+                .map_err(|e| RouteError::new(OUT_OF_RANGE, e.to_string()))?,
+            from_layer: copper[first],
+            to_layer: copper[last],
         };
         ops.push(Operation::AddVia {
             id,

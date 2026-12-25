@@ -20,7 +20,7 @@
 //! `PHOENIX-DFM-006`. Put the figures of the maker you use in a copy of the file, with where you
 //! read them in `source`, and mark it verified yourself.
 
-use eh3d_phoenix_board::Board;
+use eh3d_phoenix_board::{Board, ViaPair};
 use eh3d_phoenix_model::Nm;
 
 use crate::codes::{Lang, RULEFILE_VALUE};
@@ -213,6 +213,9 @@ pub struct DfmProfile {
     /// Whether blind and buried vias (those that do not join the first and the last copper
     /// layer) are refused.
     pub forbid_blind_vias: bool,
+    /// The pairs of copper layers the maker drills blind and buried vias between, with the least
+    /// drill and pad diameter of each (the lines `via_pair`); empty turns the check off.
+    pub via_pairs: Vec<ViaPair>,
     /// The least smaller side of a pad without a drill; 0 turns the line off.
     pub min_smd_pad_nm: i64,
     /// The least annular ring of a plated drilled pad (half of its smaller side less the drill);
@@ -265,7 +268,8 @@ impl DfmProfile {
                 .split_once('=')
                 .ok_or_else(|| fail("not key = value".to_owned()))?;
             let (key, value) = (key.trim(), value.trim());
-            if !seen.insert(key.to_owned()) {
+            // one line for each pair of layers
+            if key != "via_pair" && !seen.insert(key.to_owned()) {
                 return Err(fail(format!("{key} is written twice")));
             }
             let bad = || fail(format!("the value of {key} is not valid"));
@@ -329,6 +333,11 @@ impl DfmProfile {
                         .ok_or_else(bad)?
                 }
                 "forbid_blind_vias" => p.forbid_blind_vias = flag(value).ok_or_else(bad)?,
+                "via_pair" => {
+                    if !ViaPair::add_to(&mut p.via_pairs, value) {
+                        return Err(bad());
+                    }
+                }
                 "min_smd_pad_nm" => p.min_smd_pad_nm = len()?.get(),
                 "min_pad_ring_nm" => p.min_pad_ring_nm = len()?.get(),
                 "min_hole_edge_nm" => p.min_hole_edge_nm = len()?.get(),

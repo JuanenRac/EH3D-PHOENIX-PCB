@@ -38,6 +38,10 @@ phoenix route [--settings FILE] [--rules FILE] [--layer NAME] [--mode around|sto
 
 `<board>` is an EAGLE board or the JSON board of a project. `--rules` is a rule file (`phoenix-rules/1` or `/2`, with net classes); an EAGLE board gives its own design rules when the option is left out, and a JSON board without rules is routed with the width, the edge of the board and the copper of other nets only, which the command says. `route` prints the plan; with `--out FILE` it writes the board with the new tracks and vias to a new file, and an existing file (the input included) is never replaced. Exit code 0: done (for `route`, the track reaches the second element); 1: the track stopped in front of an obstacle; 1 too when the input or the route are unusable; 2: wrong use.
 
+## Blind and buried vias
+
+Without a `via_pair` line every via is a through via. A line `via_pair = FROM-TO` (layers from 1 at the top of the stack) offers vias between those two layers, and `via_pair = FROM-TO,DRILL_NM,DIAMETER_NM` gives them their own sizes, still raised to the minimum of the rules and of the net class. For a change of layer the shortest listed pair that holds both layers is taken (the upper one among equals), and a through via when no listed pair does. So a pair of an outer layer gives blind vias, a pair of two inner layers buried vias, and a pair below the last layer of a board is not used. The lines of `config/route.cfg` serve `phoenix route` and `phoenix autoroute`; the board editor reads the same lines from `config/boardedit.cfg`. The drill files of the export are one for each pair (`docs/EXPORT.md`), and a capability profile can check the pairs (`docs/DFM.md`).
+
 ## Settings
 
 Every pitch, penalty and limit is in `config/route.cfg`, which is also the built-in default; no value is written in the code of the router. A line that is not `key = value`, an unknown key or a value out of range is refused with `PHOENIX-ROUTE-001`.
@@ -50,7 +54,7 @@ Every pitch, penalty and limit is in `config/route.cfg`, which is also the built
 
 * By default the search does not look at zones, and the rules do not judge a track against the outline of a zone of another net: a pour is filled again around the track. With `avoid_zones = true` in `config/route.cfg` the zones of other nets are gone around, keeping the larger of their clearance and the one of the route; their cutouts are not looked at, and a zone that holds an end of the route is not gone around.
 * Tracks have no arcs, only the straight pieces at 0, 45 and 90 degrees; arcs of other tracks are avoided.
-* A via has copper on every layer of the stack between the two it joins, and the router keeps it clear on all of them; it does not choose blind or buried vias on purpose.
+* A via has copper on every layer of the stack between the two it joins, and the router keeps it clear on all of them. Which layers that is follows the `via_pair` lines (below); the router does not put a second via where it has just put one (no stacked vias).
 * The ratsnest uses the connectivity of the board with no tolerance; the rule check may treat copper that nearly touches as touching.
 * The search is a dense mesh with no push and shove: it never moves other tracks.
 * Nothing has been compared with the reference tool, and the speed on a large board has not been measured.

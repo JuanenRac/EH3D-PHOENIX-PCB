@@ -159,7 +159,6 @@ pub(crate) struct Space {
     obs: Vec<LayerObs>,
     outline: Vec<P>,
     half_track: i64,
-    via_half: i64,
     clear: i64,
     edge_clear: i64,
 }
@@ -172,8 +171,6 @@ pub(crate) struct SpaceSpec {
     pub net: Id,
     /// Half the width of the track.
     pub half_track: i64,
-    /// Half the diameter of a via.
-    pub via_half: i64,
     /// The least gap to copper of another net, margin included.
     pub clear: i64,
     /// The least gap to the edge of the board, margin included.
@@ -290,7 +287,6 @@ impl Space {
             obs,
             outline,
             half_track: spec.half_track,
-            via_half: spec.via_half,
             clear: spec.clear,
             edge_clear: spec.edge_clear,
         }
@@ -319,14 +315,14 @@ impl Space {
             && self.edges_ok(a, b, self.half_track.saturating_add(self.edge_clear))
     }
 
-    /// True when a via may stand at `p`, joining the layers numbered `l1` and `l2`: it has copper
-    /// on those two and on every layer between them.
-    pub(crate) fn via_clear(&self, l1: usize, l2: usize, p: P) -> bool {
-        let reach = self.via_half.saturating_add(self.clear);
+    /// True when a via of half diameter `via_half` may stand at `p`, joining the layers numbered
+    /// `l1` and `l2`: it has copper on those two and on every layer between them.
+    pub(crate) fn via_clear(&self, l1: usize, l2: usize, p: P, via_half: i64) -> bool {
+        let reach = via_half.saturating_add(self.clear);
         self.obs[l1.min(l2)..=l1.max(l2)]
             .iter()
             .all(|layer| layer.clear(p, p, reach))
-            && self.edges_ok(p, p, self.via_half.saturating_add(self.edge_clear))
+            && self.edges_ok(p, p, via_half.saturating_add(self.edge_clear))
     }
 }
 

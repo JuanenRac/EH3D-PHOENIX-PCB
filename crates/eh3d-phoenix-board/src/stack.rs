@@ -37,7 +37,116 @@ fn make(code: &'static str, detail: String) -> Diagnostic {
         .with_recoverability(Recoverability::Unrecoverable)
 }
 
+/// The largest layer number a pair of layers may name.
+pub const MAX_PAIR_LAYER: usize = 64;
+
+/// What a via is in a stack of copper layers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViaKind {
+    /// From the first copper layer to the last one.
+    Through,
+    /// From one outer layer to an inner one.
+    Blind,
+    /// Between two inner layers.
+    Buried,
+}
+
+/// The kind of a via that joins the layers `lo` to `hi` (counted from 0 at the top) of a stack of
+/// `layers` copper layers.
+pub fn via_kind(lo: usize, hi: usize, layers: usize) -> ViaKind {
+    match (lo == 0, hi + 1 >= layers) {
+        (true, true) => ViaKind::Through,
+        (false, false) => ViaKind::Buried,
+        _ => ViaKind::Blind,
+    }
+}
+
+/// A pair of copper layers that vias may be drilled between, counted from 1 at the top of the
+/// stack, with the drill and the pad diameter of such a via when they differ from the usual ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViaPair {
+    /// The upper layer, from 1.
+    pub from: usize,
+    /// The lower layer, above `from`.
+    pub to: usize,
+    /// The drill of a via of this pair in nanometres.
+    pub drill_nm: Option<i64>,
+    /// The pad diameter of a via of this pair in nanometres.
+    pub diameter_nm: Option<i64>,
+}
+
+impl ViaPair {
+    /// Reads `FROM-TO` or `FROM-TO,DRILL_NM,DIAMETER_NM` (`1-2,100000,300000`).
+    pub fn parse(text: &str) -> Option<ViaPair> {
+        let mut parts = text.split(',').map(str::trim);
+        let (from, to) = parts.next()?.split_once('-')?;
+        let from: usize = from.trim().parse().ok()?;
+        let to: usize = to.trim().parse().ok()?;
+        if from < 1 || to <= from || to > MAX_PAIR_LAYER {
+            return None;
+        }
+        let (drill_nm, diameter_nm) = match (parts.next(), parts.next(), parts.next()) {
+            (None, _, _) => (None, None),
+            (Some(drill), Some(diameter), None) => {
+                let drill: i64 = drill.parse().ok()?;
+                let diameter: i64 = diameter.parse().ok()?;
+                if drill < 1 || diameter <= drill || diameter >= 1 << 30 {
+                    return None;
+                }
+                (Some(drill), Some(diameter))
+            }
+            _ => return None,
+        };
+        Some(ViaPair {
+            from,
+            to,
+            drill_nm,
+            diameter_nm,
+        })
+    }
+
+    /// Adds the pair written in `text` to a list; false when it cannot be read or the same two
+    /// layers are in the list already.
+    pub fn add_to(list: &mut Vec<ViaPair>, text: &str) -> bool {
+        match ViaPair::parse(text) {
+            Some(p) if !list.iter().any(|q| (q.from, q.to) == (p.from, p.to)) => {
+                list.push(p);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The pair of a list that joins exactly the layers `lo` and `hi`, counted from 0.
+    pub fn of(list: &[ViaPair], lo: usize, hi: usize) -> Option<&ViaPair> {
+        list.iter().find(|p| p.from == lo + 1 && p.to == hi + 1)
+    }
+}
+
+/// The span (from 0, the upper layer first) of the via that changes between the layers `a` and `b`
+/// of a stack of `layers`: the shortest listed pair that holds both, the upper one among equals,
+/// and the through via when no listed pair does. A pair below the last layer of the stack is not
+/// used.
+pub fn via_span_for(pairs: &[ViaPair], layers: usize, a: usize, b: usize) -> (usize, usize) {
+    let (lo, hi) = (a.min(b), a.max(b));
+    pairs
+        .iter()
+        .filter(|p| p.to <= layers && p.from <= lo + 1 && p.to > hi)
+        .min_by_key(|p| (p.to - p.from, p.from))
+        .map_or((0, layers.saturating_sub(1).max(hi)), |p| {
+            (p.from - 1, p.to - 1)
+        })
+}
+
 impl Board {
+    /// The places in the stack (from 0, the upper first) of the two ends of a via; none when the
+    /// stack does not place both.
+    pub fn via_span(&self, via: &Via) -> Option<(usize, usize)> {
+        let place = |id: Id| self.copper_stack.iter().position(|l| *l == id);
+        let (a, b) = (place(via.from_layer)?, place(via.to_layer)?);
+        Some((a.min(b), a.max(b)))
+    }
+
     /// The copper layers a via has copper on: every layer of the stack between its two ends, or
     /// its two ends when the stack does not place them. A through via of a board of four layers
     /// is also on the two inner ones.
@@ -117,6 +226,51 @@ mod tests {
             );
         }
         (b, ids)
+    }
+
+    #[test]
+    fn pairs_of_layers_are_read_and_bad_ones_refused() {
+        let p = ViaPair::parse("1-2").unwrap();
+        assert_eq!((p.from, p.to, p.drill_nm), (1, 2, None));
+        let p = ViaPair::parse(" 2-3, 100000, 300000 ").unwrap();
+        assert_eq!((p.drill_nm, p.diameter_nm), (Some(100_000), Some(300_000)));
+        for bad in [
+            "",
+            "1",
+            "2-1",
+            "1-1",
+            "0-2",
+            "1-65",
+            "1-2,100",
+            "1-2,300,300",
+            "1-2,0,5",
+            "1-2,1,2,3",
+        ] {
+            assert!(ViaPair::parse(bad).is_none(), "{bad}");
+        }
+        let mut list = Vec::new();
+        assert!(ViaPair::add_to(&mut list, "1-2"));
+        assert!(!ViaPair::add_to(&mut list, "1-2,100000,300000"));
+        assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn the_span_of_a_change_of_layer_follows_the_listed_pairs() {
+        let pairs: Vec<ViaPair> = ["1-2", "1-3", "3-4", "5-6"]
+            .iter()
+            .map(|t| ViaPair::parse(t).unwrap())
+            .collect();
+        assert_eq!(via_span_for(&[], 4, 0, 1), (0, 3));
+        assert_eq!(via_span_for(&pairs, 4, 1, 0), (0, 1));
+        assert_eq!(via_span_for(&pairs, 4, 1, 2), (0, 2));
+        assert_eq!(via_span_for(&pairs, 4, 2, 3), (2, 3));
+        assert_eq!(via_span_for(&pairs, 4, 0, 3), (0, 3));
+        // the pair 5-6 does not exist on a board of four layers
+        assert_eq!(via_span_for(&pairs, 4, 1, 3), (0, 3));
+        assert_eq!(via_kind(0, 3, 4), ViaKind::Through);
+        assert_eq!(via_kind(0, 1, 4), ViaKind::Blind);
+        assert_eq!(via_kind(2, 3, 4), ViaKind::Blind);
+        assert_eq!(via_kind(1, 2, 4), ViaKind::Buried);
     }
 
     #[test]

@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 
-use super::{simplify, Assembled, Engine, Run, ViaItem};
+use super::{simplify, Assembled, Engine, Run};
 use crate::geom::{half_up, seg_len, P};
 use crate::obstacles::{Edge, Spec, ViaSpec};
 use crate::search::{search, Endpoint, Job, Miss, Node, Terminal};
@@ -267,6 +267,7 @@ impl Engine<'_> {
             cfg: &flat,
             spec: fat,
             via: self.via_spec(np),
+            vias: &Default::default(),
             slots: &one,
             sources: &sources,
             targets: &targets,
@@ -370,7 +371,7 @@ impl Engine<'_> {
         let [pa, pb, na, nb] = ends;
         let (np, nn) = (self.conns[conns.0].net, self.conns[conns.1].net);
         let apart = centre_distance(self.nets[np].width, gap);
-        let (vp, vn) = (self.via_spec(np), self.via_spec(nn));
+        let (vp, vn) = (self.widest_via(np), self.widest_via(nn));
         let between = self.nets[np].gap.max(self.nets[nn].gap);
         let copper_ok = apart >= vp.half + vn.half + between;
         let holes_ok = apart >= vp.drill_half + vn.drill_half + vp.drill_gap;
@@ -417,7 +418,7 @@ impl Engine<'_> {
         let width = self.nets[np].width;
         let apart = centre_distance(width, gap);
         let h = apart / 2;
-        let (vp, vn) = (self.via_spec(np), self.via_spec(nn));
+        let (vp, vn) = (self.widest_via(np), self.widest_via(nn));
         let fat = Spec {
             net: self.nets[np].id,
             half: half_up(apart + width),
@@ -462,6 +463,7 @@ impl Engine<'_> {
             cfg: &flat,
             spec: fat,
             via: fat_via,
+            vias: &self.pair_spans(np, fat_via),
             slots: &stack,
             sources: &sources,
             targets: &targets,
@@ -549,9 +551,10 @@ impl Engine<'_> {
         );
         let (a_n, b_n) = (shifted(&lane_a, side, via_n), shifted(&lane_b, side, via_n));
         let (spec_p, spec_n) = (self.spec(np), self.spec(nn));
-        let (lo, hi) = (la.min(lb), la.max(lb));
-        for (at, via, spec) in [(via_p, &vp, &spec_p), (via_n, &vn, &spec_n)] {
-            if self.world.via(at, lo, hi, via, spec, false) != Edge::Free {
+        let item_p = self.via_item(np, via_p, la, lb);
+        let item_n = self.via_item(nn, via_n, la, lb);
+        for (item, via, spec) in [(&item_p, &vp, &spec_p), (&item_n, &vn, &spec_n)] {
+            if self.world.via(item.at, item.lo, item.hi, via, spec, false) != Edge::Free {
                 return Err("a via of the pair is blocked".to_owned());
             }
         }
@@ -581,7 +584,7 @@ impl Engine<'_> {
                 ];
                 let assembled = Assembled {
                     runs: routes,
-                    vias: vec![ViaItem { at: via_p, lo, hi }],
+                    vias: vec![self.via_item(np, via_p, la, lb)],
                     nodes: nodes.clone(),
                     snapped: 0,
                 };
@@ -607,7 +610,7 @@ impl Engine<'_> {
                         ];
                         let assembled = Assembled {
                             runs: routes,
-                            vias: vec![ViaItem { at: via_n, lo, hi }],
+                            vias: vec![self.via_item(nn, via_n, la, lb)],
                             nodes: Vec::new(),
                             snapped: 0,
                         };
@@ -642,7 +645,7 @@ impl Engine<'_> {
         let width = self.nets[np].width;
         let apart = centre_distance(width, gap);
         let h = apart / 2;
-        let (vp, vn) = (self.via_spec(np), self.via_spec(nn));
+        let (vp, vn) = (self.widest_via(np), self.widest_via(nn));
         let between = self.nets[np].gap.max(self.nets[nn].gap);
         let need_copper = vp.half + vn.half + between;
         let need_hole = vp.drill_half + vn.drill_half + vp.drill_gap;
@@ -701,6 +704,7 @@ impl Engine<'_> {
             cfg: &flat,
             spec: fat,
             via: fat_via,
+            vias: &self.pair_spans(np, fat_via),
             slots: &self.slots,
             sources: &sources,
             targets: &targets,
@@ -810,8 +814,9 @@ impl Engine<'_> {
         let (spec_p, spec_n) = (self.spec(np), self.spec(nn));
         for (i, (at_p, at_n)) in via_p.iter().zip(via_n.iter()).enumerate() {
             let (lo, hi) = span(i);
-            for (at, via, spec) in [(*at_p, &vp, &spec_p), (*at_n, &vn, &spec_n)] {
-                if self.world.via(at, lo, hi, via, spec, false) != Edge::Free {
+            for (net, at, via, spec) in [(np, *at_p, &vp, &spec_p), (nn, *at_n, &vn, &spec_n)] {
+                let item = self.via_item(net, at, lo, hi);
+                if self.world.via(at, item.lo, item.hi, via, spec, false) != Edge::Free {
                     return Err("a via of the pair is blocked".to_owned());
                 }
             }
@@ -854,7 +859,7 @@ impl Engine<'_> {
                 .all(|(g, pts)| this.track_is_clear(layers[g], pts, spec))
         };
         let assemble_for =
-            |runs: Vec<Vec<P>>, vias: &[P], nodes: Vec<(usize, i64, i64)>| Assembled {
+            |this: &Self, net: usize, runs: Vec<Vec<P>>, vias: &[P], nodes| Assembled {
                 runs: runs
                     .into_iter()
                     .enumerate()
@@ -866,14 +871,7 @@ impl Engine<'_> {
                 vias: vias
                     .iter()
                     .enumerate()
-                    .map(|(i, at)| {
-                        let (x, y) = (layers[i], layers[i + 1]);
-                        ViaItem {
-                            at: *at,
-                            lo: x.min(y),
-                            hi: x.max(y),
-                        }
-                    })
+                    .map(|(i, at)| this.via_item(net, *at, layers[i], layers[i + 1]))
                     .collect(),
                 nodes,
                 snapped: 0,
@@ -887,7 +885,7 @@ impl Engine<'_> {
                 if !clear(self, &runs_p, &spec_p) {
                     continue;
                 }
-                let routed_p = assemble_for(runs_p, &via_p, nodes.clone());
+                let routed_p = assemble_for(self, np, runs_p, &via_p, nodes.clone());
                 self.commit(cp, routed_p);
                 for first_n in stubs(na.at, moved_n[0][0]) {
                     for last_n in stubs(nb.at, moved_n[m - 1][moved_n[m - 1].len() - 1]) {
@@ -895,7 +893,7 @@ impl Engine<'_> {
                         if !clear(self, &runs_n, &spec_n) {
                             continue;
                         }
-                        let routed_n = assemble_for(runs_n, &via_n, Vec::new());
+                        let routed_n = assemble_for(self, nn, runs_n, &via_n, Vec::new());
                         self.commit(cn, routed_n);
                         return Ok(changes);
                     }

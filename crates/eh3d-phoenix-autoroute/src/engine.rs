@@ -18,9 +18,12 @@ mod snap_tests;
 pub use couple::PairSpec;
 
 use eh3d_phoenix_board::connectivity::Item;
+use eh3d_phoenix_board::via_span_for;
 use eh3d_phoenix_board::{ArcSettings, Board, Id, PadShape};
 use eh3d_phoenix_model::Point;
-use eh3d_phoenix_route::{copper_layers, item_label, ratsnest, track_width, via_size};
+use eh3d_phoenix_route::{
+    copper_layers, item_label, ratsnest, track_width, via_size, via_size_for,
+};
 use eh3d_phoenix_route::{RouteSettings, RuleContext};
 
 use crate::codes::{
@@ -53,7 +56,13 @@ struct NetInfo {
     gap: i64,
     drill: i64,
     diameter: i64,
+    /// The span and the sizes of the via of every change between two layers of the stack, by the
+    /// two layers with the upper one first.
+    vias: ViaChoices,
 }
+
+/// The layers a via spans, its drill and its pad diameter.
+pub(crate) type ViaChoices = std::collections::HashMap<(usize, usize), (usize, usize, i64, i64)>;
 
 struct Conn {
     net: usize,
@@ -73,6 +82,8 @@ struct ViaItem {
     at: P,
     lo: usize,
     hi: usize,
+    drill: i64,
+    diameter: i64,
 }
 
 struct Assembled {
@@ -268,10 +279,13 @@ fn assemble(
                 .get(&(a.ix, a.iy))
                 .is_some_and(|&(lo, hi)| (lo..=hi).contains(&x) && (lo..=hi).contains(&y));
             if !there {
+                // the span and the sizes of the via are set by the engine, which knows them
                 vias.push(ViaItem {
                     at: grid.point(a.ix, a.iy),
                     lo: x.min(y),
                     hi: x.max(y),
+                    drill: 0,
+                    diameter: 0,
                 });
             }
             // a via that is not on the node is joined to it by a short piece on both layers
@@ -325,7 +339,7 @@ impl Engine<'_> {
         targets: &[Terminal],
     ) -> Assembled {
         let net = self.conns[c].net;
-        assemble(
+        let mut out = assemble(
             found,
             sources,
             targets,
@@ -333,7 +347,11 @@ impl Engine<'_> {
             &self.grid,
             &self.free_vias[net],
             &self.via_off[net],
-        )
+        );
+        for via in &mut out.vias {
+            *via = self.via_item(net, via.at, via.lo, via.hi);
+        }
+        out
     }
 
     /// What a route costs in nanometres of track: its length, its vias and its corners, the last
@@ -458,6 +476,44 @@ impl Engine<'_> {
         }
     }
 
+    /// The via of a net that changes between the layers `a` and `b` of the stack, with its span
+    /// and its sizes.
+    fn via_item(&self, net: usize, at: P, a: usize, b: usize) -> ViaItem {
+        let info = &self.nets[net];
+        let (lo, hi) = (a.min(b), a.max(b));
+        let (lo, hi, drill, diameter) =
+            info.vias
+                .get(&(lo, hi))
+                .copied()
+                .unwrap_or((lo, hi, info.drill, info.diameter));
+        ViaItem {
+            at,
+            lo,
+            hi,
+            drill,
+            diameter,
+        }
+    }
+
+    /// The largest via a net may take, for the places that must hold any of them.
+    fn widest_via(&self, net: usize) -> ViaSpec {
+        let mut spec = self.via_spec(net);
+        for &(_, _, drill, diameter) in self.nets[net].vias.values() {
+            spec.half = spec.half.max(half_up(diameter));
+            spec.drill_half = spec.drill_half.max(half_up(drill));
+        }
+        spec
+    }
+
+    /// The spans of a net for a search of one circle around the two vias of a pair.
+    fn pair_spans(&self, net: usize, around: ViaSpec) -> ViaChoices {
+        self.nets[net]
+            .vias
+            .iter()
+            .map(|(k, &(lo, hi, _, _))| (*k, (lo, hi, 2 * around.drill_half, 2 * around.half)))
+            .collect()
+    }
+
     /// One search for a connection, through the copper of the other nets or not.
     fn attempt(&mut self, c: usize, soft: bool) -> Attempt {
         let net = self.conns[c].net;
@@ -533,6 +589,7 @@ impl Engine<'_> {
         };
         let result = {
             let job = Job {
+                vias: &self.nets[net].vias,
                 world: &self.world,
                 grid: &self.grid,
                 cfg,
@@ -578,23 +635,22 @@ impl Engine<'_> {
     fn crossing(&self, c: usize, route: &Assembled) -> BTreeSet<Id> {
         let net = self.conns[c].net;
         let spec = self.spec(net);
-        let via = self.via_spec(net);
         let mut out = BTreeSet::new();
         for run in &route.runs {
             for w in run.pts.windows(2) {
                 self.world.blockers(run.layer, w[0], w[1], &spec, &mut out);
             }
         }
-        let on_copper = Spec {
-            half: via.half,
-            ..spec
-        };
-        let hole = Spec {
-            half: via.drill_half,
-            gap: via.drill_gap,
-            ..spec
-        };
         for v in &route.vias {
+            let on_copper = Spec {
+                half: half_up(v.diameter),
+                ..spec
+            };
+            let hole = Spec {
+                half: half_up(v.drill),
+                gap: self.drill_gap,
+                ..spec
+            };
             for layer in v.lo..=v.hi {
                 self.world.blockers(layer, v.at, v.at, &on_copper, &mut out);
             }
@@ -619,10 +675,10 @@ impl Engine<'_> {
         let holes = self.world.copper_layers();
         for v in &assembled.vias {
             for layer in v.lo..=v.hi {
-                let obs = Obs::round(Some(spec.net), v.at, via.half, spec.gap);
+                let obs = Obs::round(Some(spec.net), v.at, half_up(v.diameter), spec.gap);
                 handles.push((layer, self.world.put(layer, obs)));
             }
-            let mut hole = Obs::round(Some(spec.net), v.at, via.drill_half, via.drill_gap);
+            let mut hole = Obs::round(Some(spec.net), v.at, half_up(v.drill), via.drill_gap);
             hole.hole = true;
             handles.push((holes, self.world.put(holes, hole)));
         }
@@ -653,16 +709,6 @@ impl Engine<'_> {
     fn blocking(&self, c: usize, route: &Assembled) -> Vec<usize> {
         let net = self.conns[c].net;
         let spec = self.spec(net);
-        let via = self.via_spec(net);
-        let on_copper = Spec {
-            half: via.half,
-            ..spec
-        };
-        let hole = Spec {
-            half: via.drill_half,
-            gap: via.drill_gap,
-            ..spec
-        };
         let holes = self.world.copper_layers();
         let in_way = |layer: usize, id: usize| -> bool {
             let track = route
@@ -676,6 +722,15 @@ impl Engine<'_> {
                 });
             track
                 || route.vias.iter().any(|v| {
+                    let on_copper = Spec {
+                        half: half_up(v.diameter),
+                        ..spec
+                    };
+                    let hole = Spec {
+                        half: half_up(v.drill),
+                        gap: self.drill_gap,
+                        ..spec
+                    };
                     if layer == holes {
                         self.world.hits(layer, id, v.at, v.at, &hole)
                     } else {
@@ -1105,7 +1160,16 @@ fn route_once(
             .map(|n| n.name.clone())
             .unwrap_or_default();
         let (drill, diameter) = via_size(ctx, route, &name);
+        let mut vias = ViaChoices::new();
+        for a in 0..copper.len() {
+            for b in a + 1..copper.len() {
+                let (lo, hi) = via_span_for(&route.via_pairs, copper.len(), a, b);
+                let (drill, diameter) = via_size_for(ctx, route, &name, lo, hi);
+                vias.insert((a, b), (lo, hi, drill, diameter));
+            }
+        }
         nets.push(NetInfo {
+            vias,
             id: *id,
             width: track_width(ctx, route, &name),
             gap: net_gap.get(id).copied().unwrap_or(base_gap),
@@ -1427,8 +1491,8 @@ fn route_once(
                         at,
                         from_layer: copper[v.lo],
                         to_layer: copper[v.hi],
-                        drill_nm: info.drill,
-                        diameter_nm: info.diameter,
+                        drill_nm: v.drill,
+                        diameter_nm: v.diameter,
                     });
                 }
             }

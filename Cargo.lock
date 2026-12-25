@@ -1158,6 +1158,8 @@ dependencies = [
  "eh3d-parser-gerber",
  "eh3d-phoenix-board",
  "eh3d-phoenix-model",
+ "eh3d-phoenix-route",
+ "eh3d-phoenix-rules",
  "eh3d-writer-excellon",
  "eh3d-writer-gerber",
  "serde",

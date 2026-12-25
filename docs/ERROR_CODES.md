@@ -280,6 +280,8 @@ The checks of `phoenix check --advanced`, with the limits and the levels of `con
 | PHOENIX-DFM-018 | Cutout narrower than the profile accepts | `phoenix check --dfm`: the smaller side of the box of a cutout of the outline is below `min_cutout_nm` of the capability profile |
 | PHOENIX-DFM-019 | Unplated hole smaller than the profile accepts | `phoenix check --dfm`: the drill of a pad whose hole is not plated is below `min_unplated_drill_nm` of the capability profile |
 | PHOENIX-DFM-020 | Surface-mount parts closer than the profile asks | `phoenix check --dfm`: two parts on the same side, of types the table named by `smd_spacing` lists, whose boxes of pads are closer than the table asks (a warning; the location is the two reference designators) |
+| PHOENIX-DFM-021 | Blind or buried via on a pair of layers the profile does not offer | `phoenix check --dfm`: a via does not join the first and the last copper layer and no `via_pair` line of the capability profile lists its two layers |
+| PHOENIX-DFM-022 | Via smaller than the profile accepts for its pair of layers | `phoenix check --dfm`: the drill or the pad diameter of a via is below the figure of the `via_pair` line of its two layers |
 
 Titles of the same codes in the other seven languages (Portuguese is the Portuguese of Portugal):
 

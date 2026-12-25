@@ -143,7 +143,12 @@ fn pair_operations(
                 env.route,
                 *net,
                 path[change.vertex],
-                (layout.layers[k], layout.layers[k + 1]),
+                eh3d_phoenix_route::change_layers(
+                    board,
+                    env.route,
+                    layout.layers[k],
+                    layout.layers[k + 1],
+                ),
             )
             .map_err(|e| refused(e.to_string()))?;
             ops.push(route_edit::add_via(ids.vias[k * 2 + which], via));

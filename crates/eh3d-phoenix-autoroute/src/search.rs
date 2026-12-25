@@ -18,7 +18,9 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::config::AutorouteConfig;
+use crate::engine::ViaChoices;
 use crate::fast::Fast;
+use crate::geom::half_up;
 use crate::geom::{seg_len, P};
 use crate::obstacles::{Edge, Spec, ViaSpec, World};
 
@@ -82,6 +84,9 @@ pub(crate) struct Job<'a> {
     pub cfg: &'a AutorouteConfig,
     pub spec: Spec,
     pub via: ViaSpec,
+    /// The span and the sizes of the via of each change of layer; a change that is not listed
+    /// takes a via between the two layers with the sizes of `via`.
+    pub vias: &'a ViaChoices,
     /// The place in the copper stack of each layer the search may use, in the order of the stack.
     pub slots: &'a [usize],
     pub sources: &'a [Terminal],
@@ -275,14 +280,15 @@ pub(crate) fn search(job: &Job<'_>) -> Result<Found, Miss> {
             let verdict = *via_cache
                 .entry((ix, iy, lo_slot, hi_slot))
                 .or_insert_with(|| {
-                    job.world.via(
-                        here,
-                        job.slots[lo_slot],
-                        job.slots[hi_slot],
-                        &job.via,
-                        &job.spec,
-                        job.soft,
-                    )
+                    let (a, b) = (job.slots[lo_slot], job.slots[hi_slot]);
+                    let mut via = job.via;
+                    let (mut lo, mut hi) = (a, b);
+                    if let Some(&(from, to, drill, diameter)) = job.vias.get(&(a, b)) {
+                        (lo, hi) = (from, to);
+                        via.half = half_up(diameter);
+                        via.drill_half = half_up(drill);
+                    }
+                    job.world.via(here, lo, hi, &via, &job.spec, job.soft)
                 });
             let extra = match verdict {
                 Edge::Blocked => continue,
@@ -518,6 +524,7 @@ mod tests {
             stub: vec![(9000, 5000)],
         }];
         let history = Fast::default();
+        let spans = crate::engine::ViaChoices::new();
         let free_vias = HashMap::new();
         let via = ViaSpec {
             half: 300,
@@ -531,6 +538,7 @@ mod tests {
             cfg: &cfg,
             spec,
             via,
+            vias: &spans,
             slots: &[0],
             sources: &sources,
             targets: &targets,
@@ -575,6 +583,7 @@ mod tests {
             stub: vec![(4000, 5000)],
         }];
         let history = Fast::default();
+        let spans = crate::engine::ViaChoices::new();
         let free_vias = HashMap::new();
         let via = ViaSpec {
             half: 300,
@@ -588,6 +597,7 @@ mod tests {
             cfg: &cfg,
             spec,
             via,
+            vias: &spans,
             slots: &[0],
             sources: &sources,
             targets: &targets,
@@ -648,6 +658,7 @@ mod tests {
             stub: vec![(9000, 5000)],
         }];
         let history = Fast::default();
+        let spans = crate::engine::ViaChoices::new();
         let via = ViaSpec {
             half: 300,
             drill_half: 150,
@@ -662,6 +673,7 @@ mod tests {
                 cfg: &cfg,
                 spec,
                 via,
+                vias: &spans,
                 slots: &[0, 1],
                 sources: &sources,
                 targets: &targets,

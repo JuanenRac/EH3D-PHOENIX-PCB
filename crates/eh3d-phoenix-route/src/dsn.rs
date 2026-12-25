@@ -24,18 +24,23 @@
 //! in a plane, so the autorouter also keeps tracks and vias out of it, and the file says so in
 //! its notes. A cutout of fewer than three points is left out and reported.
 //!
-//! Not written yet: tracks with arc pieces and vias that do not join the first and the last copper
-//! layer; a board that has them is refused with a code.
+//! A blind or buried via has a padstack with copper on the layers it spans only, named with them
+//! (`Via_<diameter>_<drill>_<from>-<to>_nm`, layers from 1). The pairs of the `via_pair` lines of
+//! the settings are offered to the autorouter beside the through via. A clearance of a zone that
+//! is larger than the general one is written as the clearance to areas; no autorouter has read
+//! either yet.
+//!
+//! Not written yet: tracks with arc pieces; a board that has them is refused with a code.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, PadRef, PadShape, Segment, Side};
+use eh3d_phoenix_board::{Board, Id, PadRef, PadShape, Segment, Side, ViaPair};
 use eh3d_phoenix_model::Point;
 
 use crate::codes::{RouteError, DSN_EXPORT_FAILED};
 use crate::live::RuleContext;
-use crate::router::{copper_layers, track_width, via_size};
+use crate::router::{copper_layers, track_width, via_size_for};
 use crate::settings::RouteSettings;
 
 /// A DSN file and what is in it.
@@ -126,6 +131,16 @@ pub(crate) fn degrees(udeg: i64) -> String {
 /// The name of the padstack of a through via of this size.
 pub(crate) fn via_name(diameter: i64, drill: i64) -> String {
     format!("Via_{diameter}_{drill}_nm")
+}
+
+/// The name of the padstack of a via of this size that joins the layers `lo` to `hi` (from 0) of a
+/// stack of `layers`: the through via keeps the short name, the others say their layers from 1.
+fn span_name(diameter: i64, drill: i64, lo: usize, hi: usize, layers: usize) -> String {
+    if lo == 0 && hi + 1 == layers {
+        via_name(diameter, drill)
+    } else {
+        format!("Via_{diameter}_{drill}_{}-{}_nm", lo + 1, hi + 1)
+    }
 }
 
 fn push(out: &mut String, depth: usize, text: &str) {
@@ -407,18 +422,38 @@ pub fn export(
             .max(ctx.rules.connect_tolerance.get().saturating_add(1))
             .saturating_add(settings.clearance_margin_nm)
     };
-    let mut vias: BTreeMap<String, (i64, i64)> = BTreeMap::new();
-    let mut add_via = |drill: i64, diameter: i64| {
-        vias.insert(via_name(diameter, drill), (drill, diameter));
+    // Padstacks of vias: (diameter, first layer, last layer) by name. The through via and the
+    // pairs of the settings, for every net, and whatever vias the board already has.
+    let count = stack.ids.len();
+    let pairs: Vec<&ViaPair> = settings
+        .via_pairs
+        .iter()
+        .filter(|p| p.to <= count && !(p.from == 1 && p.to == count))
+        .collect();
+    let spans_of = |name: &str| -> Vec<(String, i64, usize, usize)> {
+        std::iter::once((0, count - 1))
+            .chain(pairs.iter().map(|p| (p.from - 1, p.to - 1)))
+            .map(|(lo, hi)| {
+                let (drill, diameter) = via_size_for(ctx, settings, name, lo, hi);
+                (span_name(diameter, drill, lo, hi, count), diameter, lo, hi)
+            })
+            .collect()
     };
-    let (d0, p0) = via_size(ctx, settings, "");
-    add_via(d0, p0);
-    for name in &net_names {
-        let (d, p) = via_size(ctx, settings, name);
-        add_via(d, p);
+    let mut vias: BTreeMap<String, (i64, usize, usize)> = BTreeMap::new();
+    for name in std::iter::once("").chain(net_names.iter().copied()) {
+        for (padstack, diameter, lo, hi) in spans_of(name) {
+            vias.insert(padstack, (diameter, lo, hi));
+        }
     }
+    let mut existing: Vec<String> = Vec::new();
     for via in board.vias.values() {
-        add_via(via.drill.get(), via.diameter.get());
+        let (lo, hi) = match (stack.index(via.from_layer), stack.index(via.to_layer)) {
+            (Some(a), Some(b)) if a != b => (a.min(b), a.max(b)),
+            _ => return Err(fail("a via does not join two copper layers of the stack")),
+        };
+        let name = span_name(via.diameter.get(), via.drill.get(), lo, hi, count);
+        vias.insert(name.clone(), (via.diameter.get(), lo, hi));
+        existing.push(name);
     }
 
     let mut out = String::new();
@@ -477,11 +512,24 @@ pub fn export(
     for name in vias.keys() {
         push(&mut out, 2, &format!("(via {})", word(name)));
     }
+    let zone_clearance = board
+        .zones
+        .values()
+        .map(|z| {
+            z.clearance
+                .get()
+                .saturating_add(settings.clearance_margin_nm)
+        })
+        .max()
+        .filter(|c| *c > clearance_of(""));
+    let areas = zone_clearance.map_or(String::new(), |c| {
+        format!(" (clearance {c} (type area_wire area_via))")
+    });
     push(
         &mut out,
         2,
         &format!(
-            "(rule (width {}) (clearance {}))",
+            "(rule (width {}) (clearance {}){areas})",
             track_width(ctx, settings, ""),
             clearance_of("")
         ),
@@ -571,9 +619,9 @@ pub fn export(
         push(&mut out, 3, "(attach off)");
         push(&mut out, 2, ")");
     }
-    for (name, (_, diameter)) in &vias {
+    for (name, (diameter, lo, hi)) in &vias {
         push(&mut out, 2, &format!("(padstack {}", word(name)));
-        for layer in &stack.names {
+        for layer in &stack.names[*lo..=*hi] {
             push(
                 &mut out,
                 3,
@@ -609,7 +657,7 @@ pub fn export(
     for (class, members) in &classes {
         check_name("net class name", class)?;
         let first = members[0];
-        let (drill, diameter) = via_size(ctx, settings, first);
+        let usable: Vec<String> = spans_of(first).iter().map(|v| word(&v.0)).collect();
         let listed: Vec<String> = members.iter().map(|m| word(m)).collect();
         push(
             &mut out,
@@ -619,7 +667,7 @@ pub fn export(
         push(
             &mut out,
             3,
-            &format!("(circuit (use_via {}))", word(&via_name(diameter, drill))),
+            &format!("(circuit (use_via {}))", usable.join(" ")),
         );
         push(
             &mut out,
@@ -667,21 +715,13 @@ pub fn export(
             ),
         );
     }
-    for via in board.vias.values() {
-        let (from, to) = (stack.index(via.from_layer), stack.index(via.to_layer));
-        let ends = (0, stack.ids.len() - 1);
-        let through = matches!((from, to), (Some(a), Some(b)) if (a, b) == ends || (b, a) == ends);
-        if !through {
-            return Err(fail(
-                "a via does not join the first and the last copper layer, which is not written yet",
-            ));
-        }
+    for (via, padstack) in board.vias.values().zip(&existing) {
         push(
             &mut out,
             2,
             &format!(
                 "(via {} {} {} (net {}) (type fix))",
-                word(&via_name(via.diameter.get(), via.drill.get())),
+                word(padstack),
                 via.at.x_nm.get(),
                 via.at.y_nm.get(),
                 word(net_name(board, via.net)?)
@@ -692,6 +732,11 @@ pub fn export(
     push(&mut out, 0, ")");
 
     let mut notes = Vec::new();
+    if let Some(c) = zone_clearance {
+        notes.push(format!(
+            "a Specctra plane has no clearance of its own: the largest one of the zones, {c} nm, is asked between every area and the tracks and vias"
+        ));
+    }
     if zone_cutouts > 0 {
         notes.push(format!(
             "{zone_cutouts} cutout(s) of zones written as keep-out areas of their layer: Specctra has no hole in a plane, so tracks and vias are kept out of them too"

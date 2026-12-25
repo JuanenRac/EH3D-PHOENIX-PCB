@@ -746,7 +746,7 @@ fn change_layer(
         env.route,
         track.net,
         at,
-        (track.layer, layer),
+        eh3d_phoenix_route::change_layers(board, env.route, track.layer, layer),
     )
     .map_err(|e| refused(e.to_string()))?;
     let mut first = track.clone();

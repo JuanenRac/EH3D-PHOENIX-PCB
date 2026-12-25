@@ -207,12 +207,24 @@ impl Resolution {
     }
 }
 
-/// The size of a via from the name of its padstack: `Via_<diameter>_<drill>_nm`.
-fn via_from_name(name: &str) -> Option<(i64, i64)> {
+/// The size and the layers of a via from the name of its padstack: `Via_<diameter>_<drill>_nm`
+/// for a through via, `Via_<diameter>_<drill>_<from>-<to>_nm` (layers from 1) for another one.
+fn via_from_name(name: &str, layers: usize) -> Option<(i64, i64, usize, usize)> {
     let body = name.strip_prefix("Via_")?.strip_suffix("_nm")?;
-    let (diameter, drill) = body.split_once('_')?;
+    let (diameter, rest) = body.split_once('_')?;
+    let (drill, lo, hi) = match rest.split_once('_') {
+        None => (rest, 0, layers.checked_sub(1)?),
+        Some((drill, span)) => {
+            let (from, to) = span.split_once('-')?;
+            let (from, to): (usize, usize) = (from.parse().ok()?, to.parse().ok()?);
+            if from < 1 || to <= from || to > layers {
+                return None;
+            }
+            (drill, from - 1, to - 1)
+        }
+    };
     let (diameter, drill): (i64, i64) = (diameter.parse().ok()?, drill.parse().ok()?);
-    (diameter > 0 && drill > 0).then_some((diameter, drill))
+    (diameter > 0 && drill > 0).then_some((diameter, drill, lo, hi))
 }
 
 /// One piece of new copper, in the order in which ids are given to it.
@@ -221,7 +233,10 @@ struct Candidate {
     net: String,
     /// 0 for a track, 1 for a via.
     kind: u8,
+    /// The layer of a track; the first layer of a via.
     layer: usize,
+    /// The last layer of a via.
+    end_layer: usize,
     points: Vec<(i64, i64)>,
     width: i64,
     diameter: i64,
@@ -329,6 +344,7 @@ pub fn import(
                 net: net.name.clone(),
                 kind: 0,
                 layer,
+                end_layer: layer,
                 points: normalised(&points),
                 width: track.width.get(),
                 diameter: 0,
@@ -339,10 +355,15 @@ pub fn import(
         let Some(net) = board.nets.get(&via.net) else {
             continue;
         };
+        let place = |id: Id| copper.iter().position(|l| *l == id);
+        let (Some(a), Some(b)) = (place(via.from_layer), place(via.to_layer)) else {
+            continue;
+        };
         existing.insert(Candidate {
             net: net.name.clone(),
             kind: 1,
-            layer: 0,
+            layer: a.min(b),
+            end_layer: a.max(b),
             points: vec![(via.at.x_nm.get(), via.at.y_nm.get())],
             width: via.drill.get(),
             diameter: via.diameter.get(),
@@ -430,6 +451,7 @@ pub fn import(
                 net: name.to_owned(),
                 kind: 0,
                 layer,
+                end_layer: layer,
                 points,
                 width,
                 diameter: 0,
@@ -444,18 +466,20 @@ pub fn import(
                 .get(1)
                 .and_then(Node::atom)
                 .ok_or_else(|| unreadable("a via has no padstack name"))?;
-            let (diameter, drill) = via_from_name(via_name).ok_or_else(|| {
-                mismatch(format!(
-                    "the via padstack {via_name:?} is not one that the export wrote"
-                ))
-            })?;
+            let (diameter, drill, lo, hi) =
+                via_from_name(via_name, copper.len()).ok_or_else(|| {
+                    mismatch(format!(
+                        "the via padstack {via_name:?} is not one that the export wrote"
+                    ))
+                })?;
             let [Some(x), Some(y)] = [2, 3].map(|i| items.get(i).and_then(Node::atom)) else {
                 return Err(unreadable("a via has no place"));
             };
             let candidate = Candidate {
                 net: name.to_owned(),
                 kind: 1,
-                layer: 0,
+                layer: lo,
+                end_layer: hi,
                 points: vec![(resolution.nm(x)?, resolution.nm(y)?)],
                 width: drill,
                 diameter,
@@ -473,8 +497,6 @@ pub fn import(
     let mut vias = Vec::new();
     let mut per_net: BTreeMap<String, (usize, usize, i64)> = BTreeMap::new();
     let mut length_nm = 0_i64;
-    let first = copper[0];
-    let last = copper[copper.len() - 1];
     for c in &wanted {
         let id = fresh_id(board, new_id, &mut taken, settings.id_attempts)?;
         let net = net_of[c.net.as_str()];
@@ -511,8 +533,8 @@ pub fn import(
                     .map_err(|e| RouteError::new(OUT_OF_RANGE, e.to_string()))?,
                 diameter: Nm::new(c.diameter)
                     .map_err(|e| RouteError::new(OUT_OF_RANGE, e.to_string()))?,
-                from_layer: first,
-                to_layer: last,
+                from_layer: copper[c.layer],
+                to_layer: copper[c.end_layer],
             };
             entry.1 += 1;
             ops.push(Operation::AddVia {
@@ -602,12 +624,24 @@ mod tests {
     #[test]
     fn the_size_of_a_via_is_read_from_its_name() {
         assert_eq!(
-            via_from_name("Via_600000_300000_nm"),
-            Some((600_000, 300_000))
+            via_from_name("Via_600000_300000_nm", 4),
+            Some((600_000, 300_000, 0, 3))
         );
-        assert_eq!(via_from_name("Via_600000_nm"), None);
-        assert_eq!(via_from_name("Via_0_300000_nm"), None);
-        assert_eq!(via_from_name("Via[0-1]_600:300_um"), None);
+        assert_eq!(
+            via_from_name("Via_600000_300000_2-3_nm", 4),
+            Some((600_000, 300_000, 1, 2))
+        );
+        for bad in [
+            "Via_600000_nm",
+            "Via_0_300000_nm",
+            "Via[0-1]_600:300_um",
+            "Via_600000_300000_3-2_nm",
+            "Via_600000_300000_0-2_nm",
+            "Via_600000_300000_1-5_nm",
+            "Via_600000_300000_1_nm",
+        ] {
+            assert_eq!(via_from_name(bad, 4), None, "{bad}");
+        }
     }
 
     #[test]

@@ -20,7 +20,7 @@ use crate::codes::{
 };
 use crate::geom::{is_octilinear, pair};
 use crate::live::{diff, findings, LiveDiff, RuleContext};
-use crate::router::via_size;
+use crate::router::{copper_layers, via_size_for};
 use crate::settings::RouteSettings;
 
 fn invalid(what: String) -> RouteError {
@@ -74,7 +74,8 @@ pub fn add_via(id: Id, via: Via) -> Operation {
 }
 
 /// The via that a change of layer needs at a place: the size comes from the rules and the net class
-/// of its net, through [`via_size`].
+/// of its net, through [`via_size_for`]. The two layers are the ends of the via as given; use
+/// [`crate::change_layers`] to choose them for a change of layer.
 pub fn via_for_layer_change(
     board: &Board,
     ctx: &RuleContext,
@@ -93,7 +94,13 @@ pub fn via_for_layer_change(
             return Err(invalid(format!("no layer {layer}")));
         }
     }
-    let (drill, diameter) = via_size(ctx, settings, &name);
+    let copper = copper_layers(board);
+    let place = |id: Id| copper.iter().position(|l| *l == id);
+    let (lo, hi) = match (place(layers.0), place(layers.1)) {
+        (Some(a), Some(b)) => (a.min(b), a.max(b)),
+        _ => (0, copper.len().saturating_sub(1)),
+    };
+    let (drill, diameter) = via_size_for(ctx, settings, &name, lo, hi);
     Ok(Via {
         net,
         at,
