@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(actions("ulp"), ["check", "report", "run"]);
         assert_eq!(
             actions("autoroute"),
-            ["export-dsn", "import-ses", "run", "native"]
+            ["export-dsn", "import-ses", "run", "native", "compare"]
         );
         // their usage says less than they take: the line of arguments stays
         for name in [

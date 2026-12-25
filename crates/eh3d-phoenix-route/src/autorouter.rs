@@ -15,8 +15,12 @@
 //!   new folder inside the temporary folder of the settings, with an empty environment except for
 //!   the variables the settings name;
 //! * a time limit ends the program if it takes too long;
+//! * with `confine` (on by default on Windows) the program runs in a job object of the system
+//!   (`eh3d-phoenix-jail`): it can start no other process, has no window or clipboard of others, has
+//!   a ceiling of memory and ends with this program. It is put in the job just after it starts.
+//!   Systems without such a limit for another program refuse `confine = true`;
 //! * the adapter itself opens no network connection, and addresses (`://`) are refused in the
-//!   settings; the program that is run is the owner's choice and is not confined by this code;
+//!   settings; the job object does not stop the program from using the network or the disk;
 //! * the settings hold no secret: a variable whose name suggests one cannot be passed on;
 //! * only the files of the run are read and written, and the folder of the run is removed at the
 //!   end unless the settings keep it.
@@ -58,6 +62,10 @@ pub struct AutorouterConfig {
     pub max_session_bytes: u64,
     /// The names of the environment variables that are passed to the program.
     pub env: Vec<String>,
+    /// Put the program under the limits of the system (no other process, a ceiling of memory).
+    pub confine: bool,
+    /// The ceiling of memory of a confined program, in MiB.
+    pub max_memory_mb: u64,
 }
 
 impl Default for AutorouterConfig {
@@ -71,6 +79,8 @@ impl Default for AutorouterConfig {
             keep_temp: false,
             max_session_bytes: 64 * 1024 * 1024,
             env: Vec::new(),
+            confine: cfg!(windows),
+            max_memory_mb: 2048,
         }
     }
 }
@@ -124,6 +134,8 @@ impl AutorouterConfig {
                 "keep_temp" => c.keep_temp = parse_bool(value).ok_or_else(bad)?,
                 "max_session_bytes" => c.max_session_bytes = value.parse().map_err(|_| bad())?,
                 "env" => c.env.push(value.to_owned()),
+                "confine" => c.confine = parse_bool(value).ok_or_else(bad)?,
+                "max_memory_mb" => c.max_memory_mb = value.parse().map_err(|_| bad())?,
                 _ => return Err(invalid(format!("line {line}: unknown key {key}"))),
             }
         }
@@ -141,6 +153,9 @@ impl AutorouterConfig {
         }
         if self.max_session_bytes == 0 {
             return Err(invalid("max_session_bytes is not positive"));
+        }
+        if !(64..=1_048_576).contains(&self.max_memory_mb) {
+            return Err(invalid("max_memory_mb is 64 to 1048576"));
         }
         if self.args.len() > MAX_ARGS {
             return Err(invalid(format!("there are more than {MAX_ARGS} arguments")));
@@ -284,6 +299,11 @@ pub fn run(config: &AutorouterConfig, dsn_text: &str) -> Result<String, RouteErr
             config.temp_dir
         )));
     }
+    if config.confine && !cfg!(windows) {
+        return Err(launch_failed(
+            "confine = true and this system has no limits for another program: set confine = false to run it unconfined",
+        ));
+    }
     fs::create_dir(&launch.work_dir).map_err(|e| {
         RouteError::new(OUTPUT_FAILED, format!("{}: {e}", launch.work_dir.display()))
     })?;
@@ -328,6 +348,22 @@ fn run_in(
     let mut child = command
         .spawn()
         .map_err(|e| launch_failed(format!("{}: {e}", launch.executable.display())))?;
+    // kept until the program is over: letting it go kills a program that still runs
+    let _jail = if config.confine {
+        let ceiling = config.max_memory_mb.saturating_mul(1024 * 1024);
+        match eh3d_phoenix_jail::contain(&child, ceiling) {
+            Ok(jail) => Some(jail),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(launch_failed(format!(
+                    "the program could not be confined: {e}"
+                )));
+            }
+        }
+    } else {
+        None
+    };
     let deadline = Instant::now() + Duration::from_secs(config.timeout_s);
     let status = loop {
         match child.try_wait() {

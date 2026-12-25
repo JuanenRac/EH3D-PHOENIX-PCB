@@ -18,9 +18,12 @@ use std::path::Path;
 
 use eh3d_phoenix_autoroute::codes::{INPUT_UNREADABLE, OPTION_INVALID, OUTPUT_FAILED};
 use eh3d_phoenix_autoroute::{
-    autoroute_with_pairs, AutorouteConfig, AutorouteError, PairSpec, Request,
+    autoroute_with_pairs, AutorouteConfig, AutorouteError, AutoroutePlan, PairSpec, Request,
 };
-use eh3d_phoenix_route::RouteError;
+use eh3d_phoenix_board::connectivity::{pad_position, Item};
+use eh3d_phoenix_board::{Board, Id, PadNet, PadRef};
+use eh3d_phoenix_boardedit::{BoardEdit, BoardEditSettings, EditOp};
+use eh3d_phoenix_route::{item_label, RouteError, RuleContext};
 use eh3d_phoenix_rules::Lang;
 
 use crate::check::read_text;
@@ -33,7 +36,7 @@ const DEFAULT_CONFIG: &str = "config/autoroute_native.cfg";
 pub(crate) const USAGE: &str = "\
 phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--settings FILE]
                          [--rules FILE] [--pairs FILE] [--pair-config FILE] [--json]
-                         [--lang CODE] [--require-complete] [--out FILE] <board>
+                         [--lang CODE] [--require-complete] [--push] [--out FILE] <board>
 
   native        route the open connections with the autorouter that needs no outside program: a
                 grid from the rules, a search per layer with vias, rip-up and reroute within
@@ -51,6 +54,9 @@ phoenix autoroute native [--nets N1,N2] [--layers L1,L2] [--config FILE] [--sett
                 ordinary nets with a note in the report
   --pair-config the settings and the pairs of config/diffpairs.cfg style (the pairs of the
                 settings file are routed like those of --pairs)
+  --push        then try each connection left open between two pads by pushing the tracks of
+                other nets aside (also tracks that were on the board, which the search never
+                moves); each push is all or nothing and checked by the rules. Off by default
   --require-complete  refuse a plan that leaves connections unrouted (exit code 1)
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -68,6 +74,7 @@ struct Options {
     pair_config: Option<String>,
     out: Option<String>,
     require_complete: bool,
+    push: bool,
     files: Vec<String>,
 }
 
@@ -112,6 +119,7 @@ fn parse_options(args: &[&str]) -> Result<Options, AutorouteError> {
         match *arg {
             "--json" => o.json = true,
             "--require-complete" => o.require_complete = true,
+            "--push" => o.push = true,
             "--lang" => {
                 let tag = value("--lang")?;
                 o.lang = Some(Lang::from_tag(&tag).ok_or_else(|| bad("unknown language code"))?);
@@ -178,24 +186,116 @@ fn execute(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Resul
         Vec::new()
     };
     let plan = autoroute_with_pairs(&board, &ctx, &settings, &config, &request, &specs)?;
-    if options.require_complete {
+    let (board_after, pushed) = if options.push {
+        push_open(&plan, &ctx)
+    } else {
+        (plan.board_after.clone(), 0)
+    };
+    if options.require_complete && pushed < plan.report.unrouted.len() {
         plan.require_complete()?;
     }
     if let Some(path) = &options.out {
-        let bytes = plan
-            .board_after
+        let bytes = board_after
             .to_bytes()
             .map_err(|e| AutorouteError::new(OUTPUT_FAILED, e.to_string()))?;
         write_new(path, &bytes)?;
     } else {
         let _ = writeln!(err, "note: dry run, nothing is written (give --out FILE)");
     }
+    let open = plan.report.unrouted.len();
     if options.json {
-        let _ = writeln!(out, "{}", plan.to_json());
+        let mut json = plan.to_json();
+        // the report of the run stays as it was; the push adds one member at its end
+        if options.push && json.ends_with('}') {
+            json.pop();
+            json.push_str(&format!(
+                ",\"push\":{{\"open\":{open},\"routed\":{pushed}}}}}"
+            ));
+        }
+        let _ = writeln!(out, "{json}");
     } else {
         let _ = out.write_all(plan.to_text(lang.tag()).as_bytes());
+        if options.push {
+            let line = crate::router_texts::text(crate::router_texts::Text::Pushed, lang)
+                .replace("{n}", &pushed.to_string())
+                .replace("{m}", &open.to_string());
+            let _ = writeln!(out, "{line}");
+        }
     }
     Ok(())
+}
+
+/// The pad that a label of the report names (`R1.2`), with its net.
+fn pad_of(board: &Board, label: &str) -> Option<PadRef> {
+    board
+        .pad_nets
+        .iter()
+        .map(PadNet::pad_ref)
+        .find(|pad| item_label(board, Item::Pad(*pad)) == label)
+}
+
+/// The copper layers that both pads are on, in the order of the stack (the layers of a pad as the
+/// connectivity of the board reads them).
+fn shared_layers(board: &Board, a: PadRef, b: PadRef) -> Vec<Id> {
+    let on = |pad: PadRef, layer: &Id| {
+        board
+            .components
+            .get(&pad.component)
+            .and_then(|c| board.footprints.get(&c.footprint))
+            .and_then(|f| f.pads.get(&pad.pad))
+            .is_some_and(|p| p.layers.contains(layer))
+    };
+    board
+        .copper_stack
+        .iter()
+        .copied()
+        .filter(|l| on(a, l) && on(b, l))
+        .collect()
+}
+
+/// The connections that the run left open, routed one by one by pushing the tracks of other nets
+/// aside (the push of the board editor: all or nothing, and checked by the rules). Returns the
+/// board and how many connections were routed. Only connections between two pads are tried.
+fn push_open(plan: &AutoroutePlan, ctx: &RuleContext) -> (Board, usize) {
+    let mut board = plan.board_after.clone();
+    let mut routed = 0;
+    for open in &plan.report.unrouted {
+        let Some(net) = board
+            .nets
+            .iter()
+            .find(|(_, n)| n.name == open.net)
+            .map(|(id, _)| *id)
+        else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (pad_of(&board, &open.from), pad_of(&board, &open.to)) else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (pad_position(&board, a), pad_position(&board, b)) else {
+            continue;
+        };
+        for layer in shared_layers(&board, a, b) {
+            let Ok(mut editor) =
+                BoardEdit::new(board.clone(), ctx.clone(), BoardEditSettings::default())
+            else {
+                return (board, routed);
+            };
+            let op = EditOp::RouteShove {
+                net,
+                layer,
+                points: vec![from, to],
+                shape: None,
+                width_nm: None,
+                horizontal_first: None,
+            };
+            if editor.apply(&op).is_ok() {
+                board = editor.board().clone();
+                routed += 1;
+                break;
+            }
+        }
+    }
+    (board, routed)
 }
 
 /// Runs `phoenix autoroute native`; `args` are the words after `native`.

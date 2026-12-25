@@ -19,7 +19,9 @@ use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use eh3d_phoenix_route::codes::{
     DSN_EXPORT_FAILED, NOT_CONNECTED, RULES_REFUSE, SES_MISMATCH, SES_UNREADABLE,
 };
-use eh3d_phoenix_route::{export_dsn, import_ses, RouteSettings, RuleContext};
+use eh3d_phoenix_route::{
+    autorouter, export_dsn, import_ses, AutorouterConfig, RouteSettings, RuleContext,
+};
 use eh3d_phoenix_rules::{NetClass, NetClasses, RuleValues};
 
 fn id(n: u32) -> Id {
@@ -489,4 +491,65 @@ fn a_plan_that_leaves_connections_unrouted_can_be_refused() {
     let plan = import_ses(&b, &rules(), &RouteSettings::default(), &text, &mut ids()).unwrap();
     assert_eq!((plan.unrouted_before, plan.unrouted_after), (1, 1));
     assert_eq!(plan.require_complete().unwrap_err().code, NOT_CONNECTED);
+}
+
+/// Not a test of its own: the program that the tests below have the adapter start (this test
+/// binary with a design and a session among its arguments). A normal run does nothing here.
+#[test]
+fn adapter_helper_program() {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(ses) = args.iter().find(|a| a.ends_with("design.ses")) else {
+        return;
+    };
+    let dsn = args.iter().find(|a| a.ends_with("design.dsn")).unwrap();
+    let design = std::fs::read_to_string(dsn).unwrap();
+    if design.contains("sleep") {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .status();
+    let answer = if child.is_ok() { "started" } else { "refused" };
+    std::fs::write(ses, answer).unwrap();
+}
+
+fn helper_config(timeout_s: u64, confine: bool) -> AutorouterConfig {
+    let exe = std::env::current_exe().unwrap();
+    let temp = std::env::temp_dir();
+    AutorouterConfig::parse(&format!(
+        "enabled = true\nexecutable = {}\narg = adapter_helper_program\narg = --exact\narg = {{dsn}}\narg = {{ses}}\ntimeout_s = {timeout_s}\ntemp_dir = {}\nenv = SystemRoot\nconfine = {confine}\n",
+        exe.display(),
+        temp.display()
+    ))
+    .unwrap()
+}
+
+#[test]
+fn a_program_is_run_and_its_session_is_read() {
+    let session = autorouter::run(&helper_config(60, false), "(pcb plain run)").unwrap();
+    assert_eq!(session, "started");
+}
+
+#[test]
+fn a_program_that_takes_too_long_is_ended() {
+    let error = autorouter::run(&helper_config(1, cfg!(windows)), "(pcb sleep)").unwrap_err();
+    assert_eq!(error.code, eh3d_phoenix_route::codes::AUTOROUTER_TIMEOUT);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_confined_program_can_start_no_other_process() {
+    let session = autorouter::run(&helper_config(60, true), "(pcb confined run)").unwrap();
+    assert_eq!(session, "refused");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_system_with_no_limits_refuses_to_run_confined() {
+    let error = autorouter::run(&helper_config(60, true), "(pcb confined run)").unwrap_err();
+    assert_eq!(
+        error.code,
+        eh3d_phoenix_route::codes::AUTOROUTER_LAUNCH_FAILED
+    );
 }

@@ -1376,6 +1376,7 @@ name = "eh3d-phoenix-route"
 version = "0.3.4"
 dependencies = [
  "eh3d-phoenix-board",
+ "eh3d-phoenix-jail",
  "eh3d-phoenix-model",
  "eh3d-phoenix-rules",
  "eh3d-phoenix-spatial",
@@ -1599,6 +1600,17 @@ dependencies = [
  "png 0.17.16",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "eh3d-phoenix-webcanvas"
+version = "0.3.4"
+dependencies = [
+ "eh3d-gpucanvas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
 ]
 
 [[package]]

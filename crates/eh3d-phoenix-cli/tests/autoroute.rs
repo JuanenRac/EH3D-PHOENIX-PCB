@@ -12,7 +12,8 @@ use std::fs;
 use std::path::Path;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Side,
+    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
+    Track,
 };
 use eh3d_phoenix_cli::run;
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
@@ -440,4 +441,123 @@ fn wrong_use_prints_the_usage() {
     let (code, _, err) = command(&["autoroute", "export-dsn", "--lang", "xx", &f.board]);
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-ROUTE-017"), "{err}");
+}
+
+/// One copper layer, 20 by 2.15 mm: net A has a pad at each end, and a loose track of net B runs
+/// too close to the straight line between them, with no room to pass under or over it.
+fn narrow_board() -> Board {
+    let mut b = board(false);
+    let p = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
+    b.layers.remove(&id(2));
+    b.copper_stack = vec![id(1)];
+    b.outline = vec![
+        p(0, 0),
+        p(20_000_000, 0),
+        p(20_000_000, 2_150_000),
+        p(0, 2_150_000),
+    ];
+    let footprint = b.footprints.get_mut(&id(40)).unwrap();
+    for (pad, x) in footprint.pads.values_mut().zip([2_000_000, 18_000_000]) {
+        pad.at = p(x, 1_000_000);
+    }
+    b.tracks.insert(
+        id(200),
+        Track {
+            net: id(11),
+            layer: id(1),
+            width: Nm::new(250_000).unwrap(),
+            path: vec![Segment::Line {
+                start: p(5_000_000, 1_100_000),
+                end: p(15_000_000, 1_100_000),
+            }],
+        },
+    );
+    b
+}
+
+#[test]
+fn a_connection_left_open_is_routed_by_pushing_a_track_only_when_asked() {
+    let f = files(false);
+    let board = write(
+        &f,
+        "narrow.json",
+        std::str::from_utf8(&narrow_board().to_bytes().unwrap()).unwrap(),
+    );
+    let rules = write(
+        &f,
+        "narrow-rules.json",
+        r#"{"format":"phoenix-rules/1","rules":{"min_track_width_nm":150000,"min_clearance_nm":200000,"min_edge_clearance_nm":500000}}"#,
+    );
+    let (code, text, err) = command(&["autoroute", "native", "--rules", &rules, &board]);
+    assert_eq!(code, 0, "{err}");
+    assert!(text.contains("0 of 1 connections routed"), "{text}");
+    assert!(!text.contains("push:"), "{text}");
+    let out = out_path(f.dir.path(), "pushed.json");
+    let (code, text, err) = command(&[
+        "autoroute",
+        "native",
+        "--push",
+        "--require-complete",
+        "--rules",
+        &rules,
+        "--out",
+        &out,
+        &board,
+    ]);
+    assert_eq!(code, 0, "{err}\n{text}");
+    assert!(
+        text.contains("push: 1 of 1 connections left open"),
+        "{text}"
+    );
+    assert!(Path::new(&out).is_file());
+}
+
+#[test]
+fn the_comparison_says_why_the_external_one_is_not_run_and_goes_on() {
+    let f = files(false);
+    let off = write(&f, "off.cfg", "enabled = false\n");
+    let args = [
+        "autoroute",
+        "compare",
+        "--config",
+        off.as_str(),
+        "--rules",
+        f.rules.as_str(),
+        f.board.as_str(),
+    ];
+    let (code, text, err) = command(&args);
+    assert_eq!(code, 0, "{err}");
+    assert!(text.contains("| board.json | PHOENIX | 1/1 |"), "{text}");
+    assert!(
+        text.contains("| board.json | external | - | - | - | - | external autorouter not run"),
+        "{text}"
+    );
+    // the same boards and settings give the same report
+    assert_eq!(command(&args).1, text);
+    let absent = write(
+        &f,
+        "absent.cfg",
+        &format!(
+            "enabled = true\nexecutable = {}\ntemp_dir = {}\narg = {{dsn}}\narg = {{ses}}\n",
+            out_path(f.dir.path(), "no-such-program"),
+            f.dir.path().to_str().unwrap()
+        ),
+    );
+    let report = out_path(f.dir.path(), "report.md");
+    let (code, _, err) = command(&[
+        "autoroute",
+        "compare",
+        "--execute",
+        "--lang",
+        "es",
+        "--config",
+        &absent,
+        "--out",
+        &report,
+        &f.board,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(fs::read_to_string(&report)
+        .unwrap()
+        .contains("no está instalado"));
 }
