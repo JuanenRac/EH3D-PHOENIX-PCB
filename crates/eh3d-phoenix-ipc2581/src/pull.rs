@@ -136,6 +136,25 @@ impl<'a> Node<'a> {
     }
 }
 
+/// What is said when a file needs more memory than the reader may take.
+pub const MEMORY_LIMIT: &str = "the file needs more memory than the limit";
+
+/// The estimated memory of one element of a tree: the node, its attributes and the values that
+/// are not borrowed from the text.
+fn node_bytes(tag: &Tag<'_>) -> usize {
+    let owned: usize = tag
+        .attrs
+        .iter()
+        .map(|(_, v)| match v {
+            Cow::Borrowed(_) => 0,
+            Cow::Owned(s) => s.len(),
+        })
+        .sum();
+    std::mem::size_of::<Node<'_>>()
+        + tag.attrs.len() * std::mem::size_of::<(&str, Cow<'_, str>)>()
+        + owned
+}
+
 /// The parser.
 pub struct Pull<'a> {
     text: &'a str,
@@ -146,6 +165,7 @@ pub struct Pull<'a> {
     elements: usize,
     pending_end: Option<&'a str>,
     root_done: bool,
+    tree_budget: usize,
 }
 
 fn is_name_byte(b: u8) -> bool {
@@ -221,7 +241,13 @@ impl<'a> Pull<'a> {
             elements: 0,
             pending_end: None,
             root_done: false,
+            tree_budget: usize::MAX,
         })
+    }
+
+    /// The most memory, in estimated bytes, that the next trees of [`Pull::subtree`] may take.
+    pub fn set_tree_budget(&mut self, bytes: usize) {
+        self.tree_budget = bytes;
     }
 
     /// The byte offset reached.
@@ -440,6 +466,7 @@ impl<'a> Pull<'a> {
     /// Reads the rest of the element that `tag` opened, as a tree. The element must be the last
     /// one that [`Pull::next_event`] returned.
     pub fn subtree(&mut self, tag: Tag<'a>) -> Result<Node<'a>, PullError> {
+        let mut used = node_bytes(&tag);
         let mut stack: Vec<Node<'a>> = vec![Node {
             tag,
             children: Vec::new(),
@@ -447,10 +474,16 @@ impl<'a> Pull<'a> {
         loop {
             match self.next_event()? {
                 None => return self.bad("the end of the document inside an element"),
-                Some(Event::Start(t)) => stack.push(Node {
-                    tag: t,
-                    children: Vec::new(),
-                }),
+                Some(Event::Start(t)) => {
+                    used = used.saturating_add(node_bytes(&t));
+                    if used > self.tree_budget {
+                        return Err(PullError::Limit(MEMORY_LIMIT));
+                    }
+                    stack.push(Node {
+                        tag: t,
+                        children: Vec::new(),
+                    });
+                }
                 Some(Event::End(_)) => {
                     let done = stack.pop();
                     match (done, stack.last_mut()) {

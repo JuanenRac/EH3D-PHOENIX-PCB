@@ -639,3 +639,92 @@ fn a_file_without_xform_keeps_the_coordinates_and_counts_no_placed_feature() {
         .unwrap();
     assert_eq!(top.placed_features, 0);
 }
+
+/// A board file with `header` in the header and `data` in the data.
+fn file_of(header: &str, data: &str) -> String {
+    format!(
+        "<IPC-2581 revision=\"C\"><Ecad name=\"e\"><CadHeader units=\"MILLIMETER\">{header}</CadHeader><CadData>{data}</CadData></Ecad></IPC-2581>"
+    )
+}
+
+#[test]
+fn each_stackup_keeps_its_own_specifications_when_group_layers_are_dropped() {
+    let spec = |name: &str, material: &str| {
+        format!("<Spec name=\"{name}\"><General type=\"MATERIAL\"><Property text=\"{material}\"/></General></Spec>")
+    };
+    // the second specification of a name is not the one that is used
+    let header = [spec("A", "first"), spec("B", "second"), spec("A", "late")].concat();
+    let stack = |name: &str, id: &str| {
+        format!("<Stackup name=\"{name}\"><StackupGroup name=\"G\"><StackupLayer layerOrGroupRef=\"G\"><SpecRef id=\"B\"/></StackupLayer><StackupLayer layerOrGroupRef=\"TOP\"><SpecRef id=\"{id}\"/></StackupLayer></StackupGroup></Stackup>")
+    };
+    let data = format!(
+        "<Layer name=\"TOP\" layerFunction=\"SIGNAL\"/>{}{}",
+        stack("one", "A"),
+        stack("two", "B")
+    );
+    let doc = read_str(&file_of(&header, &data), &options()).unwrap();
+    let materials: Vec<Vec<&str>> = doc
+        .stackups
+        .iter()
+        .map(|s| {
+            s.layers
+                .iter()
+                .map(|l| l.spec.as_ref().unwrap().material.as_deref().unwrap())
+                .collect()
+        })
+        .collect();
+    assert_eq!(materials, [vec!["first"], vec!["second"]]);
+}
+
+#[test]
+fn layers_specifications_and_stackups_count_as_items() {
+    let few = ReadOptions {
+        max_items: 3,
+        ..options()
+    };
+    for (header, data) in [
+        ("<Spec name=\"s\"/>".repeat(4), String::new()),
+        (String::new(), "<Layer name=\"l\"/>".repeat(4)),
+        (String::new(), "<Stackup/>".repeat(4)),
+    ] {
+        let text = file_of(&header, &data);
+        let e = read_str(&text, &few).unwrap_err();
+        assert_eq!(e.code, READ_LIMIT, "{text}");
+        assert!(e.detail.contains("items"), "{}", e.detail);
+        assert!(read_str(&text, &options()).is_ok());
+    }
+}
+
+#[test]
+fn the_memory_of_what_is_kept_and_of_the_tree_is_limited() {
+    let small = ReadOptions {
+        max_memory_bytes: 64 * 1024,
+        ..options()
+    };
+    let pads = "<Pad><Location x=\"0\" y=\"0\"/></Pad>".repeat(2000);
+    let one_set = format!(
+        "<Step name=\"b\"><LayerFeature layerRef=\"TOP\"><Set>{pads}</Set></LayerFeature></Step>"
+    );
+    let pad = "<Set><Pad><Location x=\"0\" y=\"0\"/></Pad></Set>".repeat(2000);
+    let many_sets =
+        format!("<Step name=\"b\"><LayerFeature layerRef=\"TOP\">{pad}</LayerFeature></Step>");
+    // one set whose tree is too large, and many small sets whose pads are
+    for data in [one_set, many_sets] {
+        let text = file_of("", &data);
+        let e = read_str(&text, &small).unwrap_err();
+        assert_eq!(e.code, READ_LIMIT);
+        assert!(e.detail.contains("memory"), "{}", e.detail);
+        assert!(read_str(&text, &options()).is_ok());
+    }
+}
+
+#[test]
+fn a_reading_past_its_time_is_stopped() {
+    let none = ReadOptions {
+        max_time: std::time::Duration::ZERO,
+        ..options()
+    };
+    let e = read_str(REV_C, &none).unwrap_err();
+    assert_eq!(e.code, READ_LIMIT);
+    assert!(e.detail.contains("time"), "{}", e.detail);
+}
