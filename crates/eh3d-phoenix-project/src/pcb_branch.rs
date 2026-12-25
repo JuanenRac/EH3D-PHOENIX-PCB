@@ -18,8 +18,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
-use eh3d_container::{sha256_hex, ContainerError};
-use eh3d_project::appbranch::{conversion_report, counted, Conversion};
+use eh3d_container::ContainerError;
+use eh3d_project::appbranch::{conversion_report, counted, new_project_id, Conversion};
 use eh3d_project::meta::{ConversionReport, REPORT_FILE};
 use eh3d_project::{BranchUpdate, NewProject, OpenOptions, Project, SaveOptions, Writer};
 
@@ -71,7 +71,7 @@ pub struct PcbParts {
 /// What a new project is called, when the file that is saved is not there yet.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NewPcbProject {
-    /// The identifier; one is made from the content when it is empty.
+    /// The identifier; a new UUID of version 7 is made when it is empty.
     pub id: String,
     /// The name.
     pub name: String,
@@ -214,25 +214,6 @@ fn put_origin(
     Ok(())
 }
 
-/// An identifier in the shape of a UUID made from the content, so that the same content gives the
-/// same project.
-fn id_from(parts: &PcbParts, name: &str) -> String {
-    let mut seed = name.as_bytes().to_vec();
-    for bytes in [&parts.board, &parts.schematic].into_iter().flatten() {
-        seed.extend_from_slice(bytes);
-    }
-    let hex = sha256_hex(&seed);
-    let part = |from: usize, to: usize| hex.get(from..to).unwrap_or("0");
-    format!(
-        "{}-{}-8{}-8{}-{}",
-        part(0, 8),
-        part(8, 12),
-        part(13, 16),
-        part(17, 20),
-        part(20, 32)
-    )
-}
-
 /// Copies a project to a name that is not taken.
 fn copy_to_new(source: &Path, target: &Path) -> Result<(), PcbError> {
     let mut bytes = Vec::new();
@@ -279,7 +260,7 @@ pub fn write_pcb(
                 target,
                 NewProject {
                     id: if new.id.is_empty() {
-                        id_from(parts, &name)
+                        new_project_id().map_err(|e| io::Error::other(e.to_string()))?
                     } else {
                         new.id.clone()
                     },

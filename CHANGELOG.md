@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed (identifier of a new project)
+
+- **A new project gets a UUID version 7 (fix, changes behaviour):** a `.eh3d` file made from a board, from the command line or from the window, took an identifier worked out from its content, as the specification 1.0 does not allow. Each new project now has its own, so the same input no longer gives the same bytes; a project that exists keeps the identifier it has.
+
 ### Fixed (reading large or hostile IPC-2581 files)
 
 - **The reading of an IPC-2581 file takes a time that grows with its size:** a file with many stack-ups over many layers, many references to many specifications or many padstacks of the older form took a time that grew with the square of its size and could run for hours. Layers, specifications, stack-ups and layer features now count as items.
