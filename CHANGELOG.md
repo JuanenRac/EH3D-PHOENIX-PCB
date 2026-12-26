@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.5] - Through vias by default, autorouter comparison, Gerber import of repeats, blocks and macros
+
 ### Added
 
 - **The two autorouters are compared on the same boards:** `phoenix autoroute compare` routes boards of yours, or the four synthetic ones (`--synthetic`), with the autorouter of the program and with an external one that you installed (only with `enabled = true` and `--execute`), and prints one report that is the same every run. An external one that is off, not installed or fails is named with the reason and the command goes on
