@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The workflows build against the newest released versions of the sibling libraries of the suite.
+
 ## [0.3.5] - Through vias by default, autorouter comparison, Gerber import of repeats, blocks and macros
 
 ### Added
