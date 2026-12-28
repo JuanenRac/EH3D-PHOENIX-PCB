@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Board cutouts and keep-out areas travel from the CAD (new, and fix):** the outline file of a board (`outline2d`) now carries the openings and the keep-out areas (version 2; a board without them gives the same version 1 file as before), and `phoenix boardedit --take-outline FILE` takes them into the board without removing any it already has. The routers, the zone fill, the fill check, the rules (`PHOENIX-CHECK-019`), the panel and the Gerber, IPC-2581 and DSN files follow them. Before, the zone fill and both routers ignored the openings of the board, and the outline file dropped them (fix). The KiCad and EAGLE writers say that they leave the keep-outs out. An older version of this program keeps the keep-outs of a board but does not apply them. Tried with the tests only, on no real board and with no file of another program
+
 ## [0.3.6] - Blind and buried vias are drilled, and unsafe stack-ups are refused
 
 - **Test count:** the eight READMEs and the status page give the count with the tests of the layer spans.

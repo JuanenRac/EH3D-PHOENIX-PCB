@@ -1290,6 +1290,14 @@ fn note_unwritten_parts(board: &Board, report: &mut ExportReport) {
         "design rules, net classes and the stackup",
         "the board model keeps them in other documents of the project",
     );
+    if !board.keepouts.is_empty() {
+        report.note_many(
+            LEFT_OUT,
+            "keep-out areas",
+            "this writer does not write them; add them again before the file is used to route or place",
+            board.keepouts.len(),
+        );
+    }
     if !board.components.is_empty() {
         report.note(
             LEFT_OUT,

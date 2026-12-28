@@ -264,6 +264,19 @@ impl Board {
             let what = format!("cutout {}", i + 1);
             polygon_findings(cutout, &what, max_points, &mut error, &mut warnings);
         }
+        for (i, keepout) in self.keepouts.iter().enumerate() {
+            let what = format!("keep-out {}", i + 1);
+            polygon_findings(
+                &keepout.outline,
+                &what,
+                max_points,
+                &mut error,
+                &mut warnings,
+            );
+            if keepout.height.is_some_and(|h| !positive(h)) {
+                error(BAD_SIZE, format!("height of {what}"));
+            }
+        }
         let layer_check =
             |id: &Id, what: &str, error: &mut dyn FnMut(&'static str, String)| match self
                 .layers

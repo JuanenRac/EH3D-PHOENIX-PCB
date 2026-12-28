@@ -35,7 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, PadRef, PadShape, Segment, Side, ViaPair};
+use eh3d_phoenix_board::{Board, Id, KeepoutKind, PadRef, PadShape, Segment, Side, ViaPair};
 use eh3d_phoenix_model::Point;
 
 use crate::codes::{RouteError, DSN_EXPORT_FAILED};
@@ -508,6 +508,33 @@ pub fn export(
                 polygon(cutout)
             ),
         );
+    }
+    // the keep-outs of the board, on each copper layer they hold for; a placement keep-out says
+    // nothing to a router
+    let mut written = 0usize;
+    for keepout in &board.keepouts {
+        let form = match keepout.kind {
+            KeepoutKind::Route => "keepout",
+            KeepoutKind::Via => "via_keepout",
+            KeepoutKind::Place => continue,
+        };
+        if keepout.outline.len() < 3 {
+            continue;
+        }
+        written += 1;
+        for (id, name) in stack.ids.iter().zip(&stack.names) {
+            if board.keepout_covers_layer(keepout, *id) {
+                push(
+                    &mut out,
+                    2,
+                    &format!(
+                        "({form} \"keepout{written}\" (polygon {} 0{}))",
+                        word(name),
+                        polygon(&keepout.outline)
+                    ),
+                );
+            }
+        }
     }
     for name in vias.keys() {
         push(&mut out, 2, &format!("(via {})", word(name)));

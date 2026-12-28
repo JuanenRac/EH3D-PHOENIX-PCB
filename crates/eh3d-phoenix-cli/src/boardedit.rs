@@ -16,6 +16,7 @@ use std::io::Write;
 use std::path::Path;
 
 use eh3d_phoenix_assembly3d::outline2d::outline2d_with_folder;
+use eh3d_phoenix_assembly3d::take::{take_outline, take_outline_file, TakeReport};
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_boardedit::codes::{
     BoardEditError, OPERATIONS_INVALID, OUTPUT_NOT_ALLOWED, SETTINGS_INVALID,
@@ -25,7 +26,9 @@ use eh3d_phoenix_boardedit::{
     BoardEditSettings, Target, ZoneData, ZoneIssue,
 };
 use eh3d_phoenix_eagle_board::write_board;
-use eh3d_phoenix_project::pcb_branch::{write_pcb, NewPcbProject, PcbOrigin, PcbParts};
+use eh3d_phoenix_project::pcb_branch::{
+    read_cad_outline, write_pcb, NewPcbProject, PcbOrigin, PcbParts,
+};
 use eh3d_phoenix_rules::{Lang, Severity};
 use eh3d_phoenix_zones::ZoneSettings;
 use serde_json::json;
@@ -45,9 +48,10 @@ const DEFAULT_ZONES_CONFIG: &str = "config/zones.cfg";
 pub(crate) const USAGE: &str = "\
 phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs FILE] [--json]
                   [--zones FILE] [--zones-config FILE] [--zones-out FILE] [--poured-out FILE]
-                  [--lang CODE] --apply OPERATIONS.json [--out FILE] <board>
+                  [--lang CODE] [--take-outline FILE] [--apply OPERATIONS.json] [--out FILE]
+                  <board>
 
-  boardedit     apply a file of editing operations to a board (an EAGLE .brd file or the JSON of
+  boardedit    apply a file of editing operations to a board (an EAGLE .brd file or the JSON of
                 the design model): place, move, turn, mirror, lock and remove components; draw
                 orthogonal and 45-degree tracks with the width of the net class; add vias; change
                 layer; delete a stretch, a track, a via or a net; paste a net with the shortest
@@ -70,6 +74,9 @@ phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs
                 gets the board); an input file, or a file that exists, is never
                 written over. A prototype tried on boards made by hand only
   --apply       the file of operations: a JSON list, or an object with the list under \"ops\"
+  --take-outline the outline, cutouts and keep-outs of the program of enclosures: an outline2d
+                .json file, or a .eh3d project (its cad/board/outline2d.json). Taken before the
+                operations; the board never loses a cutout or a keep-out by it
   --rules       the JSON rule file (format phoenix-rules/1 or 2); an EAGLE board gives its own
                 design rules when the option is left out
   --settings    the grid, the width of a track and the meanders (default: config/boardedit.cfg
@@ -89,6 +96,7 @@ phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs
 
 struct Options {
     apply: Option<String>,
+    take_outline: Option<String>,
     out: Option<String>,
     rules: Option<String>,
     settings: Option<String>,
@@ -106,6 +114,7 @@ struct Options {
 fn parse_options(args: &[&str]) -> Result<Options, String> {
     let mut options = Options {
         apply: None,
+        take_outline: None,
         out: None,
         rules: None,
         settings: None,
@@ -126,6 +135,10 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
             "--apply" => {
                 let value = iter.next().ok_or("--apply needs a file")?;
                 options.apply = Some((*value).to_owned());
+            }
+            "--take-outline" => {
+                let value = iter.next().ok_or("--take-outline needs a file")?;
+                options.take_outline = Some((*value).to_owned());
             }
             "--out" => {
                 let value = iter.next().ok_or("--out needs a file")?;
@@ -208,6 +221,20 @@ fn check_output(path: &str, inputs: &[&str]) -> Result<(), BoardEditError> {
         )));
     }
     Ok(())
+}
+
+/// Takes the outline, cutouts and keep-outs of `path` into the board: an `outline2d` file, or
+/// the copy of the program of enclosures in a `.eh3d` project.
+fn take_into(board: &mut Board, path: &str) -> Result<TakeReport, String> {
+    if has_extension(path, "eh3d") {
+        let bytes = read_cad_outline(Path::new(path))
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("{path} has no cad/board/outline2d.json"))?;
+        take_outline(board, &bytes)
+    } else {
+        take_outline_file(board, Path::new(path))
+    }
+    .map_err(|e| format!("cannot take the outline of {path}: {}", e.detail))
 }
 
 /// Writes the board into a new `.eh3d` project. A project that was read lends the new one the
@@ -331,12 +358,16 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
             return 2;
         }
     };
-    let (Some(file), Some(ops_path)) = (options.file.as_deref(), options.apply.as_deref()) else {
+    let ops_path = options.apply.as_deref();
+    let take = options.take_outline.as_deref();
+    let (Some(file), true) = (options.file.as_deref(), ops_path.or(take).is_some()) else {
         let _ = err.write_all(USAGE.as_bytes());
         return 2;
     };
     if let Some(path) = options.out.as_deref() {
-        let mut inputs = vec![file, ops_path];
+        let mut inputs = vec![file];
+        inputs.extend(ops_path);
+        inputs.extend(take);
         inputs.extend(options.rules.as_deref());
         inputs.extend(options.settings.as_deref());
         inputs.extend(options.pair_config.as_deref());
@@ -348,7 +379,9 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         }
     }
     {
-        let mut inputs = vec![file, ops_path];
+        let mut inputs = vec![file];
+        inputs.extend(ops_path);
+        inputs.extend(take);
         inputs.extend(options.rules.as_deref());
         inputs.extend(options.settings.as_deref());
         inputs.extend(options.pair_config.as_deref());
@@ -374,18 +407,26 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         Ok(settings) => settings,
         Err(e) => return fail(err, &e.to_string()),
     };
-    let board = match load_board(file) {
+    let mut board = match load_board(file) {
         Ok(board) => board,
         Err(e) => return fail(err, &e.to_string()),
+    };
+    let taken = match take.map(|path| take_into(&mut board, path)).transpose() {
+        Ok(taken) => taken,
+        Err(m) => return fail(err, &m),
     };
     let ctx = match load_context(options.rules.as_deref(), file, &mut *err) {
         Ok(ctx) => ctx,
         Err(e) => return fail(err, &e.to_string()),
     };
-    let ops = match read_text(ops_path)
-        .map_err(|m| BoardEditError::new(OPERATIONS_INVALID, m))
-        .and_then(|text| read_operations(&text))
-    {
+    let ops = match ops_path.map_or_else(
+        || Ok(Vec::new()),
+        |path| {
+            read_text(path)
+                .map_err(|m| BoardEditError::new(OPERATIONS_INVALID, m))
+                .and_then(|text| read_operations(&text))
+        },
+    ) {
         Ok(ops) => ops,
         Err(e) => return fail(err, &e.to_string()),
     };
@@ -479,6 +520,13 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
             "schema": "phoenix-boardedit/1",
             "result": report.to_value(),
             "rule_errors": rule_errors,
+            "outline_taken": taken.map(|t| json!({
+                "outline_replaced": t.outline_replaced,
+                "cutouts_added": t.cutouts_added,
+                "cutouts_only_on_board": t.cutouts_only_on_board,
+                "keepouts_added": t.keepouts_added,
+                "keepouts_only_on_board": t.keepouts_only_on_board,
+            })),
             "written": written,
             "zones": {
                 "notes": zone_notes,
@@ -488,6 +536,18 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         });
         let _ = writeln!(out, "{value}");
     } else {
+        if let Some(t) = taken {
+            let _ = writeln!(
+                out,
+                "outline taken: outline replaced {}, cutouts added {}, only on the board {}, \
+                 keep-outs added {}, only on the board {}",
+                if t.outline_replaced { "yes" } else { "no" },
+                t.cutouts_added,
+                t.cutouts_only_on_board,
+                t.keepouts_added,
+                t.keepouts_only_on_board
+            );
+        }
         let _ = out.write_all(report.to_text(options.lang).as_bytes());
         let _ = writeln!(out, "rule errors on the result: {rule_errors}");
         for line in &zone_notes {

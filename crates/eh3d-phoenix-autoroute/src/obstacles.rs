@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{ArcSettings, Board, Id, PadRef, PadShape, Segment};
+use eh3d_phoenix_board::{ArcSettings, Board, Id, KeepoutKind, PadRef, PadShape, Segment};
 use eh3d_phoenix_model::Point;
 use eh3d_phoenix_spatial::{Index, SpatialConfig};
 
@@ -279,6 +279,8 @@ pub(crate) struct World {
     outline: Vec<P>,
     stat: Vec<StaticLayer>,
     dynamic: Vec<DynLayer>,
+    /// The via keep-outs of each copper layer: tracks may run through them, vias may not.
+    no_via: Vec<Vec<Obs>>,
 }
 
 impl World {
@@ -288,6 +290,7 @@ impl World {
             outline,
             stat,
             dynamic,
+            no_via: Vec::new(),
         }
     }
 
@@ -383,6 +386,13 @@ impl World {
             gap: spec.gap,
         };
         for layer in lo..=hi {
+            let kept_out = self.no_via.get(layer).is_some_and(|list| {
+                list.iter()
+                    .any(|obs| obs.blocks(p, p, on_copper.half, on_copper.gap, false))
+            });
+            if kept_out {
+                return Edge::Blocked;
+            }
             match self.edge(layer, p, p, &on_copper, soft, !via.in_pad) {
                 Edge::Blocked => return Edge::Blocked,
                 Edge::Soft => worst = Edge::Soft,
@@ -646,11 +656,54 @@ pub(crate) fn build(
             });
         }
     }
+    // the openings of the board are edges with no inside to route through
+    for cutout in board.cutout_polygons(&ArcSettings::current()) {
+        if cutout.len() < 3 {
+            continue;
+        }
+        let ring = closed(&cutout.iter().map(|p| pair(*p)).collect::<Vec<P>>());
+        for list in lists.iter_mut().take(layers) {
+            list.push(area_obstacle(&ring, params.edge_gap));
+        }
+    }
+    let mut no_via: Vec<Vec<Obs>> = (0..layers).map(|_| Vec::new()).collect();
+    for keepout in &board.keepouts {
+        if keepout.outline.len() < 3 {
+            continue;
+        }
+        let into = match keepout.kind {
+            KeepoutKind::Route => &mut lists,
+            KeepoutKind::Via => &mut no_via,
+            KeepoutKind::Place => continue,
+        };
+        let points = keepout.outline.iter().map(|p| pair(*p)).collect::<Vec<P>>();
+        let ring = closed(&points);
+        for (layer, id) in copper.iter().enumerate() {
+            if board.keepout_covers_layer(keepout, *id) {
+                into[layer].push(area_obstacle(&ring, 0));
+            }
+        }
+    }
     let mut stat = Vec::with_capacity(layers + 1);
     for list in lists {
         stat.push(StaticLayer::new(list)?);
     }
-    Ok(World::new(outline, stat, cell))
+    let mut world = World::new(outline, stat, cell);
+    world.no_via = no_via;
+    Ok(world)
+}
+
+/// A filled polygon of no net: an opening of the board or a keep-out.
+fn area_obstacle(ring: &[P], gap: i64) -> Obs {
+    Obs {
+        net: None,
+        gap,
+        half: 0,
+        pad: false,
+        hole: false,
+        edges: polygon_edges(ring),
+        fill: ring.to_vec(),
+    }
 }
 
 #[cfg(test)]

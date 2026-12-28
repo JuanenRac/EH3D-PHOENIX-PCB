@@ -131,6 +131,8 @@ A line that is not `key = value`, an unknown key or a value out of range is `PHO
 phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs FILE] [--zones FILE] [--zones-config FILE] [--zones-out FILE] [--poured-out FILE] [--json] [--lang xx] --apply OPERATIONS.json [--out FILE] <board>
 ```
 
+`--take-outline FILE` takes the outline, cutouts and keep-outs of an outline file (`outline2d`, as JSON or as the copy inside an `.eh3d` project) before the operations, and `--apply` may then be left out (`docs/KEEPOUTS.md`).
+
 The board is an EAGLE `.brd` file or the JSON of the model. The operations are a JSON list, or an object with the list under `ops`:
 
 ```json

@@ -603,6 +603,12 @@ fn zone_clearing(
     for cutout in zone.cutouts.iter().filter(|c| c.len() >= 3) {
         clear.push((Draw::Region(cutout.clone(), None), none()));
     }
+    // no copper of a pour is written inside a route keep-out of the layer
+    for keepout in board.route_keepouts_on(layer) {
+        if poly::meet(&keepout.outline, &zone.outline) {
+            clear.push((Draw::Region(keepout.outline.clone(), None), none()));
+        }
+    }
     // a clearance of zero (or a negative one) still keeps the pour off the copper of other nets: it
     // is cut out of the pour at its own size, so that the files never join them
     let c = zone.clearance.get().max(0);

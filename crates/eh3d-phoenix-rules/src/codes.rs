@@ -49,6 +49,8 @@ pub const CLASS_CLEARANCE: &str = "PHOENIX-CHECK-016";
 pub const HOLE_CLEARANCE: &str = "PHOENIX-CHECK-017";
 /// A drill hole closer to the edge of the board than the minimum.
 pub const HOLE_EDGE: &str = "PHOENIX-CHECK-018";
+/// A track, a via or a part inside a keep-out area of the board that forbids it.
+pub const KEEPOUT: &str = "PHOENIX-CHECK-019";
 
 /// A rule file that cannot be read.
 pub const RULEFILE_UNREADABLE: &str = "PHOENIX-RULEFILE-001";
@@ -179,6 +181,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "Copper too close to a hole that is not plated",
     ),
     (HOLE_EDGE, "Drill hole too close to the board edge"),
+    (KEEPOUT, "Inside a keep-out area of the board"),
     (RULEFILE_UNREADABLE, "Rule file cannot be read"),
     (RULEFILE_VALUE, "Rule value is not valid"),
     (RULEFILE_PARAM, "Design rule parameter not used"),
@@ -439,6 +442,19 @@ const TITLES: &[(&str, [&str; 8])] = &[
             "ドリル穴が基板の端に近すぎる",
             "钻孔离板边过近",
             "Furo demasiado próximo do bordo da placa",
+        ],
+    ),
+    (
+        KEEPOUT,
+        [
+            "Inside a keep-out area of the board",
+            "Dentro de una zona prohibida de la placa",
+            "Innerhalb einer Sperrfläche der Platine",
+            "Dans une zone interdite de la carte",
+            "All'interno di un'area vietata della scheda",
+            "基板の禁止領域の内側にある",
+            "位于电路板的禁布区内",
+            "Dentro de uma zona proibida da placa",
         ],
     ),
     (

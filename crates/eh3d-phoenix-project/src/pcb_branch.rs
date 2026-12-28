@@ -167,6 +167,19 @@ pub fn read_pcb(path: &Path) -> Result<PcbParts, PcbError> {
     })
 }
 
+/// The copy of the board that the program of enclosures keeps in its branch, as `outline2d`;
+/// `None` when the project has none. The whole file is checked against its integrity record.
+pub fn read_cad_outline(path: &Path) -> Result<Option<Vec<u8>>, PcbError> {
+    let mut project = Project::open(path, &OpenOptions::default())?;
+    let there = project
+        .branch("cad")
+        .is_some_and(|b| b.files.keys().any(|n| n == "board/outline2d.json"));
+    if !there {
+        return Ok(None);
+    }
+    Ok(Some(project.read_entry("cad", "board/outline2d.json")?))
+}
+
 /// The extension of the name of a file, in lower case, when it is a plain one.
 fn extension_of(name: &str) -> String {
     Path::new(name)

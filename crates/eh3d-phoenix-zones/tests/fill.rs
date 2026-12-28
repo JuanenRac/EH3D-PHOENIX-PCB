@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Side, Via, Zone,
+    Board, Component, Footprint, Id, Keepout, KeepoutKind, KeepoutSide, Layer, LayerKind, Net, Pad,
+    PadNet, PadShape, Side, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use eh3d_phoenix_zones::codes::{
@@ -768,4 +769,35 @@ fn a_hole_that_is_not_plated_is_kept_away_from_whatever_its_pad_says() {
     // and the first fill breaks it
     let findings = check_fill(&board, &wider, &settings(), &report.fill).unwrap();
     assert!(has_errors(&findings), "{findings:?}");
+}
+
+#[test]
+fn the_openings_of_the_board_and_the_route_keep_outs_take_the_copper_out() {
+    let mut board = base_board();
+    add_zone(&mut board, 10, NET_A, square(MM, MM, 19 * MM, 19 * MM));
+    let before = run(&board);
+    assert!(covered(&before, 4 * MM, 4 * MM) && covered(&before, 14 * MM, 14 * MM));
+
+    board.push_cutout(square(3 * MM, 3 * MM, 5 * MM, 5 * MM), &[]);
+    board.keepouts.push(Keepout {
+        kind: KeepoutKind::Route,
+        side: KeepoutSide::All,
+        height: None,
+        outline: square(13 * MM, 13 * MM, 15 * MM, 15 * MM),
+    });
+    let report = run(&board);
+    assert!(!covered(&report, 4 * MM, 4 * MM));
+    assert!(!covered(&report, 14 * MM, 14 * MM));
+    assert!(covered(&report, 9 * MM, 9 * MM));
+    let checked = check_fill(&board, &rules(), &settings(), &report.fill).unwrap();
+    assert!(!has_errors(&checked), "{checked:?}");
+
+    // a fill made before they were there is refused now
+    let old = check_fill(&board, &rules(), &settings(), &before.fill).unwrap();
+    assert!(old.iter().any(|f| f.code == CLEARANCE_VIOLATED), "{old:?}");
+
+    // a via keep-out and a placement keep-out leave the pour as it is
+    board.outline_cutouts.clear();
+    board.keepouts[0].kind = KeepoutKind::Via;
+    assert_eq!(run(&board).fill, before.fill);
 }
