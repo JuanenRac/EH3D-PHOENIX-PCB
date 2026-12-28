@@ -19,8 +19,8 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadRef, PadShape, Segment,
-    Side, SilkItem, Track, Via, Zone,
+    Board, Component, Footprint, Id, Keepout, KeepoutSide, Layer, LayerKind, Net, Pad, PadNet,
+    PadRef, PadShape, Segment, Side, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 
@@ -664,6 +664,22 @@ pub fn compose(
                 sweep,
             });
         }
+        for keepout in &source.keepouts {
+            // a mirrored copy swaps the two faces
+            let side = match (keepout.side, copy.mirror) {
+                (KeepoutSide::Top, true) => KeepoutSide::Bottom,
+                (KeepoutSide::Bottom, true) => KeepoutSide::Top,
+                (side, _) => side,
+            };
+            for outline in xf.rings(std::slice::from_ref(&keepout.outline))? {
+                out.keepouts.push(Keepout {
+                    kind: keepout.kind,
+                    side,
+                    height: keepout.height,
+                    outline,
+                });
+            }
+        }
         for item in source.silkscreen.values() {
             let moved = match item {
                 SilkItem::Text {
@@ -1202,6 +1218,24 @@ copy_mirror = true
         let mut zx: Vec<i64> = zone.cutouts[0].iter().map(|p| p.x_nm.get()).collect();
         zx.sort_unstable();
         assert_eq!((zx[0], zx[2]), (o.x + 26 * MM, o.x + 28 * MM));
+    }
+
+    #[test]
+    fn the_keep_outs_go_to_every_copy_and_a_mirrored_one_swaps_the_faces() {
+        let mut board = sample("one");
+        board.keepouts.push(Keepout {
+            kind: eh3d_phoenix_board::KeepoutKind::Route,
+            side: KeepoutSide::Top,
+            height: None,
+            outline: vec![pt(10, 5), pt(14, 5), pt(14, 9)],
+        });
+        let (settings, plan) = panel_of(&board, "columns = 2\nrows = 1\n");
+        let panel = compose(std::slice::from_ref(&board), &plan, &settings, 0, false).unwrap();
+        assert_eq!(panel.keepouts.len(), 2);
+        assert!(panel.keepouts.iter().all(|k| k.side == KeepoutSide::Top));
+        let (settings, plan) = panel_of(&board, "columns = 1\nrows = 1\ncopy_mirror = true\n");
+        let mirrored = compose(std::slice::from_ref(&board), &plan, &settings, 0, false).unwrap();
+        assert_eq!(mirrored.keepouts[0].side, KeepoutSide::Bottom);
     }
 
     #[test]

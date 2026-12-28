@@ -4,9 +4,11 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The artifact `outline2d` (version 1) that this program hands to the programs of enclosures in
-//! the branch `pcb/` of the `.eh3d` project: the outline of the board, its thickness, the unplated
-//! holes, the room each part takes with its height and the openings that the connectors need.
+//! The artifact `outline2d` that this program hands to the programs of enclosures in the branch
+//! `pcb/` of the `.eh3d` project: the outline of the board, its cutouts and keep-out areas, its
+//! thickness, the unplated holes, the room each part takes with its height and the openings that
+//! the connectors need. It is version 1 for a board with no cutout and no keep-out and version 2
+//! otherwise.
 //! Every length is a whole number of nanometres in the frame of the board, `y` upwards as seen
 //! from the component side.
 //!
@@ -21,7 +23,8 @@ use std::io::Read;
 use std::path::Path;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{ArcSettings, Board, PadRef};
+use eh3d_phoenix_board::{ArcSettings, Board, Keepout, KeepoutKind, KeepoutSide, PadRef};
+use eh3d_phoenix_model::Point;
 use serde_json::{json, Value};
 
 use crate::codes::{AssemblyError, SETTINGS_INVALID};
@@ -44,6 +47,35 @@ fn name(text: &str) -> String {
         .filter(|c| !c.is_control())
         .take(MAX_NAME_CHARS)
         .collect()
+}
+
+/// A polygon as a list of `[x, y]`.
+fn ring(points: &[Point]) -> Value {
+    points
+        .iter()
+        .map(|p| json!([p.x_nm.get(), p.y_nm.get()]))
+        .collect()
+}
+
+/// A keep-out as the artifact holds it.
+fn keepout(k: &Keepout) -> Value {
+    let kind = match k.kind {
+        KeepoutKind::Route => "route",
+        KeepoutKind::Via => "via",
+        KeepoutKind::Place => "place",
+    };
+    let side = match k.side {
+        KeepoutSide::Top => "top",
+        KeepoutSide::Bottom => "bottom",
+        KeepoutSide::Both => "both",
+        KeepoutSide::Inner => "inner",
+        KeepoutSide::All => "all",
+    };
+    let mut out = json!({ "kind": kind, "side": side, "outline": ring(&k.outline) });
+    if let Some(height) = k.height {
+        out["height"] = Value::from(height.get());
+    }
+    out
 }
 
 /// The unplated holes, in the order of the components and their pads.
@@ -205,15 +237,34 @@ pub fn outline2d(
     // board gives the same bytes
     let mut root: BTreeMap<&str, Value> = BTreeMap::new();
     root.insert("artifact", Value::from("outline2d"));
-    root.insert("version", Value::from(1));
+    // version 2 only when there is something a reader of version 1 would leave out: such a
+    // reader refuses the file instead of making a board without its cutouts
+    let cutouts: Vec<Value> = board
+        .cutout_polygons(&ArcSettings::default())
+        .iter()
+        .filter(|c| c.len() >= 3)
+        .map(|c| ring(c))
+        .collect();
+    let keepouts: Vec<Value> = board
+        .keepouts
+        .iter()
+        .filter(|k| k.outline.len() >= 3)
+        .map(keepout)
+        .collect();
+    let version = if cutouts.is_empty() && keepouts.is_empty() {
+        1
+    } else {
+        2
+    };
+    root.insert("version", Value::from(version));
     root.insert("units", Value::from("nm"));
-    root.insert(
-        "outline",
-        polygon
-            .iter()
-            .map(|p| json!([p.x_nm.get(), p.y_nm.get()]))
-            .collect(),
-    );
+    root.insert("outline", ring(&polygon));
+    if !cutouts.is_empty() {
+        root.insert("cutouts", Value::from(cutouts));
+    }
+    if !keepouts.is_empty() {
+        root.insert("keepouts", Value::from(keepouts));
+    }
     root.insert("thickness", Value::from(thickness));
     if let Some(tallest) = tallest {
         root.insert("tallest", Value::from(tallest));

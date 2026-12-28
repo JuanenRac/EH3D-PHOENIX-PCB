@@ -10,8 +10,8 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
-    SilkItem, Track, Via, Zone,
+    Board, Component, Footprint, Id, Keepout, KeepoutKind, KeepoutSide, Layer, LayerKind, Net, Pad,
+    PadNet, PadShape, Segment, Side, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use eh3d_phoenix_rules::{
@@ -1752,4 +1752,87 @@ fn the_spacing_of_drills_is_measured_from_the_ends_of_a_slot() {
     let found = by_rule(&report, "drill_spacing");
     assert_eq!(found.len(), 1, "{:?}", report.confirmed);
     assert_eq!(found[0].measured_nm, Some(1_000_000));
+}
+
+#[test]
+fn keep_out_areas_forbid_tracks_vias_and_parts_on_their_layers() {
+    let mut b = base();
+    let na = net(&mut b, 10, "A");
+    let area = |kind, side, height: Option<i64>, x0: i64, x1: i64| Keepout {
+        kind,
+        side,
+        height: height.map(nm),
+        outline: vec![
+            pt(x0, 8_000_000),
+            pt(x1, 8_000_000),
+            pt(x1, 12_000_000),
+            pt(x0, 12_000_000),
+        ],
+    };
+    // a track on the top layer that runs through x = 2 .. 18 mm and a via at x = 15 mm
+    track(
+        &mut b,
+        20,
+        na,
+        200_000,
+        vec![line((2_000_000, 10_000_000), (18_000_000, 10_000_000))],
+    );
+    via(&mut b, 30, na, (15_000_000, 10_000_000), 300_000, 700_000);
+    let off = RuleValues::default();
+    assert!(by_rule(&check_board(&b, &off), "keep_out").is_empty());
+
+    b.keepouts = vec![area(
+        KeepoutKind::Route,
+        KeepoutSide::Top,
+        None,
+        4_000_000,
+        6_000_000,
+    )];
+    let report = check_board(&b, &off);
+    let found = by_rule(&report, "keep_out");
+    assert_eq!(found.len(), 1, "{:?}", report.confirmed);
+    assert_eq!(found[0].location, format!("track {} / keep-out 1", id(20)));
+    assert_eq!(found[0].severity, Severity::Error);
+
+    // the same area for the bottom layer only says nothing about a track on the top one
+    b.keepouts[0].side = KeepoutSide::Bottom;
+    assert!(by_rule(&check_board(&b, &off), "keep_out").is_empty());
+
+    // a via keep-out forbids the via and not the track
+    b.keepouts = vec![area(
+        KeepoutKind::Via,
+        KeepoutSide::All,
+        None,
+        14_000_000,
+        16_000_000,
+    )];
+    let report = check_board(&b, &off);
+    let found = by_rule(&report, "keep_out");
+    assert_eq!(found.len(), 1, "{:?}", report.confirmed);
+    assert_eq!(found[0].location, format!("via {} / keep-out 1", id(30)));
+
+    // a part in a placement keep-out: an error, or a warning when some height is allowed
+    mounting_hole(&mut b, (5_000_000, 10_000_000));
+    b.keepouts = vec![area(
+        KeepoutKind::Place,
+        KeepoutSide::Both,
+        None,
+        4_000_000,
+        6_000_000,
+    )];
+    let found_severity = |b: &Board| {
+        by_rule(&check_board(b, &off), "keep_out")
+            .iter()
+            .map(|f| (f.location.clone(), f.severity))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found_severity(&b),
+        vec![("H1 / keep-out 1".to_owned(), Severity::Error)]
+    );
+    b.keepouts[0].height = Some(nm(2_000_000));
+    assert_eq!(
+        found_severity(&b),
+        vec![("H1 / keep-out 1".to_owned(), Severity::Warning)]
+    );
 }

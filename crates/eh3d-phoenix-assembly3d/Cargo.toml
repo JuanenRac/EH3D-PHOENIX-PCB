@@ -13,9 +13,8 @@ eh3d-phoenix-bom = { path = "../eh3d-phoenix-bom" }
 eh3d-phoenix-rules = { path = "../eh3d-phoenix-rules" }
 # the readers of the model files, shared by the suite
 eh3d-model3d = { version = ">=0.1.6", path = "../../../EH3D-CORE-LIBS/crates/eh3d-model3d" }
+serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
 
 [lints]

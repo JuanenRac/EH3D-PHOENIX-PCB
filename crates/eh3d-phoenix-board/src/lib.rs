@@ -31,6 +31,7 @@
 pub mod connectivity;
 pub mod dimension;
 pub mod import_aids;
+pub mod keepout;
 pub mod model;
 pub mod ops;
 pub mod outline_arc;
@@ -47,6 +48,7 @@ pub use connectivity::{
 };
 pub use dimension::{degrees_text, mm_text, Dimension, DimensionError, DimensionKind};
 pub use import_aids::{join_ends, placed_point, text_origin, HAlign, VAlign};
+pub use keepout::{Keepout, KeepoutKind, KeepoutSide};
 pub use model::{
     Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadMargins, PadNet,
     PadRef, PadShape, Segment, Side, StackFunction, TieCopper, Track, Via, Zone, ZoneConnection,

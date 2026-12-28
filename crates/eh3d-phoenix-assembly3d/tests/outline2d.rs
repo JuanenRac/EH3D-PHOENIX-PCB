@@ -10,8 +10,11 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_assembly3d::outline2d::outline2d;
+use eh3d_phoenix_assembly3d::take::{take_outline, TakeReport};
 use eh3d_phoenix_assembly3d::{AssemblyError, AssemblySettings, ModelTable};
-use eh3d_phoenix_board::{Board, Component, Footprint, Pad, PadShape, Side};
+use eh3d_phoenix_board::{
+    Board, Component, Footprint, Keepout, KeepoutKind, KeepoutSide, Pad, PadShape, Side,
+};
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use serde_json::{json, Value};
 
@@ -153,4 +156,80 @@ fn without_a_table_there_are_no_parts_and_without_an_outline_there_is_no_artifac
     let mut open = board();
     open.outline.truncate(2);
     assert_eq!(write(&open, &ModelTable::default()), None);
+}
+
+/// The same board with a cutout and keep-outs of the three kinds.
+fn shaped() -> Board {
+    let mut board = board();
+    board.push_cutout(vec![at(10, 10), at(15, 10), at(15, 15), at(10, 15)], &[]);
+    for (kind, side, height) in [
+        (KeepoutKind::Route, KeepoutSide::Both, None),
+        (KeepoutKind::Via, KeepoutSide::All, None),
+        (KeepoutKind::Place, KeepoutSide::Top, Some(mm(3))),
+    ] {
+        board.keepouts.push(Keepout {
+            kind,
+            side,
+            height,
+            outline: vec![at(20, 30), at(30, 30), at(30, 40)],
+        });
+    }
+    board
+}
+
+#[test]
+fn cutouts_and_keep_outs_take_version_two_and_come_back_to_a_board() {
+    let table = ModelTable::parse(MODELS, 100).unwrap();
+    let bytes = write(&shaped(), &table).unwrap();
+    let value: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(value["version"], 2);
+    assert_eq!(value["cutouts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        value["keepouts"][2],
+        json!({"kind": "place", "side": "top", "height": 3_000_000,
+               "outline": [[20_000_000, 30_000_000], [30_000_000, 30_000_000],
+                           [30_000_000, 40_000_000]]})
+    );
+
+    let mut back = board();
+    let report = take_outline(&mut back, &bytes).unwrap();
+    assert!(!report.outline_replaced);
+    assert_eq!((report.cutouts_added, report.keepouts_added), (1, 3));
+    assert_eq!(back.outline_cutouts, shaped().outline_cutouts);
+    assert_eq!(back.keepouts, shaped().keepouts);
+    assert_eq!(write(&back, &table).unwrap(), bytes);
+    // taking it again adds nothing
+    assert_eq!(
+        take_outline(&mut back, &bytes).unwrap(),
+        TakeReport::default()
+    );
+}
+
+#[test]
+fn a_file_without_the_cutout_of_the_board_does_not_take_it_away() {
+    let table = ModelTable::parse(MODELS, 100).unwrap();
+    let plain = write(&board(), &table).unwrap();
+    let mut shaped = shaped();
+    let before = shaped.clone();
+    let report = take_outline(&mut shaped, &plain).unwrap();
+    assert_eq!(
+        (report.cutouts_only_on_board, report.keepouts_only_on_board),
+        (1, 3)
+    );
+    assert_eq!(shaped, before);
+}
+
+#[test]
+fn an_unknown_version_and_a_broken_polygon_change_nothing() {
+    let mut board = board();
+    let before = board.clone();
+    for text in [
+        r#"{"artifact":"outline2d","version":3,"units":"nm","outline":[[0,0],[1,0],[1,1]]}"#,
+        r#"{"artifact":"outline2d","version":2,"units":"nm","outline":[[0,0],[9,0],[9,9]],
+            "cutouts":[[[1,1],[2,2]]]}"#,
+        r#"{"artifact":"mounts2d","version":1,"units":"nm","outline":[[0,0],[1,0],[1,1]]}"#,
+    ] {
+        assert!(take_outline(&mut board, text.as_bytes()).is_err(), "{text}");
+    }
+    assert_eq!(board, before);
 }

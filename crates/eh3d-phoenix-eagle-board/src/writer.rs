@@ -669,6 +669,17 @@ pub fn write_board(board: &Board) -> Written {
         }
     }
 
+    if !board.keepouts.is_empty() {
+        diagnostics.push(codes::diagnostic(
+            ITEM_LEFT_OUT,
+            Severity::Warning,
+            &format!(
+                "{} keep-out area(s) are not written: add them again before the file is used to route or place",
+                board.keepouts.len()
+            ),
+        ));
+    }
+
     // the dimensions, as `dimension` elements on the number of their layer
     for (did, d) in &board.dimensions {
         let through = match d.kind {

@@ -54,6 +54,7 @@ pub mod scene;
 pub mod settings;
 pub mod shape;
 pub mod step;
+pub mod take;
 
 pub use check::{check_scene, reach_nm, Checks, Collision};
 pub use codes::{title, AssemblyError, Finding, Severity};

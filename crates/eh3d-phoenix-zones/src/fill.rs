@@ -28,6 +28,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{ArcSettings, Board, Id, Zone, ZoneConnection, ZoneRelief};
+use eh3d_phoenix_model::Point;
 use serde::{Deserialize, Serialize};
 
 use crate::codes::{
@@ -168,9 +169,21 @@ pub(crate) struct Ctx<'a> {
     pub settings: &'a ZoneSettings,
     pub items: &'a LayerItems,
     pub board_outline: Vec<P>,
+    /// The openings of the board: no copper is inside one, and it is kept from their edges as
+    /// from the edge of the board.
+    pub holes: Vec<Vec<P>>,
+    board: &'a Board,
 }
 
 impl<'a> Ctx<'a> {
+    /// The route keep-outs of the board that hold for `layer`.
+    pub(crate) fn keepouts_on(&self, layer: Id) -> Vec<Vec<P>> {
+        self.board
+            .route_keepouts_on(layer)
+            .filter_map(|k| ring_of(&k.outline))
+            .collect()
+    }
+
     pub(crate) fn new(
         board: &'a Board,
         rules: &'a ZoneRules,
@@ -187,12 +200,45 @@ impl<'a> Ctx<'a> {
         } else {
             Vec::new()
         };
+        let holes = board
+            .cutout_polygons(&ArcSettings::current())
+            .iter()
+            .filter_map(|c| ring_of(c))
+            .collect();
         Ctx {
             rules,
             settings,
             items,
             board_outline,
+            holes,
+            board,
         }
+    }
+}
+
+/// The ring as counter-clockwise points without repeats; `None` when it has no area.
+fn ring_of(points: &[Point]) -> Option<Vec<P>> {
+    let mut ring: Vec<P> = points
+        .iter()
+        .map(|p| (p.x_nm.get(), p.y_nm.get()))
+        .collect();
+    crate::geom::dedupe(&mut ring);
+    if ring.len() < 3 {
+        return None;
+    }
+    make_ccw(&mut ring);
+    (area2(&ring) != 0).then_some(ring)
+}
+
+/// The convex pieces that cover the ring: itself, its triangles, or its hull when it crosses
+/// itself (more is taken out of the copper, never less).
+fn solid_pieces(ring: &[P]) -> Vec<Vec<P>> {
+    if is_convex(ring) {
+        return vec![ring.to_vec()];
+    }
+    match triangulate(ring) {
+        Some(t) if !t.is_empty() && is_simple(ring) => t,
+        _ => vec![convex_hull(ring)],
     }
 }
 
@@ -481,6 +527,22 @@ fn obstacles(
     }
     for piece in &z.cutouts {
         add_hull(&mut out, zone_box, piece.clone());
+    }
+    for hole in &ctx.holes {
+        if edge > 0 {
+            for (i, &a) in hole.iter().enumerate() {
+                let b = hole[(i + 1) % hole.len()];
+                add_hull(&mut out, zone_box, grown_hull(&[a, b], edge, sides));
+            }
+        }
+        for piece in solid_pieces(hole) {
+            add_hull(&mut out, zone_box, piece);
+        }
+    }
+    for keepout in ctx.keepouts_on(z.layer) {
+        for piece in solid_pieces(&keepout) {
+            add_hull(&mut out, zone_box, piece);
+        }
     }
     (out, arcs)
 }

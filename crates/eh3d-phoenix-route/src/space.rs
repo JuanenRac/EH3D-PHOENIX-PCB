@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{placed_tie_copper, Board, Id, PadRef, PadShape, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Id, KeepoutKind, PadRef, PadShape, Segment};
 use eh3d_phoenix_model::Point;
 
 use crate::geom::{half_up, inside_polygon, isqrt, pair, seg_len, seg_seg_ge, P};
@@ -157,6 +157,8 @@ fn add_arc(layer: &mut LayerObs, start: Point, end: Point, sweep_udeg: i64, half
 /// The obstacles for a track or a via of one net.
 pub(crate) struct Space {
     obs: Vec<LayerObs>,
+    /// The via keep-outs of each layer: tracks may run through them, vias may not stand there.
+    via_areas: Vec<LayerObs>,
     outline: Vec<P>,
     half_track: i64,
     clear: i64,
@@ -274,6 +276,38 @@ impl Space {
                 obs[*i].keep_out(outline, extra);
             }
         }
+        // the openings of the board are edges on every layer
+        let edge_extra = spec.edge_clear.saturating_sub(spec.clear).max(0);
+        for cutout in board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current()) {
+            if cutout.len() < 3 {
+                continue;
+            }
+            let ring: Vec<P> = cutout.iter().map(|p| pair(*p)).collect();
+            for layer in &mut obs {
+                layer.keep_out(ring.clone(), edge_extra);
+            }
+        }
+        let mut via_areas: Vec<LayerObs> = spec
+            .layers
+            .iter()
+            .map(|_| LayerObs::new(spec.bucket))
+            .collect();
+        for keepout in &board.keepouts {
+            if keepout.outline.len() < 3 {
+                continue;
+            }
+            let into = match keepout.kind {
+                KeepoutKind::Route => &mut obs,
+                KeepoutKind::Via => &mut via_areas,
+                KeepoutKind::Place => continue,
+            };
+            let ring: Vec<P> = keepout.outline.iter().map(|p| pair(*p)).collect();
+            for (layer, i) in &index {
+                if board.keepout_covers_layer(keepout, *layer) {
+                    into[*i].keep_out(ring.clone(), 0);
+                }
+            }
+        }
         let outline: Vec<P> = if board.outline.len() >= 3 {
             board
                 .outline_polygon(&eh3d_phoenix_board::ArcSettings::current())
@@ -285,6 +319,7 @@ impl Space {
         };
         Space {
             obs,
+            via_areas,
             outline,
             half_track: spec.half_track,
             clear: spec.clear,
@@ -319,8 +354,10 @@ impl Space {
     /// `l1` and `l2`: it has copper on those two and on every layer between them.
     pub(crate) fn via_clear(&self, l1: usize, l2: usize, p: P, via_half: i64) -> bool {
         let reach = via_half.saturating_add(self.clear);
-        self.obs[l1.min(l2)..=l1.max(l2)]
+        let span = l1.min(l2)..=l1.max(l2);
+        self.obs[span.clone()]
             .iter()
+            .chain(&self.via_areas[span])
             .all(|layer| layer.clear(p, p, reach))
             && self.edges_ok(p, p, via_half.saturating_add(self.edge_clear))
     }
@@ -382,5 +419,79 @@ mod tests {
         assert!(layer.clear((5_000, -6_000), (5_000, -6_000), 200));
         assert!(layer.clear((5_000, 3_000), (5_000, 3_000), 200));
         assert!(layer.items.len() >= 2);
+    }
+}
+
+#[cfg(test)]
+mod keepout_tests {
+    use super::*;
+    use eh3d_phoenix_board::{Keepout, KeepoutKind, KeepoutSide, Layer, LayerKind};
+
+    fn id(n: u16) -> Id {
+        eh3d_phoenix_model::ObjectId::from_parts(1_700_000_000_000, n, u64::from(n)).unwrap()
+    }
+
+    fn square(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<Point> {
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|p| Point::from_nm(p.0, p.1).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn cutouts_and_keep_outs_are_in_the_way_of_tracks_and_vias() {
+        let mut board = Board {
+            outline: square(0, 0, 100_000, 100_000),
+            ..Board::default()
+        };
+        for n in [1, 2] {
+            board.layers.insert(
+                id(n),
+                Layer {
+                    name: format!("L{n}"),
+                    kind: LayerKind::Copper,
+                    side: None,
+                },
+            );
+        }
+        board.copper_stack = vec![id(1), id(2)];
+        board.push_cutout(square(10_000, 10_000, 20_000, 20_000), &[]);
+        for (kind, side, x) in [
+            (KeepoutKind::Route, KeepoutSide::Top, 40_000),
+            (KeepoutKind::Via, KeepoutSide::All, 70_000),
+        ] {
+            board.keepouts.push(Keepout {
+                kind,
+                side,
+                height: None,
+                outline: square(x, 40_000, x + 10_000, 50_000),
+            });
+        }
+        let space = Space::build(
+            &board,
+            &SpaceSpec {
+                layers: vec![id(1), id(2)],
+                net: id(9),
+                half_track: 100,
+                clear: 100,
+                edge_clear: 500,
+                bucket: 10_000,
+                zone_ends: None,
+            },
+        );
+        // the opening, on both layers, with the clearance of the edge
+        for layer in [0, 1] {
+            assert!(!space.seg_clear(layer, (5_000, 15_000), (30_000, 15_000)));
+            assert!(!space.seg_clear(layer, (20_400, 5_000), (20_400, 30_000)));
+            assert!(space.seg_clear(layer, (25_000, 5_000), (25_000, 30_000)));
+        }
+        // the route keep-out holds for the top layer only
+        assert!(!space.seg_clear(0, (35_000, 45_000), (55_000, 45_000)));
+        assert!(space.seg_clear(1, (35_000, 45_000), (55_000, 45_000)));
+        assert!(!space.via_clear(0, 1, (45_000, 45_000), 300));
+        // a via keep-out lets the track through and refuses the via
+        assert!(space.seg_clear(0, (65_000, 45_000), (85_000, 45_000)));
+        assert!(!space.via_clear(0, 1, (75_000, 45_000), 300));
+        assert!(space.via_clear(0, 1, (90_000, 45_000), 300));
     }
 }

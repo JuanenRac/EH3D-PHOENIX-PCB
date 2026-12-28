@@ -623,6 +623,7 @@ mod tests {
             codes::CLASS_CLEARANCE,
             codes::HOLE_CLEARANCE,
             codes::HOLE_EDGE,
+            codes::KEEPOUT,
             "PHOENIX-DRC-001",
             "PHOENIX-DRC-013",
         ] {

@@ -1033,7 +1033,9 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     )
                 })
                 .collect();
+            let keepouts = keepout_set(board, layers[i].id);
             if !pull_back
+                && keepouts.is_none()
                 && placed.iter().all(|(_, _, higher)| higher.is_empty())
                 && keeps.iter().all(Option::is_none)
             {
@@ -1061,6 +1063,9 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
                     kept_away += objects;
                     ordered[i].push(set);
                 }
+            }
+            if let Some(set) = keepouts {
+                ordered[i].push(set);
             }
             if pull_back && !placed.is_empty() {
                 ordered[i].push(edge_pull_back_set(board, edge));
@@ -1395,6 +1400,20 @@ fn cut_back_set(zone: &Zone, higher: &[&Zone]) -> Element {
         }
     }
     set
+}
+
+/// The set of negative polarity that takes the pours of a layer out of its route keep-outs, as
+/// the Gerber files do; `None` when the layer has none.
+fn keepout_set(board: &Board, layer: Id) -> Option<Element> {
+    let mut set = el("Set").with("polarity", "NEGATIVE");
+    let mut any = false;
+    for keepout in board.route_keepouts_on(layer) {
+        any = true;
+        set = set.push(
+            el("Features").push(el("Contour").push(polygon_steps(el("Polygon"), &keepout.outline))),
+        );
+    }
+    any.then_some(set)
 }
 
 /// The set of negative polarity that keeps the pours of a layer off the edge of the board: a line

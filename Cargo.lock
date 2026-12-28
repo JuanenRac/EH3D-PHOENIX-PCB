@@ -928,6 +928,7 @@ dependencies = [
  "eh3d-phoenix-bom",
  "eh3d-phoenix-model",
  "eh3d-phoenix-rules",
+ "serde",
  "serde_json",
 ]
 

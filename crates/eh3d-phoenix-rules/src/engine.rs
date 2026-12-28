@@ -22,7 +22,7 @@
 use eh3d_diagnostic::{Diagnostic, Severity as DiagSeverity};
 use eh3d_phoenix_board::rules as board_rules;
 use eh3d_phoenix_board::rules::RuleSet;
-use eh3d_phoenix_board::{Board, Id};
+use eh3d_phoenix_board::{Board, Id, Keepout, KeepoutKind};
 use eh3d_phoenix_model::{Nm, Point};
 
 use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig, SpatialError};
@@ -69,6 +69,9 @@ pub enum Rule {
     HoleClearance,
     /// The wall of a drill hole to the board edge.
     HoleEdge,
+    /// Copper, vias or parts inside a keep-out area. It needs no value in the rule file: the
+    /// areas of the board say what they forbid.
+    KeepOut,
 }
 
 impl Rule {
@@ -91,6 +94,7 @@ impl Rule {
             // 14 to 16 are the checks of the net classes
             Rule::HoleClearance => (17, "hole_clearance", codes::HOLE_CLEARANCE),
             Rule::HoleEdge => (18, "hole_edge", codes::HOLE_EDGE),
+            Rule::KeepOut => (19, "keep_out", codes::KEEPOUT),
         }
     }
 
@@ -367,6 +371,7 @@ pub fn check_board_with(board: &Board, rules: &RuleValues, mode: IndexMode) -> R
     run.hole_clearances();
     run.zone_holes();
     run.hole_edges();
+    run.keep_outs();
     run.add_board_crate_findings();
     run.report.finish();
     run.report
@@ -935,6 +940,84 @@ impl Run<'_> {
     /// The checks that the board crate already has for pads, the solder mask, zones and
     /// silkscreen. The clearance and edge findings it makes for tracks and vias are left out
     /// because this engine measures them itself.
+    /// What is inside the keep-out areas of the board.
+    fn keep_outs(&mut self) {
+        let board = self.board;
+        for (i, keepout) in board.keepouts.iter().enumerate() {
+            let Some(area) = Area::new(&keepout.outline, &[]) else {
+                continue;
+            };
+            let what = format!("keep-out {}", i + 1);
+            if keepout.kind == KeepoutKind::Place {
+                self.parts_in_keep_out(keepout, &area, &what);
+                continue;
+            }
+            for item in &self.copper {
+                if !item
+                    .layers
+                    .iter()
+                    .any(|layer| board.keepout_covers_layer(keepout, *layer))
+                {
+                    continue;
+                }
+                // a route keep-out under a via: the via keep-out is what forbids vias, so this
+                // is only a warning
+                let severity = match (keepout.kind, item.rank) {
+                    (KeepoutKind::Route, 0) | (KeepoutKind::Via, 1) => Severity::Error,
+                    (KeepoutKind::Route, _) => Severity::Warning,
+                    _ => continue,
+                };
+                let location = format!("{} / {what}", item.label);
+                let at = item.prim.first_point();
+                match area.near(&item.prim, 0).0 {
+                    Near::Yes => self.report.confirmed.push(
+                        make(Rule::KeepOut, severity, location).at(at.x_nm.get(), at.y_nm.get()),
+                    ),
+                    Near::No => {}
+                    near => self.report.inconclusive.push(
+                        make(Rule::KeepOut, severity, location)
+                            .at(at.x_nm.get(), at.y_nm.get())
+                            .why(why_unjudged(near)),
+                    ),
+                }
+            }
+        }
+    }
+
+    /// The parts that stand in a placement keep-out: those with a pad in the area or their origin
+    /// inside it. The board does not know how tall a part is, so an area that allows parts up to
+    /// a height gives a warning and not an error.
+    fn parts_in_keep_out(&mut self, keepout: &Keepout, area: &Area<'_>, what: &str) {
+        let severity = if keepout.height.is_some() {
+            Severity::Warning
+        } else {
+            Severity::Error
+        };
+        for component in self.board.components.values() {
+            if !keepout.side.covers_side(component.side) {
+                continue;
+            }
+            let origin =
+                Prim::at_point(component.at, 0, 0).is_some_and(|p| area.near(&p, 0).0 == Near::Yes);
+            let pads = self
+                .pads
+                .iter()
+                .filter(|pad| pad.refdes == component.refdes)
+                .filter_map(pad_prim)
+                .any(|p| area.near(&p, 0).0 == Near::Yes);
+            if origin || pads {
+                self.report.confirmed.push(
+                    make(
+                        Rule::KeepOut,
+                        severity,
+                        format!("{} / {what}", component.refdes),
+                    )
+                    .at(component.at.x_nm.get(), component.at.y_nm.get()),
+                );
+            }
+        }
+    }
+
     fn add_board_crate_findings(&mut self) {
         let r = self.rules;
         let wanted = on(r.min_clearance)

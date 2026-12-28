@@ -26,7 +26,8 @@ use crate::fill::{
     islands, join_points, judge, keeps_apart, Ctx, FillFile, FilledZone, FILL_FORMAT,
 };
 use crate::geom::{
-    bbox, bbox_grow, bbox_overlap, inside_polygon, make_ccw, point_seg_ge, seg_seg_ge, separated, P,
+    bbox, bbox_grow, bbox_overlap, inside_polygon, make_ccw, point_seg_ge, seg_seg_ge, separated,
+    vertex_mean, P,
 };
 use crate::items::collect;
 use crate::rules::ZoneRules;
@@ -77,6 +78,38 @@ fn inside_or_near(p: P, polygon: &[P], tol: i64) -> bool {
         .iter()
         .enumerate()
         .any(|(i, &a)| !point_seg_ge(p, a, polygon[(i + 1) % n], i128::from(tol) + 1))
+}
+
+/// True when the polygon and the ring share more than the rounding of the cut points: a corner
+/// of one deeper than `tol` in the other, or two sides that cross farther than `tol` from their
+/// ends.
+fn enters(polygon: &[P], ring: &[P], tol: i64) -> bool {
+    let deep = |p: P, of: &[P]| {
+        inside_polygon(p, of)
+            && (0..of.len())
+                .all(|i| point_seg_ge(p, of[i], of[(i + 1) % of.len()], i128::from(tol) + 1))
+    };
+    let apart = |p: P, a: P, b: P| point_seg_ge(p, a, b, i128::from(tol) + 1);
+    let turn = |o: P, a: P, b: P| {
+        let (ax, ay) = (i128::from(a.0 - o.0), i128::from(a.1 - o.1));
+        let (bx, by) = (i128::from(b.0 - o.0), i128::from(b.1 - o.1));
+        (ax * by - ay * bx).signum()
+    };
+    let cross = |a: P, b: P, c: P, d: P| {
+        turn(a, b, c) * turn(a, b, d) < 0
+            && turn(c, d, a) * turn(c, d, b) < 0
+            && apart(a, c, d)
+            && apart(b, c, d)
+            && apart(c, a, b)
+            && apart(d, a, b)
+    };
+    let (n, m) = (polygon.len(), ring.len());
+    polygon.iter().any(|&v| deep(v, ring))
+        || ring.iter().any(|&v| deep(v, polygon))
+        || deep(vertex_mean(polygon), ring)
+        || (0..n).any(|i| {
+            (0..m).any(|j| cross(polygon[i], polygon[(i + 1) % n], ring[j], ring[(j + 1) % m]))
+        })
 }
 
 /// True when every side of the polygon is at least `limit` from the segment `ab`.
@@ -188,6 +221,43 @@ pub fn check_fill(
                         ));
                     }
                 }
+            }
+        }
+        // nothing inside an opening of the board or a route keep-out of the layer
+        let keepouts = ctx.keepouts_on(fz.layer);
+        for (rings, what) in [
+            (&ctx.holes, "an opening of the board"),
+            (&keepouts, "a route keep-out"),
+        ] {
+            if polygons
+                .iter()
+                .any(|polygon| rings.iter().any(|ring| enters(polygon, ring, tol)))
+            {
+                findings.push(error(
+                    CLEARANCE_VIOLATED,
+                    fz.zone,
+                    format!("copper is inside {what}"),
+                ));
+            }
+        }
+        // ... and the openings are edges of the board
+        let edge = rules.min_edge_clearance_nm;
+        if edge > 0 {
+            let limit = i128::from(edge) - i128::from(tol);
+            let close = ctx.holes.iter().any(|hole| {
+                (0..hole.len()).any(|i| {
+                    let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
+                    polygons
+                        .iter()
+                        .any(|polygon| !polygon_clear(polygon, a, b, limit))
+                })
+            });
+            if close {
+                findings.push(error(
+                    CLEARANCE_VIOLATED,
+                    fz.zone,
+                    format!("copper is closer than {edge} nm to an opening of the board"),
+                ));
             }
         }
         // clearance from the edge of the board

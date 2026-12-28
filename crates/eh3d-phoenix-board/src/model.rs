@@ -493,6 +493,10 @@ pub struct Board {
     /// reads as before, with cutouts of straight edges only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cutout_arcs: Vec<crate::outline_arc::CutoutArc>,
+    /// The areas where no track, via or part may be (`docs/KEEPOUTS.md`). Not written when
+    /// empty; a board made before it existed reads as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keepouts: Vec<crate::keepout::Keepout>,
     /// The layers, by id.
     pub layers: BTreeMap<Id, Layer>,
     /// The copper layers from the top of the board to the bottom. Empty when the order is not
