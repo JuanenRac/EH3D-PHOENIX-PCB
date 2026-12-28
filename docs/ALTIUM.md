@@ -1,5 +1,7 @@
 # Altium readers (`eh3d-phoenix-altium`)
 
+The crate also reads a symbol library (`.SchLib`), which with a footprint library is made into an EAGLE library (below).
+
 First, read-only readers of three binary files of Altium Designer: board documents (`.PcbDoc`) into the board of the design model, footprint libraries (`.PcbLib`) into a board that holds only footprints, and schematic sheets (`.SchDoc`) into the schematic of the design model. The command `phoenix altium-import` reads the three; the commands that take a board and the window (`phoenix view`, and Import of the project menu) open a `.PcbDoc`. To try the library alone:
 
 ```
@@ -17,9 +19,32 @@ phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] 
 
 The kind of file is told by its extension (any other than `.PcbLib` and `.SchDoc` is read as a board). It reads the file, prints the report and, with `--to-board FILE` (a board or a library) or `--to-schematic FILE` (a sheet), writes the board or the schematic of the design model as canonical JSON to a file that does not exist yet (an existing file, and the input, are refused before anything is written). The report has the counts, what was left out or changed, each with its code and how many (`PHOENIX-ALTIUM-007` and `PHOENIX-ALTIUM-008`), and always the list of what this reader does not read (below), in the language of `--lang` (en, es, de, fr, it, ja, zh or pt). `--json` prints the same as one document (`phoenix-altium-to-board/1`, `phoenix-altium-library/1` or `phoenix-altium-to-schematic/1`). `--settings FILE` takes the limits; without it `config/altium.cfg` is used when it exists.
 
-Exit codes: 0 the file was read and nothing of the file was left out or changed, 3 it was read but something was left out or changed (warnings only, the report says what), 1 the file, the limits or the output could not be used, 2 wrong use (the code `PHOENIX-ALTIUM-nnn` is printed). Every command that reads a board file (`check`, `export`, `bom`, `fabpack`, `ratsnest`, `kicad-export`, `connectivity`, `sync` and the others) also takes a `.PcbDoc`; they note on the error stream that part of the file is not read and send you to this command for the report. A `.PcbDoc` carries no design rules that the tool reads, so `check` needs `--rules`. A command that takes a board refuses a library, a schematic or a project with `PHOENIX-ALTIUM-004`; so does `altium-import` with an integrated or schematic library (`.IntLib`, `.SchLib`), a project (`.PrjPcb`) and a file that is not what its extension says.
+Exit codes: 0 the file was read and nothing of the file was left out or changed, 3 it was read but something was left out or changed (warnings only, the report says what), 1 the file, the limits or the output could not be used, 2 wrong use (the code `PHOENIX-ALTIUM-nnn` is printed). Every command that reads a board file (`check`, `export`, `bom`, `fabpack`, `ratsnest`, `kicad-export`, `connectivity`, `sync` and the others) also takes a `.PcbDoc`; they note on the error stream that part of the file is not read and send you to this command for the report. A `.PcbDoc` carries no design rules that the tool reads, so `check` needs `--rules`. A command that takes a board refuses a library, a schematic or a project with `PHOENIX-ALTIUM-004`; so does `altium-import` with an integrated library (`.IntLib`), a project (`.PrjPcb`) and a file that is not what its extension says.
 
 In the window the file opens with `phoenix view board.PcbDoc` and enters a project (`.eh3d`) through Import; the panel of the document says how many things were left out and lists what the reader does not read.
+
+## An EAGLE library (`--to-lbr`)
+
+```
+phoenix altium-import --to-lbr NEW.lbr [--keep-origin] [--settings FILE] [--json] [--lang CODE]
+                      <library.PcbLib and/or library.SchLib>
+```
+
+In the window: panel of the libraries, «Libraries of Altium Designer» (choose the two files, «Make EAGLE library»); the result opens in the library editor and is saved with «save as new». An existing file is never replaced, and the library is read back and compared before and after writing it.
+
+| Of the files | In the EAGLE library |
+|---|---|
+| pads | `smd` and `pad` (round, square, octagon, long), holes without copper; size, turn, side, roundness |
+| lines, arcs, circles, solid rectangles and areas | `wire`, `circle`, `rectangle`, `polygon`; silkscreen to 21/22, mask and paste to 29 to 32, keep-out to 39, mechanical layers to 51 |
+| texts | texts; designator and comment are `>NAME` and `>VALUE`, added when missing |
+| pins (binary records of the `.SchLib`) | name, number, direction, inversion and clock, length, turn, what is shown; `R\E\S` is written `!RES`; repeated names are `NAME@n` |
+| lines, rectangles, paths, arcs, texts of a symbol | wires, circles and texts on layer 94 |
+| parts of a package | a symbol and a gate for each |
+| footprint names of a symbol and pin to pad tables | device sets, one device per footprint, each pin connected to the pad of its number (several pads of one number are all connected) |
+
+Each footprint is centred on the middle of its pads and each symbol on the 0.1 inch grid; `--keep-origin` keeps the places of the files. Everything that is changed (`PHOENIX-ALTIUM-008`) or left out (`PHOENIX-ALTIUM-007`: vias, 3D bodies, curves, pies, images, alternative views, pins without a pad...) is listed with how many and on what, in the eight languages; the command then ends with 3. Not read: own solder mask and paste expansions of the pads, fractions of pin positions kept in a separate stream, text justification and fonts.
+
+Checked on one library of each kind (a module of 80 pads and 80 pins): pad places and sizes and the 80 connections. The pin to pad tables (records 46 and 47) and symbols of several parts are read from the description of the records and have not been checked against a real file. No EAGLE has opened a library written this way.
 
 ## The format
 
@@ -87,7 +112,7 @@ Every import says it. This is the list that the report, the command and the wind
 - 3D bodies and models of the parts
 - the filled copper of the pours and their thermal reliefs (the pours are filled again)
 
-Also not read: arrays of boards, other shapes of a pad on inner layers, the size of a via on each layer, octagons (they become rectangles). Strings are read as Latin-1 unless the record gives them in UTF-8. Not read at all: integrated and schematic libraries (`.IntLib`, `.SchLib`), projects (`.PrjPcb`), ASCII board files and documents older than the format 6.
+Also not read: arrays of boards, other shapes of a pad on inner layers, the size of a via on each layer, octagons (they become rectangles). Strings are read as Latin-1 unless the record gives them in UTF-8. Not read at all: integrated libraries (`.IntLib`), projects (`.PrjPcb`), ASCII board files and documents older than the format 6.
 
 Each thing that is left out is counted with `PHOENIX-ALTIUM-007`, each thing that is changed with `PHOENIX-ALTIUM-008`. Some streams that are never opened are not counted.
 

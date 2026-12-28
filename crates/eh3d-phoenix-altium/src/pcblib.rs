@@ -13,8 +13,11 @@
 
 use crate::cfb::CompoundFile;
 use crate::codes::{AltiumError, BAD_RECORD, NOT_PCBDOC, TOO_LARGE};
-use crate::pcb::{pad_of, PcbPad};
-use crate::records::{short_string, u32_at};
+use crate::pcb::{
+    arc_of, fill_of, footprint_region, pad_of, text_of, track_of, via_of, PcbArc, PcbFill, PcbPad,
+    PcbRegion, PcbText, PcbTrack, PcbVia,
+};
+use crate::records::{short_string, u32_at, Properties};
 use crate::Limits;
 
 /// One footprint of a library.
@@ -24,6 +27,56 @@ pub struct LibFootprint {
     pub name: String,
     /// Its pads, placed about the origin of the footprint.
     pub pads: Vec<PcbPad>,
+    /// Its description, empty when it has none.
+    pub description: String,
+    /// What it draws besides the pads. The board of the design model does not take it; a
+    /// converter of libraries does.
+    pub drawing: FootprintDrawing,
+}
+
+/// The objects of a footprint that are not pads.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FootprintDrawing {
+    /// The lines.
+    pub tracks: Vec<PcbTrack>,
+    /// The arcs and circles.
+    pub arcs: Vec<PcbArc>,
+    /// The solid rectangles.
+    pub fills: Vec<PcbFill>,
+    /// The solid areas.
+    pub regions: Vec<PcbRegion>,
+    /// The texts.
+    pub texts: Vec<PcbText>,
+    /// The vias.
+    pub vias: Vec<PcbVia>,
+    /// The 3D bodies, which are not read.
+    pub bodies: usize,
+    /// Objects whose record could not be read.
+    pub unreadable: usize,
+}
+
+impl FootprintDrawing {
+    fn add(&mut self, kind: u8, record: &[&[u8]], points: &mut usize) {
+        let Some(first) = record.first() else {
+            self.unreadable += 1;
+            return;
+        };
+        let read = match kind {
+            1 => arc_of(first).map(|v| self.arcs.push(v)),
+            3 => via_of(first).map(|v| self.vias.push(v)),
+            4 => track_of(first).map(|v| self.tracks.push(v)),
+            5 => text_of(record).map(|v| self.texts.push(v)),
+            6 => fill_of(first).map(|v| self.fills.push(v)),
+            11 => footprint_region(first, points).map(|v| self.regions.push(v)),
+            _ => {
+                self.bodies += 1;
+                Ok(())
+            }
+        };
+        if read.is_err() {
+            self.unreadable += 1;
+        }
+    }
 }
 
 /// A library as the file says it.
@@ -67,12 +120,15 @@ fn block(data: &[u8], at: usize) -> Result<(&[u8], usize), AltiumError> {
 fn footprint(
     data: &[u8],
     objects: &mut usize,
+    points: &mut usize,
     left: &mut [usize; KINDS.len()],
 ) -> Result<LibFootprint, AltiumError> {
     let (name, mut at) = block(data, 0)?;
     let mut out = LibFootprint {
         name: short_string(name),
         pads: Vec::new(),
+        description: String::new(),
+        drawing: FootprintDrawing::default(),
     };
     while at < data.len() {
         let kind = data[at];
@@ -94,6 +150,7 @@ fn footprint(
             out.pads.push(pad_of(&record)?);
         } else {
             left[found] += 1;
+            out.drawing.add(kind, &record, points);
         }
     }
     Ok(out)
@@ -120,14 +177,23 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<PcbLib, AltiumError> {
         .map(str::to_owned)
         .collect();
     let mut objects = limits.max_objects;
+    let mut points = limits.max_points;
     let mut left = [0usize; KINDS.len()];
     let mut out = PcbLib::default();
     for storage in storages {
         let Some(data) = file.read(&format!("{storage}/Data"))? else {
             return Err(cut("a footprint has no stream Data"));
         };
-        out.footprints
-            .push(footprint(&data, &mut objects, &mut left)?);
+        let mut found = footprint(&data, &mut objects, &mut points, &mut left)?;
+        if let Some(parameters) = file.read(&format!("{storage}/Parameters"))? {
+            let body = parameters.get(4..).unwrap_or_default();
+            found.description = Properties::parse(body)
+                .get("DESCRIPTION")
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+        }
+        out.footprints.push(found);
     }
     for (kind, count) in KINDS.iter().zip(left) {
         if count > 0 {

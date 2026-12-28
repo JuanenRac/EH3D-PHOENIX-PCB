@@ -19,7 +19,9 @@
 //! * [`to_board`]: those objects as a board of the design model;
 //! * [`codes`]: the stable codes `PHOENIX-ALTIUM-<NNN>`;
 //! * [`pcblib`]: the footprints of a library, made into a board by [`to_board`];
-//! * [`schdoc`]: a schematic sheet as a schematic of the design model.
+//! * [`schdoc`]: a schematic sheet as a schematic of the design model;
+//! * [`schlib`]: the symbols of a symbol library (`.SchLib`), with their pins and drawing;
+//! * [`libnote`]: what a conversion of libraries changes or leaves out, in eight languages.
 //!
 //! Nothing is ever written, nothing of the file is run and the same file always gives the same
 //! board.
@@ -29,11 +31,13 @@
 
 pub mod cfb;
 pub mod codes;
+pub mod libnote;
 pub mod notice;
 pub mod pcb;
 pub mod pcblib;
 pub mod records;
 pub mod schdoc;
+pub mod schlib;
 pub mod settings;
 pub mod to_board;
 
@@ -123,6 +127,18 @@ fn load(path: &Path, limits: &Limits) -> Result<(Vec<u8>, String), AltiumError> 
 pub fn read_pcblib_file(path: &Path, limits: &Limits) -> Result<Import, AltiumError> {
     let (bytes, name) = load(path, limits)?;
     read_pcblib(&bytes, &name, limits)
+}
+
+/// Reads the footprints of a `.PcbLib` from a path with everything they draw.
+pub fn read_pcblib_library(path: &Path, limits: &Limits) -> Result<pcblib::PcbLib, AltiumError> {
+    let (bytes, _) = load(path, limits)?;
+    pcblib::read(&bytes, limits)
+}
+
+/// Reads the symbols of a `.SchLib` from a path.
+pub fn read_schlib_library(path: &Path, limits: &Limits) -> Result<schlib::SchLib, AltiumError> {
+    let (bytes, _) = load(path, limits)?;
+    schlib::read(&bytes, limits)
 }
 
 /// Reads a `.SchDoc` from a path, like [`read_schdoc`]; the schematic takes the name of the file.

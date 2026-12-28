@@ -144,6 +144,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod altium_lib;
 pub mod appearance;
 pub mod bench;
 pub mod board_actions_text;

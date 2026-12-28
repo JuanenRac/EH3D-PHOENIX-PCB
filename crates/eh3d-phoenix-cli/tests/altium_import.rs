@@ -353,3 +353,67 @@ fn a_sheet_is_written_as_a_schematic_and_a_library_as_a_board_of_footprints() {
     assert_eq!(code, 2);
     assert!(err.contains("PHOENIX-ALTIUM-010"), "{err}");
 }
+
+/// A footprint library of one footprint with one pad.
+fn one_footprint() -> Vec<u8> {
+    let block = |bytes: &[u8]| {
+        let mut out = (bytes.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(bytes);
+        out
+    };
+    let mut data = block(b"\x01P");
+    data.extend(builder::pad(
+        "1",
+        1,
+        0xFFFF,
+        0xFFFF,
+        (0.0, 0.0),
+        (20.0, 30.0),
+    ));
+    compound(&[
+        ("FileHeader", block(b"\x1bPCB 6.0 Binary Library File")),
+        ("Library/Data", Vec::new()),
+        ("P/Data", data),
+        ("P/Parameters", text("|PATTERN=P")),
+    ])
+}
+
+#[test]
+fn the_libraries_are_written_as_an_eagle_library_that_is_never_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = put(&dir, "p.PcbLib", &one_footprint());
+    let target = dir.path().join("p.lbr");
+    let target = target.to_str().unwrap();
+    let (code, out, err) = call(&[
+        "altium-import",
+        "--to-lbr",
+        target,
+        "--lang",
+        "es",
+        &library,
+    ]);
+    // texts are added and the paste of the pad is not read: something was changed
+    assert_eq!((code, err.as_str()), (3, ""), "{out}");
+    assert!(out.contains("1 footprints with 1 pads"), "{out}");
+    assert!(out.contains(">NAME y >VALUE"), "{out}");
+    assert!(fs::read_to_string(target)
+        .unwrap()
+        .contains("<package name=\"P\">"));
+    let (code, _, err) = call(&["altium-import", "--to-lbr", target, &library]);
+    assert_eq!(code, 1, "{err}");
+    for bad in [
+        vec!["altium-import", "--to-lbr", "x.lbr"],
+        vec!["altium-import", "--to-lbr", "x.txt", library.as_str()],
+        vec![
+            "altium-import",
+            "--to-lbr",
+            "x.lbr",
+            library.as_str(),
+            library.as_str(),
+        ],
+        vec!["altium-import", "--keep-origin", library.as_str()],
+        vec!["altium-import", "x.SchLib"],
+    ] {
+        assert_eq!(call(&bad).0, 2, "{bad:?}");
+    }
+}

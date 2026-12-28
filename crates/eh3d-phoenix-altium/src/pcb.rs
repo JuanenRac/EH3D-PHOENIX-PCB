@@ -221,6 +221,27 @@ pub struct PcbPolygon {
     pub outline: Vec<Vertex>,
 }
 
+/// A text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PcbText {
+    /// Layer, net and part.
+    pub common: Common,
+    /// Its anchor.
+    pub at: Place,
+    /// The height of the letters.
+    pub height: i64,
+    /// Its turn.
+    pub rotation_deg: f64,
+    /// It is written mirrored.
+    pub mirrored: bool,
+    /// It stands for the comment (value) of the part.
+    pub is_comment: bool,
+    /// It stands for the designator of the part.
+    pub is_designator: bool,
+    /// What it says.
+    pub content: String,
+}
+
 /// A board document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PcbDoc {
@@ -564,65 +585,99 @@ fn read_copper_objects(
     let records = binary_records(&bytes, 3, 1, budget.objects)?;
     budget.objects(records.len())?;
     for record in records {
-        let block = record[0];
-        let (Some(from), Some(to)) = (block.get(29), block.get(30)) else {
-            return Err(short("a via"));
-        };
-        doc.vias.push(PcbVia {
-            common: common(block, "a via")?,
-            at: place(block, 13, "a via")?,
-            diameter: length(block, 21, "a via")?,
-            hole: length(block, 25, "a via")?,
-            from: *from,
-            to: *to,
-        });
+        doc.vias.push(via_of(record[0])?);
     }
 
     let bytes = stream(file, "Tracks6")?;
     let records = binary_records(&bytes, 4, 1, budget.objects)?;
     budget.objects(records.len())?;
     for record in records {
-        let block = record[0];
-        doc.tracks.push(PcbTrack {
-            common: common(block, "a line")?,
-            from: place(block, 13, "a line")?,
-            to: place(block, 21, "a line")?,
-            width: length(block, 29, "a line")?,
-        });
+        doc.tracks.push(track_of(record[0])?);
     }
 
     let bytes = stream(file, "Arcs6")?;
     let records = binary_records(&bytes, 1, 1, budget.objects)?;
     budget.objects(records.len())?;
     for record in records {
-        let block = record[0];
-        doc.arcs.push(PcbArc {
-            common: common(block, "an arc")?,
-            center: place(block, 13, "an arc")?,
-            radius: length(block, 21, "an arc")?,
-            start_deg: f64_at(block, 25)
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| short("an arc"))?,
-            end_deg: f64_at(block, 33)
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| short("an arc"))?,
-            width: length(block, 41, "an arc")?,
-        });
+        doc.arcs.push(arc_of(record[0])?);
     }
 
     let bytes = stream(file, "Fills6")?;
     let records = binary_records(&bytes, 6, 1, budget.objects)?;
     budget.objects(records.len())?;
     for record in records {
-        let block = record[0];
-        doc.fills.push(PcbFill {
-            common: common(block, "a fill")?,
-            a: place(block, 13, "a fill")?,
-            b: place(block, 21, "a fill")?,
-            rotation_deg: angle(block, 29, "a fill")?,
-        });
+        doc.fills.push(fill_of(record[0])?);
     }
     Ok(())
+}
+
+/// The via of its block.
+pub(crate) fn via_of(block: &[u8]) -> Result<PcbVia, AltiumError> {
+    let (Some(from), Some(to)) = (block.get(29), block.get(30)) else {
+        return Err(short("a via"));
+    };
+    Ok(PcbVia {
+        common: common(block, "a via")?,
+        at: place(block, 13, "a via")?,
+        diameter: length(block, 21, "a via")?,
+        hole: length(block, 25, "a via")?,
+        from: *from,
+        to: *to,
+    })
+}
+
+/// The line of its block.
+pub(crate) fn track_of(block: &[u8]) -> Result<PcbTrack, AltiumError> {
+    Ok(PcbTrack {
+        common: common(block, "a line")?,
+        from: place(block, 13, "a line")?,
+        to: place(block, 21, "a line")?,
+        width: length(block, 29, "a line")?,
+    })
+}
+
+/// The arc of its block.
+pub(crate) fn arc_of(block: &[u8]) -> Result<PcbArc, AltiumError> {
+    Ok(PcbArc {
+        common: common(block, "an arc")?,
+        center: place(block, 13, "an arc")?,
+        radius: length(block, 21, "an arc")?,
+        start_deg: f64_at(block, 25)
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| short("an arc"))?,
+        end_deg: f64_at(block, 33)
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| short("an arc"))?,
+        width: length(block, 41, "an arc")?,
+    })
+}
+
+/// The solid rectangle of its block.
+pub(crate) fn fill_of(block: &[u8]) -> Result<PcbFill, AltiumError> {
+    Ok(PcbFill {
+        common: common(block, "a fill")?,
+        a: place(block, 13, "a fill")?,
+        b: place(block, 21, "a fill")?,
+        rotation_deg: angle(block, 29, "a fill")?,
+    })
+}
+
+/// The text of its two blocks.
+pub(crate) fn text_of(record: &[&[u8]]) -> Result<PcbText, AltiumError> {
+    const WHAT: &str = "a text";
+    let (Some(head), Some(content)) = (record.first(), record.get(1)) else {
+        return Err(short(WHAT));
+    };
+    Ok(PcbText {
+        common: common(head, WHAT)?,
+        at: place(head, 13, WHAT)?,
+        height: length(head, 21, WHAT)?,
+        rotation_deg: angle(head, 27, WHAT)?,
+        mirrored: head.get(35) == Some(&1),
+        is_comment: head.get(40) == Some(&1),
+        is_designator: head.get(41) == Some(&1),
+        content: short_string(content),
+    })
 }
 
 /// A count of points and then the points, each two floats. Returns them and where they end.
@@ -662,36 +717,50 @@ fn read_regions(
     doc: &mut PcbDoc,
     budget: &mut Budget,
 ) -> Result<(), AltiumError> {
-    const WHAT: &str = "a region";
     let bytes = stream(file, "Regions6")?;
     let records = binary_records(&bytes, 11, 1, budget.objects)?;
     budget.objects(records.len())?;
     for record in records {
-        let block = record[0];
-        let head = common(block, WHAT)?;
-        let holes = u16_at(block, 14).ok_or_else(|| short(WHAT))?;
-        let text = u32_at(block, 18).ok_or_else(|| short(WHAT))? as usize;
-        let properties = 22usize
-            .checked_add(text)
-            .and_then(|end| block.get(22..end))
-            .map(Properties::parse)
-            .ok_or_else(|| short(WHAT))?;
-        let (outline, mut at) = ring_at(block, 22 + text, budget)?;
-        let mut inner = Vec::new();
-        for _ in 0..holes {
-            let (ring, end) = ring_at(block, at, budget)?;
-            inner.push(ring);
-            at = end;
-        }
-        doc.regions.push(PcbRegion {
-            common: head,
-            kind: properties.integer("KIND").unwrap_or(0),
-            board_cutout: properties.is_true("ISBOARDCUTOUT"),
-            outline,
-            holes: inner,
-        });
+        doc.regions.push(region_of(record[0], budget)?);
     }
     Ok(())
+}
+
+fn region_of(block: &[u8], budget: &mut Budget) -> Result<PcbRegion, AltiumError> {
+    const WHAT: &str = "a region";
+    let head = common(block, WHAT)?;
+    let holes = u16_at(block, 14).ok_or_else(|| short(WHAT))?;
+    let text = u32_at(block, 18).ok_or_else(|| short(WHAT))? as usize;
+    let properties = 22usize
+        .checked_add(text)
+        .and_then(|end| block.get(22..end))
+        .map(Properties::parse)
+        .ok_or_else(|| short(WHAT))?;
+    let (outline, mut at) = ring_at(block, 22 + text, budget)?;
+    let mut inner = Vec::new();
+    for _ in 0..holes {
+        let (ring, end) = ring_at(block, at, budget)?;
+        inner.push(ring);
+        at = end;
+    }
+    Ok(PcbRegion {
+        common: head,
+        kind: properties.integer("KIND").unwrap_or(0),
+        board_cutout: properties.is_true("ISBOARDCUTOUT"),
+        outline,
+        holes: inner,
+    })
+}
+
+/// The region of a footprint; `points` is what is left of `max_points`.
+pub(crate) fn footprint_region(block: &[u8], points: &mut usize) -> Result<PcbRegion, AltiumError> {
+    let mut budget = Budget {
+        objects: 0,
+        points: *points,
+    };
+    let region = region_of(block, &mut budget);
+    *points = budget.points;
+    region
 }
 
 /// The number that the `Header` stream of a storage gives: how many objects it holds.

@@ -19,6 +19,7 @@ use eh3d_project::suiteview;
 
 use super::{dim, heading, ui_danger, App};
 use crate::codes::{ViewError, FILE_UNUSABLE, SAVE_FAILED};
+use crate::library_text::LibText;
 use crate::msg::Msg;
 use crate::panels;
 use crate::part_datasheet::{self, PartRef};
@@ -44,6 +45,10 @@ pub(super) enum Purpose {
     SaveAs,
     Import,
     ExtractTo(String),
+    /// The footprint library of Altium Designer to convert.
+    AltiumFootprints,
+    /// The symbol library of Altium Designer to convert.
+    AltiumSymbols,
 }
 
 pub(super) struct SuiteChooser {
@@ -258,6 +263,12 @@ impl App {
                     self.after_suite(outcome, false);
                 }
             }
+            Purpose::AltiumFootprints => {
+                self.altium.footprints = path.to_string_lossy().into_owned();
+            }
+            Purpose::AltiumSymbols => {
+                self.altium.symbols = path.to_string_lossy().into_owned();
+            }
             Purpose::ExtractTo(branch) => {
                 let outcome = self.suite.extract(branch, &path);
                 self.after_suite(outcome, false);
@@ -282,6 +293,8 @@ impl App {
             Purpose::SaveAs => (Mode::Save, Filter::new(&["eh3d"]), Some("eh3d")),
             Purpose::Import => (Mode::Open, Filter::new(&["brd", "sch", "pcbdoc"]), None),
             Purpose::ExtractTo(_) => (Mode::Open, Filter::any(), None),
+            Purpose::AltiumFootprints => (Mode::Open, Filter::new(&["pcblib"]), None),
+            Purpose::AltiumSymbols => (Mode::Open, Filter::new(&["schlib"]), None),
         };
         let mut browser = Browser::new(mode, &start, &start, vec![filter], ext);
         if purpose == Purpose::SaveAs {
@@ -532,9 +545,14 @@ impl App {
             Purpose::SaveAs => S::MenuSaveAs.tr(code),
             Purpose::Import => S::MenuImport.tr(code),
             Purpose::ExtractTo(_) => S::MenuExtract.tr(code),
+            Purpose::AltiumFootprints => LibText::AltiumFootprintFile.tr(lang),
+            Purpose::AltiumSymbols => LibText::AltiumSymbolFile.tr(lang),
         };
         let accept = match chooser.purpose {
-            Purpose::Open | Purpose::Import => Msg::Open.tr(lang),
+            Purpose::Open
+            | Purpose::Import
+            | Purpose::AltiumFootprints
+            | Purpose::AltiumSymbols => Msg::Open.tr(lang),
             Purpose::SaveAs => S::Write.tr(code),
             Purpose::ExtractTo(_) => S::Extract.tr(code),
         };
