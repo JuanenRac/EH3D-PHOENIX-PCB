@@ -145,14 +145,11 @@ fn a_board_with_only_through_vias_has_no_file_of_a_span() {
         .files
         .iter()
         .all(|f| !matches!(f.role, FileRole::DrillSpan { .. })));
-    // a board without a stack-up takes every via for a through via
+    // without a stack-up the layers of the vias of four layers cannot be told: nothing is written
     b.copper_stack.clear();
     via(&mut b, 42, 6, 1, 2);
-    let set = build(&b, &Profile::default()).unwrap();
-    assert!(set
-        .files
-        .iter()
-        .all(|f| !matches!(f.role, FileRole::DrillSpan { .. })));
+    let error = build(&b, &Profile::default()).unwrap_err();
+    assert_eq!(error.code(), "PHOENIX-EXPORT-034");
 }
 
 #[test]

@@ -15,8 +15,8 @@ use eh3d_phoenix_board::{Board, Id, LayerKind};
 use eh3d_writer_excellon::CoordinateStyle;
 
 use crate::drillmix::merge_plated_and_not_plated;
-use crate::excellon::{write_drill_files, DrillOptions};
-use crate::fab::{copper_layer_count, file_function, layer_spec};
+use crate::excellon::{via_layers_unknown, write_drill_files, DrillOptions};
+use crate::fab::{copper_layer_count, file_function, layer_spec, span_file_name};
 use crate::gerber::{format_with_decimals, write_layers, LayerError};
 use crate::package::ExportError;
 use crate::profile::{plain_file_name, DrillStyle, Profile};
@@ -57,7 +57,9 @@ pub struct JobOutput {
 /// The files of a job and what was found while writing them.
 #[derive(Debug, Clone, Default)]
 pub struct JobResult {
-    /// The files, in the order of the job; a drill file with no holes in it is not among them.
+    /// The files, in the order of the job; a drill file with no holes in it is not among them. The
+    /// drill files of blind and buried vias, which a job has no section for, follow the first file
+    /// with plated holes that was asked for, named after it.
     pub files: Vec<JobOutput>,
     /// What the files cannot say, in order.
     pub diagnostics: Vec<Diagnostic>,
@@ -87,11 +89,24 @@ pub fn write_job(
             )));
         }
     }
+    let needs_vias = files.iter().any(|file| match &file.content {
+        JobContent::Drill { plated, .. } => *plated,
+        JobContent::Layers(ids) => ids.iter().any(|id| {
+            board
+                .layers
+                .get(id)
+                .is_some_and(|l| l.kind == LayerKind::Copper)
+        }),
+    });
+    if let Some(why) = needs_vias.then(|| via_layers_unknown(board)).flatten() {
+        return Err(ExportError::ViaLayers(why));
+    }
     let format = format_with_decimals(profile.gerber.decimal_digits);
     // the files carry the identity of the writer profile, as the files of the export do
     let writer_profile = profile.writer_id()?;
     let mut result = JobResult::default();
     let mut drills = None;
+    let mut spans_written = false;
     for file in files {
         match &file.content {
             JobContent::Layers(ids) => {
@@ -188,6 +203,27 @@ pub fn write_job(
                         )
                         .into_bytes(),
                     });
+                }
+                // a blind or buried via has a file of its own: without it the via is not drilled
+                if *plated && !spans_written {
+                    spans_written = true;
+                    for span in &written.spans {
+                        let name = span_file_name(&file.name, span.from, span.to, span.buried);
+                        if !seen.insert(name.to_ascii_lowercase()) {
+                            return Err(ExportError::Profile(format!(
+                                "{}: the file name '{name}' is used twice",
+                                profile.name
+                            )));
+                        }
+                        result.files.push(JobOutput {
+                            name,
+                            bytes: eh3d_phoenix_model::writer_profile::stamp_excellon(
+                                &span.text,
+                                &writer_profile,
+                            )
+                            .into_bytes(),
+                        });
+                    }
                 }
             }
         }

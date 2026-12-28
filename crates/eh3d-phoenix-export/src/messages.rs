@@ -73,7 +73,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 33] = [
+pub const TITLES: [(&str, [&str; 8]); 34] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -501,6 +501,19 @@ pub const TITLES: [(&str, [&str; 8]); 33] = [
             "バックドリルが別のネットの銅を切断します",
             "背钻会切断另一网络的铜",
             "A furação posterior cortaria cobre de outra rede",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-034",
+        [
+            "Layers of a via cannot be told",
+            "No se sabe qué capas une una vía",
+            "Lagen eines Vias sind nicht bestimmbar",
+            "Les couches d'un via sont indéterminables",
+            "Non si possono determinare i livelli di un via",
+            "ビアがつなぐレイヤーを特定できない",
+            "无法确定过孔连接的层",
+            "Não se sabe que camadas uma via liga",
         ],
     ),
 ];
