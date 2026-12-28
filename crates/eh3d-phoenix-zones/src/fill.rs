@@ -232,7 +232,7 @@ fn ring_of(points: &[Point]) -> Option<Vec<P>> {
 
 /// The convex pieces that cover the ring: itself, its triangles, or its hull when it crosses
 /// itself (more is taken out of the copper, never less).
-fn solid_pieces(ring: &[P]) -> Vec<Vec<P>> {
+fn ring_pieces(ring: &[P]) -> Vec<Vec<P>> {
     if is_convex(ring) {
         return vec![ring.to_vec()];
     }
@@ -535,12 +535,12 @@ fn obstacles(
                 add_hull(&mut out, zone_box, grown_hull(&[a, b], edge, sides));
             }
         }
-        for piece in solid_pieces(hole) {
+        for piece in ring_pieces(hole) {
             add_hull(&mut out, zone_box, piece);
         }
     }
     for keepout in ctx.keepouts_on(z.layer) {
-        for piece in solid_pieces(&keepout) {
+        for piece in ring_pieces(&keepout) {
             add_hull(&mut out, zone_box, piece);
         }
     }
