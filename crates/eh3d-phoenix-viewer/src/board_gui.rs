@@ -1559,6 +1559,37 @@ pub fn tools_panel(
                 st.state.finish_route();
             }
         }
+        Tool::Via => {
+            let choices = st.state.via_choices();
+            if !choices.is_empty() {
+                let copper = copper_layers(st.state.edit.board());
+                let name = |pair: Option<(usize, usize)>| match pair {
+                    None => BoardMsg::ViaThrough.tr(lang).to_string(),
+                    Some((from, to)) => {
+                        let layer = |n: usize| {
+                            copper
+                                .get(n - 1)
+                                .and_then(|id| st.state.edit.board().layers.get(id))
+                                .map_or(String::new(), |l| l.name.clone())
+                        };
+                        format!("{from}-{to}: {} / {}", layer(from), layer(to))
+                    }
+                };
+                let mut chosen = st.state.via_pair.filter(|p| choices.contains(p));
+                ui.horizontal(|ui| {
+                    ui.label(dim(BoardMsg::ViaLayers.tr(lang)));
+                    egui::ComboBox::from_id_salt("board-via-pair")
+                        .selected_text(name(chosen))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut chosen, None, name(None));
+                            for pair in &choices {
+                                ui.selectable_value(&mut chosen, Some(*pair), name(Some(*pair)));
+                            }
+                        });
+                });
+                st.state.via_pair = chosen;
+            }
+        }
         Tool::Tune => {
             ui.horizontal(|ui| {
                 ui.label(dim(BoardMsg::TargetLength.tr(lang)));

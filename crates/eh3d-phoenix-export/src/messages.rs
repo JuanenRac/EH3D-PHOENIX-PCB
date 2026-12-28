@@ -503,6 +503,19 @@ pub const TITLES: [(&str, [&str; 8]); 33] = [
             "A furação posterior cortaria cobre de outra rede",
         ],
     ),
+    (
+        "PHOENIX-EXPORT-034",
+        [
+            "Layers of a via cannot be told",
+            "No se sabe qué capas une una vía",
+            "Lagen eines Vias sind nicht bestimmbar",
+            "Les couches d'un via sont indéterminables",
+            "Non si possono determinare i livelli di un via",
+            "ビアがつなぐレイヤーを特定できない",
+            "无法确定过孔连接的层",
+            "Não se sabe que camadas uma via liga",
+        ],
+    ),
 ];
 /// The title of `code` in `lang`, or `"?"` for a code this crate does not have.
 pub fn title(code: &str, lang: Lang) -> &'static str {

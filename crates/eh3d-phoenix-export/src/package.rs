@@ -73,6 +73,9 @@ pub enum ExportError {
         /// Which pours, and what to do.
         message: String,
     },
+    /// The files cannot say which layers the vias of a board of more than two copper layers join.
+    #[error("vias: {0}; give the order of the copper layers and the layers of every via")]
+    ViaLayers(String),
     /// Several layers were asked for one file and more than one of them clears copper.
     #[error("file {file}: {message}")]
     LayersClear {
@@ -95,6 +98,7 @@ impl ExportError {
             ExportError::Output(_) => codes::OUTPUT_FAILED,
             ExportError::ZonesOverlap { .. } => codes::ZONES_OVERLAP,
             ExportError::LayersClear { .. } => codes::MERGE_CLEARS,
+            ExportError::ViaLayers(_) => codes::VIA_LAYERS_UNKNOWN,
         }
     }
 

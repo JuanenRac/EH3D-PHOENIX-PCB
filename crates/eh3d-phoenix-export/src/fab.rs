@@ -22,7 +22,7 @@ use eh3d_writer_excellon::CoordinateStyle;
 use crate::assembly::{bom_csv, placement_csv};
 use crate::codes;
 use crate::drillmix::merge_plated_and_not_plated;
-use crate::excellon::{write_drill_files, DrillOptions};
+use crate::excellon::{via_layers_unknown, write_drill_files, DrillOptions};
 use crate::gerber::{
     format_with_decimals, overlap_message, write_layer, LayerError, LayerFileSpec, ZoneThermal,
 };
@@ -294,6 +294,9 @@ pub(crate) fn copper_layer_count(board: &Board) -> usize {
 /// Makes every file of the set.
 pub fn build(board: &Board, profile: &Profile) -> Result<FabSet, ExportError> {
     profile.validate()?;
+    if let Some(why) = via_layers_unknown(board) {
+        return Err(ExportError::ViaLayers(why));
+    }
     let mut diagnostics = Vec::new();
     let name = if board.name.trim().is_empty() {
         "board".to_owned()

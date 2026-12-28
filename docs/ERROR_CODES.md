@@ -167,6 +167,7 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-031 | Back drill not planned: stack not described | `eh3d_phoenix_export::backdrill::plan`: nets are listed in `config/backdrill.cfg` but the settings do not give one depth for each copper layer of the board (`copper_z_nm`) or its thickness, or the board has fewer than three copper layers; nothing is planned (warning) |
 | PHOENIX-EXPORT-032 | Back drill leaves a longer stub than allowed | the stub left by a back drill (`residual_nm` plus `depth_tolerance_nm`) is longer than `max_stub_after_nm`; the hole is still planned (warning) |
 | PHOENIX-EXPORT-033 | Back drill would cut copper of another net | copper of another net on a layer the back drill passes is closer to the drill than its radius plus `clearance_nm`; no hole is planned for that side of that via (error) |
+| PHOENIX-EXPORT-034 | Layers of a via cannot be told | a board with more than two copper layers has vias and its stack-up does not list every copper layer, or a via does not join two different layers of it: nothing is written, because a hole drilled through the board would cross inner copper that was not cleared (a short) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 

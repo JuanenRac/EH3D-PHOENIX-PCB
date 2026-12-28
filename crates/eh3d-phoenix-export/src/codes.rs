@@ -88,6 +88,9 @@ pub const BACKDRILL_STACK: &str = "PHOENIX-EXPORT-031";
 pub const BACKDRILL_STUB: &str = "PHOENIX-EXPORT-032";
 /// A back drill would cut copper of another net on the layers it passes: it is not planned.
 pub const BACKDRILL_CUTS: &str = "PHOENIX-EXPORT-033";
+/// The layers a via joins cannot be told on a board of more than two copper layers: the export
+/// stops.
+pub const VIA_LAYERS_UNKNOWN: &str = "PHOENIX-EXPORT-034";
 
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -139,6 +142,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "Back drill leaves a longer stub than allowed",
     ),
     (BACKDRILL_CUTS, "Back drill would cut copper of another net"),
+    (VIA_LAYERS_UNKNOWN, "Layers of a via cannot be told"),
 ];
 
 /// Builds the diagnostic of `code` (which must be in [`REGISTRY`]) with a detail.

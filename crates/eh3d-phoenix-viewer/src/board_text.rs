@@ -104,6 +104,10 @@ pub enum BoardMsg {
     ToolArc,
     /// The hint of the arc tool.
     HintArc,
+    /// The label of the layers the via tool joins.
+    ViaLayers,
+    /// The choice of a via that goes through every layer.
+    ViaThrough,
     /// The keys of the editor.
     KeysHint,
 }
@@ -658,6 +662,32 @@ const TABLE: [(BoardMsg, [&str; 8]); BoardMsg::COUNT] = [
             "外形または開口部の辺をクリックし、ポインターを動かして曲げ、もう一度クリックして円弧にします。円弧をShiftキーを押しながらクリックすると直線に戻ります",
             "单击板框或开孔的一条边，移动指针使其弯曲，再次单击生成圆弧；按住 Shift 单击圆弧可将其恢复为直线",
             "Clique num bordo do contorno ou de uma abertura, mova o ponteiro para o curvar e clique de novo para fazer o arco; Shift e um clique num arco voltam a endireitá-lo",
+        ],
+    ),
+    (
+        BoardMsg::ViaLayers,
+        [
+            "Layers of the via",
+            "Capas de la vía",
+            "Lagen des Vias",
+            "Couches du via",
+            "Livelli del via",
+            "ビアのレイヤー",
+            "过孔层",
+            "Camadas da via",
+        ],
+    ),
+    (
+        BoardMsg::ViaThrough,
+        [
+            "Through (all layers)",
+            "Pasante (todas las capas)",
+            "Durchgehend (alle Lagen)",
+            "Traversant (toutes les couches)",
+            "Passante (tutti i livelli)",
+            "貫通（全レイヤー）",
+            "通孔（所有层）",
+            "Passante (todas as camadas)",
         ],
     ),
     (

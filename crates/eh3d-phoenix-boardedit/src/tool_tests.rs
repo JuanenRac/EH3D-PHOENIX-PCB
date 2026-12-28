@@ -515,3 +515,61 @@ fn the_operations_add_and_remove_a_dimension_on_a_documentation_layer_only() {
     assert!(s.board().dimensions.is_empty());
     assert!(!s.run(&EditOp::RemoveDimension { dimension: added }));
 }
+
+#[test]
+fn the_via_tool_joins_the_pair_of_layers_that_was_chosen() {
+    use eh3d_phoenix_board::ViaPair;
+    use eh3d_phoenix_board::{Layer, LayerKind};
+
+    let mut f = fixture();
+    let (second, third) = (id(70), id(71));
+    for (layer, name) in [(second, "In1"), (third, "In2")] {
+        f.board.layers.insert(
+            layer,
+            Layer {
+                name: name.to_owned(),
+                kind: LayerKind::Copper,
+                side: None,
+            },
+        );
+    }
+    f.board.copper_stack = vec![f.top, second, third, f.bottom];
+    let mut settings = BoardEditSettings::default();
+    for line in ["1-2", "2-3", "5-6", "1-4"] {
+        assert!(ViaPair::add_to(&mut settings.via_pairs, line));
+    }
+    let edit = BoardEdit::new(f.board.clone(), strict_rules(), settings).unwrap();
+    let mut s = EditState::new(edit);
+    // the pair below the board and the one that is the through via are not offered
+    assert_eq!(s.via_choices(), vec![(1, 2), (2, 3)]);
+    s.set_tool(Tool::Via);
+    let mut ends = Vec::new();
+    for (choice, x) in [
+        (None, 14_000_000),
+        (Some((1, 2)), 18_000_000),
+        (Some((2, 3)), 22_000_000),
+        (Some((5, 6)), 26_000_000),
+    ] {
+        let before: Vec<_> = s.board().vias.keys().copied().collect();
+        s.via_pair = choice;
+        s.pointer_pressed(nm(x, 10_000_000), false);
+        assert!(s.error.is_none(), "{:?}", s.error);
+        let via = s
+            .board()
+            .vias
+            .iter()
+            .find(|(key, _)| !before.contains(key))
+            .map(|(_, v)| v.clone())
+            .unwrap();
+        ends.push((via.from_layer, via.to_layer));
+    }
+    assert_eq!(
+        ends,
+        vec![
+            (f.top, f.bottom),
+            (f.top, second),
+            (second, third),
+            (f.top, f.bottom)
+        ]
+    );
+}

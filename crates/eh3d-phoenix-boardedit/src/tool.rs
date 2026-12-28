@@ -115,6 +115,9 @@ pub struct EditState {
     pub place_value: String,
     /// The length the tune tool asks for, in nanometres.
     pub tune_target_nm: i64,
+    /// The layers the via tool joins, counted from 1 at the top of the stack; `None` for a through
+    /// via.
+    pub via_pair: Option<(usize, usize)>,
     /// Whether routes use 45-degree pieces.
     pub diagonal: bool,
     /// Whether a corner goes first along x.
@@ -154,6 +157,7 @@ impl EditState {
             place_refdes: String::new(),
             place_value: String::new(),
             tune_target_nm: 0,
+            via_pair: None,
             diagonal,
             horizontal_first,
             error: None,
@@ -646,6 +650,29 @@ impl EditState {
         Some(board)
     }
 
+    /// The pairs of layers the via tool can choose besides the through via: the `via_pair` lines of
+    /// the settings that the board has the layers of.
+    pub fn via_choices(&self) -> Vec<(usize, usize)> {
+        let layers = copper_layers(self.board()).len();
+        self.edit
+            .settings
+            .via_pairs
+            .iter()
+            .filter(|p| p.to <= layers && (p.from, p.to) != (1, layers))
+            .map(|p| (p.from, p.to))
+            .collect()
+    }
+
+    /// The two ends of the via the tool puts; both `None` for a through via, also when the pair
+    /// that was chosen is not offered any more.
+    fn via_ends(&self) -> (Option<Id>, Option<Id>) {
+        let copper = copper_layers(self.board());
+        match self.via_pair.filter(|p| self.via_choices().contains(p)) {
+            Some((from, to)) => (copper.get(from - 1).copied(), copper.get(to - 1).copied()),
+            None => (None, None),
+        }
+    }
+
     /// The pointer went down at `p`. With shift, the thing picked is added to the selection.
     pub fn pointer_pressed(&mut self, p: Point, shift: bool) {
         match self.tool {
@@ -657,11 +684,12 @@ impl EditState {
             Tool::Via => match self.net_at(p) {
                 Some(net) => {
                     let at = self.snap(p);
+                    let (from_layer, to_layer) = self.via_ends();
                     self.run(&EditOp::Via {
                         net,
                         at,
-                        from_layer: None,
-                        to_layer: None,
+                        from_layer,
+                        to_layer,
                     });
                 }
                 None => self.fail(BoardEditError::new(

@@ -94,6 +94,34 @@ pub fn via_span(board: &Board, via: &Via) -> ViaSpan {
     }
 }
 
+/// Why the files cannot say which layers the vias of the board join, or `None` when they can. On a
+/// board of more than two copper layers every copper layer must be in the stack-up and every via
+/// must join two different layers of it: without that a via would be drilled through the whole
+/// board while the copper of the inner layers is not kept clear of it, which shorts nets together,
+/// and a blind or buried via would not get its own drill file.
+pub(crate) fn via_layers_unknown(board: &Board) -> Option<String> {
+    let copper: Vec<_> = board
+        .layers
+        .iter()
+        .filter(|(_, l)| l.kind == LayerKind::Copper)
+        .map(|(id, _)| *id)
+        .collect();
+    if board.vias.is_empty() || copper.len() <= 2 {
+        return None;
+    }
+    if copper.iter().any(|id| !board.copper_stack.contains(id)) {
+        return Some(format!(
+            "the board has {} copper layers and vias, and its stack-up does not list every one of them",
+            copper.len()
+        ));
+    }
+    board
+        .vias
+        .iter()
+        .find(|(_, via)| board.via_span(via).is_none_or(|(a, b)| a == b))
+        .map(|(id, _)| format!("the via {id} does not join two different layers of the stack-up"))
+}
+
 /// The drill file of one span of blind or buried vias.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpanDrill {
