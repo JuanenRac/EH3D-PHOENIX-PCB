@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Test count:** the eight READMEs and the status page give the count with the tests of the layer spans.
 - **The via tool of the window chooses the layers of a via:** with `via_pair` lines in `config/boardedit.cfg` it offers a through via and each listed pair of layers that the board has, in the eight languages. Not seen on a screen yet
 - **The output jobs (`.cam`) write the drill files of blind and buried vias (fix):** a job wrote the plated holes of the through vias only, so a blind or buried via was not drilled. A file for each pair of layers now follows the first file with plated holes, named after it
 - **No files for vias whose layers cannot be told (fix, changes behaviour):** on a board of more than two copper layers with vias, a stack-up that leaves out a copper layer, or a via that does not join two of its layers, stops the export and the job (`PHOENIX-EXPORT-034`). Before, such a via could be drilled through inner copper that was not cleared, which shorts nets
