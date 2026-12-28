@@ -75,7 +75,7 @@ fn refused(why: impl Into<String>) -> AltiumError {
 
 /// A length of the file in nanometres: the whole units of 10 mil of `key` and their
 /// hundred-thousandths of `key_FRAC`. A missing key is zero.
-fn length(record: &Properties, key: &str) -> Result<i64, AltiumError> {
+pub(crate) fn length(record: &Properties, key: &str) -> Result<i64, AltiumError> {
     let whole = record.integer(key).unwrap_or(0);
     let part = record.integer(&format!("{key}_FRAC")).unwrap_or(0);
     if whole.abs() > MOST_UNITS || part.abs() > 100_000 {

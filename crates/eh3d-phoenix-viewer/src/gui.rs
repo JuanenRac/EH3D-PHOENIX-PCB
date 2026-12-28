@@ -186,6 +186,8 @@ struct App {
     brd: Option<BoardEditUi>,
     /// The library mode, while a library of footprints, symbols and devices is open.
     lib: LibraryUi,
+    /// The conversion of the libraries of Altium Designer.
+    altium: crate::altium_lib::AltiumForm,
     /// The start screen, shown while nothing is open: the typed path and the recent files.
     launcher: Launcher,
     /// What the start screen could not do last (an empty path, dropped files that do not open).
@@ -275,6 +277,7 @@ impl App {
             sch: None,
             brd: None,
             lib: LibraryUi::new(eh3d_phoenix_libedit::LibSettings::default()),
+            altium: crate::altium_lib::AltiumForm::default(),
             launcher,
             launch_note: None,
             gerber: None,
@@ -892,6 +895,68 @@ impl App {
         });
     }
 
+    /// The footprint and symbol libraries of Altium Designer made into an EAGLE library, which is
+    /// opened in the editor.
+    fn altium_section(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang;
+        ui.label(heading(LibText::AltiumTitle.tr(lang)));
+        let mut choose = None;
+        for (label, text, purpose) in [
+            (
+                LibText::AltiumFootprintFile,
+                &mut self.altium.footprints,
+                suite::Purpose::AltiumFootprints,
+            ),
+            (
+                LibText::AltiumSymbolFile,
+                &mut self.altium.symbols,
+                suite::Purpose::AltiumSymbols,
+            ),
+        ] {
+            ui.label(dim(label.tr(lang)));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(text).desired_width(190.0));
+                if ui.button(LibText::AltiumChoose.tr(lang)).clicked() {
+                    choose = Some(purpose);
+                }
+            });
+        }
+        if let Some(purpose) = choose {
+            self.suite_ask(purpose);
+        }
+        ui.checkbox(
+            &mut self.altium.keep_origin,
+            LibText::AltiumKeepOrigin.tr(lang),
+        );
+        let convert = egui::Button::new(LibText::AltiumConvert.tr(lang));
+        if ui.add_enabled(self.altium.ready(), convert).clicked() {
+            // the same settings file as the reader of boards, when it is there
+            let limits = std::fs::read_to_string("config/altium.cfg")
+                .ok()
+                .and_then(|t| eh3d_phoenix_altium::Limits::parse(&t).ok())
+                .unwrap_or_default();
+            if let Some((library, target)) = self.altium.convert(&limits) {
+                self.lib.open_new(library, &target);
+                self.show_panel(panels::id::LIBRARY_EDITOR);
+            }
+        }
+        if let Some(error) = &self.altium.error {
+            ui.add(egui::Label::new(egui::RichText::new(error).color(ui_danger())).wrap());
+        }
+        let report = self.altium.report(lang);
+        if !report.is_empty() {
+            ui.add(egui::Label::new(dim(LibText::AltiumSaveHint.tr(lang))).wrap());
+            egui::ScrollArea::vertical()
+                .id_salt("altium-report")
+                .max_height(220.0)
+                .show(ui, |ui| {
+                    for line in report {
+                        ui.add(egui::Label::new(line).wrap());
+                    }
+                });
+        }
+    }
+
     /// The libraries: a new one, and the ones that were opened lately.
     fn panel_library(&mut self, ui: &mut egui::Ui) {
         let lang = self.lang;
@@ -904,6 +969,8 @@ impl App {
         {
             self.launch(Launch::NewLibrary);
         }
+        ui.separator();
+        self.altium_section(ui);
         ui.separator();
         ui.label(dim(crate::launcher_text::LauncherText::Recent.tr(lang)));
         let libraries: Vec<PathBuf> = self

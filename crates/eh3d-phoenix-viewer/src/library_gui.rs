@@ -155,6 +155,14 @@ impl LibraryUi {
         self.tool_drag = false;
     }
 
+    /// Shows a library that was made from the files of another program and is not saved yet.
+    pub fn open_new(&mut self, library: eh3d_phoenix_libedit::Library, save_as: &Path) {
+        self.state.save_text = save_as.to_string_lossy().into_owned();
+        self.session = Some(LibrarySession::new(library, None, self.settings.clone()));
+        self.error = None;
+        self.tool_drag = false;
+    }
+
     /// Leaves the library mode; what was not saved is lost.
     pub fn close(&mut self) {
         self.session = None;

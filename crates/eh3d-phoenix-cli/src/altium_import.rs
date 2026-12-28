@@ -31,6 +31,8 @@ use eh3d_phoenix_altium::{
     read_pcbdoc_file, read_pcblib_file, read_schdoc_file, Finding, Import, Limits, SchematicImport,
 };
 use eh3d_phoenix_board::Board;
+use eh3d_phoenix_libedit::altium::convert_files;
+use eh3d_phoenix_libedit::{save_new, AltiumOptions};
 use eh3d_phoenix_rules::Lang;
 use serde_json::json;
 
@@ -40,6 +42,8 @@ const DEFAULT_CONFIG: &str = "config/altium.cfg";
 pub(crate) const USAGE: &str = "\
 phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] [--json]
                       [--lang CODE] <board.PcbDoc | library.PcbLib | sheet.SchDoc>
+phoenix altium-import --to-lbr NEW.lbr [--keep-origin] [--settings FILE] [--json] [--lang CODE]
+                      <library.PcbLib and/or library.SchLib>
 
   altium-import read a binary file of Altium Designer into the design model: a board (.PcbDoc:
                 layers, outline, nets, parts with their pads, tracks, arcs, vias, pours and
@@ -47,6 +51,12 @@ phoenix altium-import [--settings FILE] [--to-board FILE | --to-schematic FILE] 
                 schematic sheet (.SchDoc: parts, pins, wires, labels, power ports and nets);
                 what is left out or changed is counted with its code, and the report always
                 lists what the reader never reads
+  --to-lbr FILE make an EAGLE library of a footprint library (.PcbLib: pads, outline, texts,
+                layers) and a symbol library (.SchLib: symbols, pins, footprint names), with the
+                device sets that connect each pin to its pad; either of the two may be left out.
+                What is changed or left out is listed, and an existing file is never replaced
+  --keep-origin keep the origin of the files; without it each footprint is centred on its pads and
+                each symbol on the 0.1 inch grid (and the report says by how much)
   --settings FILE
                 the limits, among them the largest file (default: config/altium.cfg when it exists)
   --to-board FILE
@@ -65,6 +75,8 @@ struct Options {
     settings: Option<String>,
     to_board: Option<String>,
     to_schematic: Option<String>,
+    to_lbr: Option<String>,
+    keep_origin: bool,
     inputs: Vec<String>,
 }
 
@@ -91,14 +103,25 @@ fn parse_options(args: &[&str]) -> Result<Options, AltiumError> {
             "--settings" => o.settings = Some(value("--settings")?),
             "--to-board" => o.to_board = Some(value("--to-board")?),
             "--to-schematic" => o.to_schematic = Some(value("--to-schematic")?),
+            "--to-lbr" => o.to_lbr = Some(value("--to-lbr")?),
+            "--keep-origin" => o.keep_origin = true,
             other if other.starts_with("--") => {
                 return Err(unusable(format!("unknown option {other}")))
             }
             other => o.inputs.push(other.to_owned()),
         }
     }
-    if o.inputs.len() != 1 {
+    if o.to_lbr.is_some() {
+        if o.inputs.is_empty() || o.inputs.len() > 2 {
+            return Err(unusable("--to-lbr needs a .PcbLib, a .SchLib or both"));
+        }
+        if o.to_board.is_some() || o.to_schematic.is_some() {
+            return Err(unusable("--to-lbr goes alone"));
+        }
+    } else if o.inputs.len() != 1 {
         return Err(unusable("one file is needed"));
+    } else if o.keep_origin {
+        return Err(unusable("--keep-origin goes with --to-lbr"));
     }
     Ok(o)
 }
@@ -306,6 +329,107 @@ fn read_report(input: &str, limits: &Limits, lang: Lang) -> Result<Report, Altiu
     })
 }
 
+fn extension_of(path: &str) -> String {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+/// `--to-lbr`: the two libraries of Altium Designer as one library of EAGLE.
+fn library_command(
+    options: &Options,
+    target: &str,
+    limits: &Limits,
+    lang: Lang,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let mut fail = |code: i32, why: String| {
+        let _ = writeln!(err, "error: {why}");
+        code
+    };
+    let (mut footprints, mut symbols) = (None, None);
+    for input in &options.inputs {
+        let slot = match extension_of(input).as_str() {
+            "pcblib" => &mut footprints,
+            "schlib" => &mut symbols,
+            _ => {
+                return fail(
+                    2,
+                    unusable(format!("{input} is not a .PcbLib or a .SchLib")).to_string(),
+                )
+            }
+        };
+        if slot.replace(Path::new(input)).is_some() {
+            return fail(2, unusable("one library of each kind").to_string());
+        }
+    }
+    if extension_of(target) != "lbr" {
+        return fail(2, unusable("--to-lbr writes a .lbr file").to_string());
+    }
+    let settings = AltiumOptions {
+        keep_origin: options.keep_origin,
+    };
+    let converted = match convert_files(footprints, symbols, limits, &settings) {
+        Ok(converted) => converted,
+        Err(error) => return fail(1, error.to_string()),
+    };
+    let saved = match save_new(&converted.library, None, Path::new(target)) {
+        Ok(saved) => saved,
+        Err(error) => return fail(1, error.to_string()),
+    };
+    let c = converted.counts;
+    let column = column_of(lang);
+    let text = if options.json {
+        let notes: Vec<_> = converted
+            .notes
+            .iter()
+            .map(|n| {
+                json!({"code": n.note.code(), "what": n.note.text(column), "count": n.count,
+                       "examples": n.examples})
+            })
+            .collect();
+        let value = json!({
+            "schema": "phoenix-altium-to-lbr/1",
+            "written": target,
+            "sha256": saved.sha256,
+            "counts": {"footprints": c.footprints, "symbols": c.symbols,
+                       "devicesets": c.devicesets, "pads": c.pads, "pins": c.pins,
+                       "connections": c.connections},
+            "findings": notes,
+        });
+        serde_json::to_string_pretty(&value).unwrap_or_default() + "\n"
+    } else {
+        let mut text = format!(
+            "library written to {target}: {} footprints with {} pads, {} symbols with {} pins, {} device sets, {} connections\n",
+            c.footprints, c.pads, c.symbols, c.pins, c.devicesets, c.connections
+        );
+        text.push_str(&format!("findings {}:\n", converted.notes.len()));
+        for n in &converted.notes {
+            text.push_str(&format!(
+                "  {} {}: {}{}\n",
+                n.note.code(),
+                n.note.text(column),
+                n.count,
+                if n.examples.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [{}]", n.examples.join(", "))
+                }
+            ));
+        }
+        text
+    };
+    let _ = out.write_all(text.as_bytes());
+    if converted.notes.is_empty() {
+        0
+    } else {
+        3
+    }
+}
+
 pub(crate) fn altium_import_command(
     args: &[&str],
     out: &mut dyn Write,
@@ -331,6 +455,14 @@ pub(crate) fn altium_import_command(
             return 1;
         }
     };
+    if let Some(target) = &options.to_lbr {
+        return library_command(&options, target, &limits, lang, out, err);
+    }
+    if extension_of(input) == "schlib" {
+        let why = unusable("a symbol library (.SchLib) is converted with --to-lbr NEW.lbr");
+        let _ = writeln!(err, "error: {why}");
+        return 2;
+    }
     let sheet = input.to_ascii_lowercase().ends_with(".schdoc");
     let (target, wrong) = if sheet {
         (&options.to_schematic, &options.to_board)

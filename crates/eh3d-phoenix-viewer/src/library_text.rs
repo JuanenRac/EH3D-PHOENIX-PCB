@@ -225,10 +225,30 @@ pub enum LibText {
     NotePinsNoPad,
     /// The pads of a new device that no pin has the name of.
     NotePadsNoPin,
+    /// The title of the conversion of Altium libraries.
+    AltiumTitle,
+    /// The label of the footprint library.
+    AltiumFootprintFile,
+    /// The label of the symbol library.
+    AltiumSymbolFile,
+    /// The button that chooses a file.
+    AltiumChoose,
+    /// The box that keeps the origin of the files.
+    AltiumKeepOrigin,
+    /// The button that converts.
+    AltiumConvert,
+    /// The hint that the library is not yet saved.
+    AltiumSaveHint,
+    /// The word for pads in a report.
+    AltiumPads,
+    /// The word for pins in a report.
+    AltiumPins,
+    /// The word for connections in a report.
+    AltiumConnections,
 }
 
 /// Every text with its eight translations, in the order of the variants.
-const TABLE: [(LibText, [&str; 8]); 105] = [
+const TABLE: [(LibText, [&str; 8]); 115] = [
     (
         LibText::Title,
         [
@@ -1594,11 +1614,141 @@ const TABLE: [(LibText, [&str; 8]); 105] = [
             "Pads sem pino",
         ],
     ),
+    (
+        LibText::AltiumTitle,
+        [
+            "Libraries of Altium Designer",
+            "Librerías de Altium Designer",
+            "Bibliotheken von Altium Designer",
+            "Bibliothèques Altium Designer",
+            "Librerie di Altium Designer",
+            "Altium Designer のライブラリ",
+            "Altium Designer 库",
+            "Bibliotecas do Altium Designer",
+        ],
+    ),
+    (
+        LibText::AltiumFootprintFile,
+        [
+            "Footprint library (.PcbLib)",
+            "Librería de huellas (.PcbLib)",
+            "Footprint-Bibliothek (.PcbLib)",
+            "Bibliothèque d’empreintes (.PcbLib)",
+            "Libreria di impronte (.PcbLib)",
+            "フットプリントライブラリ (.PcbLib)",
+            "封装库 (.PcbLib)",
+            "Biblioteca de pegadas (.PcbLib)",
+        ],
+    ),
+    (
+        LibText::AltiumSymbolFile,
+        [
+            "Symbol library (.SchLib)",
+            "Librería de símbolos (.SchLib)",
+            "Symbolbibliothek (.SchLib)",
+            "Bibliothèque de symboles (.SchLib)",
+            "Libreria di simboli (.SchLib)",
+            "シンボルライブラリ (.SchLib)",
+            "符号库 (.SchLib)",
+            "Biblioteca de símbolos (.SchLib)",
+        ],
+    ),
+    (
+        LibText::AltiumChoose,
+        [
+            "Choose…",
+            "Elegir…",
+            "Wählen…",
+            "Choisir…",
+            "Scegli…",
+            "選択…",
+            "选择…",
+            "Escolher…",
+        ],
+    ),
+    (
+        LibText::AltiumKeepOrigin,
+        [
+            "Keep the origin of the files",
+            "Conservar el origen de los ficheros",
+            "Ursprung der Dateien behalten",
+            "Conserver l’origine des fichiers",
+            "Mantieni l’origine dei file",
+            "ファイルの原点を保持",
+            "保留文件原点",
+            "Manter a origem dos ficheiros",
+        ],
+    ),
+    (
+        LibText::AltiumConvert,
+        [
+            "Make EAGLE library",
+            "Crear librería EAGLE",
+            "EAGLE-Bibliothek erstellen",
+            "Créer la bibliothèque EAGLE",
+            "Crea libreria EAGLE",
+            "EAGLE ライブラリを作成",
+            "生成 EAGLE 库",
+            "Criar biblioteca EAGLE",
+        ],
+    ),
+    (
+        LibText::AltiumSaveHint,
+        [
+            "The library is open in the editor and is not saved yet: use «save as new».",
+            "La librería está abierta en el editor y aún no está guardada: use «guardar como nueva».",
+            "Die Bibliothek ist im Editor geöffnet und noch nicht gespeichert: „als neu speichern“ verwenden.",
+            "La bibliothèque est ouverte dans l’éditeur et pas encore enregistrée : utilisez « enregistrer comme nouvelle ».",
+            "La libreria è aperta nell’editor e non è ancora salvata: usare «salva come nuova».",
+            "ライブラリはエディタで開かれていて未保存です。「新規保存」を使ってください。",
+            "库已在编辑器中打开但尚未保存:请使用“另存为新文件”。",
+            "A biblioteca está aberta no editor e ainda não está guardada: use «guardar como nova».",
+        ],
+    ),
+    (
+        LibText::AltiumPads,
+        [
+            "pads",
+            "pads",
+            "Pads",
+            "pastilles",
+            "piazzole",
+            "パッド",
+            "焊盘",
+            "pads",
+        ],
+    ),
+    (
+        LibText::AltiumPins,
+        [
+            "pins",
+            "pines",
+            "Pins",
+            "broches",
+            "pin",
+            "ピン",
+            "引脚",
+            "pinos",
+        ],
+    ),
+    (
+        LibText::AltiumConnections,
+        [
+            "connections",
+            "conexiones",
+            "Verbindungen",
+            "connexions",
+            "collegamenti",
+            "接続",
+            "连接",
+            "ligações",
+        ],
+    ),
 ];
 
 impl LibText {
     /// How many texts there are: one more than the number of the last variant.
-    pub const COUNT: usize = LibText::NotePadsNoPin as usize + 1;
+    pub const COUNT: usize = LibText::AltiumConnections as usize + 1;
 
     /// The text in a language.
     pub fn tr(self, lang: Lang) -> &'static str {

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **EAGLE libraries from the libraries of Altium Designer:** `phoenix altium-import --to-lbr` and the panel of the libraries of the window make a `.lbr` of a footprint library (`.PcbLib`: pads, outline, areas, texts, layers) and a symbol library (`.SchLib`, read for the first time: pins and drawing), with a device set that connects each pin to its pad. What is changed or left out is listed in the eight languages. No EAGLE has opened such a library yet
+
 - The workflows build against the newest released versions of the sibling libraries of the suite.
 
 ## [0.3.5] - Through vias by default, autorouter comparison, Gerber import of repeats, blocks and macros

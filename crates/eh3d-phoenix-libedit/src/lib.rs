@@ -25,6 +25,8 @@
 //! * [`compare_report`]: that comparison as text in the eight languages and as JSON;
 //! * [`footprints`]: the generators of footprints by the method of IPC-7351B, with the values of
 //!   `config/footprints.cfg`;
+//! * [`altium`]: a `.PcbLib` and a `.SchLib` made into an EAGLE library, with what was changed or
+//!   left out;
 //! * [`kicad_sym`]: `.kicad_sym` files read into symbols and device sets and written back;
 //! * [`plan`]: the plan to replace an item by the master candidate of the sanitizer, which is not
 //!   applied without confirmation;
@@ -36,6 +38,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod altium;
 pub mod check;
 pub mod codes;
 pub mod compare;
@@ -55,6 +58,7 @@ pub mod settings;
 pub mod transform;
 pub mod write;
 
+pub use altium::{AltiumOptions, ConvertCounts, ConvertNote, Converted};
 pub use check::{check_library, CheckReport, Finding, Severity};
 pub use codes::{LibError, REGISTRY};
 pub use compare::{compare_libraries, Differences, FootprintChange, LibraryComparison, PadSummary};

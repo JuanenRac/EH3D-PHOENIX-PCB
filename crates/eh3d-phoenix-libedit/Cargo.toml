@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Library editor (prototype): an EAGLE library in memory with reversible, all-or-nothing operations on symbols, footprints and devices, checks of the library, footprint generators with the dimensions of IPC-7351 read from a settings file, saving as a new library that is read back and compared, and a plan to replace an item by its master that is never applied without confirmation"
 
 [dependencies]
+eh3d-phoenix-altium = { path = "../eh3d-phoenix-altium" }
 eh3d-phoenix-eagle = { path = "../eh3d-phoenix-eagle" }
 eh3d-phoenix-kicad = { path = "../eh3d-phoenix-kicad" }
 eh3d-phoenix-model = { path = "../eh3d-phoenix-model" }
