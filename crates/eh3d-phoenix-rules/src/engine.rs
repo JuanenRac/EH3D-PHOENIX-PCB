@@ -22,7 +22,7 @@
 use eh3d_diagnostic::{Diagnostic, Severity as DiagSeverity};
 use eh3d_phoenix_board::rules as board_rules;
 use eh3d_phoenix_board::rules::RuleSet;
-use eh3d_phoenix_board::{Board, Id, Keepout, KeepoutKind};
+use eh3d_phoenix_board::{Board, Id, Keepout, KeepoutKind, LayerKind};
 use eh3d_phoenix_model::{Nm, Point};
 
 use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig, SpatialError};
@@ -952,6 +952,9 @@ impl Run<'_> {
                 self.parts_in_keep_out(keepout, &area, &what);
                 continue;
             }
+            if keepout.kind == KeepoutKind::Route {
+                self.pads_in_keep_out(keepout, &area, &what);
+            }
             for item in &self.copper {
                 if !item
                     .layers
@@ -980,6 +983,44 @@ impl Run<'_> {
                             .why(why_unjudged(near)),
                     ),
                 }
+            }
+        }
+    }
+
+    /// The pads with copper in a route keep-out. A pad is not routed copper and the designer may
+    /// mean it, so this is a warning. A hole that is not plated has no copper.
+    fn pads_in_keep_out(&mut self, keepout: &Keepout, area: &Area<'_>, what: &str) {
+        let board = self.board;
+        for pad in &self.pads {
+            if !pad.plated && pad.drill.is_some() {
+                continue;
+            }
+            let on_covered_copper = pad.layers.iter().any(|layer| {
+                board
+                    .layers
+                    .get(layer)
+                    .is_some_and(|l| l.kind == LayerKind::Copper)
+                    && board.keepout_covers_layer(keepout, *layer)
+            });
+            if !on_covered_copper {
+                continue;
+            }
+            let Some(prim) = pad_prim(pad) else {
+                continue;
+            };
+            let finding = make(
+                Rule::KeepOut,
+                Severity::Warning,
+                format!("{} / {what}", pad.label),
+            )
+            .at(pad.at.x_nm.get(), pad.at.y_nm.get());
+            match area.near(&prim, 0).0 {
+                Near::Yes => self.report.confirmed.push(finding),
+                Near::No => {}
+                near => self
+                    .report
+                    .inconclusive
+                    .push(finding.why(why_unjudged(near))),
             }
         }
     }

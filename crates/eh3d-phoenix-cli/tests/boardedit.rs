@@ -325,3 +325,101 @@ fn the_arguments_are_checked() {
     assert_eq!(code, 1);
     assert!(err.contains("PHOENIX-BEDIT-002"), "{err}");
 }
+
+/// An `outline2d` of the programs of enclosures: 40 by 30 mm, one cutout and one keep-out.
+fn enclosure_outline() -> String {
+    let square = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        let nm = |v: i64| v * 1_000_000;
+        json!([
+            [nm(x0), nm(y0)],
+            [nm(x1), nm(y0)],
+            [nm(x1), nm(y1)],
+            [nm(x0), nm(y1)]
+        ])
+    };
+    json!({
+        "artifact": "outline2d",
+        "version": 2,
+        "units": "nm",
+        "outline": square(0, 0, 40, 30),
+        "cutouts": [square(32, 20, 36, 24)],
+        "keepouts": [{"kind": "route", "side": "top", "outline": square(4, 20, 8, 24)}],
+    })
+    .to_string()
+}
+
+#[test]
+fn take_outline_brings_the_outline_cutouts_and_keep_outs_of_a_file() {
+    let f = files();
+    let outline = write(f.dir.path(), "outline2d.json", &enclosure_outline());
+    let out_path = f.dir.path().join("out.json");
+    let out_name = out_path.to_str().unwrap();
+    let (code, out, err) = call(&[
+        "boardedit",
+        "--take-outline",
+        &outline,
+        "--out",
+        out_name,
+        "--json",
+        &f.board,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        report["outline_taken"],
+        json!({
+            "outline_replaced": true,
+            "cutouts_added": 1,
+            "cutouts_only_on_board": 0,
+            "keepouts_added": 1,
+            "keepouts_only_on_board": 0,
+        })
+    );
+    let written = Board::from_bytes(&std::fs::read(&out_path).unwrap()).unwrap();
+    assert_eq!(written.outline.len(), 4);
+    assert_eq!(written.outline_cutouts.len(), 1);
+    assert_eq!(written.keepouts.len(), 1);
+
+    // taking the same file again changes nothing
+    let (code, out, err) = call(&["boardedit", "--take-outline", &outline, out_name]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("outline taken: outline replaced no, cutouts added 0"),
+        "{out}"
+    );
+}
+
+#[test]
+fn take_outline_refuses_what_is_not_an_outline() {
+    let f = files();
+    let bad = write(f.dir.path(), "outline2d.json", "{}");
+    let out_path = f.dir.path().join("out.json");
+    let (code, _, err) = call(&[
+        "boardedit",
+        "--take-outline",
+        &bad,
+        "--out",
+        out_path.to_str().unwrap(),
+        &f.board,
+    ]);
+    assert_eq!(code, 1);
+    assert!(err.contains("cannot take the outline of"), "{err}");
+    assert!(!out_path.exists());
+
+    // a project of the suite with nothing from the programs of enclosures
+    let outline = write(f.dir.path(), "good.json", &enclosure_outline());
+    let project = f.dir.path().join("p.eh3d");
+    let project = project.to_str().unwrap();
+    let (code, _, err) = call(&[
+        "boardedit",
+        "--take-outline",
+        &outline,
+        "--out",
+        project,
+        &f.board,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _, err) = call(&["boardedit", "--take-outline", project, &f.board]);
+    assert_eq!(code, 1);
+    assert!(err.contains("has no cad/board/outline2d.json"), "{err}");
+}

@@ -27,8 +27,12 @@ use eh3d_project::{BranchUpdate, NewProject, OpenOptions, Project, SaveOptions, 
 pub const PCB_BRANCH: &str = "pcb";
 /// The version of the format of the branch that this program writes.
 pub const PCB_FORMAT: &str = "1.0";
+/// The format of the branch when its board has cutouts or keep-out areas. A version of this
+/// program that does not apply them refuses its major number, and so cannot export the board
+/// for manufacturing without them.
+pub const PCB_FORMAT_AREAS: &str = "2.0";
 /// The newest major number of the format that this program understands.
-const PCB_MAJOR: u64 = 1;
+const PCB_MAJOR: u64 = 2;
 /// The board inside the branch.
 pub const BOARD_FILE: &str = "board.json";
 /// The schematic inside the branch.
@@ -117,9 +121,44 @@ fn check_format(project: &Project) -> Result<bool, PcbError> {
     Ok(true)
 }
 
-/// The minor number of a format `major.minor`.
-fn minor_of(format: &str) -> Option<u64> {
-    format.split_once('.')?.1.parse().ok()
+/// The major and minor numbers of a format `major.minor`.
+fn numbers_of(format: &str) -> Option<(u64, u64)> {
+    let (major, minor) = format.split_once('.')?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+/// The format a branch that holds this board is written with: [`PCB_FORMAT_AREAS`] when the board
+/// has cutouts or keep-out areas, [`PCB_FORMAT`] when it has neither or there is no board.
+pub fn format_for(board: Option<&[u8]>) -> &'static str {
+    let value = board.and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok());
+    let has = |key: &str| {
+        value
+            .as_ref()
+            .and_then(|v| v.get(key)?.as_array())
+            .is_some_and(|list| !list.is_empty())
+    };
+    if has("outline_cutouts") || has("keepouts") {
+        PCB_FORMAT_AREAS
+    } else {
+        PCB_FORMAT
+    }
+}
+
+/// The format to hand to a program of the shared library that writes something beside the board
+/// of the project at `path`: the one of the major number the branch has now, so that the library
+/// accepts the branch and does not take its number back.
+pub fn format_of_project(path: &Path) -> &'static str {
+    let major = Project::open(path, &OpenOptions::default())
+        .ok()
+        .and_then(|project| {
+            let record = project.branch(PCB_BRANCH)?.record.as_ref()?;
+            numbers_of(&record.format).map(|(major, _)| major)
+        });
+    if major == numbers_of(PCB_FORMAT_AREAS).map(|(major, _)| major) {
+        PCB_FORMAT_AREAS
+    } else {
+        PCB_FORMAT
+    }
 }
 
 /// Every file of the branch except its record.
@@ -308,13 +347,20 @@ pub fn write_pcb(
         .and_then(|b| b.record.as_ref())
         .map(|r| (r.depends.clone(), r.extra.clone()))
         .unwrap_or_default();
-    // a newer minor of the format keeps its number: what it added is still in the files
-    let format = project
+    // the major number follows the board that the branch ends up with; a newer minor of the same
+    // major keeps its number: what it added is still in the files
+    let wanted = format_for(entries.get(BOARD_FILE).map(Vec::as_slice));
+    let newer = project
         .branch(PCB_BRANCH)
         .and_then(|b| b.record.as_ref())
         .map(|r| r.format.clone())
-        .filter(|f| minor_of(f) > minor_of(PCB_FORMAT));
-    let format = format.as_deref().unwrap_or(PCB_FORMAT);
+        .filter(|f| {
+            matches!(
+                (numbers_of(f), numbers_of(wanted)),
+                (Some(old), Some(new)) if old.0 == new.0 && old.1 > new.1
+            )
+        });
+    let format = newer.as_deref().unwrap_or(wanted);
     let mut update = BranchUpdate::new(PCB_BRANCH, format, app_version);
     update.entries = entries;
     update.depends = depends;

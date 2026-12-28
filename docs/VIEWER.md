@@ -4,7 +4,7 @@ State: **prototype**. The logic, including the whole state of editing, is tested
 
 ## Projects of the suite (`.eh3d`)
 
-An `.eh3d` file is the one project of the suite, with a branch for each program (the format is described in the shared repository of the suite). This program reads and writes only the branch `pcb/`: `board.json` and `schematic.json` (the canonical JSON of the model), `outline2d.json` (below) and, for a design that was read from an EAGLE file, that file under `pcb/origin/` with a report of what was read. Every other branch is kept byte for byte.
+An `.eh3d` file is the one project of the suite, with a branch for each program (the format is described in the shared repository of the suite). This program reads and writes only the branch `pcb/`: `board.json` and `schematic.json` (the canonical JSON of the model), `outline2d.json` (below) and, for a design that was read from an EAGLE file, that file under `pcb/origin/` with a report of what was read. Every other branch is kept byte for byte. A board with a cutout or a keep-out makes the branch format 2.0, which an older version of the program refuses (`docs/KEEPOUTS.md`).
 
 * **Window.** Opening a project opens the board of its branch, or the schematic when there is no board. *Save as* with a name that ends in `.eh3d` writes the branch: a new file takes the branches of the other programs from the project that was opened or saved before, which stays as it was; a file this window saved is replaced after a copy of it; the file that was opened and a file of another hand are never written.
 * **Command line.** Every command that takes a board takes a `.eh3d` file, and `phoenix boardedit --out NAME.eh3d` writes a new project with the board (and the EAGLE board it came from).

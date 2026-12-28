@@ -526,6 +526,12 @@ impl App {
                             ui.close();
                         }
                     }
+                    ui.separator();
+                    let take = egui::Button::new(SuiteMsg::TakeOutline.tr(lang));
+                    if ui.add_enabled(can("file.take_outline"), take).clicked() {
+                        *cmd = Some(Cmd::TakeOutline);
+                        ui.close();
+                    }
                 },
             );
             let mut below = None;
@@ -602,7 +608,7 @@ impl App {
         self.show_panel(panels::id::BOARD_VIEW);
     }
 
-    fn leave_editor(&mut self) {
+    pub(super) fn leave_editor(&mut self) {
         if let Some(workspace) = self.workspace.as_mut() {
             if let Some(brd) = self.brd.as_mut() {
                 board_gui::finish(brd, workspace);

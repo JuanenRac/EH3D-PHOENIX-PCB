@@ -307,6 +307,8 @@ pub enum Cmd {
     SuiteBranches,
     /// Open the data sheet of the selected part.
     DataSheet,
+    /// Take the outline, cutouts and keep-outs of an outline file into the board.
+    TakeOutline,
 }
 
 /// A word of the suite as the text of the frame.
@@ -372,6 +374,14 @@ pub fn menu_bar() -> MenuBar<Cmd> {
         .position(|i| matches!(i, Item::Generated(Gen::Recent)))
         .map_or(file.items.len(), |i| i + 1);
     file.items.insert(after_recent, Item::Submenu(suite_menu()));
+    file.items.insert(
+        after_recent + 1,
+        Item::Entry(own(
+            "file.take_outline",
+            |l| SuiteMsg::TakeOutline.tr(l),
+            Cmd::TakeOutline,
+        )),
+    );
     edit = edit.sep().entry(own(
         "edit.clear_selection",
         |l| Msg::ClearSelection.tr(l),
@@ -510,7 +520,10 @@ pub fn disabled_entries(f: &MenuFacts) -> Vec<String> {
         &["view.measures", "view.presets", "view.history"],
     );
     when(!document || f.is_board || f.editing, &["tools.erc"]);
-    when(!document || !f.is_board, &["tools.view3d"]);
+    when(
+        !document || !f.is_board,
+        &["tools.view3d", "file.take_outline"],
+    );
     when(!f.has_part, &["tools.datasheet"]);
     // a project is written only while no editor has the document
     when(f.editing || !document, &["file.suite.save"]);

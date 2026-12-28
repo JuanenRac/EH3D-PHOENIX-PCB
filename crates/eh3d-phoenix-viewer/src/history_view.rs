@@ -228,6 +228,7 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
     let mut zone_removed = false;
     let mut outline = false;
     let mut openings: Option<usize> = None;
+    let mut keep_outs: Option<usize> = None;
     for op in &all {
         match op {
             Operation::AddTrack { track, .. } => added.push(track),
@@ -236,6 +237,7 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
             Operation::RemoveZone { .. } => zone_removed = true,
             Operation::SetOutline { .. } => outline = true,
             Operation::SetOutlineCutouts { cutouts, .. } => openings = Some(cutouts.len()),
+            Operation::SetKeepouts { keepouts } => keep_outs = Some(keepouts.len()),
             _ => {}
         }
     }
@@ -244,6 +246,9 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
     }
     if outline {
         return Some(WinText::OpSetOutline.tr(lang).to_string());
+    }
+    if let Some(count) = keep_outs {
+        return Some(fill(WinText::OpSetKeepouts, lang, &count.to_string()));
     }
     if let (Some(net), true) = (zone_added, zone_removed) {
         return Some(fill(WinText::OpChangeZone, lang, &net_name(board, net)));
@@ -392,6 +397,9 @@ pub fn describe_operation(
             lang,
             &cutouts.len().to_string(),
         ),
+        Operation::SetKeepouts { keepouts } => {
+            fill(WinText::OpSetKeepouts, lang, &keepouts.len().to_string())
+        }
         Operation::SetNetTies { footprint, .. } | Operation::SetNetTieCopper { footprint, .. } => {
             let name = board
                 .footprints

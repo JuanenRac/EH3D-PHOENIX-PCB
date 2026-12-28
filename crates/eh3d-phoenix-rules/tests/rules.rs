@@ -1836,3 +1836,44 @@ fn keep_out_areas_forbid_tracks_vias_and_parts_on_their_layers() {
         vec![("H1 / keep-out 1".to_owned(), Severity::Warning)]
     );
 }
+
+#[test]
+fn a_pad_in_a_route_keep_out_is_a_warning_on_its_layers_only() {
+    let mut b = base();
+    let shape = PadShape::Rect {
+        width: nm(1_000_000),
+        height: nm(1_000_000),
+    };
+    component(
+        &mut b,
+        (5_000_000, 10_000_000),
+        vec![("1", (0, 0), shape, None, vec![TOP], None)],
+    );
+    b.keepouts = vec![Keepout {
+        kind: KeepoutKind::Route,
+        side: KeepoutSide::All,
+        height: None,
+        outline: vec![
+            pt(3_000_000, 8_000_000),
+            pt(7_000_000, 8_000_000),
+            pt(7_000_000, 12_000_000),
+            pt(3_000_000, 12_000_000),
+        ],
+    }];
+    let off = RuleValues::default();
+    let report = check_board(&b, &off);
+    let found = by_rule(&report, "keep_out");
+    assert_eq!(found.len(), 1, "{:?}", report.confirmed);
+    assert_eq!(found[0].severity, Severity::Warning);
+    assert!(
+        found[0].location.ends_with("pad 1 / keep-out 1"),
+        "{}",
+        found[0].location
+    );
+    // a keep-out of the other face, or of vias, says nothing about this pad
+    b.keepouts[0].side = KeepoutSide::Bottom;
+    assert!(by_rule(&check_board(&b, &off), "keep_out").is_empty());
+    b.keepouts[0].side = KeepoutSide::All;
+    b.keepouts[0].kind = KeepoutKind::Via;
+    assert!(by_rule(&check_board(&b, &off), "keep_out").is_empty());
+}

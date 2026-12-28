@@ -201,6 +201,11 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         arcs: Vec<crate::outline_arc::CutoutArc>,
     },
+    /// Replaces the keep-out areas of the board.
+    SetKeepouts {
+        /// The areas.
+        keepouts: Vec<crate::keepout::Keepout>,
+    },
     /// Several operations that are applied and undone as one.
     Batch {
         /// The operations, in order.
@@ -586,6 +591,10 @@ impl Board {
                     cutouts: before,
                     arcs: before_arcs,
                 })
+            }
+            Operation::SetKeepouts { keepouts } => {
+                let before = std::mem::replace(&mut self.keepouts, keepouts.clone());
+                Ok(Operation::SetKeepouts { keepouts: before })
             }
             Operation::Batch { ops } => {
                 // All or nothing: on a failure everything applied so far is undone.
