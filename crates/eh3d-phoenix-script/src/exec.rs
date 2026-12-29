@@ -28,7 +28,7 @@ use eh3d_phoenix_rules::{check_board, Lang, RuleValues};
 use eh3d_phoenix_schematic::Schematic;
 
 use crate::actions::{
-    interpret, Action, ChangeWhat, DisplayOp, GridAction, GroupAction, LayerRef, Pt,
+    interpret, Action, ChangeWhat, DisplayOp, GridAction, GroupAction, LayerRef, Pt, TextEdit,
 };
 use crate::codes::{
     Diag, ARGUMENT_INVALID, C_CURVE, C_KNOWN_PENDING, C_LAYER_CREATE, C_MIRROR, C_PICK,
@@ -582,6 +582,7 @@ impl<'a> Runner<'a> {
             Action::Rect { a, b } => self.rect(a, b),
             Action::Text { text, rot, at } => self.text(text, rot.as_ref(), at),
             Action::Move { name, to } => self.move_component(name, to),
+            Action::PickText { at, edit } => self.pick_text(at, edit),
             Action::Rotate { rot, names } => self.rotate(rot.angle.get(), rot.absolute, names),
             Action::Delete { names } => self.delete(names),
             Action::Name { old, new } => self.rename(old, new),
@@ -789,6 +790,49 @@ impl<'a> Runner<'a> {
     fn replace_silk(&mut self, id: Id, item: SilkItem) -> Result<(), Diag> {
         self.push(Operation::RemoveSilk { id })?;
         self.push(Operation::AddSilk { id, item })
+    }
+
+    /// Changes the one silkscreen text that starts at the point; none or several is an error.
+    fn pick_text(&mut self, at: &Pt, edit: &TextEdit) -> Result<(), Diag> {
+        let point = self.point(at)?;
+        let mut found = self
+            .board
+            .silkscreen
+            .iter()
+            .filter(|(_, item)| matches!(item, SilkItem::Text { at, .. } if *at == point));
+        let Some((&id, item)) = found.next() else {
+            return Err(Diag::plain(OBJECT_NOT_FOUND, "no text starts at the point"));
+        };
+        if found.next().is_some() {
+            return Err(Diag::plain(
+                OPERATION_REFUSED,
+                "more than one text starts at the point",
+            ));
+        }
+        let mut item = item.clone();
+        if let SilkItem::Text {
+            at,
+            text,
+            height,
+            stroke,
+            ..
+        } = &mut item
+        {
+            match edit {
+                TextEdit::MoveTo(to) => *at = self.point(to)?,
+                TextEdit::Content(new) => {
+                    if new.is_empty() {
+                        return Err(Diag::plain(ARGUMENT_INVALID, "the text is empty"));
+                    }
+                    text.clone_from(new);
+                }
+                TextEdit::Size(size) => {
+                    *height = self.positive(size, "the size")?;
+                    *stroke = self.stroke_for(*height)?;
+                }
+            }
+        }
+        self.replace_silk(id, item)
     }
 
     fn wire(&mut self, net: Option<&str>, width: Option<&Len>, points: &[Pt]) -> Result<(), Diag> {

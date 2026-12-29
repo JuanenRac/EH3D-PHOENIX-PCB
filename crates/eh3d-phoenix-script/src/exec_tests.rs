@@ -634,6 +634,45 @@ fn open_settings() -> ScriptSettings {
 }
 
 #[test]
+fn a_text_is_chosen_by_its_point_only_when_the_settings_say_so() {
+    let fx = fixture();
+    let settings = ScriptSettings {
+        pick_texts: true,
+        ..ScriptSettings::default()
+    };
+    let r = run_with(
+        &fx,
+        "LAYER tPlace\nTEXT 'old' (1 1)\nMOVE (1 1) (2 3)\nCHANGE TEXT 'new' (2 3)\n\
+         CHANGE SIZE 2 (2 3)",
+        &settings,
+    );
+    assert!(r.ok, "{:?}", r.diagnostics);
+    let items: Vec<&SilkItem> = board_of(&r).silkscreen.values().collect();
+    let [SilkItem::Text {
+        at: place,
+        text,
+        height,
+        ..
+    }] = items.as_slice()
+    else {
+        panic!("{items:?}");
+    };
+    assert_eq!(
+        (*place, text.as_str(), height.get()),
+        (at(2, 3), "new", 2_000_000)
+    );
+    // no text there, or two of them: nothing is chosen
+    for script in [
+        "MOVE (9 9) (1 1)",
+        "LAYER tPlace\nTEXT 'a' (1 1)\nTEXT 'b' (1 1)\nMOVE (1 1) (2 2)",
+    ] {
+        assert!(!run_with(&fx, script, &settings).ok, "{script}");
+    }
+    // a script file keeps the answer it had
+    assert_eq!(error_code(&fx, "CHANGE SIZE 2 (1 1)"), C_PICK);
+}
+
+#[test]
 fn write_notes_the_file_and_only_the_commit_writes_it_and_never_replaces() {
     let fx = fixture();
     let dir = tempfile::tempdir().unwrap();

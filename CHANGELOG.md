@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The design step of a user program can be taken back (new):** with `allow_design_changes = 1` (still off as shipped) a program may delete, draw and wire as before; `--undo-out` now writes a record of the step and `phoenix ulp undo` gives the board of before from it. A silkscreen text is moved or rewritten by the point where it starts (`MOVE (x y) (x y)`, `CHANGE TEXT`, `CHANGE SIZE`). A new key, `max_design_changes`, can limit how many objects one program changes; it is 0, no limit, as shipped. Tried with the tests only, on no real board and with no program of another author
+- **Test count:** the eight READMEs and the status page give the 7364 tests of the Rust code that the CI runs on Linux
 - **Necks of copper measured in the geometry (new, off by default):** `measured_width_check` of `config/gerber_dfm.cfg` makes `phoenix check --gerber-dfm` find copper narrower than the profile in planes and between antipads too (`PHOENIX-GDF-012`)
 - **A policy for vias inside pads (new, off by default):** `via_pad_policy` tells thermal fields, left open, from vias to be filled and capped (`PHOENIX-GDF-013`, `014`)
 - **Holes and mask openings (new, off by default):** web between holes and overlaps (`drill_web_check`), density of holes, pads without a mask opening and tracks left bare (`mask_opening_check`) (`PHOENIX-GDF-015` to `019`)

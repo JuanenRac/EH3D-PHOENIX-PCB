@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(actions("ai"), ["status", "preview", "ask"]);
         assert_eq!(actions("kit"), ["list", "info", "copy"]);
         assert_eq!(actions("materials"), ["list", "show"]);
-        assert_eq!(actions("ulp"), ["check", "report", "run"]);
+        assert_eq!(actions("ulp"), ["check", "report", "run", "undo"]);
         assert_eq!(
             actions("autoroute"),
             ["export-dsn", "import-ses", "run", "native", "compare"]
