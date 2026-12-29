@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Old Gerber heads no longer mark a layer incomplete (fix):** `OF`, `SF`, `MI`, `AS` and `IR` with the values that change nothing, which old writers put in every file, are accepted by `phoenix gerber-import`; one that would move, turn, mirror or scale the image is still reported (`PHOENIX-GBR-010`) and marks the layer incomplete
+- **Doubtful holes of a drill file are told at import (new):** `phoenix gerber-import` reports holes drilled twice at one centre (`PHOENIX-GBR-028`), holes that overlap (`PHOENIX-GBR-029`) and tools that drill nothing (`PHOENIX-GBR-030`), in the eight languages. Slots are not compared
+- **A capability profile can ask a width and a length of the slots (new):** `min_slot_width_nm` gives `PHOENIX-DFM-023` and `min_slot_aspect_x10` (length to width, in tenths) gives `PHOENIX-DFM-024`, in the eight languages. Both are off in the profiles that come with the program
+- **The statistics give the figures a maker asks about (new):** `phoenix stats` adds the narrowest track, the smallest surface-mount pad, the smallest drill, the slots and the test points (`fabrication` in the JSON), in the eight languages
 - **An older version refuses a project whose board has cutouts or keep-outs (fix, changes behaviour):** the `pcb/` branch of a `.eh3d` project is saved as format 2.0 when the board has any, so that a version that would keep them without applying them cannot save or export that board. A board with neither stays at format 1.0. A board file in JSON carries no such mark
 - **Take the outline, cutouts and keep-outs from the window (new):** File > "Take outline, cutouts and keep-outs", also in the ribbon of the suite, takes an `outline2d` file or the copy inside a `.eh3d` project into the open board as one step that can be undone, in the eight languages. Not seen on a screen yet
 - **A pad inside a route keep-out is a warning (new):** `PHOENIX-CHECK-019` reports it on the copper layers the area covers

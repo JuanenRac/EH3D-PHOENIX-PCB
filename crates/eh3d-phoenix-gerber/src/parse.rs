@@ -238,6 +238,30 @@ struct Reader<'a> {
     complete: bool,
 }
 
+/// The numbers of the `A` and `B` words of an obsolete image command (`A0B0`); `None` when the
+/// text is something else.
+fn ab_values(text: &str) -> Option<Vec<f64>> {
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+    let rest = text.strip_prefix('A').or_else(|| text.strip_prefix('B'))?;
+    rest.split('B').map(|v| v.parse::<f64>().ok()).collect()
+}
+
+/// Whether an obsolete image command (`OF`, `SF`, `MI`, `AS`, `IR`) has the values that leave the
+/// image as it is.
+fn changes_nothing(command: &str) -> bool {
+    let (name, rest) = command.split_at(command.len().min(2));
+    let all = |neutral: f64| ab_values(rest).is_some_and(|v| v.iter().all(|x| *x == neutral));
+    match name {
+        "AS" => rest == "AXBY",
+        "IR" => rest == "0",
+        "OF" | "MI" => all(0.0),
+        "SF" => all(1.0),
+        _ => false,
+    }
+}
+
 fn angle_of(from: P, centre: P) -> f64 {
     ((from.y - centre.y) as f64).atan2((from.x - centre.x) as f64)
 }
@@ -848,11 +872,15 @@ impl<'a> Reader<'a> {
                 Ok(())
             }
             "OF" | "SF" | "MI" | "AS" | "IR" => {
-                self.skipped(
-                    "OLD",
-                    line,
-                    "an obsolete image command (OF, SF, MI, AS, IR)",
-                );
+                // old writers put these in the head of every file with the values that change
+                // nothing; only one that would move, turn, mirror or scale the image is missed
+                if !changes_nothing(command) {
+                    self.skipped(
+                        "OLD",
+                        line,
+                        "an obsolete image command (OF, SF, MI, AS, IR)",
+                    );
+                }
                 Ok(())
             }
             _ => Err(syntax(line, format!("unknown command '{command}'"))),
@@ -1825,7 +1853,7 @@ M02*
     #[test]
     fn features_that_are_not_read_are_reported_and_the_file_is_incomplete() {
         let layer = read(&format!(
-            "{HEAD}%IPNEG*%\n%OFA0B0*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n"
+            "{HEAD}%IPNEG*%\n%OFA1B0*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n"
         ));
         assert!(!layer.complete);
         assert_eq!(layer.flashes(), 1);
@@ -1835,6 +1863,18 @@ M02*
             .filter(|f| f.code == FEATURE_SKIPPED)
             .count();
         assert_eq!(skipped, 2);
+    }
+
+    #[test]
+    fn obsolete_image_commands_that_change_nothing_leave_the_file_complete() {
+        let layer = read(&format!(
+            "{HEAD}%IPPOS*%\n%ASAXBY*%\n%IR0*%\n%MIA0B0*%\n%OFA0.0B0*%\n%SFA1.0B1*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n"
+        ));
+        assert!(layer.complete);
+        assert_eq!(layer.findings, Vec::new());
+        for command in ["ASAYBX", "IR90", "MIA1B0", "OFB0.5", "SFA2.0B1.0", "SFAxB1"] {
+            assert!(!changes_nothing(command), "{command}");
+        }
     }
 
     fn flashes(layer: &GerberLayer) -> Vec<(i64, i64, u32, bool)> {

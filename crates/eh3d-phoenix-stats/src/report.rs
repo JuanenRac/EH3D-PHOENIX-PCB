@@ -70,6 +70,18 @@ pub enum Label {
     PlatedPads,
     /// The holes that are not plated, of a drill.
     UnplatedPads,
+    /// The smallest things of the board, for the maker.
+    Fabrication,
+    /// The narrowest track.
+    NarrowestTrack,
+    /// The smallest pad without a drill.
+    SmallestSmdPad,
+    /// The smallest drill.
+    SmallestDrill,
+    /// The pads whose hole is a slot.
+    Slots,
+    /// The test points.
+    TestPoints,
     /// The density.
     Density,
     /// The holes.
@@ -407,6 +419,84 @@ const LABELS: &[(Label, [&str; 8])] = &[
         ],
     ),
     (
+        Label::Fabrication,
+        [
+            "For the maker",
+            "Para el fabricante",
+            "Für den Hersteller",
+            "Pour le fabricant",
+            "Per il produttore",
+            "製造業者向け",
+            "给制造商",
+            "Para o fabricante",
+        ],
+    ),
+    (
+        Label::NarrowestTrack,
+        [
+            "narrowest track",
+            "pista más estrecha",
+            "schmalste Leiterbahn",
+            "piste la plus étroite",
+            "pista più stretta",
+            "最も細い配線",
+            "最窄走线",
+            "pista mais estreita",
+        ],
+    ),
+    (
+        Label::SmallestSmdPad,
+        [
+            "smallest surface-mount pad",
+            "pad de montaje superficial más pequeño",
+            "kleinstes SMD-Pad",
+            "plus petite pastille CMS",
+            "pad SMD più piccolo",
+            "最小の表面実装パッド",
+            "最小表贴焊盘",
+            "menor pastilha de montagem à superfície",
+        ],
+    ),
+    (
+        Label::SmallestDrill,
+        [
+            "smallest drill",
+            "taladro más pequeño",
+            "kleinste Bohrung",
+            "plus petit perçage",
+            "foro più piccolo",
+            "最小のドリル",
+            "最小钻孔",
+            "menor furo",
+        ],
+    ),
+    (
+        Label::Slots,
+        [
+            "slots",
+            "ranuras",
+            "Langlöcher",
+            "fentes",
+            "asole",
+            "長穴",
+            "长槽孔",
+            "rasgos",
+        ],
+    ),
+    (
+        Label::TestPoints,
+        [
+            "test points",
+            "puntos de prueba",
+            "Testpunkte",
+            "points de test",
+            "punti di test",
+            "テストポイント",
+            "测试点",
+            "pontos de teste",
+        ],
+    ),
+    (
         Label::Density,
         [
             "Density per cm2",
@@ -623,6 +713,27 @@ pub fn report_text(stats: &BoardStats, lang: Lang) -> String {
             l(Label::UnplatedPads)
         ));
     }
+    let f = &stats.fabrication;
+    let size = |nm: Option<i64>| {
+        nm.map_or_else(
+            || l(Label::None).to_owned(),
+            |v| format!("{} mm", millimetres(v)),
+        )
+    };
+    out.push_str(&format!(
+        "{}: {}: {}; {}: {}; {}: {}; {}: {}; {}: {}\n",
+        l(Label::Fabrication),
+        l(Label::NarrowestTrack),
+        size(f.narrowest_track_nm),
+        l(Label::SmallestSmdPad),
+        size(f.smallest_smd_pad_nm),
+        l(Label::SmallestDrill),
+        size(f.smallest_drill_nm),
+        l(Label::Slots),
+        f.slots,
+        l(Label::TestPoints),
+        f.test_points
+    ));
     let d = &stats.density;
     out.push_str(&format!(
         "{}: {} {}; {} {}; {} {}\n",
@@ -660,7 +771,7 @@ mod tests {
                 assert!(!text.is_empty(), "{which:?} column {column}");
             }
         }
-        assert_eq!(LABELS.len(), 31);
+        assert_eq!(LABELS.len(), 37);
         assert_eq!(label(Label::Title, Lang::Es), "Estadísticas de la placa");
         assert_eq!(label(Label::Bottom, Lang::Pt), "em baixo");
     }

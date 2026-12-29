@@ -36,7 +36,9 @@
 //!   codes `PHOENIX-GBR-021` to `PHOENIX-GBR-027`;
 //! * [`odb_keys`]: the reader of the `KEY=VALUE` files of a job (the information, the header of a
 //!   step and the attributes of a layer);
-//! * [`import`]: a set of files read together, each kept with its error when it cannot be read;
+//! * [`import`]: a set of files read together, each kept with its error when it cannot be read; a
+//!   drill program also gets the codes `PHOENIX-GBR-028` to `PHOENIX-GBR-030` for holes drilled
+//!   twice, holes that overlap and tools that drill nothing;
 //! * [`compare`]: the round trip, the files that the export writes for a board read back and
 //!   compared with that board;
 //! * [`report`]: the summary as text and as JSON;
@@ -48,8 +50,8 @@
 //! The geometry of an import is kept apart from the board model: nothing is merged into a board
 //! and nothing is written, except by the conversion of an ODB++ job (`odb_to_board`), which makes
 //! a new board. Coordinates are integer nanometres; a coordinate that fits the declared format is
-//! exact. Not read: negative image polarity and the obsolete image commands, incremental
-//! coordinates, and arcs and repeats in drill files.
+//! exact. Not read: negative image polarity and the obsolete image commands whose values change
+//! the image, incremental coordinates, and arcs and repeats in drill files.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -58,6 +60,7 @@ pub mod codes;
 pub mod compare;
 pub mod core_adapter;
 pub mod drill;
+mod drill_checks;
 pub mod geodfm;
 pub mod geodfm_text;
 pub mod identify;
