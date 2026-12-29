@@ -189,6 +189,172 @@ fn commands_that_fail_change_nothing_and_write_nothing() {
     }
 }
 
+/// `ulp run` on a board with the design changes switched on.
+fn step(scene: &Scene, config: &str, board: &str, commands: &str, more: &[&str]) -> (i32, String) {
+    let program = scene.program("step.ulp", commands);
+    let mut args = vec!["ulp", "run", "--config", config, "--board", board];
+    args.extend_from_slice(more);
+    args.push(&program);
+    let (code, _, err) = command(&args);
+    (code, err)
+}
+
+fn value(path: &str) -> serde_json::Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn a_step_is_taken_back_with_its_record() {
+    let scene = Scene::new();
+    let config = scene.config(1);
+    let (changed, record) = (scene.path("changed.json"), scene.path("undo.json"));
+    // the same step twice from the board of the example: one that changes nothing is the
+    // board as the model writes it
+    let same = scene.path("same.json");
+    let (code, err) = step(
+        &scene,
+        &config,
+        &board(),
+        "MOVE R1 (6 6);",
+        &["--design-out", &same],
+    );
+    assert_eq!(code, 0, "{err}");
+    let (code, err) = step(
+        &scene,
+        &config,
+        &same,
+        "MOVE R1 (7 6); ROTATE R90 R1; VALUE R1 '22k'; NAME R1 R10;",
+        &["--design-out", &changed, "--undo-out", &record],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("1 objects changed"), "{err}");
+    let back = scene.path("back.json");
+    let (code, _, err) = command(&[
+        "ulp",
+        "undo",
+        "--board",
+        &changed,
+        "--undo",
+        &record,
+        "--design-out",
+        &back,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(value(&back), value(&same));
+    // the record is of the board the step left and of no other
+    let never = scene.path("never.json");
+    let (code, _, err) = command(&[
+        "ulp",
+        "undo",
+        "--board",
+        &same,
+        "--undo",
+        &record,
+        "--design-out",
+        &never,
+    ]);
+    assert_eq!(code, 1, "{err}");
+    assert!(!Path::new(&never).exists());
+}
+
+#[test]
+fn a_program_deletes_draws_and_wires_and_the_step_is_taken_back() {
+    let scene = Scene::new();
+    let config = scene.config(1);
+    // the board as the model writes it
+    let same = scene.path("same.json");
+    let (code, err) = step(
+        &scene,
+        &config,
+        &board(),
+        "MOVE R1 (6 6);",
+        &["--design-out", &same],
+    );
+    assert_eq!(code, 0, "{err}");
+    let (changed, record) = (scene.path("changed.json"), scene.path("undo.json"));
+    let (code, err) = step(
+        &scene,
+        &config,
+        &same,
+        "DELETE R2; LAYER Top; WIRE 'NEW' 0.3 (1 1) (5 1); VIA 'NEW' 0.8 (5 1); \
+         LAYER tPlace; TEXT 'new' (1 1);",
+        &["--design-out", &changed, "--undo-out", &record],
+    );
+    assert_eq!(code, 0, "{err}");
+    let after = value(&changed);
+    assert_eq!(after["components"].as_object().unwrap().len(), 3);
+    assert_eq!(after["tracks"].as_object().unwrap().len(), 1);
+    assert_eq!(after["vias"].as_object().unwrap().len(), 1);
+    let back = scene.path("back.json");
+    let (code, _, err) = command(&[
+        "ulp",
+        "undo",
+        "--board",
+        &changed,
+        "--undo",
+        &record,
+        "--design-out",
+        &back,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(fs::read(&back).unwrap(), fs::read(&same).unwrap());
+}
+
+#[test]
+fn the_commands_of_a_program_reach_no_file() {
+    let scene = Scene::new();
+    let config = scene.config(1);
+    let target = scene.path("never.json");
+    let record = scene.path("never-undo.json");
+    for commands in ["WRITE 'x.json';", "OPEN 'x.json';", "SCRIPT 'x.scr';"] {
+        let (code, err) = step(
+            &scene,
+            &config,
+            &board(),
+            commands,
+            &["--design-out", &target, "--undo-out", &record],
+        );
+        assert_eq!(code, 1, "{commands}: {err}");
+        assert!(
+            err.contains("the design was not changed"),
+            "{commands}: {err}"
+        );
+        assert!(!Path::new(&target).exists(), "{commands}");
+        assert!(!Path::new(&record).exists(), "{commands}");
+    }
+}
+
+#[test]
+fn more_changes_than_the_ceiling_change_nothing() {
+    let scene = Scene::new();
+    let config = scene.file(
+        "low.cfg",
+        "allow_design_changes = 1\nmax_design_changes = 1\n",
+    );
+    let target = scene.path("never.json");
+    let (code, err) = step(
+        &scene,
+        &config,
+        &board(),
+        "MOVE R1 (7 6); MOVE R2 (1 1);",
+        &["--design-out", &target],
+    );
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("max_design_changes"), "{err}");
+    assert!(!Path::new(&target).exists());
+}
+
+#[test]
+fn undo_needs_its_three_files_and_no_program() {
+    let (code, _, err) = command(&["ulp", "undo", "--board", &board()]);
+    assert_eq!(code, 2, "{err}");
+    let scene = Scene::new();
+    let program = scene.program("move.ulp", "MOVE R1 (7 6);");
+    let record = scene.path("u.json");
+    let (code, _, err) = command(&["ulp", "run", "--undo-out", &record, &program]);
+    assert_eq!(code, 2, "{err}");
+}
+
 #[test]
 fn design_out_needs_a_board_and_refuses_the_sandbox() {
     let scene = Scene::new();
