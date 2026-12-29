@@ -17,6 +17,10 @@ All notable changes to this project are documented here.
 - **Measuring apart from judging (new, only with `--measure`):** the figures of the files, with the copper left open by the mask and the fiducials, are measured once and judged against several profiles
 - **One level and numbered markers by face (new, only with `--summary`):** the window does not draw them yet
 
+### Changed
+
+- **Pictures of the README:** taken again with the current window of the program.
+
 ## [0.3.7] - PCB 0.3.7: SPICE netlists, board STEP slots, keepouts and reader hardening
 
 - **Subcircuits with parameters, `.global` and `.temp` in the simulator (new):** `.subckt name ports params: r=1k`, `.param` lines inside a subcircuit and `X1 a b name r=2k` are read; a node named in `.global` is the same inside every subcircuit
