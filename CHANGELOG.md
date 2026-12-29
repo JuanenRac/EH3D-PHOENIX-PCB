@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.7] - PCB 0.3.7: SPICE netlists, board STEP slots, keepouts and reader hardening
+
 - **Subcircuits with parameters, `.global` and `.temp` in the simulator (new):** `.subckt name ports params: r=1k`, `.param` lines inside a subcircuit and `X1 a b name r=2k` are read; a node named in `.global` is the same inside every subcircuit
 - **`.lib` and folders for `.include` (new):** `.lib file section` reads one section of a library. The setting `include_dirs` (empty by default) names other folders that may be read; everything else is still refused
 - **Temperature (new, changes results):** diode, bipolar and MOSFET models now follow the temperature from `tnom_c` (27 by default), so a run with `temperature_c` different from 27 gives other values than before
