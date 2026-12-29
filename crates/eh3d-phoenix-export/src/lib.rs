@@ -54,6 +54,7 @@ pub mod fab;
 pub mod fabcodes;
 pub mod fabpack;
 pub mod fabutil;
+pub mod gbrjob;
 pub mod gerber;
 pub mod islands;
 pub mod messages;

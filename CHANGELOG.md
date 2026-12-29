@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Gerber job file (new, only with `--gbrjob`):** `phoenix export` also writes a `.gbrjob` with the size of the board, the number of copper layers and the function and polarity of every Gerber file; it has no material stack-up and is not put in the `.eh3dproj` package. Not opened in the viewer of another program yet
+- **Acid traps in Gerber files (new, off by default):** `acid_trap_min_angle_deg` of `config/gerber_dfm.cfg` makes `phoenix check --gerber-dfm` report two tracks that leave one point at a sharper angle (`PHOENIX-GDF-024`), in the eight languages. Tried on small files written by hand only
 - **Necks of copper measured in the geometry (new, off by default):** `measured_width_check` of `config/gerber_dfm.cfg` makes `phoenix check --gerber-dfm` find copper narrower than the profile in planes and between antipads too (`PHOENIX-GDF-012`)
 - **A policy for vias inside pads (new, off by default):** `via_pad_policy` tells thermal fields, left open, from vias to be filled and capped (`PHOENIX-GDF-013`, `014`)
 - **Holes and mask openings (new, off by default):** web between holes and overlaps (`drill_web_check`), density of holes, pads without a mask opening and tracks left bare (`mask_opening_check`) (`PHOENIX-GDF-015` to `019`)

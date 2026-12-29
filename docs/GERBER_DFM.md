@@ -32,6 +32,7 @@ Each one is a key of `config/gerber_dfm.cfg` (or of `--config FILE`) and is 0, o
 | Missing mask opening | `PHOENIX-GDF-018` | `mask_opening_check` | a flash of an outer copper layer (not told `ViaPad`, no via on it) or a plated hole that is not a via whose centre the mask does not open |
 | Bare track | `PHOENIX-GDF-019` | `mask_opening_check` | a piece of a track that the mask leaves open with no pad inside its box |
 | Hatched copper | `PHOENIX-GDF-020` | `hatch_min_lines` | two crossing families of at least that many straight parallel lines of one width at one pitch; the line width against `min_track_width_nm` and the opening against `min_clearance_nm` |
+| Acid trap | `PHOENIX-GDF-024` | `acid_trap_min_angle_deg` | two tracks or arcs that leave one point at less than this angle and are not under a round or oblong flash (a warning); tracks that cross away from their ends are not looked for |
 
 ## Opens and shorts against a netlist
 

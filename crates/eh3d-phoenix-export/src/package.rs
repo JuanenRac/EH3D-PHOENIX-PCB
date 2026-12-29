@@ -169,7 +169,7 @@ pub fn package_of(set: &FabSet, options: &ExportOptions) -> Result<Package, Expo
                 kind: PackageLayerKind::Drill,
                 name: "Back drill".to_owned(),
             }),
-            FileRole::Placement | FileRole::Bom => {}
+            FileRole::Placement | FileRole::Bom | FileRole::Job => {}
         }
     }
     let mut package = Package::new(metadata);

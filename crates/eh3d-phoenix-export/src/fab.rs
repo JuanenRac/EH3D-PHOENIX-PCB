@@ -68,6 +68,8 @@ pub enum FileRole {
     /// An Excellon file of back drills (`backdrill::add_to_set`): the second, wider holes made from
     /// a surface at one depth.
     BackDrill,
+    /// The Gerber job file (`gbrjob::add_to_set`), only when asked for.
+    Job,
 }
 
 /// The name of the drill file of the blind or buried vias between layers `from` and `to`: the name
@@ -475,7 +477,7 @@ pub fn build(board: &Board, profile: &Profile) -> Result<FabSet, ExportError> {
                 eh3d_phoenix_model::writer_profile::stamp_excellon
             }
             // the back drill files are added after this, by `backdrill::add_to_set`
-            FileRole::Placement | FileRole::Bom | FileRole::BackDrill => continue,
+            FileRole::Placement | FileRole::Bom | FileRole::BackDrill | FileRole::Job => continue,
         };
         let text = String::from_utf8_lossy(&file.bytes).into_owned();
         file.bytes = stamp(&text, &writer_profile).into_bytes();

@@ -1324,6 +1324,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-GDF-021 | Open: a net of the netlist is not joined by the copper | error: with `--d356` |
 | PHOENIX-GDF-022 | Short: the copper joins different nets | error: with `--d356` |
 | PHOENIX-GDF-023 | A point of the netlist is not on copper | error: with `--d356` |
+| PHOENIX-GDF-024 | Acid trap: two tracks meet at an acute angle | warning: with `acid_trap_min_angle_deg` |
 
 ## Panelization (`eh3d-phoenix-panel`, `src/codes.rs`)
 

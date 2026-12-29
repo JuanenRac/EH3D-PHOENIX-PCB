@@ -485,3 +485,26 @@ fn a_board_without_silkscreen_items_gives_an_empty_legend() {
     assert!(text.contains("Legend,Top"));
     assert!(eh3d_parser_gerber::parse(text).is_clean());
 }
+
+#[test]
+fn the_job_file_names_every_gerber_file_with_its_function() {
+    let mut f = fixture(0);
+    f.board.copper_stack = vec![f.top, f.bottom];
+    let mut set = eh3d_phoenix_export::build(&f.board, &Default::default()).unwrap();
+    let gerbers = set
+        .files
+        .iter()
+        .filter(|f| matches!(f.role, eh3d_phoenix_export::FileRole::Layer { .. }))
+        .count();
+    eh3d_phoenix_export::gbrjob::add_to_set(&mut set, &f.board);
+    let job = set.files.last().unwrap();
+    assert!(job.folder_name().ends_with("-job.gbrjob"));
+    let value: serde_json::Value = serde_json::from_slice(&job.bytes).unwrap();
+    let files = value["FilesAttributes"].as_array().unwrap();
+    assert_eq!(files.len(), gerbers);
+    assert!(files.iter().any(|f| f["FileFunction"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("Copper,L1"))));
+    assert_eq!(value["GeneralSpecs"]["LayerNumber"], 2);
+    assert!(value["GeneralSpecs"]["Size"]["X"].as_f64().unwrap() > 0.0);
+}

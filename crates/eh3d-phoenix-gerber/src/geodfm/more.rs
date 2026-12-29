@@ -394,3 +394,86 @@ pub(super) fn hatch(ctx: &Ctx, col: &mut Collector, side: &Side, track: i64, cle
         }
     }
 }
+
+/// Acid traps: two tracks (or arcs) that leave one point at an acute angle. A point under a round
+/// or oblong flash is not one, because the pad fills the corner. Two pieces along the same
+/// direction lie over each other and make no corner.
+pub(super) fn acid_traps(ctx: &Ctx, col: &mut Collector, side: &Side) {
+    let limit = ctx.s.acid_trap_min_angle_deg as f64;
+    let touch = mm(ctx.s.touch_nm);
+    // every end of a track, with the direction the track leaves it in
+    let mut ends: Vec<(Pt, Pt)> = Vec::new();
+    for prim in &side.prims {
+        let (Some(_), Grow::Stroke(path, _)) = (prim.width_nm, &prim.grow) else {
+            continue;
+        };
+        let n = path.len();
+        if n < 2 {
+            continue;
+        }
+        for (at, next) in [(path[0], path[1]), (path[n - 1], path[n - 2])] {
+            let (dx, dy) = (next.0 - at.0, next.1 - at.1);
+            let length = dx.hypot(dy);
+            if length > touch {
+                ends.push((at, (dx / length, dy / length)));
+            }
+        }
+    }
+    ends.sort_by(|a, b| a.0 .0.total_cmp(&b.0 .0).then(a.0 .1.total_cmp(&b.0 .1)));
+    // the sharpest corner of each point
+    let mut corners: std::collections::BTreeMap<(i64, i64), (f64, Pt)> = Default::default();
+    let mut tests = 0usize;
+    for (i, (at, along)) in ends.iter().enumerate() {
+        for (other, away) in ends[i + 1..]
+            .iter()
+            .take_while(|(p, _)| p.0 - at.0 <= touch)
+        {
+            tests += 1;
+            if tests > ctx.s.max_pair_tests {
+                col.skipped(
+                    &side.name,
+                    "acid traps",
+                    "too many ends close to each other",
+                );
+                return;
+            }
+            if (other.1 - at.1).abs() > touch {
+                continue;
+            }
+            let cos = (along.0 * away.0 + along.1 * away.1).clamp(-1.0, 1.0);
+            let angle = cos.acos().to_degrees();
+            if angle <= 1.0 || angle >= limit {
+                continue;
+            }
+            let key = (
+                nm(at.0).div_euclid(ctx.s.touch_nm),
+                nm(at.1).div_euclid(ctx.s.touch_nm),
+            );
+            let corner = corners.entry(key).or_insert((angle, *at));
+            if angle < corner.0 {
+                corner.0 = angle;
+            }
+        }
+    }
+    for (angle, at) in corners.into_values() {
+        let under_pad = side.prims.iter().any(|p| match (p.width_nm, &p.grow) {
+            (None, Grow::Disc(c, r)) => (at.0 - c.0).hypot(at.1 - c.1) <= *r,
+            (None, Grow::Stroke(path, w)) => path
+                .iter()
+                .any(|c| (at.0 - c.0).hypot(at.1 - c.1) <= w / 2.0),
+            _ => false,
+        });
+        if under_pad {
+            continue;
+        }
+        col.push(finding(
+            text::ACID_TRAP,
+            GeoSeverity::Warning,
+            &side.name,
+            at,
+            0,
+            0,
+            format!("{angle:.0} < {limit:.0} deg"),
+        ));
+    }
+}

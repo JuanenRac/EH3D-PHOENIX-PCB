@@ -229,7 +229,7 @@ phoenix annotate [--config FILE] [--json] [--lang xx] [--renumber] [--apply --co
                 pins and gates); each change has a state and the plan a confirmation code; --apply
                 needs the code and writes a NEW file, never an input or a file that exists
 
-phoenix export [--profile NAME] [--profiles FILE] [--lang xx] [--eh3dproj FILE] --out <folder> <board>
+phoenix export [--profile NAME] [--profiles FILE] [--gbrjob] [--lang xx] [--eh3dproj FILE] --out <folder> <board>
 
   export        the manufacturing files of a board (Gerber X2, plated and not plated drills,
                 placement, bill of materials) and manifest.json with their SHA-256, made with a

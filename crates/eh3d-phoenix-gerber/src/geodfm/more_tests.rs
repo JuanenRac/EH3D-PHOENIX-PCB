@@ -324,3 +324,24 @@ fn the_markers_are_numbered_by_face_and_the_report_has_one_level() {
         "{pt}"
     );
 }
+
+#[test]
+fn tracks_that_meet_at_an_acute_angle_are_found_only_when_asked_for() {
+    // from one point a track to the right and one at about 27 degrees above it
+    let corner = "%ADD11C,0.200000*%\nD11*\nX0Y0D02*\nX5000000Y0D01*\n\
+                  X0Y0D02*\nX4000000Y2000000D01*\n";
+    let asked = "acid_trap_min_angle_deg = 45\n";
+    let off = run(&[top(corner)], "", "");
+    assert_eq!(off.count(text::ACID_TRAP), 0, "{:?}", off.findings);
+    let on = run(&[top(corner)], "", asked);
+    assert_eq!(on.count(text::ACID_TRAP), 1, "{:?}", on.findings);
+    assert!(on.passed(), "a warning");
+    let blunt = run(&[top(corner)], "", "acid_trap_min_angle_deg = 20\n");
+    assert_eq!(blunt.count(text::ACID_TRAP), 0, "{:?}", blunt.findings);
+    // a round pad on the point fills the corner
+    let padded = format!("{corner}%ADD12C,1.000000*%\nD12*\nX0Y0D03*\n");
+    let under = run(&[top(&padded)], "", asked);
+    assert_eq!(under.count(text::ACID_TRAP), 0, "{:?}", under.findings);
+    assert!(GeoSettings::parse("acid_trap_min_angle_deg = 91\n").is_err());
+    assert_eq!(GeoSettings::standard().acid_trap_min_angle_deg, 0);
+}

@@ -61,6 +61,8 @@ pub const NET_OPEN: &str = "PHOENIX-GDF-021";
 pub const NET_SHORT: &str = "PHOENIX-GDF-022";
 /// A point of the netlist that is not on copper.
 pub const NET_NO_COPPER: &str = "PHOENIX-GDF-023";
+/// Two tracks that leave one point at an acute angle, where etchant stays (an acid trap).
+pub const ACID_TRAP: &str = "PHOENIX-GDF-024";
 
 /// The codes with their titles in the eight languages (en, es, de, fr, it, ja, zh, pt).
 pub const TITLES: &[(&str, [&str; 8])] = &[
@@ -361,6 +363,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ネットリストの点が銅箔の上にない",
             "网表中的某个点不在铜箔上",
             "Um ponto da netlist não está sobre cobre",
+        ],
+    ),
+    (
+        ACID_TRAP,
+        [
+            "Acid trap: two tracks meet at an acute angle",
+            "Trampa de ácido: dos pistas se unen en ángulo agudo",
+            "Säurefalle: zwei Leiterbahnen treffen sich im spitzen Winkel",
+            "Piège à acide : deux pistes se rejoignent à angle aigu",
+            "Trappola di acido: due piste si uniscono ad angolo acuto",
+            "アシッドトラップ：2本の配線が鋭角で接続している",
+            "酸角：两条走线以锐角相接",
+            "Armadilha de ácido: duas pistas unem-se num ângulo agudo",
         ],
     ),
 ];
@@ -984,7 +999,7 @@ mod tests {
             let distinct: std::collections::BTreeSet<_> = texts.iter().collect();
             assert!(distinct.len() >= 7, "{code}");
         }
-        assert_eq!(TITLES.len(), 23);
+        assert_eq!(TITLES.len(), 24);
         for (key, texts) in WORDS {
             assert!(texts.iter().all(|t| !t.is_empty()), "{key}");
         }
