@@ -102,8 +102,9 @@ pub(super) fn compare(
     for joint in joints {
         let radius = mm(joint.drill_nm) / 2.0 + margin;
         let mut first: Option<usize> = None;
-        for layer in joint.first..=joint.last.min(last) {
-            for ring in touched(&coppers[layer].copper, joint.at, Some(radius)) {
+        let count = (joint.last.min(last) + 1).saturating_sub(joint.first);
+        for (layer, side) in coppers.iter().enumerate().skip(joint.first).take(count) {
+            for ring in touched(&side.copper, joint.at, Some(radius)) {
                 let id = nodes.id(layer, ring);
                 match first {
                     Some(other) => nodes.join(other, id),

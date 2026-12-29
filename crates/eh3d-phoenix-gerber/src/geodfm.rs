@@ -1002,13 +1002,19 @@ impl Collector<'_> {
     }
 }
 
+/// The layers joined by a drill, counted from 1 at the top; `None` for a through hole.
+type Span = Option<(u32, u32)>;
+
+/// An end of a plated slot: place, width of the tool and span.
+type SlotEnd = (Pt, i64, Span);
+
 struct Hole {
     at: Pt,
     d_nm: i64,
     plated: bool,
     via: bool,
-    /// The layers a blind or buried file joins, counted from 1 at the top.
-    span: Option<(u32, u32)>,
+    /// The layers a blind or buried file joins.
+    span: Span,
 }
 
 struct Side {
@@ -1101,7 +1107,7 @@ struct Loaded {
     outline: Option<(String, Layer)>,
     holes: Vec<Hole>,
     /// The ends of the plated slots: place, width and span.
-    slot_ends: Vec<(Pt, i64, Option<(u32, u32)>)>,
+    slot_ends: Vec<SlotEnd>,
 }
 
 fn load(ctx: &Ctx, col: &mut Collector, set: &ImportedSet) -> Loaded {
@@ -1275,7 +1281,7 @@ pub fn check_set_with_netlist(
         let mut stack: Vec<&Side> = loaded.coppers.iter().collect();
         stack.sort_by_key(|side| side.order);
         let last = stack.len().saturating_sub(1);
-        let span = |span: Option<(u32, u32)>| match span {
+        let span = |span: Span| match span {
             Some((from, to)) => (
                 (from.saturating_sub(1)) as usize,
                 (to.saturating_sub(1)) as usize,
