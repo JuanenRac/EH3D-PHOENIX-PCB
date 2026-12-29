@@ -19,13 +19,39 @@ The order is the one of the rule check: copper to copper, minimum width, drill a
 | Via in a pad | `PHOENIX-GDF-007` | `forbid_via_in_pad` | the centre of a via (a tool told `ViaDrill`, or a plated drill not over `via_max_drill_nm`) inside copper that the mask leaves open |
 | Floating copper | `PHOENIX-GDF-008` | none | a piece of copper with no flash, no end of a track and no hole inside it (a warning) |
 
+## Checks that are off unless asked for
+
+Each one is a key of `config/gerber_dfm.cfg` (or of `--config FILE`) and is 0, off, in the file that comes with the program.
+
+| Check | Code | Key | How |
+|---|---|---|---|
+| Neck of copper | `PHOENIX-GDF-012` | `measured_width_check` | the copper of a layer less the same copper shrunk and grown again by half `min_track_width_nm`; a piece larger than the rounded corners is a neck, in a plane or between antipads too |
+| Via in a pad | `PHOENIX-GDF-013`, `014` | `via_pad_policy` | `thermal_min_vias` vias in one opened pad, or a pad `thermal_area_factor` times the area of its holes and at least `thermal_min_area_nm2`, are a thermal field (a note, left open); any other via is to be filled and capped (IPC-4761 type VII): an error when the profile says `forbid_via_in_pad`, else a warning. It replaces `PHOENIX-GDF-007` |
+| Web between holes | `PHOENIX-GDF-015`, `016` | `drill_web_check` | round holes of every drill file closer than `min_drill_spacing_nm`, and holes that overlap (slots are not compared) |
+| Density of holes | `PHOENIX-GDF-017` | `drill_density_cell_nm`, `drill_density_max_holes` | more holes than the number in one square cell (a warning) |
+| Missing mask opening | `PHOENIX-GDF-018` | `mask_opening_check` | a flash of an outer copper layer (not told `ViaPad`, no via on it) or a plated hole that is not a via whose centre the mask does not open |
+| Bare track | `PHOENIX-GDF-019` | `mask_opening_check` | a piece of a track that the mask leaves open with no pad inside its box |
+| Hatched copper | `PHOENIX-GDF-020` | `hatch_min_lines` | two crossing families of at least that many straight parallel lines of one width at one pitch; the line width against `min_track_width_nm` and the opening against `min_clearance_nm` |
+
+## Opens and shorts against a netlist
+
+`--d356 FILE` reads an IPC-D-356 netlist (records 317 and 327, units `CUST 0` or `CUST 1`, the columns that `phoenix ipc2581 --d356` writes) and compares it with the copper: the islands of every copper layer, joined through the plated holes and the ends of the plated slots (a blind or buried drill file told by its `.FileFunction` joins only its layers). A net on copper that is not joined is an open (`PHOENIX-GDF-021`), copper that joins two nets (or a net and a pad on no net) is a short (`PHOENIX-GDF-022`) and a point that is not on copper is told (`PHOENIX-GDF-023`). The netlist and the files must share one origin. `netlist_probe_nm` says how far outside a hole the copper of its ring is looked for. It has been run on synthetic files only, never on a netlist of another program.
+
+## Measuring apart from judging
+
+`--measure` measures the figures of the files once (copper layers, narrowest pen, holes, smallest and largest drill, thinnest web between holes, thinnest ring of the outer layers, smallest plain flash, copper left open by the mask on each face, fiducials told by `.AperFunction`) and, with `--profile A,B`, judges the same figures against every profile: format `phoenix-gerber-facts/1` with `--json`. A figure that was not measured is told so, never taken as passed. The spacing of copper is not one of these figures: only the check against one profile looks for it. The ring is not measured over `measure_max_rings` plated holes and is looked for up to `measure_ring_reach_nm` beyond the hole. Exit code 1 when a judged figure is outside.
+
+## One level and numbered markers
+
+`--summary` adds the level of the whole report (`ok`, `info`, `warn`, `block`) and its places numbered from 1, the top first, then the bottom, then the rest, the worst first on each face (key `summary` with `--json`). Notes about checks that could not be made have no marker. The window of the program does not draw these markers.
+
 The shapes are made with the 2D geometry of EH3D-CORE-LIBS (unions, differences and offsets of regions). The layers are told from the X2 attributes of each file or from its name, as `gerber-import` does.
 
 ## What it does not know
 
 * A Gerber file has no nets unless X2 says them, so the spacing is the spacing between any two separate things, the same net included.
 * The mask layers are taken as positive: a flash is an opening.
-* The width is the width of tracks and arcs; a narrow neck inside a region is not found.
+* Without `measured_width_check` the width is the width of tracks and arcs; a narrow neck inside a region is not found.
 * A layer with clear polarity is not checked for spacing or mask bridge (`PHOENIX-GDF-009` says so); the other checks use the layer with the clear parts taken off.
 * The width of a spacing finding is an estimate, good for a long narrow gap. Arcs are cut into straight pieces within `arc_chord_nm`.
 * Nothing here is a certification: the maker's own review is what counts.

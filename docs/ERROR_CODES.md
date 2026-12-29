@@ -1312,6 +1312,18 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-GDF-009 | A check could not be done | warning: a limit of the settings was reached, an operation of the geometry was refused or the layer has clear polarity |
 | PHOENIX-GDF-010 | A layer that a check needs is not among the files | warning: no copper layer, or no outline layer for the check of the edge |
 | PHOENIX-GDF-011 | The figures of the profile are not verified against the maker | information: the profile does not say `verified = true` |
+| PHOENIX-GDF-012 | A neck of copper narrower than the profile allows | error: with `measured_width_check`, copper that shrinking and growing by half `min_track_width_nm` takes away |
+| PHOENIX-GDF-013 | Via in a pad: to be filled and capped | with `via_pad_policy`: a via in an opened pad that is not a thermal field; an error when the profile forbids vias in pads, else a warning |
+| PHOENIX-GDF-014 | Field of thermal vias, left open | information: with `via_pad_policy`, the vias of a pad taken as a thermal field |
+| PHOENIX-GDF-015 | Holes closer to each other than the profile allows | error: with `drill_web_check`, the web between two holes under `min_drill_spacing_nm` |
+| PHOENIX-GDF-016 | Holes that overlap | warning: with `drill_web_check`, two holes that overlap |
+| PHOENIX-GDF-017 | Too many holes in one area | warning: more than `drill_density_max_holes` holes in a cell of `drill_density_cell_nm` |
+| PHOENIX-GDF-018 | Pad or plated hole without a mask opening | warning: with `mask_opening_check` |
+| PHOENIX-GDF-019 | Mask opening leaves a track bare | error: with `mask_opening_check`, an opened piece of a track with no pad inside its box |
+| PHOENIX-GDF-020 | Hatched copper with a line or an opening too small | error: with `hatch_min_lines` |
+| PHOENIX-GDF-021 | Open: a net of the netlist is not joined by the copper | error: with `--d356` |
+| PHOENIX-GDF-022 | Short: the copper joins different nets | error: with `--d356` |
+| PHOENIX-GDF-023 | A point of the netlist is not on copper | error: with `--d356` |
 
 ## Panelization (`eh3d-phoenix-panel`, `src/codes.rs`)
 

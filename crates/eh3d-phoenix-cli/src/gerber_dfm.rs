@@ -15,13 +15,20 @@
 use std::io::Write;
 use std::path::Path;
 
-use eh3d_phoenix_gerber::geodfm_text::{report_csv, report_json, report_text};
-use eh3d_phoenix_gerber::{check_set, import_files, GeoSettings, ImportSettings};
+use eh3d_phoenix_gerber::geodfm_text::{
+    facts_json, facts_text, report_csv, report_json, report_text, summary_json, summary_text,
+};
+use eh3d_phoenix_gerber::{
+    check_set_with_netlist, import_files, judge, markers, measure_set, GeoSettings, ImportSettings,
+};
+use eh3d_phoenix_ipc2581::d356_read::{read_d356, MAX_BYTES};
 use eh3d_phoenix_ipc2581::zipread::{list, looks_like_zip, unpack, ZipLimits};
 use eh3d_phoenix_rules::{builtin_names, builtin_profile, DfmProfile, Lang};
 
 pub(crate) const USAGE: &str = "\
 phoenix check --gerber-dfm FOLDER|ZIP --profile NAME|FILE [--config FILE] [--json] [--csv FILE] [--lang CODE]
+                                                       [--d356 FILE] [--summary]
+phoenix check --gerber-dfm FOLDER|ZIP --measure [--profile NAME|FILE,...] [--config FILE] [--json] [--lang CODE]
 
   --gerber-dfm PATH  a folder of Gerber and Excellon files, or a ZIP archive of them, checked by their
                      geometry: spacing, conductor width, annular ring in the worst case, copper at the
@@ -32,13 +39,21 @@ phoenix check --gerber-dfm FOLDER|ZIP --profile NAME|FILE [--config FILE] [--jso
   --json             print the report as JSON
   --csv FILE         also write the findings as CSV to a new file
   --lang CODE        en, es, de, fr, it, ja, zh or pt (Portuguese of Portugal)
+  --d356 FILE        also compare the copper with an IPC-D-356 netlist of the same origin: opens,
+                     shorts and points that are not on copper
+  --summary          add one level for the report and its places numbered by face of the board
+  --measure          measure the figures of the files once and judge them against every profile
+                     given (names or files, separated by commas); without one they are only measured
 
 Exit code 0: the files pass. 2: the verification is not passed. 1: the command could not run.
 ";
 
 struct Options<'a> {
     path: &'a str,
-    profile: &'a str,
+    profile: Option<&'a str>,
+    d356: Option<&'a str>,
+    summary: bool,
+    measure: bool,
     config: Option<&'a str>,
     json: bool,
     csv: Option<&'a str>,
@@ -52,6 +67,9 @@ fn parse<'a>(args: &[&'a str]) -> Result<Options<'a>, String> {
     let mut json = false;
     let mut csv = None;
     let mut lang = Lang::En;
+    let mut d356 = None;
+    let mut summary = false;
+    let mut measure = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match *arg {
@@ -61,6 +79,9 @@ fn parse<'a>(args: &[&'a str]) -> Result<Options<'a>, String> {
             "--profile" => profile = Some(*iter.next().ok_or("--profile needs a name or a file")?),
             "--config" => config = Some(*iter.next().ok_or("--config needs a file")?),
             "--json" => json = true,
+            "--d356" => d356 = Some(*iter.next().ok_or("--d356 needs a file")?),
+            "--summary" => summary = true,
+            "--measure" => measure = true,
             "--csv" => csv = Some(*iter.next().ok_or("--csv needs a file to write")?),
             "--lang" => {
                 let tag = iter.next().ok_or("--lang needs a language code")?;
@@ -69,9 +90,18 @@ fn parse<'a>(args: &[&'a str]) -> Result<Options<'a>, String> {
             other => return Err(format!("{other} cannot be given with --gerber-dfm")),
         }
     }
+    if measure && (d356.is_some() || summary || csv.is_some()) {
+        return Err("--measure cannot be given with --d356, --summary or --csv".to_owned());
+    }
+    if !measure && profile.is_none() {
+        return Err("--gerber-dfm needs --profile".to_owned());
+    }
     Ok(Options {
         path: path.ok_or("--gerber-dfm needs a folder or a ZIP")?,
-        profile: profile.ok_or("--gerber-dfm needs --profile")?,
+        profile,
+        d356,
+        summary,
+        measure,
         config,
         json,
         csv,
@@ -175,7 +205,6 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
         }
     };
     let run = |options: &Options| -> Result<(String, bool), String> {
-        let profile = load_profile(options.profile)?;
         let settings = match options.config {
             Some(file) => GeoSettings::parse(&small_text(file)?)?,
             None => GeoSettings::standard(),
@@ -194,7 +223,41 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             import.max_files,
         )?;
         let set = import_files(&files, &import).map_err(|e| e.to_string())?;
-        let report = check_set(&set, &profile, &settings);
+        if options.measure {
+            let facts = measure_set(&set, &settings);
+            let mut judged = Vec::new();
+            for name in options.profile.into_iter().flat_map(|p| p.split(',')) {
+                let profile = load_profile(name.trim())?;
+                judged.push((profile.name.clone(), judge(&facts, &profile)));
+            }
+            let passed = judged
+                .iter()
+                .all(|(_, list)| list.iter().all(|j| j.ok != Some(false)));
+            let text = if options.json {
+                let mut text = serde_json::to_string_pretty(&facts_json(&facts, &judged))
+                    .map_err(|e| e.to_string())?;
+                text.push('\n');
+                text
+            } else {
+                facts_text(&facts, &judged, options.lang)
+            };
+            return Ok((text, passed));
+        }
+        let profile = load_profile(options.profile.unwrap_or_default())?;
+        let netlist = match options.d356 {
+            Some(file) => {
+                let length = std::fs::metadata(file)
+                    .map_err(|e| format!("{file}: {e}"))?
+                    .len();
+                if length > MAX_BYTES as u64 {
+                    return Err(format!("{file}: a netlist over {MAX_BYTES} bytes"));
+                }
+                let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+                Some(read_d356(&text).map_err(|e| format!("{file}: {e}"))?)
+            }
+            None => None,
+        };
+        let report = check_set_with_netlist(&set, &profile, &settings, netlist.as_ref());
         if let Some(csv) = options.csv {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
@@ -210,13 +273,25 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             file.write_all(report_csv(&report, options.lang).as_bytes())
                 .map_err(|e| format!("{csv}: {e}"))?;
         }
+        let marks = if options.summary {
+            markers(&report, &set)
+        } else {
+            Vec::new()
+        };
         let text = if options.json {
-            let mut text =
-                serde_json::to_string_pretty(&report_json(&report)).map_err(|e| e.to_string())?;
+            let mut json = report_json(&report);
+            if options.summary {
+                json["summary"] = summary_json(&report, &marks);
+            }
+            let mut text = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
             text.push('\n');
             text
         } else {
-            report_text(&report, options.lang)
+            let mut text = report_text(&report, options.lang);
+            if options.summary {
+                text.push_str(&summary_text(&report, &marks, options.lang));
+            }
+            text
         };
         Ok((text, report.passed()))
     };
@@ -323,6 +398,46 @@ mod tests {
         ]);
         assert_eq!(code, 1);
         assert!(err.contains("exists"), "{err}");
+    }
+
+    #[test]
+    fn measure_summary_and_netlist_are_asked_for_on_the_command_line() {
+        let (dir, profile) = folder_with_board();
+        let folder = dir.path().join("gerbers").to_string_lossy().into_owned();
+        let (code, out, err) = run(&["--gerber-dfm", &folder, "--measure"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("min_track_width_nm = 100000"), "{out}");
+        let both = format!("{profile},jlcpcb");
+        let (code, out, err) = run(&[
+            "--gerber-dfm",
+            &folder,
+            "--measure",
+            "--profile",
+            &both,
+            "--json",
+        ]);
+        assert_eq!(code, 1, "{out}{err}");
+        let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(value["profiles"][0]["rules"][0]["ok"], false);
+        assert_eq!(value["profiles"].as_array().map(Vec::len), Some(2));
+        let netlist = dir.path().join("board.ipc").to_string_lossy().into_owned();
+        let pad = "327GND            R1    -1          A01X+050000Y+050000X1000Y1000R000 S1";
+        std::fs::write(&netlist, format!("P  UNITS CUST 1\n{pad}\n999\n")).unwrap();
+        let (code, out, err) = run(&[
+            "--gerber-dfm",
+            &folder,
+            "--profile",
+            &profile,
+            "--d356",
+            &netlist,
+            "--summary",
+        ]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(out.contains("PHOENIX-GDF-023"), "{out}");
+        assert!(out.contains("[top]"), "{out}");
+        let (code, _, err) = run(&["--gerber-dfm", &folder, "--measure", "--summary"]);
+        assert_eq!(code, 1);
+        assert!(err.contains("--measure"), "{err}");
     }
 
     #[test]
