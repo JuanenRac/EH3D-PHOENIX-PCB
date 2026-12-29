@@ -134,6 +134,7 @@ mod supply;
 mod testpoints;
 mod thermal;
 mod ulp;
+mod ulp_design;
 mod ulp_sandbox;
 mod view;
 pub mod window_args;
@@ -433,6 +434,7 @@ phoenix cam-import [--config FILE] [--json] [--out FILE] [--lang xx] <job.cam>
 
 phoenix ulp check|report [--config FILE] [--support FILE] [--json] [--lang xx] <program>...
 phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE] <program>
+phoenix ulp undo --board FILE --undo FILE --design-out FILE
 
   ulp           the user programs of the reference tool (files .ulp): check lists what is wrong
                 with their shape, with line and column and the codes PHOENIX-ULP-<NNN>; report
@@ -440,7 +442,8 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 (config/ulp_support.cfg) covers, with a verdict of covered, partly covered or not
                 covered, and whether the evaluator runs it; run runs one program (pure
                 computation and read-only walks over a board and a schematic, with limits of
-                steps, memory and output; no file, no process, nothing written to the design)
+                steps, memory and output; no file, no process, nothing written to the design
+                unless the settings allow a design step, off by default, that undo takes back)
                 and prints what it prints; exit code 0 ran, 1 the verification (--expect, or exit
                 with a number other than 0) did not pass, 1 it could not be run; a prototype, the
                 sandbox in a process of its own is not written, run `phoenix ulp` alone for its

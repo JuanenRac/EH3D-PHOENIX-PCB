@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           git init --quiet EH3D-CORE-LIBS
-          git -C EH3D-CORE-LIBS fetch --quiet --depth 1 https://github.com/JuanenRac/EH3D-CORE-LIBS.git v0.2.3
+          git -C EH3D-CORE-LIBS fetch --quiet --depth 1 https://github.com/JuanenRac/EH3D-CORE-LIBS.git v0.2.4
           git -C EH3D-CORE-LIBS -c advice.detachedHead=false checkout --quiet FETCH_HEAD
       - name: Rust toolchain
         shell: bash

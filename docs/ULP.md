@@ -8,6 +8,7 @@ The crate `eh3d-phoenix-ulp` and the command `phoenix ulp` read the user program
 phoenix ulp check  [--config FILE] [--json] [--lang CODE] <program>...
 phoenix ulp report [--config FILE] [--support FILE] [--json] [--lang CODE] <program>...
 phoenix ulp run    [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE] [--lang CODE] <program>
+phoenix ulp undo   --board FILE --undo FILE --design-out FILE
 ```
 
 `check` and `report` read files and write nothing. `check` reads each program and lists what is wrong with its shape; the exit code is 0 when every program was read without a problem, 1 when some has one or a file could not be used, and 2 for wrong use. `report` says what each program uses and what the list says about it; the exit code is 0 when every program is covered, 1 when some is partly or not covered, and 2 as above. `--json` prints the result with its keys in a fixed order, the same for the same program; `--lang` chooses one of the eight languages of the suite for the words and the titles of the codes.
@@ -158,7 +159,11 @@ An error has a code, the line and the column, and a detail: `PHOENIX-ULP-029` a 
 
 Off by default. With `allow_design_changes = 1` in `config/ulp.cfg`, `phoenix ulp run --board FILE ... --design-out NEW_FILE program.ulp` runs the program, takes the commands that it gave to `exit`, runs them with the reader and the runner of the script language of `docs/SCRIPT_API.md` on the board that was read, and writes the result to `NEW_FILE`. Four things hold:
 
+* **What may change.** Whatever the commands of the script language can change: a program may delete, draw and wire. `max_design_changes` (0 by default, which is no limit; up to 100000) can refuse a step that adds, removes or changes more objects than that.
+* **Texts are chosen by the point where they start,** because they have no name: `MOVE (x y) (x y)` moves one, `CHANGE TEXT 'new' (x y)` rewrites it and `CHANGE SIZE height (x y)` changes the height of its letters. A program reads the point as `T.x` and `T.y` in `B.texts(T)`. No text or more than one at the point is an error. These three forms exist only in this step; a file of `phoenix script` is read as before.
 * **One step, with its undo.** The commands run as one batch. The command builds the inverse of every operation that was applied and checks that applying the inverse to the result gives back the bytes of the board that was read; if it does not, nothing is written.
+* **Taking it back.** `--undo-out NEW_FILE` also writes a record of the step (the inverse operations and the SHA-256 of the board before and after). `phoenix ulp undo --board CHANGED --undo RECORD --design-out NEW_FILE` writes the board of before to a new file; it refuses a board that is not exactly the one the step left and a result that is not the board of before. It runs no program.
+* **Files and network.** The commands are run with no folder, so `OPEN`, `WRITE` and `SCRIPT` cannot reach a file. The files of the step are the ones named on the command line; the step opens no connection.
 * **Nothing is written over anything.** The output is a new file (never one of the inputs, never one that exists). A batch in which a command fails writes nothing and says which one. Without `--design-out` the commands are only reported (how many, and what would change) and nothing is written.
 * **Not in the sandbox.** `--design-out` is refused with `--sandbox` (exit 2): the child cannot hand the commands back to the parent. The child of the sandbox always runs with `allow_design_changes = 0`, whatever the file says.
 * **Limits.** What the script language refuses (a command it does not know, an object that is not there) is a failed batch. The text is limited by the same budget of the run as the rest of the program.

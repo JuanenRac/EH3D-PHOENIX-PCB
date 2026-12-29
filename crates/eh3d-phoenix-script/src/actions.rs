@@ -136,6 +136,17 @@ pub enum ChangeWhat {
     Layer(LayerRef),
 }
 
+/// What is changed of a silkscreen text that is chosen by its point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextEdit {
+    /// Its place.
+    MoveTo(Pt),
+    /// Its characters.
+    Content(String),
+    /// The height of its letters.
+    Size(Len),
+}
+
 /// What `GROUP` selects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GroupAction {
@@ -217,6 +228,13 @@ pub enum Action {
         name: String,
         /// Where.
         to: Pt,
+    },
+    /// A silkscreen text chosen by the point where it is (only with `pick_texts`).
+    PickText {
+        /// Where the text is now.
+        at: Pt,
+        /// What changes.
+        edit: TextEdit,
     },
     /// `ROTATE`.
     Rotate {
@@ -615,6 +633,27 @@ fn text(cmd: &Command) -> Result<Action, Reject> {
     })
 }
 
+/// The three forms that choose a silkscreen text by its point; `None` for any other command.
+fn pick_text(cmd: &Command) -> Result<Option<Action>, Reject> {
+    let is_point = |a: &Arg| matches!(a.kind, ArgKind::Point(_, _));
+    let option = |a: &Arg, name: &str| a.text().is_some_and(|w| w.eq_ignore_ascii_case(name));
+    let (at, edit) = match (cmd.name.as_str(), cmd.args.as_slice()) {
+        ("MOVE", [at, to]) if is_point(at) => (at, TextEdit::MoveTo(need_point(to)?)),
+        ("CHANGE", [what, text, at]) if option(what, "TEXT") && is_point(at) => {
+            let text = text.text().ok_or_else(|| bad("a text was expected"))?;
+            (at, TextEdit::Content(text.to_owned()))
+        }
+        ("CHANGE", [what, size, at]) if option(what, "SIZE") && is_point(at) => {
+            (at, TextEdit::Size(len_arg(Some(size))?))
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(Action::PickText {
+        at: need_point(at)?,
+        edit,
+    }))
+}
+
 fn move_(cmd: &Command) -> Result<Action, Reject> {
     match cmd.args.as_slice() {
         [first, ..] if matches!(first.kind, ArgKind::Point(_, _)) => Err(Reject::new(
@@ -692,6 +731,11 @@ fn group(cmd: &Command) -> Result<Action, Reject> {
 
 /// Understands a command, or says why it cannot be carried out.
 pub fn interpret(cmd: &Command, settings: &ScriptSettings) -> Result<Action, Reject> {
+    if settings.pick_texts {
+        if let Some(action) = pick_text(cmd)? {
+            return Ok(action);
+        }
+    }
     match cmd.name.as_str() {
         "GRID" => grid(cmd),
         "LAYER" => layer(cmd),
