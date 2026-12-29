@@ -449,6 +449,7 @@ fn the_analyses_of_a_netlist_are_read_and_can_be_run() {
             }
             Directive::Ac { kind, .. } => assert_eq!(*kind, SweepKind::Decade),
             Directive::Tran { uic, .. } => assert!(*uic),
+            Directive::NestedDc { .. } => panic!("the netlist asks for no nested sweep"),
         }
     }
 }

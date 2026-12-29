@@ -8,7 +8,7 @@ This page describes what the circuit simulator (`eh3d-phoenix-sim`, command `pho
 
 | Element | Model line | Equation | Left out |
 |---|---|---|---|
-| Diode `D` | `.model name D(IS N RS CJO VJ M FC TT BV IBV NBV)` | `I = IS (exp(v / (N Vt)) - 1)`, a series resistance `RS`, depletion and diffusion capacitance, reverse breakdown from `BV` | high-level injection, temperature dependence of `IS`, noise of the breakdown |
+| Diode `D` | `.model name D(IS N RS CJO VJ M FC TT BV IBV NBV)` | `I = IS (exp(v / (N Vt)) - 1)`, a series resistance `RS`, depletion and diffusion capacitance, reverse breakdown from `BV` | high-level injection, temperature dependence of the series resistance and of the capacitance, noise of the breakdown |
 | LED | `.model name LED(...)` | a diode whose `IS` and `N` default to `led_is` and `led_n` of `config/sim.cfg` (1e-17 A and 2, about 1.8 V at 10 mA); every parameter of the diode is accepted | the light output, the colour |
 | Zener diode | `.model name ZENER(BV=... [IBV NBV ...])` | a diode that must give `BV`; reverse, the current is `-IBV exp(-(v + BV) / (NBV Vt))` | the temperature coefficient, the knee of a real part |
 | Bipolar transistor `Q` | `.model name NPN(...)` or `PNP(...)` | transport form of Ebers-Moll with the forward Early effect (`VAF`), `RB RC RE`, junction capacitances and transit times | reverse Early voltage, high injection, leakage, substrate |
@@ -39,7 +39,7 @@ A node with no DC path to ground is reported before the matrix is built (`PHOENI
 
 `--dc SRC START STOP STEP` (or `.dc src start stop step` in the netlist) solves the operating point while one independent voltage or current source takes the values `START + k STEP` for the whole `k` up to `STOP` (a small slack absorbs the rounding of the division; a negative `STEP` sweeps downwards). Each point starts from the solution of the one before, which keeps the iteration on the same branch of a transfer curve; if that does not converge the point is solved again from zero with the aids above and counted in `restarts`. The table has the value of the source and the unknowns (`sweep(vin),v(out)`), and the JSON also has the total iterations, the restarts and the largest residual.
 
-A source that does not exist, is not independent, a step of zero or going away from the stop value, numbers that are not finite and a sweep with more than `max_dc_points` points are refused (`PHOENIX-SIM-005`, `-012`, `-008`). A sweep moves one source; there is no nested sweep and no sweep of a parameter or of the temperature.
+A source that does not exist, is not independent, a step of zero or going away from the stop value, numbers that are not finite and a sweep with more than `max_dc_points` points are refused (`PHOENIX-SIM-005`, `-012`, `-008`). `temp` in the place of a source sweeps the temperature, and a second sweep repeats the first for each of its values (both limited together by `max_dc_points`). There is no nested sweep of more than two levels; a sweep of a parameter is `.step`.
 
 ## Transient and AC
 
@@ -104,5 +104,5 @@ The tests of the crate repeat these with more points (the whole transfer table o
 * No comparison with SPICE or with a measurement; the models are simple (the lists above).
 * The solver is dense and the number of unknowns is limited by `max_unknowns`.
 * A circuit that SPICE solves with more convergence aids may not converge here (a high-gain op-amp circuit that clips in a feedback loop, a switch with a very small `VH`).
-* No hysteresis of switches, no temperature sweep (the temperature is one setting), no sweep of a parameter (`.step`), no `.measure`, no nested DC sweep, no `.lib` or `.global`, no flicker noise, no models of a manufacturer.
+* No hysteresis of switches, no flicker noise, no models of a manufacturer.
 * The netlist of a schematic knows only the parts whose designator is one of the supported letters, and it has no transistors, switches or op-amps.

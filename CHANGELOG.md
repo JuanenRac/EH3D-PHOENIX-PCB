@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Subcircuits with parameters, `.global` and `.temp` in the simulator (new):** `.subckt name ports params: r=1k`, `.param` lines inside a subcircuit and `X1 a b name r=2k` are read; a node named in `.global` is the same inside every subcircuit
+- **`.lib` and folders for `.include` (new):** `.lib file section` reads one section of a library. The setting `include_dirs` (empty by default) names other folders that may be read; everything else is still refused
+- **Temperature (new, changes results):** diode, bipolar and MOSFET models now follow the temperature from `tnom_c` (27 by default), so a run with `temperature_c` different from 27 gives other values than before
+- **Temperature and nested DC sweeps (new):** `.dc temp` and `--dc temp`, and a second source after the first (`--dc v1 0 5 0.5 v2 0 1 1`)
+- **Waveforms as a picture (new):** `phoenix sim ... --plot file.svg` draws a DC sweep, an AC sweep or a transient; it is not a window of the program
+- **The comparison with ngspice covers the new features:** reference cases for parameters, global nodes, library corners, temperature and nested sweeps, run in CI with an ngspice installed apart
 - **Old Gerber heads no longer mark a layer incomplete (fix):** `OF`, `SF`, `MI`, `AS` and `IR` with the values that change nothing, which old writers put in every file, are accepted by `phoenix gerber-import`; one that would move, turn, mirror or scale the image is still reported (`PHOENIX-GBR-010`) and marks the layer incomplete
 - **Doubtful holes of a drill file are told at import (new):** `phoenix gerber-import` reports holes drilled twice at one centre (`PHOENIX-GBR-028`), holes that overlap (`PHOENIX-GBR-029`) and tools that drill nothing (`PHOENIX-GBR-030`), in the eight languages. Slots are not compared
 - **A capability profile can ask a width and a length of the slots (new):** `min_slot_width_nm` gives `PHOENIX-DFM-023` and `min_slot_aspect_x10` (length to width, in tenths) gives `PHOENIX-DFM-024`, in the eight languages. Both are off in the profiles that come with the program

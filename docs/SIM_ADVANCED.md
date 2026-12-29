@@ -132,4 +132,4 @@ For a buck the file holds `"topology": "buck"`, a specification with `vin_min`, 
 
 ## What is left out
 
-Flicker noise and the noise of the op-amp macromodel; correlated tolerances, tolerances of model parameters and of sources, and worst-case analysis; steps of a model parameter or of the temperature; poles at the origin, a Padé or delay model, and the eigenvalues of the matrices of the circuit; the poles of a non-linear circuit other than at its operating point; the plot of a table (the viewer does not draw it). See `docs/NOT_YET.md`.
+Flicker noise and the noise of the op-amp macromodel; correlated tolerances, tolerances of model parameters and of sources, and worst-case analysis; steps of a model parameter; poles at the origin, a Padé or delay model, and the eigenvalues of the matrices of the circuit; the poles of a non-linear circuit other than at its operating point; the plot of a table (the viewer does not draw it). See `docs/NOT_YET.md`.

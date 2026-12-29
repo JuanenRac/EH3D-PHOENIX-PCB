@@ -12,10 +12,12 @@
 //!
 //! * [`units`], [`expr`], [`netlist`], [`parse`] and [`write`]: the netlist in memory, and the
 //!   reader and writer of SPICE-style text (`R C L V I E G F H K D Q M S U X`, `.param`, `.model`,
-//!   `.subckt`, the analysis directives `.op .dc .tran .ac`; the suffixes `f p n u m k meg g t
+//!   `.subckt` with parameters, `.global`, `.temp`, the analysis directives `.op .dc .tran .ac`; the suffixes `f p n u m k meg g t
 //!   mil`), with typed errors that say the line;
-//! * [`mod@include`]: a netlist read from a file, with `.include` of files in the same folder and a
-//!   separate file of models;
+//! * [`mod@include`]: a netlist read from a file, with `.include` and `.lib` of files in the same
+//!   folder (or in the folders the settings allow) and a separate file of models;
+//! * [`sweep`], [`temperature`] and [`plot`]: nested DC sweeps and sweeps of the temperature, the
+//!   temperature dependence of the semiconductor models, and the waveforms as an SVG picture;
 //! * [`circuit`]: the subcircuits expanded, the nodes numbered, the elements sorted by kind, the
 //!   check for nodes with no path to ground;
 //! * [`linalg`]: Gaussian elimination with partial pivoting, real and complex, that names the
@@ -57,7 +59,8 @@
 //! **State: prototype.** The results are an own numerical approximation: the tests use values of
 //! the textbooks, properties and a set of reference circuits compared with ngspice, but nothing
 //! has been compared with a measurement. The device models are simple (no high-injection
-//! effects, no temperature dependence, no flicker noise) and the op-amp is a macromodel.
+//! effects, a temperature dependence of the saturation currents, gains, mobility and threshold
+//! only, no flicker noise) and the op-amp is a macromodel.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -81,6 +84,7 @@ pub mod noise;
 pub mod output;
 pub mod parse;
 pub mod partvalue;
+pub mod plot;
 pub mod poles;
 pub mod random;
 pub mod real;
@@ -90,8 +94,11 @@ pub mod settings;
 pub mod sketch;
 pub mod step;
 pub mod study;
+mod subckt_params;
 pub mod supply;
 pub mod supply_report;
+pub mod sweep;
+pub mod temperature;
 pub mod tran;
 pub mod units;
 pub mod write;
@@ -121,5 +128,6 @@ pub use settings::SimSettings;
 pub use sketch::schematic_from_sketch;
 pub use step::{parse_step, StepSpec, Target};
 pub use study::{run_study, McSpec, StudyPlan, StudyTable};
+pub use sweep::{sweep, SweepResult};
 pub use tran::{transient, TranRequest, TranResult};
 pub use write::to_spice;

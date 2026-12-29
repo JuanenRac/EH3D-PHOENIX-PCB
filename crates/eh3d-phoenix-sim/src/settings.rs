@@ -36,8 +36,15 @@ pub struct SimSettings {
     pub max_tran_steps: usize,
     /// The most values (points times unknowns) of one result.
     pub max_result_cells: usize,
-    /// The temperature in degrees Celsius; it sets the thermal voltage of the diodes.
+    /// The temperature in degrees Celsius; it sets the thermal voltage and, when it is not the
+    /// nominal one, the parameters of the semiconductor models.
     pub temperature_c: f64,
+    /// The nominal temperature in degrees Celsius, at which the parameters of the models are
+    /// given.
+    pub tnom_c: f64,
+    /// Folders besides the one of the netlist that `.include` and `.lib` may read from; none by
+    /// default.
+    pub include_dirs: Vec<String>,
     /// The relative tolerance of the Newton-Raphson iteration and of the adaptive step.
     pub reltol: f64,
     /// The absolute tolerance of a voltage, in volts.
@@ -223,6 +230,8 @@ impl Default for SimSettings {
             max_tran_steps: 1_000_000,
             max_result_cells: 10_000_000,
             temperature_c: 27.0,
+            tnom_c: 27.0,
+            include_dirs: Vec::new(),
             reltol: 1e-3,
             vntol: 1e-6,
             abstol: 1e-12,
@@ -381,6 +390,14 @@ impl SimSettings {
                 "max_tran_steps" => s.max_tran_steps = value.parse().map_err(|_| bad())?,
                 "max_result_cells" => s.max_result_cells = value.parse().map_err(|_| bad())?,
                 "temperature_c" => s.temperature_c = value.parse().map_err(|_| bad())?,
+                "tnom_c" => s.tnom_c = value.parse().map_err(|_| bad())?,
+                "include_dirs" => {
+                    s.include_dirs = value
+                        .split(';')
+                        .map(|part| part.trim().to_string())
+                        .filter(|part| !part.is_empty())
+                        .collect()
+                }
                 "reltol" => s.reltol = value.parse().map_err(|_| bad())?,
                 "vntol" => s.vntol = value.parse().map_err(|_| bad())?,
                 "abstol" => s.abstol = value.parse().map_err(|_| bad())?,
@@ -513,6 +530,16 @@ impl SimSettings {
         }
         if !self.temperature_c.is_finite() || self.temperature_c <= -273.15 {
             return fail("temperature_c must be above absolute zero");
+        }
+        if !self.tnom_c.is_finite() || self.tnom_c <= -273.15 {
+            return fail("tnom_c must be above absolute zero");
+        }
+        if self
+            .include_dirs
+            .iter()
+            .any(|d| !std::path::Path::new(d).is_absolute())
+        {
+            return fail("include_dirs takes absolute folders, separated by ';'");
         }
         if !positive(self.reltol) || !positive(self.vntol) || !positive(self.abstol) {
             return fail("reltol, vntol and abstol must be positive");
@@ -665,6 +692,15 @@ impl SimSettings {
             return fail("compare_timeout_ms and compare_max_output_bytes must be at least 1");
         }
         Ok(())
+    }
+
+    /// These settings with the temperature of the `.temp` line of a netlist, when it has one.
+    pub fn for_netlist(&self, netlist: &crate::netlist::Netlist) -> SimSettings {
+        let mut s = self.clone();
+        if let Some(t) = netlist.temperature {
+            s.temperature_c = t;
+        }
+        s
     }
 
     /// The thermal voltage `kT/q` at the temperature of the settings, in volts.

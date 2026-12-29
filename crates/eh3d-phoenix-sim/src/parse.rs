@@ -10,12 +10,13 @@
 //! line); a line that starts with `+` continues the one before. Supported: `R C L V I E G F H K
 //! D Q M S U X`, `.param`, `.model` (diodes, LEDs, Zener diodes, bipolar and MOS transistors,
 //! switches, op-amps and comparators; a model inside a `.subckt` belongs to it), `.subckt` /
-//! `.ends` and `.end`. The analysis directives `.op`, `.dc`, `.tran` and `.ac` are read into
+//! `.ends` with or without parameters (see `subckt_params`), `.global`, `.temp` and `.end`. The
+//! analysis directives `.op`, `.dc`, `.tran` and `.ac` are read into
 //! [`Netlist::analyses`], `.step` into [`Netlist::steps`] and `.measure` into
 //! [`Netlist::measures`]; `tol=5%` at the end of a resistor, capacitor or inductor line is its
 //! tolerance for a Monte Carlo study ([`Netlist::tolerances`]); other directives (`.print`,
-//! `.options` ...) are noted in [`Netlist::ignored`]. An `.include` is refused here: it is read only from a file (see
-//! [`mod@crate::include`]). Every error names its line.
+//! `.options` ...) are noted in [`Netlist::ignored`]. An `.include` or a `.lib` is refused here:
+//! it is read only from a file (see [`mod@crate::include`]). Every error names its line.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,7 @@ use crate::codes::{
     SimError, DIRECTIVE_INVALID, DUPLICATE_NAME, INCLUDE_REFUSED, LIMIT_EXCEEDED, MC_INVALID,
     MODEL_MISMATCH, NETLIST_SYNTAX, SUBCKT_INVALID, UNDEFINED, UNSUPPORTED, VALUE_INVALID,
 };
+use crate::dc::DcRequest;
 use crate::expr::{eval, ExprError};
 use crate::measure::{parse_measure, MeasureSpec};
 use crate::montecarlo::{parse_dist, parse_fraction, Tolerance};
@@ -33,16 +35,18 @@ use crate::netlist::{
 };
 use crate::settings::SimSettings;
 use crate::step::{parse_step, StepSpec};
+use crate::subckt_params::{split_instance, take_templates, Expander, Pending};
+use crate::sweep::TEMP;
 use crate::units::parse_number;
 
-struct Env<'a> {
-    params: &'a BTreeMap<String, f64>,
-    max_depth: usize,
+pub(crate) struct Env<'a> {
+    pub(crate) params: &'a BTreeMap<String, f64>,
+    pub(crate) max_depth: usize,
 }
 
 /// Splits a logical line into tokens. Spaces, parentheses and commas separate; `=` is a token of
 /// its own; a group between braces is one token.
-fn tokenize(line: &str, number: usize) -> Result<Vec<String>, SimError> {
+pub(crate) fn tokenize(line: &str, number: usize) -> Result<Vec<String>, SimError> {
     let chars: Vec<char> = line.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -100,7 +104,7 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<String>, SimError> {
 }
 
 /// The value of a token: a number with a suffix, or an expression between braces.
-fn value(token: &str, number: usize, env: &Env) -> Result<f64, SimError> {
+pub(crate) fn value(token: &str, number: usize, env: &Env) -> Result<f64, SimError> {
     if let Some(inner) = token.strip_prefix('{') {
         let inner = inner.strip_suffix('}').unwrap_or(inner);
         return match eval(inner, env.params, env.max_depth) {
@@ -121,7 +125,7 @@ fn value(token: &str, number: usize, env: &Env) -> Result<f64, SimError> {
         .ok_or_else(|| SimError::at(VALUE_INVALID, number, format!("'{token}' is not a number")))
 }
 
-fn node(token: &str, number: usize) -> Result<String, SimError> {
+pub(crate) fn node(token: &str, number: usize) -> Result<String, SimError> {
     if token.is_empty() || token.starts_with('{') || token == "=" {
         return Err(SimError::at(
             NETLIST_SYNTAX,
@@ -275,7 +279,11 @@ fn parse_ic(
 }
 
 /// Reads one element line (already split into tokens).
-fn parse_element(tokens: &[String], number: usize, env: &Env) -> Result<Element, SimError> {
+pub(crate) fn parse_element(
+    tokens: &[String],
+    number: usize,
+    env: &Env,
+) -> Result<Element, SimError> {
     let name = tokens[0].clone();
     let letter = name.chars().next().map_or(' ', |c| c.to_ascii_lowercase());
     let syntax = |why: &str| SimError::at(NETLIST_SYNTAX, number, format!("{name}: {why}"));
@@ -515,7 +523,11 @@ fn not_negative(v: f64) -> bool {
 }
 
 /// Reads the `name = value` pairs of a `.model` line, the names in lower case.
-fn model_pairs(rest: &[String], number: usize, env: &Env) -> Result<Vec<(String, f64)>, SimError> {
+pub(crate) fn model_pairs(
+    rest: &[String],
+    number: usize,
+    env: &Env,
+) -> Result<Vec<(String, f64)>, SimError> {
     let shape = || {
         SimError::at(
             NETLIST_SYNTAX,
@@ -541,7 +553,7 @@ fn model_pairs(rest: &[String], number: usize, env: &Env) -> Result<Vec<(String,
 
 /// Builds a model of the type named on a `.model` line. A parameter that is not known is noted in
 /// `ignored`, as SPICE programs do.
-fn build_model(
+pub(crate) fn build_model(
     kind: &str,
     pairs: &[(String, f64)],
     settings: &SimSettings,
@@ -577,6 +589,8 @@ fn build_model(
                     "bv" => m.bv = Some(v),
                     "ibv" => m.ibv = v,
                     "nbv" => m.nbv = v,
+                    "eg" => m.eg = v,
+                    "xti" => m.xti = v,
                     other => note(other),
                 }
             }
@@ -593,6 +607,9 @@ fn build_model(
             }
             if m.bv.is_some_and(|b| !positive(b)) || !positive(m.ibv) || !positive(m.nbv) {
                 return Err(bad("BV, IBV and NBV of a diode must be above zero"));
+            }
+            if !positive(m.eg) || !m.xti.is_finite() {
+                return Err(bad("EG of a diode must be above zero and XTI a number"));
             }
             if kind == "zener" && m.bv.is_none() {
                 return Err(bad("a ZENER model needs BV, the breakdown voltage"));
@@ -627,6 +644,9 @@ fn build_model(
                     "fc" => m.fc = v,
                     "tf" => m.tf = v,
                     "tr" => m.tr = v,
+                    "eg" => m.eg = v,
+                    "xti" => m.xti = v,
+                    "xtb" => m.xtb = v,
                     other => note(other),
                 }
             }
@@ -642,6 +662,11 @@ fn build_model(
                     "RB, RC, RE, CJE, CJC, MJE, MJC, TF and TR of a transistor cannot be negative and FC must be in [0, 1)",
                 ));
             }
+            if !positive(m.eg) || !m.xti.is_finite() || !m.xtb.is_finite() {
+                return Err(bad(
+                    "EG of a transistor must be above zero and XTI and XTB numbers",
+                ));
+            }
             Ok(Model::Bjt(m))
         }
         "nmos" | "pmos" => {
@@ -654,6 +679,7 @@ fn build_model(
                 l: settings.mos_l,
                 cgs: 0.0,
                 cgd: 0.0,
+                phi: 0.6,
             };
             for (key, v) in pairs {
                 let v = *v;
@@ -665,6 +691,7 @@ fn build_model(
                     "l" => m.l = v,
                     "cgs" => m.cgs = v,
                     "cgd" => m.cgd = v,
+                    "phi" => m.phi = v,
                     other => note(other),
                 }
             }
@@ -675,6 +702,9 @@ fn build_model(
             }
             if !not_negative(m.lambda) || !not_negative(m.cgs) || !not_negative(m.cgd) {
                 return Err(bad("LAMBDA, CGS and CGD of a MOSFET cannot be negative"));
+            }
+            if !positive(m.phi) {
+                return Err(bad("PHI of a MOSFET must be above zero"));
             }
             Ok(Model::Mos(m))
         }
@@ -811,7 +841,7 @@ pub(crate) fn parse_element_line(
 }
 
 /// An element with the line it was read from.
-type Placed = (Element, usize);
+pub(crate) type Placed = (Element, usize);
 
 /// The error for a model that is not there or that is of another kind.
 fn check_model(
@@ -961,24 +991,49 @@ fn parse_directive(
             Ok(Directive::Op)
         }
         ".dc" => {
-            if rest.len() != 4 {
-                return Err(bad("needs a source, a start, a stop and a step"));
-            }
-            let (start, stop, step) = (num(&rest[1])?, num(&rest[2])?, num(&rest[3])?);
-            if !start.is_finite() || !stop.is_finite() || !step.is_finite() || step == 0.0 {
+            if rest.len() != 4 && rest.len() != 8 {
                 return Err(bad(
-                    "the start, the stop and the step must be numbers and the step cannot be zero",
+                    "needs a source (or temp), a start, a stop and a step, once or twice",
                 ));
             }
-            if (stop - start) / step < 0.0 {
-                return Err(bad("the step goes away from the stop value"));
+            let mut sweeps = Vec::with_capacity(2);
+            for group in rest.chunks(4) {
+                let (start, stop, step) = (num(&group[1])?, num(&group[2])?, num(&group[3])?);
+                if !start.is_finite() || !stop.is_finite() || !step.is_finite() || step == 0.0 {
+                    return Err(bad(
+                        "the start, the stop and the step must be numbers and the step cannot be zero",
+                    ));
+                }
+                if (stop - start) / step < 0.0 {
+                    return Err(bad("the step goes away from the stop value"));
+                }
+                sweeps.push(DcRequest {
+                    source: group[0].to_lowercase(),
+                    start,
+                    stop,
+                    step,
+                });
             }
-            Ok(Directive::Dc {
-                source: rest[0].to_lowercase(),
-                start,
-                stop,
-                step,
-            })
+            let outer = if sweeps.len() == 2 {
+                sweeps.pop()
+            } else {
+                None
+            };
+            let inner = sweeps.remove(0);
+            match outer {
+                Some(outer) => {
+                    if outer.source == inner.source {
+                        return Err(bad("the two sweeps cannot move the same thing"));
+                    }
+                    Ok(Directive::NestedDc { inner, outer })
+                }
+                None => Ok(Directive::Dc {
+                    source: inner.source,
+                    start: inner.start,
+                    stop: inner.stop,
+                    step: inner.step,
+                }),
+            }
         }
         ".tran" => {
             let (uic, numbers) = match rest.last() {
@@ -1030,7 +1085,7 @@ fn parse_directive(
 
 /// Takes `tol = X` and `dist = D` out of the tokens of a resistor, capacitor or inductor line
 /// (they follow the value) and gives the tolerance they make.
-fn split_tolerance(
+pub(crate) fn split_tolerance(
     tokens: Vec<String>,
     number: usize,
 ) -> Result<(Vec<String>, Option<Tolerance>), SimError> {
@@ -1162,6 +1217,10 @@ pub fn parse_with_params(
     let mut tolerances: BTreeMap<String, Tolerance> = BTreeMap::new();
     let mut steps: Vec<StepSpec> = Vec::new();
     let mut measures: Vec<MeasureSpec> = Vec::new();
+    let mut globals: BTreeSet<String> = BTreeSet::new();
+    let mut temperature: Option<f64> = None;
+    let mut pending: Vec<Pending> = Vec::new();
+    let (logical, templates) = take_templates(logical, settings)?;
 
     for (number, line) in &logical {
         let number = *number;
@@ -1285,18 +1344,8 @@ pub fn parse_with_params(
                             ".subckt needs a name and at least one port".to_string(),
                         ));
                     }
-                    if tokens[2..]
-                        .iter()
-                        .any(|t| t.to_ascii_lowercase().starts_with("params"))
-                    {
-                        return Err(SimError::at(
-                            UNSUPPORTED,
-                            number,
-                            "parameters of a subcircuit are not supported".to_string(),
-                        ));
-                    }
                     let name = tokens[1].to_lowercase();
-                    if subckts.contains_key(&name) {
+                    if subckts.contains_key(&name) || templates.contains_key(&name) {
                         return Err(SimError::at(
                             DUPLICATE_NAME,
                             number,
@@ -1351,12 +1400,46 @@ pub fn parse_with_params(
                     );
                     sub_lines.insert(done.name, done.elements);
                 }
-                ".include" | ".inc" => {
+                ".include" | ".inc" | ".lib" => {
                     return Err(SimError::at(
                         INCLUDE_REFUSED,
                         number,
-                        "an .include is read only from a file, and only a file in the same folder (use the file reader or the command)".to_string(),
+                        "an .include or a .lib is read only from a file, and only a file of an allowed folder (use the file reader or the command)".to_string(),
                     ));
+                }
+                ".global" => {
+                    if tokens.len() < 2 {
+                        return Err(SimError::at(
+                            NETLIST_SYNTAX,
+                            number,
+                            ".global needs at least one node".to_string(),
+                        ));
+                    }
+                    for token in &tokens[1..] {
+                        globals.insert(node(token, number)?);
+                    }
+                }
+                ".temp" => {
+                    let bad = |why: &str| {
+                        SimError::at(DIRECTIVE_INVALID, number, format!(".temp: {why}"))
+                    };
+                    if tokens.len() != 2 {
+                        return Err(bad(
+                            "takes one temperature; several are swept with .dc temp or .step temp",
+                        ));
+                    }
+                    if temperature.is_some() {
+                        return Err(bad("is written twice"));
+                    }
+                    let env = Env {
+                        params: &params,
+                        max_depth: settings.max_expr_depth,
+                    };
+                    let t = value(&tokens[1], number, &env)?;
+                    if !t.is_finite() || t <= -273.15 {
+                        return Err(bad("the temperature must be above absolute zero"));
+                    }
+                    temperature = Some(t);
                 }
                 word @ (".op" | ".dc" | ".tran" | ".ac") => {
                     let env = Env {
@@ -1382,6 +1465,11 @@ pub fn parse_with_params(
         } else {
             (tokens, None)
         };
+        let (tokens, given) = if first.starts_with('x') {
+            split_instance(tokens, number)?
+        } else {
+            (tokens, Vec::new())
+        };
         let element = parse_element(&tokens, number, &env)?;
         element_count += 1;
         if element_count > settings.max_elements {
@@ -1396,9 +1484,9 @@ pub fn parse_with_params(
         }
         let key = element.name.to_lowercase();
         let own_key = key.clone();
-        let (names, list) = match building.as_mut() {
-            Some(b) => (&mut b.names, &mut b.elements),
-            None => (&mut top_names, &mut top),
+        let names = match building.as_mut() {
+            Some(b) => &mut b.names,
+            None => &mut top_names,
         };
         if !names.insert(key) {
             return Err(SimError::at(
@@ -1407,6 +1495,21 @@ pub fn parse_with_params(
                 format!("the element {} is defined twice", element.name),
             ));
         }
+        if !given.is_empty() {
+            pending.push(Pending {
+                scope: building.as_ref().map(|b| b.name.clone()),
+                index: match building.as_ref() {
+                    Some(b) => b.elements.len(),
+                    None => top.len(),
+                },
+                given,
+                line: number,
+            });
+        }
+        let list = match building.as_mut() {
+            Some(b) => &mut b.elements,
+            None => &mut top,
+        };
         list.push((element, number));
         if let Some(tolerance) = tolerance {
             if building.is_some() {
@@ -1427,12 +1530,70 @@ pub fn parse_with_params(
             format!("the subcircuit {} is not closed with .ends", open.name),
         ));
     }
+    {
+        let mut expander = Expander::new(
+            &templates,
+            &params,
+            settings,
+            &mut subckts,
+            &mut sub_lines,
+            &mut ignored,
+            &mut globals,
+        );
+        // the default values first, so that they keep the name of the definition
+        for name in templates.keys() {
+            expander.specialise(name, &BTreeMap::new(), 0, 0)?;
+        }
+        for wanted in &pending {
+            let found = match &wanted.scope {
+                Some(scope) => expander
+                    .sub_lines
+                    .get(scope)
+                    .and_then(|l| l.get(wanted.index)),
+                None => top.get(wanted.index),
+            };
+            let Some((element, _)) = found else {
+                continue;
+            };
+            let Kind::Instance { subckt } = &element.kind else {
+                continue;
+            };
+            if !templates.contains_key(subckt) {
+                return Err(SimError::at(
+                    SUBCKT_INVALID,
+                    wanted.line,
+                    format!("{}: {subckt} takes no parameters", element.name),
+                ));
+            }
+            let subckt = subckt.clone();
+            let values = expander.values(&wanted.given, &params, wanted.line)?;
+            let variant = expander.specialise(&subckt, &values, wanted.line, 0)?;
+            let kind = Kind::Instance { subckt: variant };
+            match &wanted.scope {
+                Some(scope) => {
+                    if let Some(sub) = expander.subckts.get_mut(scope) {
+                        sub.elements[wanted.index].kind = kind.clone();
+                    }
+                    if let Some(lines) = expander.sub_lines.get_mut(scope) {
+                        lines[wanted.index].0.kind = kind;
+                    }
+                }
+                None => top[wanted.index].0.kind = kind,
+            }
+        }
+    }
     for (number, directive) in &analyses {
-        if let Directive::Dc { source, .. } = directive {
-            let found = top.iter().any(|(e, _)| {
-                e.name.eq_ignore_ascii_case(source)
-                    && matches!(e.kind, Kind::Voltage(_) | Kind::Current(_))
-            });
+        let sources: Vec<&String> = match directive {
+            Directive::Dc { source, .. } => vec![source],
+            Directive::NestedDc { inner, outer } => vec![&inner.source, &outer.source],
+            _ => Vec::new(),
+        };
+        for source in sources {
+            let found = source == TEMP
+                || top.iter().any(|(e, _)| {
+                    e.name.eq_ignore_ascii_case(source)
+                        && matches!(e.kind, Kind::Voltage(_) | Kind::Current(_))
+                });
             if !found {
                 return Err(SimError::at(
                     UNDEFINED,
@@ -1458,6 +1619,11 @@ pub fn parse_with_params(
         tolerances,
         steps,
         measures,
+        globals: globals
+            .into_iter()
+            .filter(|g| !settings.is_netlist_ground(g))
+            .collect(),
+        temperature,
     })
 }
 
@@ -1768,6 +1934,83 @@ mod tests {
         // a model defined twice inside the same subcircuit
         let e = read("t\n.subckt s a b\n.model m D\n.model m D\nR1 a b 1\n.ends\n").unwrap_err();
         assert_eq!(e.code, DUPLICATE_NAME);
+    }
+
+    fn voltage(netlist: &Netlist, label: &str) -> f64 {
+        let s = SimSettings::default();
+        let circuit = crate::circuit::Circuit::compile(netlist, &s).unwrap();
+        crate::dc::operating_point(&circuit, &s)
+            .unwrap()
+            .get(label)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_subcircuit_takes_parameters() {
+        let text = "t\n.param big=3k\n.subckt div in out params: top=1k low={big}\nR1 in out {top}\nR2 out 0 {low}\n.ends div\nV1 a 0 4\nX1 a b div\nX2 a c div low=1k\nX3 a d div params: low=1k\n";
+        let nl = read(text).unwrap();
+        assert!((voltage(&nl, "v(b)") - 3.0).abs() < 1e-9);
+        assert!((voltage(&nl, "v(c)") - 2.0).abs() < 1e-9);
+        // two instances with the same values share one subcircuit
+        assert_eq!(nl.subckts.len(), 2);
+        let again = read(&crate::write::to_spice(&nl)).unwrap();
+        assert!((voltage(&again, "v(d)") - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn parameters_go_down_through_subcircuits_and_param_lines() {
+        let text = "t\n.subckt one a b r=1\nR1 a b {r}\n.ends\n.subckt pair a b r=1k\n.param twice={3*r}\nX1 a m one r={r}\nX2 m b one r={twice}\n.ends\nV1 in 0 4\nX1 in 0 pair r=2k\nRs in out 8k\nX2 out 0 pair r=2k\n";
+        let nl = read(text).unwrap();
+        // the pair is r + 3r = 8k
+        assert!((voltage(&nl, "v(out)") - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_parameter_that_is_not_there_is_refused() {
+        fails(
+            "t\n.subckt s a r=1\nR1 a 0 {r}\n.ends\nX1 n s q=2\n",
+            SUBCKT_INVALID,
+            5,
+        );
+        fails(
+            "t\n.subckt s a\nR1 a 0 1\n.ends\nX1 n s r=2\n",
+            SUBCKT_INVALID,
+            5,
+        );
+        fails(
+            "t\n.subckt s a r=1\nR1 a 0 {r} tol=5%\n.ends\nX1 n s\n",
+            UNSUPPORTED,
+            3,
+        );
+    }
+
+    #[test]
+    fn a_global_node_is_the_same_inside_a_subcircuit() {
+        let text = "t\n.global VCC\nV1 vcc 0 5\n.subckt load a\nR1 vcc a 1k\n.ends\nR2 x 0 1k\nX1 x load\n";
+        let nl = read(text).unwrap();
+        assert_eq!(nl.globals, vec!["vcc".to_string()]);
+        assert!((voltage(&nl, "v(x)") - 2.5).abs() < 1e-9);
+        let again = read(&crate::write::to_spice(&nl)).unwrap();
+        assert!((voltage(&again, "v(x)") - 2.5).abs() < 1e-9);
+        fails("t\n.global\n", NETLIST_SYNTAX, 2);
+    }
+
+    #[test]
+    fn the_temperature_and_the_nested_sweeps_are_read() {
+        let text = "t\n.temp 85\nV1 a 0 1\nI1 0 a 1m\nR1 a 0 1k\n.dc V1 0 1 1 I1 0 2m 1m\n.dc temp -40 85 25\n";
+        let nl = read(text).unwrap();
+        assert_eq!(nl.temperature, Some(85.0));
+        assert!(matches!(nl.analyses[0], Directive::NestedDc { .. }));
+        assert!(matches!(&nl.analyses[1], Directive::Dc { source, .. } if source == "temp"));
+        assert_eq!(read(&crate::write::to_spice(&nl)).unwrap(), nl);
+        fails("t\n.temp 1 2\n", DIRECTIVE_INVALID, 2);
+        fails("t\n.temp 1\n.temp 2\n", DIRECTIVE_INVALID, 3);
+        fails("t\n.temp -300\n", DIRECTIVE_INVALID, 2);
+        fails(
+            "t\nV1 a 0 1\nR1 a 0 1\n.dc V1 0 1 1 R1 0 1 1\n",
+            UNDEFINED,
+            4,
+        );
     }
 
     #[test]

@@ -20,6 +20,7 @@ use crate::dc::{dc_sweep, operating_point};
 use crate::netlist::Netlist;
 use crate::ngspice::{deck, engine_version, find_engine, run_engine, Analysis, Plot};
 use crate::settings::SimSettings;
+use crate::sweep::sweep;
 use crate::tran::transient;
 
 /// The schema of the JSON of a comparison.
@@ -79,6 +80,8 @@ enum Matching {
     Grid,
     /// The times differ: the engine is read by a straight line between its points.
     Interpolated,
+    /// The same points in the same order (a nested sweep, whose axis repeats).
+    Index,
 }
 
 fn solve(netlist: &Netlist, settings: &SimSettings, analysis: &Analysis) -> Result<Ours, SimError> {
@@ -113,6 +116,15 @@ fn solve(netlist: &Netlist, settings: &SimSettings, analysis: &Analysis) -> Resu
                 series: by_unknown(r.labels, &rows),
             }
         }
+        Analysis::Sweep { inner, outer } => {
+            let r = sweep(netlist, settings, inner, outer.as_ref())?;
+            let rows = complex_rows(&r.values);
+            let passes = r.outer.len().max(1);
+            Ours {
+                axis: r.inner.repeat(passes),
+                series: by_unknown(r.labels, &rows),
+            }
+        }
         Analysis::Ac(request) => {
             let r = ac_analysis(&circuit, settings, request)?;
             Ours {
@@ -140,6 +152,8 @@ fn engine_at(axis: &[f64], values: &[Complex], x: f64, matching: Matching) -> Op
     let close = |a: f64| (a - x).abs() <= 1e-6 * a.abs().max(x.abs()) + 1e-15;
     match matching {
         Matching::Single => values.first().copied(),
+        // matched by position, not by the value of the axis
+        Matching::Index => None,
         Matching::Grid => axis.iter().position(|a| close(*a)).map(|i| values[i]),
         Matching::Interpolated => {
             let after = axis.partition_point(|a| *a < x);
@@ -202,8 +216,20 @@ fn compare_signals(
             agrees: true,
         };
         let mut worst = -1.0;
-        for (x, mine) in ours.axis.iter().zip(series) {
-            let Some(theirs) = engine_at(&axis, &values, *x, matching) else {
+        if matching == Matching::Index && values.len() != series.len() {
+            return Err(failed(format!(
+                "it gave {} points for {label} and not {}",
+                values.len(),
+                series.len()
+            )));
+        }
+        for (k, (x, mine)) in ours.axis.iter().zip(series).enumerate() {
+            let found = if matching == Matching::Index {
+                values.get(k).copied()
+            } else {
+                engine_at(&axis, &values, *x, matching)
+            };
+            let Some(theirs) = found else {
                 continue;
             };
             let size = match matching {
@@ -280,7 +306,8 @@ pub fn compare_with(
     let plot = run_engine(program, &deck, settings)?;
     let matching = match analysis {
         Analysis::Op => Matching::Single,
-        Analysis::Dc(_) | Analysis::Ac(_) => Matching::Grid,
+        Analysis::Dc(_) | Analysis::Ac(_) | Analysis::Sweep { outer: None, .. } => Matching::Grid,
+        Analysis::Sweep { .. } => Matching::Index,
         Analysis::Tran(_) => Matching::Interpolated,
     };
     let signals = compare_signals(&ours, &plot, &deck.signals, matching, settings)?;
@@ -544,6 +571,23 @@ mod tests {
         .unwrap();
         assert!(found[0].agrees, "{found:?}");
         assert_eq!(found[0].points, 3);
+    }
+
+    #[test]
+    fn a_nested_sweep_is_matched_point_by_point() {
+        let s = SimSettings::default();
+        // the axis starts again for each value of the outer sweep
+        let engine = plot(
+            &["v-sweep", "v(n1)"],
+            &[&[0.0, 1.0], &[1.0, 2.0], &[0.0, 3.0], &[1.0, 4.0]],
+        );
+        let mine = ours(&[0.0, 1.0, 0.0, 1.0], &[1.0, 2.0, 3.0, 4.0]);
+        let found = compare_signals(&mine, &engine, &names(), Matching::Index, &s).unwrap();
+        assert!(found[0].agrees, "{found:?}");
+        assert_eq!(found[0].points, 4);
+        let short = ours(&[0.0, 1.0], &[1.0, 2.0]);
+        let e = compare_signals(&short, &engine, &names(), Matching::Index, &s).unwrap_err();
+        assert_eq!(e.code, ENGINE_FAILED);
     }
 
     #[test]

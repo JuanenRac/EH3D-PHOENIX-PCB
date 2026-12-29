@@ -34,17 +34,20 @@ use eh3d_phoenix_sim::montecarlo::parse_default_tolerances;
 use eh3d_phoenix_sim::ngspice::Analysis as EngineAnalysis;
 use eh3d_phoenix_sim::output::{
     ac_csv, ac_json, dc_csv, dc_json, op_csv, op_json, select, tran_csv, tran_json, write_outputs,
+    write_plot,
 };
+use eh3d_phoenix_sim::plot::{ac_svg, dc_svg, sweep_svg, tran_svg};
 use eh3d_phoenix_sim::report::{
     figures_csv, figures_json, noise_csv, noise_json, poles_csv, poles_json, study_csv, study_json,
 };
 use eh3d_phoenix_sim::step::parse_target;
+use eh3d_phoenix_sim::sweep::{sweep_csv, sweep_json, TEMP};
 use eh3d_phoenix_sim::units::parse_number;
 use eh3d_phoenix_sim::{
     ac_analysis, compare_filter, dc_sweep, netlist_from_schematic_json, noise_analysis,
     operating_point, parse_measure, parse_step, pole_zero, read_generated, read_netlist_file,
-    read_netlist_file_with_params, run_study, to_spice, transient, AcRequest, Circuit, DcRequest,
-    Directive, McSpec, Method, Netlist, SimSettings, StudyPlan, SweepKind, TranRequest,
+    read_netlist_file_with_params, run_study, sweep, to_spice, transient, AcRequest, Circuit,
+    DcRequest, Directive, McSpec, Method, Netlist, SimSettings, StudyPlan, SweepKind, TranRequest,
 };
 
 use crate::netlist::{prepare, Inputs};
@@ -68,9 +71,11 @@ phoenix sim --config FILE [--lang xx] [--json] [--out BASE] <input> [<analysis>]
                           (ngspice_allowed = true); the report says whether it ran
   --op                    the DC operating point (Newton-Raphson for the non-linear devices; the
                           iterations, the strategy and the residual are reported in the JSON)
-  --dc SRC START STOP STEP
+  --dc SRC START STOP STEP [SRC2 START2 STOP2 STEP2]
                           sweep an independent source and solve the operating point at each value
-                          (a negative STEP sweeps downwards)
+                          (a negative STEP sweeps downwards); `temp` in the place of a source
+                          sweeps the temperature in degrees Celsius; a second sweep repeats the
+                          first one for each of its values
   --ac KIND N F1 F2       an AC sweep; KIND is lin (N points), dec (N per decade) or oct (N per
                           octave); the magnitude, dB, phase and group delay are written
   --tran STEP STOP        a transient analysis; add --uic to start from the initial conditions,
@@ -84,8 +89,10 @@ phoenix sim --config FILE [--lang xx] [--json] [--out BASE] <input> [<analysis>]
                           it), and an error of the report (PHOENIX-NETLIST-<NNN>) stops the run
   (no analysis)           the first .op, .dc, .ac or .tran line of the netlist is run
   --model FILE            read a file of .model and .subckt lines before the netlist; it is only
-                          read, never changed. An .include in a netlist is allowed only for a file
-                          in the same folder
+                          read, never changed. An .include or .lib in a netlist may read only a
+                          file of the same folder or of the folders of include_dirs
+  --plot FILE.svg         draw the waveforms of a DC sweep, an AC sweep or a transient to a picture
+                          that a web browser opens
   --probe LIST            the unknowns to write, such as v(out),i(v1); all by default
   --out BASE              write BASE.csv and BASE.json instead of printing
   --json                  print JSON instead of CSV
@@ -128,7 +135,7 @@ const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 enum Analysis {
     Op,
-    Dc(String, f64, f64, f64),
+    Dc(DcRequest, Option<DcRequest>),
     Ac(SweepKind, usize, f64, f64),
     Tran(f64, f64, bool),
     Netlist,
@@ -165,6 +172,7 @@ struct Options {
     pole_order: Option<usize>,
     figures: Option<String>,
     compare: bool,
+    plot: Option<String>,
 }
 
 fn bad(why: impl Into<String>) -> SimError {
@@ -206,6 +214,7 @@ fn parse_options(args: &[&str]) -> Result<Options, SimError> {
         pole_order: None,
         figures: None,
         compare: false,
+        plot: None,
     };
     let mut iter = args.iter();
     let take = |what: &str, iter: &mut std::slice::Iter<'_, &str>| -> Result<String, SimError> {
@@ -228,12 +237,28 @@ fn parse_options(args: &[&str]) -> Result<Options, SimError> {
             "--erc-config" => options.erc_config = Some(take("--erc-config", &mut iter)?),
             "--no-erc" => options.no_erc = true,
             "--dc" => {
-                let source = take("--dc", &mut iter)?;
-                let start = number(&take("--dc", &mut iter)?, "the start value")?;
-                let stop = number(&take("--dc", &mut iter)?, "the stop value")?;
-                let step = number(&take("--dc", &mut iter)?, "the step")?;
-                options.analysis = Some(Analysis::Dc(source, start, stop, step));
+                let request = |iter: &mut std::slice::Iter<'_, &str>| {
+                    Ok::<_, SimError>(DcRequest {
+                        source: take("--dc", iter)?,
+                        start: number(&take("--dc", iter)?, "the start value")?,
+                        stop: number(&take("--dc", iter)?, "the stop value")?,
+                        step: number(&take("--dc", iter)?, "the step")?,
+                    })
+                };
+                let first = request(&mut iter)?;
+                // a second sweep is there when a name and three numbers follow
+                let ahead: Vec<&str> = iter.clone().take(4).copied().collect();
+                let nested = ahead.len() == 4
+                    && !ahead[0].starts_with("--")
+                    && ahead[1..].iter().all(|w| parse_number(w).is_some());
+                let second = if nested {
+                    Some(request(&mut iter)?)
+                } else {
+                    None
+                };
+                options.analysis = Some(Analysis::Dc(first, second));
             }
+            "--plot" => options.plot = Some(take("--plot", &mut iter)?),
             "--out" => options.out = Some(take("--out", &mut iter)?),
             "--lang" => {
                 let value = take("--lang", &mut iter)?;
@@ -399,7 +424,16 @@ fn from_directive(d: &Directive) -> Analysis {
             start,
             stop,
             step,
-        } => Analysis::Dc(source.clone(), *start, *stop, *step),
+        } => Analysis::Dc(
+            DcRequest {
+                source: source.clone(),
+                start: *start,
+                stop: *stop,
+                step: *step,
+            },
+            None,
+        ),
+        Directive::NestedDc { inner, outer } => Analysis::Dc(inner.clone(), Some(outer.clone())),
         Directive::Tran { tstep, tstop, uic } => Analysis::Tran(*tstep, *tstop, *uic),
         Directive::Ac {
             kind,
@@ -539,13 +573,9 @@ fn study_command(
                 stop_hz: *stop,
             });
         }
-        Some(Analysis::Dc(source, start, stop, step)) => {
-            plan.dc = Some(DcRequest {
-                source: source.clone(),
-                start: *start,
-                stop: *stop,
-                step: *step,
-            });
+        Some(Analysis::Dc(first, None)) => plan.dc = Some(first.clone()),
+        Some(Analysis::Dc(_, Some(_))) => {
+            return Err(bad("a study takes one sweep, not a nested one"));
         }
         _ => {}
     }
@@ -689,12 +719,11 @@ fn compare_command(
 ) -> Result<i32, SimError> {
     let analysis = match analysis {
         Analysis::Op => EngineAnalysis::Op,
-        Analysis::Dc(source, start, stop, step) => EngineAnalysis::Dc(DcRequest {
-            source: source.clone(),
-            start: *start,
-            stop: *stop,
-            step: *step,
-        }),
+        Analysis::Dc(first, None) if !is_temperature(first) => EngineAnalysis::Dc(first.clone()),
+        Analysis::Dc(first, second) => EngineAnalysis::Sweep {
+            inner: first.clone(),
+            outer: second.clone(),
+        },
         Analysis::Ac(kind, points, start, stop) => EngineAnalysis::Ac(AcRequest {
             kind: *kind,
             points: *points,
@@ -723,6 +752,24 @@ fn compare_command(
         let _ = writeln!(err, "error: {}", e.message(options.lang));
     }
     Ok(if found.agrees() { 0 } else { 1 })
+}
+
+fn is_temperature(request: &DcRequest) -> bool {
+    request.source.trim().eq_ignore_ascii_case(TEMP)
+}
+
+/// Writes the picture of `--plot`, when it was asked for.
+fn plot(
+    options: &Options,
+    settings: &SimSettings,
+    svg: impl FnOnce() -> String,
+    err: &mut dyn Write,
+) -> Result<(), SimError> {
+    if let Some(file) = &options.plot {
+        write_plot(Path::new(file), &svg(), settings)?;
+        let _ = writeln!(err, "written: {file}");
+    }
+    Ok(())
 }
 
 fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, SimError> {
@@ -793,6 +840,8 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
             err,
         )?
     };
+    // a .temp line of the netlist sets the temperature
+    let settings = settings.for_netlist(&netlist);
     let file_input: Option<&str> = match (&options.schematic, &options.input) {
         (None, Some(path)) if !is_json_path(path) => Some(path.as_str()),
         _ => None,
@@ -816,6 +865,9 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
             "--noise, --poles and --figures cannot be given together",
         ));
     }
+    if options.plot.is_some() && (extra || options.compare) {
+        return Err(bad("--plot draws one analysis: --dc, --ac or --tran alone"));
+    }
     if advanced == 1 {
         return advanced_ac(&options, &netlist, &settings, out);
     }
@@ -827,6 +879,9 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
         || options.mc
         || !options.sens.is_empty()
         || (!options.compare && options.analysis.is_none() && !netlist.measures.is_empty());
+    if study_asked && options.plot.is_some() {
+        return Err(bad("--plot draws one analysis: --dc, --ac or --tran alone"));
+    }
     if study_asked {
         return study_command(&options, &netlist, &settings, file_input, out);
     }
@@ -861,6 +916,9 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
     if options.compare {
         return compare_command(&options, analysis, &netlist, &settings, out, err);
     }
+    if options.plot.is_some() && matches!(analysis, Analysis::Op) {
+        return Err(bad("--plot needs --dc, --ac or --tran"));
+    }
     let circuit = Circuit::compile(&netlist, &settings)?;
     let labels = circuit.labels();
     let selected = select(&labels, &options.probes)?;
@@ -875,14 +933,20 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
                 out,
             )?;
         }
-        Analysis::Dc(source, start, stop, step) => {
-            let request = DcRequest {
-                source: source.clone(),
-                start: *start,
-                stop: *stop,
-                step: *step,
-            };
-            let result = dc_sweep(&circuit, &settings, &request)?;
+        Analysis::Dc(first, second) if second.is_some() || is_temperature(first) => {
+            let result = sweep(&netlist, &settings, first, second.as_ref())?;
+            plot(&options, &settings, || sweep_svg(&result, &selected), err)?;
+            emit(
+                &options,
+                &settings,
+                sweep_csv(&result, &selected),
+                sweep_json(&result, &selected),
+                out,
+            )?;
+        }
+        Analysis::Dc(request, _) => {
+            let result = dc_sweep(&circuit, &settings, request)?;
+            plot(&options, &settings, || dc_svg(&result, &selected), err)?;
             emit(
                 &options,
                 &settings,
@@ -899,6 +963,7 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
                 stop_hz: *stop,
             };
             let result = ac_analysis(&circuit, &settings, &request)?;
+            plot(&options, &settings, || ac_svg(&result, &selected), err)?;
             emit(
                 &options,
                 &settings,
@@ -919,6 +984,7 @@ fn run_inner(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> Result<
             for note in &result.notes {
                 let _ = writeln!(err, "warning: {}", note.message(options.lang));
             }
+            plot(&options, &settings, || tran_svg(&result, &selected), err)?;
             emit(
                 &options,
                 &settings,

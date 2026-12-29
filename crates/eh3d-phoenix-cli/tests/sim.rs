@@ -399,6 +399,36 @@ fn the_analysis_of_the_netlist_is_run_when_none_is_named() {
 }
 
 #[test]
+fn temperature_and_nested_sweeps_are_run_and_drawn() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(
+        dir.path(),
+        "sweep.cir",
+        "sweep\nV1 a 0 1\nV2 b a 0\nR1 b 0 1k\n",
+    );
+    let picture = dir.path().join("plots").join("sweep.svg");
+    let shown = picture.to_str().unwrap();
+    let (code, out, err) = command(&[
+        "sim", "--dc", "v1", "0", "1", "1", "v2", "0", "10", "10", "--probe", "v(b)", "--plot",
+        shown, &file,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("sweep(v2),sweep(v1),v(b)\n"), "{out}");
+    assert_eq!(out.lines().count(), 5);
+    let svg = fs::read_to_string(&picture).unwrap();
+    assert!(svg.starts_with("<svg xmlns="), "{svg}");
+    assert!(svg.contains("v(b) v2=10"), "{svg}");
+    // the temperature in the place of a source
+    let (code, out, err) = command(&["sim", &file, "--dc", "temp", "0", "50", "25", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("\"source\": \"temp\""), "{out}");
+    // a picture of an operating point has nothing to show
+    let (code, _, err) = command(&["sim", &file, "--op", "--plot", shown]);
+    assert_eq!(code, 2);
+    assert!(err.contains("--plot"), "{err}");
+}
+
+#[test]
 fn a_file_of_models_is_read_and_an_include_stays_in_its_folder() {
     let dir = tempfile::tempdir().unwrap();
     let models = write(

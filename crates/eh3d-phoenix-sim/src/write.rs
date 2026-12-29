@@ -9,6 +9,7 @@
 //! netlist.
 
 use crate::ac::SweepKind;
+use crate::dc::DcRequest;
 use crate::montecarlo::Dist;
 use crate::netlist::{Directive, Element, Kind, Model, Netlist, Source, Wave};
 use crate::units::format_number;
@@ -130,6 +131,7 @@ pub fn model_line(name: &str, model: &Model) -> String {
                 p.push_str(&format!(" BV={}", n(bv)));
             }
             p.push_str(&format!(" IBV={} NBV={}", n(m.ibv), n(m.nbv)));
+            p.push_str(&format!(" EG={} XTI={}", n(m.eg), n(m.xti)));
             p
         }
         Model::Bjt(m) => {
@@ -159,17 +161,24 @@ pub fn model_line(name: &str, model: &Model) -> String {
                 n(m.tf),
                 n(m.tr)
             ));
+            p.push_str(&format!(
+                " EG={} XTI={} XTB={}",
+                n(m.eg),
+                n(m.xti),
+                n(m.xtb)
+            ));
             p
         }
         Model::Mos(m) => format!(
-            "VTO={} KP={} LAMBDA={} W={} L={} CGS={} CGD={}",
+            "VTO={} KP={} LAMBDA={} W={} L={} CGS={} CGD={} PHI={}",
             n(m.vto),
             n(m.kp),
             n(m.lambda),
             n(m.w),
             n(m.l),
             n(m.cgs),
-            n(m.cgd)
+            n(m.cgd),
+            n(m.phi)
         ),
         Model::Opamp(m) => {
             let mut p = format!("GAIN={} GBW={} ROUT={}", n(m.gain), n(m.gbw), n(m.rout));
@@ -209,6 +218,11 @@ pub fn directive_line(d: &Directive) -> String {
             stop,
             step,
         } => format!(".dc {source} {} {} {}", n(*start), n(*stop), n(*step)),
+        Directive::NestedDc { inner, outer } => {
+            let one =
+                |r: &DcRequest| format!("{} {} {} {}", r.source, n(r.start), n(r.stop), n(r.step));
+            format!(".dc {} {}", one(inner), one(outer))
+        }
         Directive::Tran { tstep, tstop, uic } => {
             let mut line = format!(".tran {} {}", n(*tstep), n(*tstop));
             if *uic {
@@ -242,6 +256,12 @@ pub fn to_spice(netlist: &Netlist) -> String {
     }
     for (name, model) in &netlist.models {
         out.push_str(&model_line(name, model));
+    }
+    if !netlist.globals.is_empty() {
+        out.push_str(&format!(".global {}\n", netlist.globals.join(" ")));
+    }
+    if let Some(t) = netlist.temperature {
+        out.push_str(&format!(".temp {}\n", n(t)));
     }
     for (name, sub) in &netlist.subckts {
         out.push_str(&format!(".subckt {name} {}\n", sub.ports.join(" ")));
