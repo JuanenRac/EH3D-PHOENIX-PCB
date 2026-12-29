@@ -10,6 +10,7 @@
 //! Nothing is ever taken off the board: a cutout or a keep-out that the file does not have stays,
 //! and is counted so that the person can see it. Parts, holes and connectors are not taken.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 
@@ -147,34 +148,48 @@ pub fn take_outline(board: &mut Board, bytes: &[u8]) -> Result<TakeReport, Assem
         board.outline_arcs = Vec::new();
         report.outline_replaced = true;
     }
+    // the polygons are compared by their canonical points, made once and looked up in sets: a
+    // file may hold as many areas as the limit
     let have: Vec<_> = board
         .cutout_polygons(&settings)
         .iter()
         .map(|c| canonical(c))
         .collect();
     let given: Vec<_> = cutouts.iter().map(|c| canonical(c)).collect();
-    report.cutouts_only_on_board = have.iter().filter(|c| !given.contains(c)).count();
-    let mut added: Vec<Vec<(i64, i64)>> = Vec::new();
+    let in_file: BTreeSet<_> = given.iter().collect();
+    report.cutouts_only_on_board = have.iter().filter(|c| !in_file.contains(c)).count();
+    let mut present: BTreeSet<_> = have.into_iter().collect();
     for (cutout, key) in cutouts.into_iter().zip(given) {
-        if !have.contains(&key) && !added.contains(&key) {
-            added.push(key);
+        if present.insert(key) {
             board.push_cutout(cutout, &[]);
             report.cutouts_added += 1;
         }
     }
-    let same = |a: &Keepout, b: &Keepout| {
-        a.kind == b.kind
-            && a.side == b.side
-            && a.height == b.height
-            && canonical(&a.outline) == canonical(&b.outline)
-    };
-    report.keepouts_only_on_board = board
-        .keepouts
-        .iter()
-        .filter(|have| !keepouts.iter().any(|k| same(have, k)))
-        .count();
+    // the keep-outs of one outline, told apart by the rest of what they say
+    type Rest = (KeepoutKind, KeepoutSide, Option<Nm>);
+    let rest = |k: &Keepout| -> Rest { (k.kind, k.side, k.height) };
+    let mut new_in_file: BTreeMap<Vec<(i64, i64)>, Vec<Rest>> = BTreeMap::new();
+    for k in &keepouts {
+        new_in_file
+            .entry(canonical(&k.outline))
+            .or_default()
+            .push(rest(k));
+    }
+    let mut on_board: BTreeMap<Vec<(i64, i64)>, Vec<Rest>> = BTreeMap::new();
+    for k in &board.keepouts {
+        let key = canonical(&k.outline);
+        if !new_in_file
+            .get(&key)
+            .is_some_and(|list| list.contains(&rest(k)))
+        {
+            report.keepouts_only_on_board += 1;
+        }
+        on_board.entry(key).or_default().push(rest(k));
+    }
     for keepout in keepouts {
-        if !board.keepouts.iter().any(|have| same(have, &keepout)) {
+        let list = on_board.entry(canonical(&keepout.outline)).or_default();
+        if !list.contains(&rest(&keepout)) {
+            list.push(rest(&keepout));
             board.keepouts.push(keepout);
             report.keepouts_added += 1;
         }
