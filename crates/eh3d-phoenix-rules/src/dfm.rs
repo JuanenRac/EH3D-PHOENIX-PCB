@@ -230,6 +230,11 @@ pub struct DfmProfile {
     pub min_cutout_nm: i64,
     /// The least drill of a hole that is not plated; 0 turns the line off.
     pub min_unplated_drill_nm: i64,
+    /// The least width of the slot of a pad (the drill that cuts it); 0 turns the line off.
+    pub min_slot_width_nm: i64,
+    /// The least ratio of the length of the slot of a pad to its width, in tenths (20 is 2 to 1);
+    /// 0 turns the line off.
+    pub min_slot_aspect_x10: u32,
     /// The table of the least distance between surface-mount parts, by name (`jlcpcb`); empty
     /// turns the check off.
     pub smd_spacing: String,
@@ -343,6 +348,14 @@ impl DfmProfile {
                 "min_hole_edge_nm" => p.min_hole_edge_nm = len()?.get(),
                 "min_cutout_nm" => p.min_cutout_nm = len()?.get(),
                 "min_unplated_drill_nm" => p.min_unplated_drill_nm = len()?.get(),
+                "min_slot_width_nm" => p.min_slot_width_nm = len()?.get(),
+                "min_slot_aspect_x10" => {
+                    p.min_slot_aspect_x10 = value
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|v| *v <= 1000)
+                        .ok_or_else(bad)?
+                }
                 "smd_spacing" => {
                     if crate::smd_spacing::builtin_table(value).is_none() {
                         return Err(fail(format!(

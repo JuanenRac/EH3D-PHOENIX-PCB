@@ -39,6 +39,6 @@ pub use codes::{title, Finding, Severity, StatsError};
 pub use report::{findings_text, report_json, report_text};
 pub use settings::StatsSettings;
 pub use stats::{
-    compute, BoardArea, BoardStats, Counts, Density, DrillStats, LayerStats, RegionCell,
-    RegionStats, FORMAT,
+    compute, BoardArea, BoardStats, Counts, Density, DrillStats, FabFigures, LayerStats,
+    RegionCell, RegionStats, FORMAT,
 };

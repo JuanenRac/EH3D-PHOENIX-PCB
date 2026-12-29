@@ -218,6 +218,29 @@ fn the_counts_are_the_ones_of_the_board() {
 }
 
 #[test]
+fn the_smallest_things_of_the_board_are_given_for_the_maker() {
+    let mut b = board();
+    let s = compute(&b, &StatsSettings::default()).unwrap();
+    let f = &s.fabrication;
+    // the track of 0.25 mm, the pad of 1 x 0.5 mm and the drill of the via
+    assert_eq!(f.narrowest_track_nm, Some(250_000));
+    assert_eq!(f.smallest_smd_pad_nm, Some(MM / 2));
+    assert_eq!(f.smallest_drill_nm, Some(300_000));
+    assert_eq!((f.slots, f.test_points), (0, 0));
+    let text = report_text(&s, Lang::En);
+    assert!(
+        text.contains("For the maker: narrowest track: 0.250000 mm; smallest surface-mount pad: 0.500000 mm; smallest drill: 0.300000 mm; slots: 0; test points: 0"),
+        "{text}"
+    );
+    b.components.clear();
+    b.tracks.clear();
+    b.vias.clear();
+    let s = compute(&b, &StatsSettings::default()).unwrap();
+    assert_eq!(s.fabrication.narrowest_track_nm, None);
+    assert!(report_text(&s, Lang::En).contains("narrowest track: none"));
+}
+
+#[test]
 fn the_drills_are_counted_by_diameter_from_the_smallest() {
     let s = compute(&board(), &StatsSettings::default()).unwrap();
     let rows: Vec<(i64, usize, usize, usize, usize)> = s

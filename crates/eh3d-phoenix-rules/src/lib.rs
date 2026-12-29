@@ -22,7 +22,7 @@
 //! * [`dfm_more`]: further lines of the capability profile (drill sizes, aspect ratio of the holes,
 //!   vias in pads, the silkscreen, the copper layers, the proportion of the board, blind vias and
 //!   surface-mount pads, the ring of drilled pads and the distance from a hole to the edge, the width of the cutouts and the unplated holes) with the
-//!   codes `PHOENIX-DFM-007` to `PHOENIX-DFM-019`;
+//!   codes `PHOENIX-DFM-007` to `PHOENIX-DFM-024`;
 //! * [`smd_spacing`]: the least distance between surface-mount parts by the type of their
 //!   packages (chips, no-lead bodies, flat packs, small outlines, transistors and ball grids),
 //!   as a table in data, the classification of a footprint name and the check on a board

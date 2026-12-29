@@ -58,6 +58,10 @@ pub const PARTS_TOO_CLOSE: &str = "PHOENIX-DFM-020";
 pub const VIA_PAIR_MISSING: &str = "PHOENIX-DFM-021";
 /// A via smaller than the profile accepts for its pair of layers.
 pub const VIA_PAIR_SMALL: &str = "PHOENIX-DFM-022";
+/// The slot of a pad narrower than the profile accepts.
+pub const SLOT_NARROW: &str = "PHOENIX-DFM-023";
+/// The slot of a pad too short for its width.
+pub const SLOT_SHORT: &str = "PHOENIX-DFM-024";
 
 /// Every code of this module with its English title, in order.
 pub const REGISTRY: &[(&str, &str)] = &[
@@ -121,6 +125,11 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (
         VIA_PAIR_SMALL,
         "Via smaller than the profile accepts for its pair of layers",
+    ),
+    (SLOT_NARROW, "Slot narrower than the profile accepts"),
+    (
+        SLOT_SHORT,
+        "Slot too short for its width, below the ratio the profile asks",
     ),
 ];
 
@@ -333,6 +342,32 @@ const TITLES: &[(&str, [&str; 8])] = &[
             "Peças de montagem à superfície mais juntas do que o perfil pede",
         ],
     ),
+    (
+        SLOT_NARROW,
+        [
+            "Slot narrower than the profile accepts",
+            "Ranura más estrecha de lo que acepta el perfil",
+            "Schlitz schmaler, als das Profil zulässt",
+            "Fente plus étroite que ce que le profil accepte",
+            "Asola più stretta di quanto accetti il profilo",
+            "長穴の幅がプロファイルの許容より狭い",
+            "槽宽小于配置文件允许的宽度",
+            "Rasgo mais estreito do que o perfil aceita",
+        ],
+    ),
+    (
+        SLOT_SHORT,
+        [
+            "Slot too short for its width, below the ratio the profile asks",
+            "Ranura demasiado corta para su anchura, por debajo de la relación que pide el perfil",
+            "Schlitz zu kurz für seine Breite, unter dem vom Profil verlangten Verhältnis",
+            "Fente trop courte pour sa largeur, sous le rapport que demande le profil",
+            "Asola troppo corta per la sua larghezza, sotto il rapporto richiesto dal profilo",
+            "長穴の長さが幅に対して短く、プロファイルが求める比率を下回っています",
+            "槽长相对槽宽过短，低于配置文件要求的比例",
+            "Rasgo demasiado curto para a sua largura, abaixo da proporção que o perfil pede",
+        ],
+    ),
 ];
 
 /// The title of a code of this module in a language; `None` for any other code.
@@ -369,6 +404,7 @@ pub(crate) fn findings(board: &Board, profile: &DfmProfile, name: &str, out: &mu
     hole_edges(board, profile, out);
     cutouts(board, profile, out);
     unplated_drills(board, profile, out);
+    slots(board, profile, out);
     blind_vias(board, profile, out);
     via_pairs(board, profile, out);
     board_proportion(board, profile, out);
@@ -862,6 +898,45 @@ fn cutouts(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
     }
 }
 
+/// The slots of the pads (a hole longer than its drill): their width, which is the drill, and the
+/// ratio of their length to it. A hole that the design does not mark as a slot is not looked at.
+fn slots(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
+    let least_width = profile.min_slot_width_nm;
+    let least_aspect = profile.min_slot_aspect_x10;
+    if least_width <= 0 && least_aspect == 0 {
+        return;
+    }
+    for pad in &placed_pads(board) {
+        let (Some(drill), Some((from, to))) = (pad.drill, pad.hole) else {
+            continue;
+        };
+        if from == to {
+            continue;
+        }
+        let width = drill.get();
+        let dx = (to.x_nm.get() - from.x_nm.get()) as f64;
+        let dy = (to.y_nm.get() - from.y_nm.get()) as f64;
+        let length = width.saturating_add(dx.hypot(dy).round() as i64);
+        let finding = |code, kind, number| {
+            Finding::new(number, kind, code, Severity::Error, pad.label.clone())
+                .at(pad.at.x_nm.get(), pad.at.y_nm.get())
+        };
+        if width < least_width {
+            out.push(finding(SLOT_NARROW, "dfm_slot_narrow", 60).values(width, least_width));
+        }
+        // length / width < least / 10
+        if least_aspect > 0
+            && i128::from(length) * 10 < i128::from(width) * i128::from(least_aspect)
+        {
+            let needed = (i128::from(width) * i128::from(least_aspect) + 9) / 10;
+            out.push(
+                finding(SLOT_SHORT, "dfm_slot_short", 61)
+                    .values(length, i64::try_from(needed).unwrap_or(i64::MAX)),
+            );
+        }
+    }
+}
+
 /// The drill of the holes that are not plated (mounting holes) against the least that the profile
 /// accepts for them.
 fn unplated_drills(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
@@ -917,6 +992,43 @@ mod tests {
             .detail
             .starts_with("3 different drill sizes"));
         assert!(!report.passes());
+    }
+
+    #[test]
+    fn a_slot_too_narrow_or_too_short_for_its_width_is_reported() {
+        use crate::dfm::tests::id;
+        let mut board = crate::dfm::tests::board();
+        let footprint = board.footprints.get_mut(&id(40)).unwrap();
+        // one of the two pads of 1.0 mm becomes a slot of 1.0 by 1.5 mm, the other stays round
+        footprint.pads.get_mut(&id(41)).unwrap().slot = Some(eh3d_phoenix_board::DrillSlot {
+            length: eh3d_phoenix_model::Nm::new(1_500_000).unwrap(),
+            upright: false,
+        });
+        assert_eq!(codes(&board, ""), Vec::<&str>::new());
+        assert_eq!(
+            codes(&board, "min_slot_width_nm = 1000000\n"),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            codes(&board, "min_slot_width_nm = 1000001\n"),
+            [SLOT_NARROW]
+        );
+        assert_eq!(
+            codes(&board, "min_slot_aspect_x10 = 15\n"),
+            Vec::<&str>::new()
+        );
+        let profile = DfmProfile::parse("verified = true\nmin_slot_aspect_x10 = 20\n").unwrap();
+        let report = dfm_findings(&board, &profile);
+        assert_eq!(report.confirmed.len(), 1, "{:?}", report.confirmed);
+        let finding = &report.confirmed[0];
+        assert_eq!(finding.code, SLOT_SHORT);
+        assert_eq!(finding.location, "J1 pad 1");
+        assert_eq!(
+            (finding.measured_nm, finding.limit_nm),
+            (Some(1_500_000), Some(2_000_000))
+        );
+        assert!(DfmProfile::parse("min_slot_aspect_x10 = 1001\n").is_err());
+        assert!(DfmProfile::parse("min_slot_width_nm = -1\n").is_err());
     }
 
     #[test]
@@ -1660,6 +1772,8 @@ mod tests {
             "min_hole_edge_nm",
             "min_cutout_nm",
             "min_unplated_drill_nm",
+            "min_slot_width_nm",
+            "min_slot_aspect_x10",
         ] {
             assert!(text.contains(&format!("\n{key} = ")), "{key}");
         }

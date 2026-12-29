@@ -30,7 +30,11 @@ The layer comes from the `.FileFunction` attribute when the file has one (`Coppe
 
 ## What is not read
 
-Negative image polarity, the obsolete image commands, and arcs and repeats in a drill file are skipped with `PHOENIX-GBR-010` and the layer is marked incomplete. Incremental coordinates are refused. A line drawn with an aperture that is not round takes the smaller side of the aperture as its width. Arcs inside a region are replaced by straight pieces that stay within `arc_chord_nm` of the curve. The geometry is not drawn, filled or merged: a flash is a point and an aperture, a line is two points and a width.
+Negative image polarity, the obsolete image commands (`OF`, `SF`, `MI`, `AS`, `IR`) whose values would move, turn, mirror or scale the image, and arcs and repeats in a drill file are skipped with `PHOENIX-GBR-010` and the layer is marked incomplete; the same commands with the values that change nothing, as old writers put them in the head of every file, are accepted. Incremental coordinates are refused. A line drawn with an aperture that is not round takes the smaller side of the aperture as its width. Arcs inside a region are replaced by straight pieces that stay within `arc_chord_nm` of the curve. The geometry is not drawn, filled or merged: a flash is a point and an aperture, a line is two points and a width.
+
+## Checks of a drill program
+
+Each drill file that is read is also looked at for what is read without trouble and is still doubtful: a round hole at the centre of an earlier one (`PHOENIX-GBR-028`, a warning), two round holes whose centres are closer than the sum of their radii (`PHOENIX-GBR-029`, a warning), and tools with no hole and no slot (`PHOENIX-GBR-030`, a note). There is one finding of each kind in a file, with how many and where the first is. The slots are not compared, and one file is not compared with another or with the copper. A very dense file stops the comparison after five million pairs and says so.
 
 ## Limits and errors
 

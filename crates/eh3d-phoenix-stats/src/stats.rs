@@ -26,7 +26,7 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, Side};
+use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, PadShape, Side};
 use eh3d_phoenix_model::Point;
 use serde::Serialize;
 
@@ -177,6 +177,22 @@ pub struct Density {
     pub holes_per_cm2_x100: i64,
 }
 
+/// The smallest things of a board and what a maker asks about when quoting it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct FabFigures {
+    /// The width of the narrowest track, in nanometres; `null` without tracks.
+    pub narrowest_track_nm: Option<i64>,
+    /// The smaller side of the smallest pad without a drill, in nanometres; `null` without one.
+    pub smallest_smd_pad_nm: Option<i64>,
+    /// The smallest drill of the vias, the pads and the unplated holes, in nanometres; `null`
+    /// without a hole.
+    pub smallest_drill_nm: Option<i64>,
+    /// The pads whose hole is a slot.
+    pub slots: usize,
+    /// The pads marked as test points.
+    pub test_points: usize,
+}
+
 /// The statistics of a board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BoardStats {
@@ -194,6 +210,8 @@ pub struct BoardStats {
     pub drills: Vec<DrillStats>,
     /// How tightly it is filled.
     pub density: Density,
+    /// The smallest track, pad and drill, the slots and the test points.
+    pub fabrication: FabFigures,
     /// The pairs of layers that mirror each other and the difference of their copper; empty when
     /// the check is off or the board has fewer than two copper layers.
     pub balance: Vec<BalancePair>,
@@ -302,6 +320,32 @@ fn region_grid(board: &Board, settings: &StatsSettings, area_nm2: i128) -> Optio
     let min = (xs.clone().min()?, ys.clone().min()?);
     let max = (xs.max()?, ys.max()?);
     Grid::new(min, max, settings.region_columns, settings.region_rows)
+}
+
+/// The figures a maker asks about; the parts that are placed count, as for the pads.
+fn fab_figures(board: &Board, smallest_drill_nm: Option<i64>) -> FabFigures {
+    let pads = || {
+        board
+            .components
+            .values()
+            .filter_map(|c| board.footprints.get(&c.footprint))
+            .flat_map(|f| f.pads.values())
+    };
+    FabFigures {
+        narrowest_track_nm: board.tracks.values().map(|t| t.width.get()).min(),
+        smallest_smd_pad_nm: pads()
+            .filter(|p| p.drill.is_none())
+            .map(|p| match p.envelope() {
+                PadShape::Circle { diameter } => diameter.get(),
+                PadShape::Rect { width, height } | PadShape::Oblong { width, height } => {
+                    width.get().min(height.get())
+                }
+            })
+            .min(),
+        smallest_drill_nm,
+        slots: pads().filter(|p| p.long_slot().is_some()).count(),
+        test_points: board.test_points.len(),
+    }
 }
 
 /// The statistics of a board.
@@ -576,6 +620,7 @@ pub fn compute(board: &Board, settings: &StatsSettings) -> Result<BoardStats, St
         }
     }
 
+    let fabrication = fab_figures(board, drills.keys().next().copied());
     let holes = counts.through_pads + counts.unplated_holes + counts.vias;
     let density = Density {
         components_per_cm2_x100: per_cm2_x100(counts.components, area.area_um2),
@@ -613,6 +658,7 @@ pub fn compute(board: &Board, settings: &StatsSettings) -> Result<BoardStats, St
         layers,
         drills: drills.into_values().collect(),
         density,
+        fabrication,
         balance,
         regions,
         findings,

@@ -66,6 +66,12 @@ pub const ODB_BOARD_INVALID: &str = "PHOENIX-GBR-025";
 pub const ODB_BOARD_NET_SHORT: &str = "PHOENIX-GBR-026";
 /// The inference of the nets of the copper of an ODB++ job was stopped by a limit (a warning).
 pub const ODB_BOARD_NET_STOPPED: &str = "PHOENIX-GBR-027";
+/// A hole of a drill program at a centre that was already drilled (a warning, with how many).
+pub const DRILL_DUPLICATE: &str = "PHOENIX-GBR-028";
+/// Holes of a drill program whose walls cut into one another (a warning, with how many).
+pub const DRILL_OVERLAP: &str = "PHOENIX-GBR-029";
+/// Tools of a drill program that drill no hole and cut no slot.
+pub const DRILL_TOOL_UNUSED: &str = "PHOENIX-GBR-030";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -419,6 +425,45 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ODB++ ジョブの銅箔のネットは推定されませんでした(上限に達しました)",
             "未推断 ODB++ 作业铜皮的网络:已达到限制",
             "As redes do cobre do trabalho ODB++ não foram deduzidas: foi atingido um limite",
+        ],
+    ),
+    (
+        DRILL_DUPLICATE,
+        [
+            "Holes drilled twice at the same centre",
+            "Agujeros taladrados dos veces en el mismo centro",
+            "Bohrungen doppelt an derselben Mitte",
+            "Perçages faits deux fois au même centre",
+            "Fori eseguiti due volte nello stesso centro",
+            "同じ中心に二度あけられる穴があります",
+            "同一圆心处重复钻孔",
+            "Furos feitos duas vezes no mesmo centro",
+        ],
+    ),
+    (
+        DRILL_OVERLAP,
+        [
+            "Holes that overlap one another",
+            "Agujeros que se solapan entre sí",
+            "Bohrungen, die sich überschneiden",
+            "Perçages qui se chevauchent",
+            "Fori che si sovrappongono",
+            "互いに重なる穴があります",
+            "钻孔相互重叠",
+            "Furos que se sobrepõem",
+        ],
+    ),
+    (
+        DRILL_TOOL_UNUSED,
+        [
+            "Drill tools that drill nothing",
+            "Herramientas de taladro que no taladran nada",
+            "Bohrwerkzeuge, die nichts bohren",
+            "Outils de perçage qui ne percent rien",
+            "Utensili di foratura che non forano nulla",
+            "何も加工しないドリル工具があります",
+            "没有钻任何孔的钻头",
+            "Ferramentas de furação que não furam nada",
         ],
     ),
 ];

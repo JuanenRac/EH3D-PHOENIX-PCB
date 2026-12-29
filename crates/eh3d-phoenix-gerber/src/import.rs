@@ -13,6 +13,7 @@ use crate::codes::{
     Finding, GbrError, Severity, GERBER_SYNTAX, INPUT_TOO_LARGE, LIMIT_EXCEEDED, ROLE_UNKNOWN,
 };
 use crate::drill::parse_drill;
+use crate::drill_checks::drill_findings;
 use crate::identify::{identify, sniff, Identified, Kind};
 use crate::model::{DrillFile, GerberLayer};
 use crate::parse::parse_gerber;
@@ -151,6 +152,10 @@ pub fn import_file(name: &str, bytes: &[u8], settings: &ImportSettings) -> Impor
             "the file is neither Gerber nor Excellon",
         )),
     };
+    if let Content::Drill(file) = &mut content {
+        let found = drill_findings(file);
+        file.findings.extend(found);
+    }
     let attributes = match &content {
         Content::Gerber(layer) => Some(&layer.attributes),
         Content::Drill(file) => Some(&file.attributes),
@@ -261,6 +266,16 @@ mod tests {
         assert_eq!(set.files[2].identified.unwrap().source, Source::FileName);
         assert_eq!(set.by_role(Role::MaskTop).unwrap().name, "a-F_Mask.gbr");
         assert!(set.by_role(Role::Outline).is_none());
+    }
+
+    #[test]
+    fn a_drill_program_with_a_hole_drilled_twice_is_told_at_import() {
+        let text = "M48\nMETRIC,TZ\nT1C0.8\n%\nT1\nX1.0Y1.0\nX1.0Y1.0\nM30\n";
+        let file = import_file("a.drl", text.as_bytes(), &settings());
+        assert!(file
+            .findings()
+            .iter()
+            .any(|f| f.code == crate::codes::DRILL_DUPLICATE && f.severity == Severity::Warning));
     }
 
     #[test]

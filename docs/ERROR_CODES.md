@@ -284,6 +284,8 @@ The checks of `phoenix check --advanced`, with the limits and the levels of `con
 | PHOENIX-DFM-020 | Surface-mount parts closer than the profile asks | `phoenix check --dfm`: two parts on the same side, of types the table named by `smd_spacing` lists, whose boxes of pads are closer than the table asks (a warning; the location is the two reference designators) |
 | PHOENIX-DFM-021 | Blind or buried via on a pair of layers the profile does not offer | `phoenix check --dfm`: a via does not join the first and the last copper layer and no `via_pair` line of the capability profile lists its two layers |
 | PHOENIX-DFM-022 | Via smaller than the profile accepts for its pair of layers | `phoenix check --dfm`: the drill or the pad diameter of a via is below the figure of the `via_pair` line of its two layers |
+| PHOENIX-DFM-023 | Slot narrower than the profile accepts | `phoenix check --dfm`: the slot of a pad is narrower than `min_slot_width_nm` of the capability profile |
+| PHOENIX-DFM-024 | Slot too short for its width, below the ratio the profile asks | `phoenix check --dfm`: the length of the slot of a pad divided by its width is below `min_slot_aspect_x10` tenths |
 
 Titles of the same codes in the other seven languages (Portuguese is the Portuguese of Portugal):
 
@@ -1272,6 +1274,9 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-GBR-025 | The board made from the ODB++ job is not valid | the board that the conversion made fails a check of the board model (`PHOENIX-BOARD-nnn`, named in the message) |
 | PHOENIX-GBR-026 | Copper of the ODB++ job touches the pads of two nets (possible short circuit) | a warning (never an error) when the tracks, vias and zones of a job that is turned into a board touch, directly or through other copper, the pads of two nets: the message names the two nets (and how many more), the copper that is joined and a place; that copper is left on the net `ODB-NO-NET` |
 | PHOENIX-GBR-027 | The nets of the copper of the ODB++ job were not inferred: a limit was reached | a warning (never an error) when the inference of the nets of the tracks, vias and zones stops: more pieces of copper than `odb_board_net_max_objects`, more contacts than `odb_board_net_max_contacts`, more steps than `odb_board_net_max_steps`, or more than 256 copper layers; every track, via and zone is left on the net `ODB-NO-NET`, except that when the contacts or the steps run out while the cells of the grid are gone through, the sets of copper that were already whole keep their net and the message says how many pieces have none |
+| PHOENIX-GBR-028 | Holes drilled twice at the same centre | a warning of `phoenix gerber-import`: a round hole of a drill program is at the centre of an earlier one; the message says how many and where the first is |
+| PHOENIX-GBR-029 | Holes that overlap one another | a warning of `phoenix gerber-import`: the centres of two round holes of one drill program are closer than the sum of their radii, so their walls cut into one another; the message says how many pairs and where the first is |
+| PHOENIX-GBR-030 | Drill tools that drill nothing | a note of `phoenix gerber-import`: a tool of a drill program has no hole and no slot |
 
 ## Gerber X2 check (`eh3d-phoenix-gerber`, `src/x2check.rs`)
 

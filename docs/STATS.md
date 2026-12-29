@@ -19,6 +19,7 @@ The board is a `.json` board, an EAGLE `.brd` or a KiCad `.kicad_pcb`, as for th
 * **The balance**: for each pair of layers that mirror each other, the coverage of both and the difference.
 * **The regions** (only when the settings ask for them): the copper of each layer in each cell of a grid over the board.
 * **The density**: the components, the pads and the holes (vias and drilled pads) per square centimetre of board.
+* **For the maker** (`fabrication` in the JSON): the narrowest track, the smaller side of the smallest pad without a drill, the smallest drill, the number of pads whose hole is a slot and the number of pads marked as test points. A figure that the board has nothing for is `none` in the text and `null` in the JSON. Exposed copper and fiducials are not counted.
 
 ## The copper of a layer
 
