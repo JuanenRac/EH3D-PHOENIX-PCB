@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_assembly3d::outline2d::outline2d_with_folder;
 use eh3d_phoenix_project::pcb_branch::{
-    read_pcb, write_pcb, NewPcbProject, PcbError, PcbParts, PCB_BRANCH, PCB_FORMAT,
+    format_of_project, read_pcb, write_pcb, NewPcbProject, PcbError, PcbParts, PCB_BRANCH,
 };
 use eh3d_phoenix_rules::Lang;
 use eh3d_project::appbranch::{self, BranchError, BranchKit};
@@ -155,8 +155,9 @@ pub fn code(lang: Lang) -> &'static str {
     crate::panels::view_lang(lang).code()
 }
 
-fn kit() -> BranchKit<'static> {
-    BranchKit::new(PCB_BRANCH, PCB_FORMAT, MANIFEST, VERSION)
+/// The kit of this program for a project, with the major number its branch has now.
+fn kit(path: &Path) -> BranchKit<'static> {
+    BranchKit::new(PCB_BRANCH, format_of_project(path), MANIFEST, VERSION)
 }
 
 /// What the branch holds; nothing when the project has no branch `pcb/`.
@@ -210,7 +211,7 @@ impl SuiteState {
         self.pending = None;
         self.changed = None;
         self.notes = appbranch::open_project(path)
-            .and_then(|mut project| kit().load(&mut project))
+            .and_then(|mut project| kit(path).load(&mut project))
             .and_then(|copy| copy.report())
             .ok()
             .flatten()
@@ -598,7 +599,7 @@ impl SuiteState {
         let artifact = Path::new(rel)
             .file_stem()
             .map_or_else(|| "file".to_owned(), |s| s.to_string_lossy().into_owned());
-        let taken = kit().take(
+        let taken = kit(&file).take(
             &file,
             branch,
             rel,
@@ -894,6 +895,33 @@ mod tests {
             Outcome::Changed
         );
         assert_eq!(fs::read(&foreign).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_file_is_taken_into_a_branch_whose_board_has_keep_outs() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("demo.eh3d");
+        let mut board = sample::board();
+        board.outline_cutouts.push(vec![
+            sample::point(1.0, 1.0),
+            sample::point(2.0, 1.0),
+            sample::point(2.0, 2.0),
+        ]);
+        let design = Design {
+            parts: PcbParts {
+                board: Some(board.to_bytes().unwrap()),
+                ..PcbParts::default()
+            },
+            ..Design::default()
+        };
+        let mut suite = SuiteState::default();
+        suite.save_as(&project, Some(&design), &settings());
+        put_branch(&project, "cad", "outline.dxf", b"one");
+        suite.adopt(&project);
+        assert_eq!(format_of_project(&project), "2.0");
+        assert_eq!(suite.take("cad", "outline.dxf", &settings()), Outcome::Done);
+        assert_eq!(format_of_project(&project), "2.0");
+        assert!(read_pcb(&project).unwrap().board.is_some());
     }
 
     #[test]

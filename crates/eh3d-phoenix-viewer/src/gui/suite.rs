@@ -44,6 +44,8 @@ pub(super) enum Purpose {
     Open,
     SaveAs,
     Import,
+    /// The outline file whose outline, cutouts and keep-outs are taken into the board.
+    TakeOutline,
     ExtractTo(String),
     /// The footprint library of Altium Designer to convert.
     AltiumFootprints,
@@ -263,6 +265,16 @@ impl App {
                     self.after_suite(outcome, false);
                 }
             }
+            Purpose::TakeOutline => {
+                // the editor has its own copy of the board: it hands it back first
+                if self.brd.is_some() {
+                    self.leave_editor();
+                }
+                if let Some(workspace) = self.workspace.as_mut() {
+                    self.error = None;
+                    workspace.take_outline(&path);
+                }
+            }
             Purpose::AltiumFootprints => {
                 self.altium.footprints = path.to_string_lossy().into_owned();
             }
@@ -293,6 +305,7 @@ impl App {
             Purpose::SaveAs => (Mode::Save, Filter::new(&["eh3d"]), Some("eh3d")),
             Purpose::Import => (Mode::Open, Filter::new(&["brd", "sch", "pcbdoc"]), None),
             Purpose::ExtractTo(_) => (Mode::Open, Filter::any(), None),
+            Purpose::TakeOutline => (Mode::Open, Filter::new(&["json", "eh3d"]), None),
             Purpose::AltiumFootprints => (Mode::Open, Filter::new(&["pcblib"]), None),
             Purpose::AltiumSymbols => (Mode::Open, Filter::new(&["schlib"]), None),
         };
@@ -544,6 +557,7 @@ impl App {
             Purpose::Open => S::MenuOpen.tr(code),
             Purpose::SaveAs => S::MenuSaveAs.tr(code),
             Purpose::Import => S::MenuImport.tr(code),
+            Purpose::TakeOutline => SuiteMsg::TakeOutline.tr(lang),
             Purpose::ExtractTo(_) => S::MenuExtract.tr(code),
             Purpose::AltiumFootprints => LibText::AltiumFootprintFile.tr(lang),
             Purpose::AltiumSymbols => LibText::AltiumSymbolFile.tr(lang),
@@ -551,6 +565,7 @@ impl App {
         let accept = match chooser.purpose {
             Purpose::Open
             | Purpose::Import
+            | Purpose::TakeOutline
             | Purpose::AltiumFootprints
             | Purpose::AltiumSymbols => Msg::Open.tr(lang),
             Purpose::SaveAs => S::Write.tr(code),

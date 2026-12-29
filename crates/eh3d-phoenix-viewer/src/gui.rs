@@ -1723,6 +1723,7 @@ impl App {
                     self.open_datasheet(&part);
                 }
             }
+            Cmd::TakeOutline => self.suite_ask(Purpose::TakeOutline),
         }
     }
 

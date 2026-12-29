@@ -11,7 +11,8 @@ use std::fs;
 use std::path::Path;
 
 use eh3d_phoenix_project::pcb_branch::{
-    read_pcb, write_pcb, NewPcbProject, PcbError, PcbOrigin, PcbParts, PCB_BRANCH,
+    format_of_project, read_pcb, write_pcb, NewPcbProject, PcbError, PcbOrigin, PcbParts,
+    PCB_BRANCH, PCB_FORMAT, PCB_FORMAT_AREAS,
 };
 use eh3d_project::{BranchUpdate, OpenOptions, Project, SaveOptions, Writer};
 
@@ -198,7 +199,7 @@ fn a_project_without_the_branch_a_newer_one_and_a_damaged_one_are_refused() {
     assert!(matches!(read_pcb(&other), Err(PcbError::NoBranch)));
     // a newer format of the branch is neither read nor written over
     let project = Project::open(&path, &OpenOptions::default()).unwrap();
-    let update = BranchUpdate::new(PCB_BRANCH, "2.0", "9.9.9").with_entry("board.json", b"{}");
+    let update = BranchUpdate::new(PCB_BRANCH, "3.0", "9.9.9").with_entry("board.json", b"{}");
     project
         .save_branch(
             &Writer::for_app(PCB_BRANCH),
@@ -222,6 +223,45 @@ fn a_project_without_the_branch_a_newer_one_and_a_damaged_one_are_refused() {
         fs::write(&bad, &before[..cut]).unwrap();
         assert!(read_pcb(&bad).is_err(), "cut at {cut}");
     }
+}
+
+fn format_of(path: &Path) -> String {
+    let project = Project::open(path, &OpenOptions::default()).unwrap();
+    let branch = project.branch(PCB_BRANCH).unwrap();
+    branch.record.as_ref().unwrap().format.clone()
+}
+
+#[test]
+fn only_a_board_with_cutouts_or_keep_outs_takes_a_new_major_number() {
+    let parts = |json: &str| PcbParts {
+        board: Some(json.as_bytes().to_vec()),
+        ..PcbParts::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.eh3d");
+    let empty = r#"{"name":"a","keepouts":[],"outline_cutouts":[]}"#;
+    write_pcb(&path, None, &parts(empty), &named("demo"), VERSION).unwrap();
+    assert_eq!(format_of(&path), PCB_FORMAT);
+    for areas in [
+        r#"{"name":"a","keepouts":[{}]}"#,
+        r#"{"name":"a","outline_cutouts":[[]]}"#,
+    ] {
+        write_pcb(&path, None, &parts(areas), &named("demo"), VERSION).unwrap();
+        assert_eq!(format_of(&path), PCB_FORMAT_AREAS, "{areas}");
+        assert_eq!(format_of_project(&path), PCB_FORMAT_AREAS);
+        // a schematic saved alone leaves the board, and so the number, as they are
+        let schematic = PcbParts {
+            schematic: Some(b"{}\n".to_vec()),
+            ..PcbParts::default()
+        };
+        write_pcb(&path, None, &schematic, &named("demo"), VERSION).unwrap();
+        assert_eq!(format_of(&path), PCB_FORMAT_AREAS);
+        assert!(read_pcb(&path).is_ok());
+    }
+    // the areas are gone: an older version of the program can read the branch again
+    write_pcb(&path, None, &board("two"), &named("demo"), VERSION).unwrap();
+    assert_eq!(format_of(&path), PCB_FORMAT);
+    assert_eq!(format_of_project(&path), PCB_FORMAT);
 }
 
 #[test]

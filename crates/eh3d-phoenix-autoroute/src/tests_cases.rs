@@ -9,7 +9,7 @@
 //! routed, the limits that count nodes, the requests that name nets and layers, the report in
 //! text and JSON, and the plan as operations of the board editor.
 
-use eh3d_phoenix_board::Operation;
+use eh3d_phoenix_board::{Keepout, KeepoutKind, KeepoutSide, Operation};
 use eh3d_phoenix_boardedit::{BoardEdit, BoardEditSettings};
 use eh3d_phoenix_route::RouteSettings;
 
@@ -130,6 +130,89 @@ fn restricted_to_the_top_layer_the_wall_cannot_be_passed() {
         layers: vec!["Top".to_owned()],
     };
     let plan = run(&fix, &cfg(), &request);
+    assert!(plan.tracks.is_empty() && plan.vias.is_empty());
+    assert_eq!(plan.report.unrouted.len(), 1);
+    assert_eq!(plan.report.unrouted[0].code, NO_PATH);
+}
+
+/// The two pads of `two_pads_in_line` and a keep-out from 5.5 to 6.5 mm across the whole board.
+fn board_with_a_keepout(kind: KeepoutKind, side: KeepoutSide) -> Fix {
+    let mut fix = two_pads_in_line();
+    fix.board.keepouts.push(Keepout {
+        kind,
+        side,
+        height: None,
+        outline: vec![
+            pt(mm(11) / 2, 0),
+            pt(mm(13) / 2, 0),
+            pt(mm(13) / 2, mm(10)),
+            pt(mm(11) / 2, mm(10)),
+        ],
+    });
+    fix
+}
+
+#[test]
+fn a_route_keepout_on_the_top_layer_is_passed_below() {
+    let fix = board_with_a_keepout(KeepoutKind::Route, KeepoutSide::Top);
+    let plan = run(&fix, &cfg(), &Request::default());
+    assert_eq!(plan.vias.len(), 2);
+    assert!(plan.tracks.iter().any(|t| t.layer == fix.bottom));
+    // nothing of the top layer goes into the area
+    for track in plan.tracks.iter().filter(|t| t.layer == fix.top) {
+        let xs: Vec<i64> = track.points.iter().map(|p| p.x_nm.get()).collect();
+        assert!(
+            xs.iter().all(|x| *x < mm(11) / 2) || xs.iter().all(|x| *x > mm(13) / 2),
+            "{xs:?}"
+        );
+    }
+    assert_eq!(plan.report.connections_left, 0);
+    assert_eq!(plan.report.errors_after, 0);
+}
+
+#[test]
+fn a_route_keepout_of_every_layer_cannot_be_passed() {
+    let fix = board_with_a_keepout(KeepoutKind::Route, KeepoutSide::All);
+    let plan = run(&fix, &cfg(), &Request::default());
+    assert!(plan.tracks.is_empty() && plan.vias.is_empty());
+    assert_eq!(plan.report.unrouted.len(), 1);
+    assert_eq!(plan.report.unrouted[0].code, NO_PATH);
+}
+
+#[test]
+fn a_placement_keepout_is_nothing_to_the_router() {
+    let fix = board_with_a_keepout(KeepoutKind::Place, KeepoutSide::All);
+    let plan = run(&fix, &cfg(), &Request::default());
+    assert_eq!(plan.tracks.len(), 1);
+    assert!(plan.vias.is_empty());
+    assert_eq!(plan.report.length_nm, 8_000_000);
+}
+
+#[test]
+fn a_via_keepout_over_the_board_leaves_no_way_under_a_wall() {
+    let mut fix = board_with_a_wall();
+    fix.board.keepouts.push(Keepout {
+        kind: KeepoutKind::Via,
+        side: KeepoutSide::All,
+        height: None,
+        outline: vec![pt(0, 0), pt(mm(20), 0), pt(mm(20), mm(10)), pt(0, mm(10))],
+    });
+    let plan = run(&fix, &cfg(), &Request::default());
+    assert!(plan.vias.is_empty());
+    assert_eq!(plan.report.unrouted.len(), 1);
+    assert_eq!(plan.report.unrouted[0].code, NO_PATH);
+}
+
+#[test]
+fn an_opening_of_the_board_stops_every_layer() {
+    let mut fix = two_pads_in_line();
+    fix.board.outline_cutouts.push(vec![
+        pt(mm(11) / 2, mm(1) / 5),
+        pt(mm(13) / 2, mm(1) / 5),
+        pt(mm(13) / 2, mm(49) / 5),
+        pt(mm(11) / 2, mm(49) / 5),
+    ]);
+    let plan = run(&fix, &cfg(), &Request::default());
     assert!(plan.tracks.is_empty() && plan.vias.is_empty());
     assert_eq!(plan.report.unrouted.len(), 1);
     assert_eq!(plan.report.unrouted[0].code, NO_PATH);

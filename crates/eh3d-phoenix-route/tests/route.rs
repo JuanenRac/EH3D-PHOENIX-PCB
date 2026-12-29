@@ -12,8 +12,8 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, Operation, Pad, PadNet, PadRef,
-    PadShape, Segment, Side, Track,
+    Board, Component, Footprint, Id, Keepout, KeepoutKind, KeepoutSide, Layer, LayerKind, Net,
+    Operation, Pad, PadNet, PadRef, PadShape, Segment, Side, Track,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 use eh3d_phoenix_route::codes::{
@@ -21,9 +21,9 @@ use eh3d_phoenix_route::codes::{
     NET_MISMATCH, NO_PATH, SAME_PLACE, STOPPED,
 };
 use eh3d_phoenix_route::{
-    add_via, copper_layers, delete_track, diff, findings, move_component, move_vertex, ratsnest,
-    rotate_component, route, set_track_width, via_for_layer_change, Editor, Element, Mode, RatLine,
-    RouteRequest, RouteSettings, RuleContext,
+    add_via, copper_layers, delete_track, diff, export_dsn, findings, move_component, move_vertex,
+    ratsnest, rotate_component, route, set_track_width, via_for_layer_change, Editor, Element,
+    Mode, RatLine, RouteRequest, RouteSettings, RuleContext,
 };
 use eh3d_phoenix_rules::{
     analyse_board, check_board, codes, NetClass, NetClasses, RuleValues, Severity,
@@ -809,6 +809,52 @@ fn the_difference_of_two_boards_names_what_an_edit_added() {
     let changes = diff(&before, &after);
     assert!(changes.added.iter().any(|f| f.code == codes::TRACK_NARROW));
     assert!(changes.adds_error());
+}
+
+#[test]
+fn openings_and_keep_outs_are_written_to_the_dsn_file() {
+    let mut b = base(true);
+    b.outline_cutouts.push(vec![
+        pt(2_000_000, 2_000_000),
+        pt(4_000_000, 2_000_000),
+        pt(4_000_000, 4_000_000),
+        pt(2_000_000, 4_000_000),
+    ]);
+    let area = vec![
+        pt(10_000_000, 10_000_000),
+        pt(12_000_000, 10_000_000),
+        pt(12_000_000, 12_000_000),
+    ];
+    for (kind, side) in [
+        (KeepoutKind::Route, KeepoutSide::Top),
+        (KeepoutKind::Via, KeepoutSide::All),
+        (KeepoutKind::Place, KeepoutSide::All),
+    ] {
+        b.keepouts.push(Keepout {
+            kind,
+            side,
+            height: None,
+            outline: area.clone(),
+        });
+    }
+    let text = export_dsn(&b, &ctx(), &RouteSettings::default())
+        .unwrap()
+        .text;
+    let ring = "10000000 10000000 12000000 10000000 12000000 12000000 10000000 10000000";
+    // an opening is a keep-out of every layer
+    assert!(text.contains(
+        "(keepout \"cutout1\" (polygon pcb 0 2000000 2000000 4000000 2000000 \
+         4000000 4000000 2000000 4000000 2000000 2000000))"
+    ));
+    // a route keep-out on its layer only, a via keep-out on both, a placement keep-out not at all
+    assert!(text.contains(&format!("(keepout \"keepout1\" (polygon Top 0 {ring}))")));
+    assert!(!text.contains("(keepout \"keepout1\" (polygon Bottom"));
+    for layer in ["Top", "Bottom"] {
+        assert!(text.contains(&format!(
+            "(via_keepout \"keepout2\" (polygon {layer} 0 {ring}))"
+        )));
+    }
+    assert!(!text.contains("keepout3"));
 }
 
 /// A small generator of numbers, the same on every machine.

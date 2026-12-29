@@ -13,10 +13,12 @@
 
 use std::path::{Path, PathBuf};
 
+use eh3d_phoenix_assembly3d::take::TakeReport;
 use eh3d_phoenix_board::{Board, Id};
 use eh3d_phoenix_model::Point;
 use eh3d_phoenix_route::{Element, Mode, RouteRequest, RouteSettings};
 use eh3d_phoenix_rules::{Lang, Severity};
+use eh3d_project::suitetext::fill;
 
 use crate::codes::ViewError;
 use crate::drc_panel::{DrcPanel, FindingKey};
@@ -26,6 +28,7 @@ use crate::prim::P;
 use crate::scene::{DocRef, ItemKind, Scene, SceneKind};
 use crate::session::{mm, BoardSession, SchematicSession};
 use crate::settings::ViewerSettings;
+use crate::suite_text::SuiteMsg;
 use crate::viewer::{Tool, Viewer};
 
 use eh3d_phoenix_erc::ErcConfig;
@@ -135,6 +138,8 @@ pub enum Note {
     Info(EditMsg, String),
     /// A file was saved; the second path is the copy kept of the file that it replaced.
     Saved(PathBuf, Option<PathBuf>),
+    /// What taking an outline file changed.
+    OutlineTaken(TakeReport),
     /// An error with its code.
     Failed(ViewError),
 }
@@ -155,6 +160,22 @@ impl Note {
                 EditMsg::NoteBackup.tr(lang),
                 backup.display()
             ),
+            Note::OutlineTaken(report) => {
+                let words = if report.outline_replaced {
+                    SuiteMsg::OutlineReplaced
+                } else {
+                    SuiteMsg::OutlineKept
+                };
+                fill(
+                    words.tr(lang),
+                    &[
+                        &report.cutouts_added.to_string(),
+                        &report.cutouts_only_on_board.to_string(),
+                        &report.keepouts_added.to_string(),
+                        &report.keepouts_only_on_board.to_string(),
+                    ],
+                )
+            }
             Note::Failed(error) => error.message(lang),
         }
     }
@@ -492,6 +513,28 @@ impl Workspace {
         match result {
             Ok(_) => {
                 self.info(done);
+                self.rebuild();
+                true
+            }
+            Err(error) => {
+                self.note = Some(Note::Failed(error));
+                false
+            }
+        }
+    }
+
+    /// Takes the outline, cutouts and keep-outs of an outline file into the board (see
+    /// [`BoardSession::take_outline`]) and says what was taken.
+    pub fn take_outline(&mut self, path: &Path) -> bool {
+        if !self.require_board() {
+            return false;
+        }
+        let Doc::Board(session) = &mut self.doc else {
+            return false;
+        };
+        match session.take_outline(path) {
+            Ok(report) => {
+                self.note = Some(Note::OutlineTaken(report));
                 self.rebuild();
                 true
             }
@@ -1232,6 +1275,40 @@ mod tests {
             binary: None,
         };
         Workspace::new(loaded, None, ViewerSettings::default(), relaxed()).unwrap()
+    }
+
+    #[test]
+    fn an_outline_file_is_taken_as_one_step_that_can_be_undone() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("o.json");
+        std::fs::write(
+            &file,
+            concat!(
+                r#"{"artifact":"outline2d","version":2,"units":"nm","#,
+                r#""outline":[[0,0],[50000000,0],[50000000,40000000],[0,40000000]],"#,
+                r#""cutouts":[[[1000000,1000000],[3000000,1000000],[3000000,3000000]]],"#,
+                r#""keepouts":[{"kind":"route","outline":[[0,0],[9000000,0],[9000000,9000000]]}]}"#,
+            ),
+        )
+        .unwrap();
+        let mut w = board_workspace();
+        let before = w.board_session().unwrap().board.clone();
+        assert!(w.take_outline(&file));
+        let taken = w.board_session().unwrap().board.clone();
+        assert_eq!(taken.keepouts.len(), 1);
+        assert_eq!(taken.outline_cutouts.len(), 1);
+        for lang in Lang::ALL {
+            let said = w.note.as_ref().unwrap().text(lang);
+            assert!(said.contains('1') && !said.contains('{'), "{said}");
+        }
+        assert!(w.board_session_mut().unwrap().undo());
+        assert_eq!(w.board_session().unwrap().board, before);
+        // a file that is no outline changes nothing and says why
+        std::fs::write(&file, b"{}").unwrap();
+        assert!(!w.take_outline(&file));
+        assert!(w.note.as_ref().unwrap().is_error());
+        assert_eq!(w.board_session().unwrap().board, before);
+        assert!(!schematic_workspace().take_outline(&file));
     }
 
     fn schematic_workspace() -> Workspace {

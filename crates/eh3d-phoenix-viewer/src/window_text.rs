@@ -112,6 +112,9 @@ pub enum WinText {
     /// A step: the openings inside the outline were replaced; the number of openings goes where
     /// the braces are.
     OpSetOutlineCutouts,
+    /// A step: the keep-out areas of the board were replaced; their number goes where the braces
+    /// are.
+    OpSetKeepouts,
     /// A step: a track with an arc was drawn; the net goes where the braces are.
     OpArcTrack,
     /// A step: tracks were pushed aside or reshaped; the net goes where the braces are.
@@ -194,7 +197,7 @@ pub enum WinText {
 
 impl WinText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [WinText; 86] = [
+    pub const ALL: [WinText; 87] = [
         WinText::SearchTitle,
         WinText::SearchHint,
         WinText::SearchNothing,
@@ -243,6 +246,7 @@ impl WinText {
         WinText::OpSetOutline,
         WinText::OpSetOutlineArcs,
         WinText::OpSetOutlineCutouts,
+        WinText::OpSetKeepouts,
         WinText::OpArcTrack,
         WinText::OpShoveTracks,
         WinText::OpRoutePair,
@@ -763,6 +767,16 @@ impl WinText {
                 "更改轮廓内的开口（{}）",
                 "Alterar as aberturas dentro do contorno ({})",
             ],
+            WinText::OpSetKeepouts => [
+                "Change the keep-out areas ({})",
+                "Cambiar las zonas prohibidas ({})",
+                "Sperrflächen ändern ({})",
+                "Modifier les zones interdites ({})",
+                "Modifica le zone vietate ({})",
+                "禁止領域を変更（{}）",
+                "更改禁布区（{}）",
+                "Alterar as zonas proibidas ({})",
+            ],
             WinText::OpArcTrack => [
                 "Draw an arc on net {}",
                 "Dibujar un arco en la red {}",
@@ -1210,6 +1224,7 @@ mod tests {
             WinText::OpAddFootprint,
             WinText::OpRemoveFootprint,
             WinText::OpSetOutlineCutouts,
+            WinText::OpSetKeepouts,
             WinText::OpArcTrack,
             WinText::OpShoveTracks,
             WinText::OpRoutePair,

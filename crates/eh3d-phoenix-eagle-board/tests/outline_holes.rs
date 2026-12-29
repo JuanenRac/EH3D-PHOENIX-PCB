@@ -8,7 +8,7 @@
 //! libraries of one name, with small files written by the test.
 
 use eh3d_phoenix_board::Id;
-use eh3d_phoenix_eagle_board::{read_board, ReadBoard};
+use eh3d_phoenix_eagle_board::{read_board, write_board, ReadBoard};
 use eh3d_phoenix_model::ObjectId;
 
 fn read(plain: &str, libraries: &str, elements: &str) -> ReadBoard {
@@ -54,6 +54,41 @@ fn a_curved_outline_drawn_out_of_order_keeps_its_arc_and_its_round_opening() {
     // the round opening keeps its arcs: four quarter turns
     assert_eq!(board.outline_cutouts[0].len(), 4);
     assert_eq!(board.cutout_arcs.len(), 4);
+}
+
+#[test]
+fn keep_out_areas_are_said_not_to_be_written_to_an_eagle_board() {
+    use eh3d_phoenix_board::{Keepout, KeepoutKind, KeepoutSide};
+    use eh3d_phoenix_model::Point;
+    let plain = [
+        wire(0, 0, 20, 0, ""),
+        wire(20, 0, 20, 10, ""),
+        wire(20, 10, 0, 10, ""),
+        wire(0, 10, 0, 0, ""),
+    ]
+    .concat();
+    let mut board = read(&plain, "", "").board;
+    let said = |board: &eh3d_phoenix_board::Board| {
+        write_board(board)
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("keep-out area"))
+    };
+    assert!(!said(&board));
+    let at = |x, y| Point::from_nm(x, y).unwrap();
+    for kind in [KeepoutKind::Route, KeepoutKind::Via] {
+        board.keepouts.push(Keepout {
+            kind,
+            side: KeepoutSide::All,
+            height: None,
+            outline: vec![at(0, 0), at(1_000_000, 0), at(1_000_000, 1_000_000)],
+        });
+    }
+    let written = write_board(&board);
+    assert!(written
+        .diagnostics
+        .iter()
+        .any(|d| d.message.contains("2 keep-out area(s) are not written")));
 }
 
 #[test]

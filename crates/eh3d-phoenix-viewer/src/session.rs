@@ -17,11 +17,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_assembly3d::outline2d::outline2d_with_folder;
+use eh3d_phoenix_assembly3d::take::{take_outline, take_outline_file, TakeReport};
 use eh3d_phoenix_board::{Board, History, Id, Operation, Step};
 use eh3d_phoenix_eagle_board::write_board;
 use eh3d_phoenix_erc::{self as erc, ErcConfig};
 use eh3d_phoenix_model::{Nm, ObjectId, Point};
-use eh3d_phoenix_project::pcb_branch::{write_pcb, NewPcbProject, PcbOrigin, PcbParts, EXTENSION};
+use eh3d_phoenix_project::pcb_branch::{
+    read_cad_outline, write_pcb, NewPcbProject, PcbOrigin, PcbParts, EXTENSION,
+};
 use eh3d_phoenix_route::edit as route_edit;
 use eh3d_phoenix_route::{
     copper_layers, diff, findings as rule_findings, ratsnest, route, LiveDiff, RatLine, RoutePlan,
@@ -34,7 +37,8 @@ use eh3d_phoenix_sync as sync;
 use eh3d_phoenix_sync::{BackwardPackage, ForwardPackage, SchematicHistory, SyncSettings};
 
 use crate::codes::{
-    ViewError, CHECK_FILE_UNUSABLE, EDIT_FAILED, FILE_NOT_RECOGNISED, SAVE_FAILED, SAVE_REFUSED,
+    ViewError, CHECK_FILE_UNUSABLE, EDIT_FAILED, FILE_NOT_RECOGNISED, FILE_UNUSABLE, SAVE_FAILED,
+    SAVE_REFUSED,
 };
 use crate::load::{read_document, Document};
 use crate::prim::P;
@@ -414,6 +418,57 @@ impl BoardSession {
         self.last_diff = changes.clone();
         self.refresh_ratsnest();
         Ok(changes)
+    }
+
+    /// Takes the outline, cutouts and keep-outs of an outline file (`outline2d` as JSON, or the
+    /// copy of the program of enclosures in a `.eh3d` project) into the board as one step that can
+    /// be undone. Nothing is taken off the board. Strict edits do not refuse it: the areas are
+    /// facts of the enclosure, and what is in their way is what the findings then say.
+    pub fn take_outline(&mut self, path: &Path) -> Result<TakeReport, ViewError> {
+        let refused = |why: String| ViewError::new(FILE_UNUSABLE, why);
+        let mut wanted = self.board.clone();
+        let report = if has_extension(path, EXTENSION) {
+            let bytes = read_cad_outline(path)
+                .map_err(|e| refused(e.to_string()))?
+                .ok_or_else(|| {
+                    refused(format!(
+                        "{} has no cad/board/outline2d.json",
+                        path.display()
+                    ))
+                })?;
+            take_outline(&mut wanted, &bytes)
+        } else {
+            take_outline_file(&mut wanted, path)
+        }
+        .map_err(|e| refused(format!("{}: {}", path.display(), e.detail)))?;
+        let mut ops = Vec::new();
+        if report.outline_replaced {
+            ops.push(Operation::SetOutline {
+                outline: wanted.outline,
+            });
+            ops.push(Operation::SetOutlineArcs {
+                arcs: wanted.outline_arcs,
+            });
+        }
+        if report.cutouts_added > 0 {
+            ops.push(Operation::SetOutlineCutouts {
+                cutouts: wanted.outline_cutouts,
+                arcs: wanted.cutout_arcs,
+            });
+        }
+        if report.keepouts_added > 0 {
+            ops.push(Operation::SetKeepouts {
+                keepouts: wanted.keepouts,
+            });
+        }
+        if !ops.is_empty() {
+            self.history
+                .execute(&mut self.board, Operation::Batch { ops })
+                .map_err(edit_failed)?;
+            self.redo_count = 0;
+            self.after_history_step();
+        }
+        Ok(report)
     }
 
     /// Undoes the last edit; false when there is nothing to undo.

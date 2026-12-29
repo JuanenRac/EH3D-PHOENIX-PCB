@@ -1742,6 +1742,31 @@ mod tests {
     }
 
     #[test]
+    fn keep_out_areas_are_said_to_be_left_out() {
+        use eh3d_phoenix_board::{Keepout, KeepoutKind, KeepoutSide};
+        let mut board = sample_board();
+        let said = |board: &Board| {
+            write_pcb(board, &WriteSettings::default())
+                .report
+                .notes()
+                .into_iter()
+                .find(|n| n.category == "keep-out areas")
+        };
+        assert_eq!(said(&board), None);
+        for kind in [KeepoutKind::Route, KeepoutKind::Place] {
+            board.keepouts.push(Keepout {
+                kind,
+                side: KeepoutSide::All,
+                height: None,
+                outline: vec![pt(0, 0), pt(1_000_000, 0), pt(1_000_000, 1_000_000)],
+            });
+        }
+        let note = said(&board).expect("the report names the keep-outs");
+        assert_eq!((note.code, note.count), (LEFT_OUT, 2));
+        assert!(note.detail.contains("add them again"), "{}", note.detail);
+    }
+
+    #[test]
     fn a_board_is_written_with_its_parts_and_is_well_formed() {
         let board = sample_board();
         let out = write_pcb(&board, &WriteSettings::default());

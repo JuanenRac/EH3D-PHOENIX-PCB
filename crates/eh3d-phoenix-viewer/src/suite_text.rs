@@ -34,11 +34,18 @@ pub enum SuiteMsg {
     UnsavedLost,
     /// What an import takes.
     ImportKinds,
+    /// The entry of the menu that takes the outline, cutouts and keep-outs of an outline file.
+    TakeOutline,
+    /// What was taken when the outline of the board changed: `{0}` cutouts added, `{1}` only on
+    /// the board, `{2}` keep-outs added, `{3}` only on the board.
+    OutlineReplaced,
+    /// The same when the outline of the board stayed as it was.
+    OutlineKept,
 }
 
 impl SuiteMsg {
     /// Every text, in the order of the table.
-    pub const ALL: [SuiteMsg; 9] = [
+    pub const ALL: [SuiteMsg; 12] = [
         SuiteMsg::SheetEntry,
         SuiteMsg::SheetsOf,
         SuiteMsg::LinkToPart,
@@ -48,6 +55,9 @@ impl SuiteMsg {
         SuiteMsg::ReplaceSchematic,
         SuiteMsg::UnsavedLost,
         SuiteMsg::ImportKinds,
+        SuiteMsg::TakeOutline,
+        SuiteMsg::OutlineReplaced,
+        SuiteMsg::OutlineKept,
     ];
 
     /// The text in a language.
@@ -146,6 +156,36 @@ impl SuiteMsg {
                 "取り込めるのは EAGLE の基板（.brd）または回路図（.sch）、Altium の基板（.PcbDoc）のみです",
                 "只能导入 EAGLE 电路板（.brd）或原理图（.sch），或 Altium 电路板（.PcbDoc）",
                 "Só se importa uma placa (.brd) ou um esquema (.sch) do EAGLE, ou uma placa do Altium (.PcbDoc)",
+            ],
+            SuiteMsg::TakeOutline => [
+                "Take outline, cutouts and keep-outs",
+                "Tomar contorno, recortes y zonas prohibidas",
+                "Umriss, Ausschnitte und Sperrflächen übernehmen",
+                "Reprendre le contour, les découpes et les zones interdites",
+                "Prendi contorno, aperture e zone vietate",
+                "外形・切り抜き・禁止領域を取り込む",
+                "取入轮廓、开孔和禁布区",
+                "Obter o contorno, os recortes e as zonas proibidas",
+            ],
+            SuiteMsg::OutlineReplaced => [
+                "Outline replaced. Cutouts added: {0} (only on the board: {1}). Keep-outs added: {2} (only on the board: {3}).",
+                "Contorno sustituido. Recortes añadidos: {0} (solo en la placa: {1}). Zonas prohibidas añadidas: {2} (solo en la placa: {3}).",
+                "Umriss ersetzt. Ausschnitte hinzugefügt: {0} (nur auf der Platine: {1}). Sperrflächen hinzugefügt: {2} (nur auf der Platine: {3}).",
+                "Contour remplacé. Découpes ajoutées : {0} (seulement sur la carte : {1}). Zones interdites ajoutées : {2} (seulement sur la carte : {3}).",
+                "Contorno sostituito. Aperture aggiunte: {0} (solo sulla scheda: {1}). Zone vietate aggiunte: {2} (solo sulla scheda: {3}).",
+                "外形を置き換えました。追加した切り抜き：{0}（基板のみ：{1}）。追加した禁止領域：{2}（基板のみ：{3}）。",
+                "轮廓已替换。新增开孔：{0}（仅电路板上有：{1}）。新增禁布区：{2}（仅电路板上有：{3}）。",
+                "Contorno substituído. Recortes adicionados: {0} (só na placa: {1}). Zonas proibidas adicionadas: {2} (só na placa: {3}).",
+            ],
+            SuiteMsg::OutlineKept => [
+                "Outline unchanged. Cutouts added: {0} (only on the board: {1}). Keep-outs added: {2} (only on the board: {3}).",
+                "Contorno sin cambios. Recortes añadidos: {0} (solo en la placa: {1}). Zonas prohibidas añadidas: {2} (solo en la placa: {3}).",
+                "Umriss unverändert. Ausschnitte hinzugefügt: {0} (nur auf der Platine: {1}). Sperrflächen hinzugefügt: {2} (nur auf der Platine: {3}).",
+                "Contour inchangé. Découpes ajoutées : {0} (seulement sur la carte : {1}). Zones interdites ajoutées : {2} (seulement sur la carte : {3}).",
+                "Contorno invariato. Aperture aggiunte: {0} (solo sulla scheda: {1}). Zone vietate aggiunte: {2} (solo sulla scheda: {3}).",
+                "外形は変わりません。追加した切り抜き：{0}（基板のみ：{1}）。追加した禁止領域：{2}（基板のみ：{3}）。",
+                "轮廓未更改。新增开孔：{0}（仅电路板上有：{1}）。新增禁布区：{2}（仅电路板上有：{3}）。",
+                "Contorno sem alterações. Recortes adicionados: {0} (só na placa: {1}). Zonas proibidas adicionadas: {2} (só na placa: {3}).",
             ],
         }
     }
