@@ -30,6 +30,7 @@ use crate::dc::DcRequest;
 use crate::netlist::{Kind, Model, Netlist, Source, Wave};
 use crate::real::Method;
 use crate::settings::SimSettings;
+use crate::sweep::TEMP;
 use crate::tran::TranRequest;
 use crate::units::format_number;
 
@@ -43,6 +44,13 @@ pub enum Analysis {
     Op,
     /// A DC sweep of a source.
     Dc(DcRequest),
+    /// A sweep of the temperature, or a nested sweep.
+    Sweep {
+        /// The sweep that moves fastest: a source or `temp`.
+        inner: DcRequest,
+        /// The sweep around it, when there is one.
+        outer: Option<DcRequest>,
+    },
     /// A small-signal sweep.
     Ac(AcRequest),
     /// A transient analysis.
@@ -142,7 +150,7 @@ fn model_text(name: &str, model: &Model) -> Option<String> {
     let (kind, params) = match model {
         Model::Diode(m) => {
             let mut p = format!(
-                "IS={} N={} RS={} CJO={} VJ={} M={} FC={} TT={}",
+                "IS={} N={} RS={} CJO={} VJ={} M={} FC={} TT={} EG={} XTI={}",
                 n(m.is),
                 n(m.n),
                 n(m.rs),
@@ -150,7 +158,9 @@ fn model_text(name: &str, model: &Model) -> Option<String> {
                 n(m.vj),
                 n(m.m),
                 n(m.fc),
-                n(m.tt)
+                n(m.tt),
+                n(m.eg),
+                n(m.xti)
             );
             if let Some(bv) = m.bv {
                 p.push_str(&format!(" BV={} IBV={} NBV={}", n(bv), n(m.ibv), n(m.nbv)));
@@ -159,7 +169,7 @@ fn model_text(name: &str, model: &Model) -> Option<String> {
         }
         Model::Bjt(m) => {
             let mut p = format!(
-                "IS={} BF={} BR={} NF={} NR={} RB={} RC={} RE={} CJE={} VJE={} MJE={} CJC={} VJC={} MJC={} FC={} TF={} TR={}",
+                "IS={} BF={} BR={} NF={} NR={} RB={} RC={} RE={} CJE={} VJE={} MJE={} CJC={} VJC={} MJC={} FC={} TF={} TR={} EG={} XTI={} XTB={}",
                 n(m.is),
                 n(m.bf),
                 n(m.br),
@@ -176,7 +186,10 @@ fn model_text(name: &str, model: &Model) -> Option<String> {
                 n(m.mjc),
                 n(m.fc),
                 n(m.tf),
-                n(m.tr)
+                n(m.tr),
+                n(m.eg),
+                n(m.xti),
+                n(m.xtb)
             );
             if let Some(vaf) = m.vaf {
                 p.push_str(&format!(" VAF={}", n(vaf)));
@@ -188,10 +201,11 @@ fn model_text(name: &str, model: &Model) -> Option<String> {
         Model::Mos(m) => (
             if m.pmos { "PMOS" } else { "NMOS" },
             format!(
-                "LEVEL=1 VTO={} KP={} LAMBDA={} IS=1e-30",
+                "LEVEL=1 VTO={} KP={} LAMBDA={} PHI={} IS=1e-30",
                 n(m.vto),
                 n(m.kp),
-                n(m.lambda)
+                n(m.lambda),
+                n(m.phi)
             ),
         ),
         Model::Opamp(_) | Model::Comparator(_) | Model::Switch(_) => return None,
@@ -322,7 +336,8 @@ pub fn deck(
     text.push_str(&model_lines);
     let t = n(settings.temperature_c);
     text.push_str(&format!(
-        ".options temp={t} tnom={t} reltol={} vntol={} abstol={} gmin={}\n",
+        ".options temp={t} tnom={} reltol={} vntol={} abstol={} gmin={}\n",
+        n(settings.tnom_c),
         n(settings.compare_solver_reltol),
         n(settings.vntol),
         n(settings.abstol),
@@ -330,20 +345,34 @@ pub fn deck(
     ));
     match analysis {
         Analysis::Op => text.push_str(".op\n"),
-        Analysis::Dc(request) => {
-            let source = named(&request.source);
-            if !source.starts_with('v') && !source.starts_with('i') {
-                return Err(SimError::new(
-                    ENGINE_FAILED,
-                    format!("{} is not an independent source", request.source),
+        Analysis::Dc(_) | Analysis::Sweep { .. } => {
+            let requests: Vec<&DcRequest> = match analysis {
+                Analysis::Dc(request) => vec![request],
+                Analysis::Sweep { inner, outer } => std::iter::once(inner).chain(outer).collect(),
+                _ => Vec::new(),
+            };
+            text.push_str(".dc");
+            // the engine takes the fastest sweep first, and calls the temperature `temp`
+            for request in requests {
+                let source = if request.source.trim().eq_ignore_ascii_case(TEMP) {
+                    TEMP.to_string()
+                } else {
+                    named(&request.source)
+                };
+                if source != TEMP && !source.starts_with('v') && !source.starts_with('i') {
+                    return Err(SimError::new(
+                        ENGINE_FAILED,
+                        format!("{} is not an independent source", request.source),
+                    ));
+                }
+                text.push_str(&format!(
+                    " {source} {} {} {}",
+                    n(request.start),
+                    n(request.stop),
+                    n(request.step)
                 ));
             }
-            text.push_str(&format!(
-                ".dc {source} {} {} {}\n",
-                n(request.start),
-                n(request.stop),
-                n(request.step)
-            ));
+            text.push('\n');
         }
         Analysis::Ac(request) => {
             let kind = match request.kind {

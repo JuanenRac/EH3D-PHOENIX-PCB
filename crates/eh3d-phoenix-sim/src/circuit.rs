@@ -19,6 +19,7 @@ use crate::codes::{
 };
 use crate::netlist::{Element, Kind, Model, Netlist, Source};
 use crate::settings::SimSettings;
+use crate::temperature::adjust;
 
 /// A resistor.
 #[derive(Debug, Clone, PartialEq)]
@@ -388,7 +389,7 @@ fn flatten(
                     "0".to_string()
                 } else if let Some(mapped) = map.get(n) {
                     mapped.clone()
-                } else if prefix.is_empty() {
+                } else if prefix.is_empty() || netlist.globals.contains(n) {
                     n.clone()
                 } else {
                     format!("{prefix}{n}")
@@ -509,7 +510,11 @@ pub(crate) fn flatten_netlist(
 impl Circuit {
     /// Expands the subcircuits, numbers the nodes and sorts the elements by kind.
     pub fn compile(netlist: &Netlist, settings: &SimSettings) -> Result<Circuit, SimError> {
-        let (flat, resolved) = flatten_netlist(netlist, settings)?;
+        let (flat, mut resolved) = flatten_netlist(netlist, settings)?;
+        // the models are given at the nominal temperature
+        for model in resolved.values_mut() {
+            adjust(model, settings)?;
+        }
 
         let mut names: BTreeSet<String> = BTreeSet::new();
         for element in &flat {

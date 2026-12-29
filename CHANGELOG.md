@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Subcircuits with parameters, `.global` and `.temp` in the simulator (new):** `.subckt name ports params: r=1k`, `.param` lines inside a subcircuit and `X1 a b name r=2k` are read; a node named in `.global` is the same inside every subcircuit
+- **`.lib` and folders for `.include` (new):** `.lib file section` reads one section of a library. The setting `include_dirs` (empty by default) names other folders that may be read; everything else is still refused
+- **Temperature (new, changes results):** diode, bipolar and MOSFET models now follow the temperature from `tnom_c` (27 by default), so a run with `temperature_c` different from 27 gives other values than before
+- **Temperature and nested DC sweeps (new):** `.dc temp` and `--dc temp`, and a second source after the first (`--dc v1 0 5 0.5 v2 0 1 1`)
+- **Waveforms as a picture (new):** `phoenix sim ... --plot file.svg` draws a DC sweep, an AC sweep or a transient; it is not a window of the program
+- **The comparison with ngspice covers the new features:** reference cases for parameters, global nodes, library corners, temperature and nested sweeps, run in CI with an ngspice installed apart
 - **The STEP solid of a board cuts slots as slots (fix):** the slot of a pad is cut with two plane walls and two half cylinders instead of a round hole, and it is checked along its whole length against the outline and the other holes. Board cutouts are still not in that file. Not opened in any CAD program yet
 - **Taking an outline with very many cutouts and keep-outs no longer takes quadratic time (fix):** `--take-outline` and the window compare the areas through sorted sets
 - **A very large decimal number in a STEP file is refused instead of overflowing (fix)**

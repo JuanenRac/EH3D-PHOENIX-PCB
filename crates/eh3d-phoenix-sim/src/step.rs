@@ -17,11 +17,13 @@
 //! With the word `param` the target is a `.param` of the netlist, which is read again with the
 //! new value (so every expression that uses it follows). Without it the target is an element of
 //! the top level: the value of a resistor, a capacitor or an inductor, the DC value of an
-//! independent source (a waveform is not changed), or the gain of a controlled source. Several
-//! `.step` lines make a grid: the first is the outermost.
+//! independent source (a waveform is not changed), or the gain of a controlled source. The target
+//! `temp` is the temperature of the circuit in degrees Celsius. Several `.step` lines make a
+//! grid: the first is the outermost.
 
 use crate::codes::{SimError, LIMIT_EXCEEDED, STEP_INVALID, UNDEFINED, UNSUPPORTED};
 use crate::netlist::{Kind, Netlist};
+use crate::sweep::TEMP;
 use crate::units::parse_number;
 
 /// What a step changes.
@@ -31,6 +33,8 @@ pub enum Target {
     Param(String),
     /// An element of the top level, by name in lower case.
     Element(String),
+    /// The temperature of the circuit, in degrees Celsius.
+    Temperature,
 }
 
 impl Target {
@@ -39,6 +43,7 @@ impl Target {
         match self {
             Target::Param(name) => format!("param:{name}"),
             Target::Element(name) => name.clone(),
+            Target::Temperature => TEMP.to_string(),
         }
     }
 }
@@ -111,6 +116,8 @@ pub fn parse_target(word: &str) -> Result<Target, SimError> {
     }
     if is_param {
         Ok(Target::Param(name))
+    } else if name == TEMP {
+        Ok(Target::Temperature)
     } else {
         Ok(Target::Element(name))
     }
@@ -134,6 +141,7 @@ pub fn parse_step(text: &str, line: Option<usize>) -> Result<StepSpec, SimError>
     };
     let target = match parse_target(name_word) {
         Ok(Target::Element(name)) if is_param => Target::Param(name),
+        Ok(Target::Temperature) if is_param => Target::Param(TEMP.to_string()),
         Ok(Target::Param(_)) if is_param => {
             return Err(error(
                 line,

@@ -28,6 +28,7 @@ use crate::netlist::{Directive, Netlist};
 use crate::random::Rng;
 use crate::settings::SimSettings;
 use crate::step::{element_value, set_element, StepSpec, Target};
+use crate::sweep::{sweep, TEMP};
 use crate::tran::{transient, TranRequest};
 
 /// A Monte Carlo request.
@@ -359,6 +360,9 @@ fn evaluate(
         _ => None,
     };
     let dc = match (&plan.dc, needs(Domain::Dc)) {
+        (Some(request), true) if request.source.eq_ignore_ascii_case(TEMP) => {
+            Some(sweep(netlist, s, request, None)?.to_dc())
+        }
         (Some(request), true) => Some(dc_sweep(&circuit, s, request)?),
         _ => None,
     };
@@ -367,6 +371,23 @@ fn evaluate(
         .iter()
         .map(|m| measure_value(m, &circuit, s, &results))
         .collect()
+}
+
+/// The settings of one point of the grid: a step of the temperature sets it.
+fn settings_at(plan: &StudyPlan, s: &SimSettings, point: &[f64]) -> Result<SimSettings, SimError> {
+    let mut at = s.clone();
+    for (step, value) in plan.steps.iter().zip(point.iter()) {
+        if step.target == Target::Temperature {
+            if !value.is_finite() || *value <= -273.15 {
+                return Err(SimError::new(
+                    STEP_INVALID,
+                    ".step temp: the temperature must be above absolute zero",
+                ));
+            }
+            at.temperature_c = *value;
+        }
+    }
+    Ok(at)
 }
 
 /// The netlist of one point of the grid: the parameters replaced, then the element values set.
@@ -415,6 +436,7 @@ fn sensitivities(
         let value = match target {
             Target::Param(name) => base.params.get(name).copied(),
             Target::Element(name) => element_value(&base, name),
+            Target::Temperature => Some(s.temperature_c),
         };
         let Some(value) = value else {
             return Err(SimError::new(
@@ -443,6 +465,11 @@ fn sensitivities(
                     let mut copy = base.clone();
                     set_element(&mut copy, name, at)?;
                     evaluate(&copy, plan, s)
+                }
+                Target::Temperature => {
+                    let mut warmer = s.clone();
+                    warmer.temperature_c = at;
+                    evaluate(&base, plan, &warmer)
                 }
             }
         };
@@ -514,8 +541,9 @@ pub fn run_study(
     let mut summaries: Vec<GroupSummary> = Vec::new();
     for point in combinations(&grids) {
         let base = netlist_at(plan, build, &point)?;
+        let at = settings_at(plan, s, &point)?;
         let Some(mc) = plan.mc else {
-            let values = evaluate(&base, plan, s)?;
+            let values = evaluate(&base, plan, &at)?;
             rows.push(StudyRow {
                 step: point,
                 run: None,
@@ -540,7 +568,7 @@ pub fn run_study(
                 s.mc_normal,
                 s.mc_sigmas,
             );
-            let values = evaluate(&copy, plan, s)?;
+            let values = evaluate(&copy, plan, &at)?;
             for (column, value) in columns.iter_mut().zip(values.iter()) {
                 if let Some(v) = value {
                     column.push(*v);

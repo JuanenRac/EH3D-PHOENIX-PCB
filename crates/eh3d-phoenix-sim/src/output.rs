@@ -255,6 +255,17 @@ fn write_atomic(path: &Path, text: &str, settings: &SimSettings) -> Result<(), S
     }
 }
 
+/// Writes the SVG picture of a plot (the folder is made when it is missing).
+pub fn write_plot(path: &Path, svg: &str, settings: &SimSettings) -> Result<(), SimError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| SimError::new(OUTPUT_FAILED, format!("{}: {e}", parent.display())))?;
+        }
+    }
+    write_atomic(path, svg, settings)
+}
+
 /// Writes `BASE.csv` and `BASE.json` (the folder is made when it is missing) and returns the
 /// two paths.
 pub fn write_outputs(

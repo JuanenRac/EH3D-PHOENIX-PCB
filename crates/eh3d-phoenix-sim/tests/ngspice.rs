@@ -13,8 +13,8 @@ use std::f64::consts::PI;
 use eh3d_phoenix_sim::compare::compare_with;
 use eh3d_phoenix_sim::ngspice::{find_engine, Analysis};
 use eh3d_phoenix_sim::{
-    ac_analysis, dc_sweep, operating_point, parse, transient, AcRequest, Circuit, DcRequest,
-    Method, SimSettings, SweepKind, TranRequest,
+    ac_analysis, dc_sweep, operating_point, parse, read_netlist_file, transient, AcRequest,
+    Circuit, DcRequest, Method, SimSettings, SweepKind, TranRequest,
 };
 
 fn settings() -> SimSettings {
@@ -150,5 +150,141 @@ fn the_reference_circuits_agree_with_ngspice_when_it_is_installed() {
         }
     }
     println!("ngspice: the comparison ran");
+    assert!(wrong.is_empty(), "differ from ngspice: {wrong:?}");
+}
+
+const PARAMETERS: &str = "parameters\n.global vcc\n.subckt div out params: top=1k low=3k\nR1 vcc out {top}\nR2 out 0 {low}\n.ends\n.subckt pair a b r=1k\nX1 a div top={r}\nX2 b div top={2*r} low={r}\n.ends\nV1 vcc 0 12\nX1 a b pair r=2k\nX2 c div\n";
+const WARM: &str =
+    "warm diode\n.temp 85\nV1 in 0 DC 5\nR1 in a 1k\nD1 a 0 dm\n.model dm D(IS=1e-14 N=1.2)\n";
+const BIPOLAR: &str = "common emitter\nVcc vcc 0 DC 12\nVin in 0 DC 0.6\nRb in b 1k\nRc vcc c 1k\nQ1 c b 0 qm\n.model qm NPN(IS=1e-15 BF=100 VAF=100 XTB=1.5)\n";
+const PMOS: &str = "pmos inverter\nVdd vdd 0 DC 5\nVin in 0 DC 0\nRd out 0 10k\nM1 out in vdd vdd pm W=10u L=1u\n.model pm PMOS(VTO=-1 KP=3e-5 LAMBDA=0.01)\n";
+
+fn sweep(source: &str, start: f64, stop: f64, step: f64) -> DcRequest {
+    DcRequest {
+        source: source.to_string(),
+        start,
+        stop,
+        step,
+    }
+}
+
+fn alone(inner: DcRequest) -> Analysis {
+    Analysis::Sweep { inner, outer: None }
+}
+
+fn nested(inner: DcRequest, outer: DcRequest) -> Analysis {
+    Analysis::Sweep {
+        inner,
+        outer: Some(outer),
+    }
+}
+
+#[test]
+fn parameters_temperature_and_nested_sweeps_agree_with_ngspice_when_it_is_installed() {
+    let s = settings();
+    let required = std::env::var("EH3D_NGSPICE_REQUIRED").is_ok_and(|v| v == "1");
+    let Some(program) = find_engine(&s).unwrap() else {
+        assert!(!required, "ngspice is required here and was not found");
+        println!("ngspice: NOT installed, the comparison did NOT run");
+        return;
+    };
+    let temperature = || sweep("temp", -40.0, 85.0, 25.0);
+    let cases = [
+        ("parameters and a global node", PARAMETERS, Analysis::Op),
+        ("diode at .temp 85", WARM, Analysis::Op),
+        ("diode over temperature", DIODE, alone(temperature())),
+        ("bipolar over temperature", BIPOLAR, alone(temperature())),
+        ("nmos over temperature", INVERTER, alone(temperature())),
+        (
+            "diode curve at three temperatures",
+            DIODE,
+            nested(sweep("v1", 0.0, 5.0, 0.25), sweep("temp", 0.0, 100.0, 50.0)),
+        ),
+        (
+            "nmos transfer at three supplies",
+            INVERTER,
+            nested(sweep("vin", 0.0, 5.0, 0.5), sweep("vdd", 3.0, 5.0, 1.0)),
+        ),
+        (
+            "pmos transfer at two temperatures",
+            PMOS,
+            nested(
+                sweep("vin", 0.0, 5.0, 0.5),
+                sweep("temp", -20.0, 100.0, 120.0),
+            ),
+        ),
+        (
+            "bipolar transfer over temperature",
+            BIPOLAR,
+            nested(
+                sweep("temp", -20.0, 80.0, 50.0),
+                sweep("vin", 0.5, 0.7, 0.1),
+            ),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, text, analysis) in cases {
+        let netlist = parse(text, &s).unwrap();
+        let settings = s.for_netlist(&netlist);
+        let comparison = compare_with(&program, &netlist, &settings, &analysis).unwrap();
+        println!(
+            "== {name}\n{}",
+            comparison.to_text(eh3d_phoenix_rules::Lang::En)
+        );
+        if !comparison.agrees() {
+            wrong.push(name);
+        }
+    }
+
+    // netlists read from files: a corner of a library, and the netlists of the tutorials
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("phoenix-sim-real");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("corners.lib"),
+        ".lib typical\n.model dm D(IS=1e-14 RS=1)\n.endl\n.lib fast\n.model dm D(IS=4e-14 RS=0.5)\n.endl\n",
+    )
+    .unwrap();
+    let main = folder.join("main.cir");
+    std::fs::write(
+        &main,
+        "corner\n.lib corners.lib fast\n.global in\n.subckt clamp out params: r=1k\nR1 in out {r}\nD1 out 0 dm\n.ends\nV1 in 0 DC 5\nX1 a clamp\nX2 b clamp r=220\n",
+    )
+    .unwrap();
+    let tutorial = |name: &str| {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/tutorials")
+            .join(name)
+    };
+    let tran = Analysis::Tran(TranRequest {
+        tstep: 1e-5,
+        tstop: 3e-3,
+        method: Method::Trapezoidal,
+        adaptive: false,
+        uic: false,
+    });
+    let low_pass = Analysis::Ac(AcRequest {
+        kind: SweepKind::Decade,
+        points: 10,
+        start_hz: 10.0,
+        stop_hz: 1e5,
+    });
+    let files = [
+        ("library corner", main, Analysis::Op),
+        ("tutorial rc_ac", tutorial("rc_ac.cir"), low_pass),
+        ("tutorial rc_step", tutorial("rc_step.cir"), tran),
+    ];
+    for (name, path, analysis) in files {
+        let netlist = read_netlist_file(&path, None, &s).unwrap();
+        let comparison = compare_with(&program, &netlist, &s, &analysis).unwrap();
+        println!(
+            "== {name}\n{}",
+            comparison.to_text(eh3d_phoenix_rules::Lang::En)
+        );
+        if !comparison.agrees() {
+            wrong.push(name);
+        }
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+    println!("ngspice: the comparison of the new features ran");
     assert!(wrong.is_empty(), "differ from ngspice: {wrong:?}");
 }

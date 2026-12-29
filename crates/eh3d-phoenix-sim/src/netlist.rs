@@ -13,6 +13,7 @@ use std::f64::consts::PI;
 use eh3d_phoenix_rf::Complex;
 
 use crate::ac::SweepKind;
+use crate::dc::DcRequest;
 use crate::measure::MeasureSpec;
 use crate::montecarlo::Tolerance;
 use crate::step::StepSpec;
@@ -362,6 +363,10 @@ pub struct DiodeModel {
     pub ibv: f64,
     /// The emission coefficient of the breakdown.
     pub nbv: f64,
+    /// The energy gap in electronvolt, for the saturation current at another temperature.
+    pub eg: f64,
+    /// The exponent of the temperature of the saturation current.
+    pub xti: f64,
 }
 
 impl DiodeModel {
@@ -380,6 +385,8 @@ impl DiodeModel {
             bv: None,
             ibv: 1e-3,
             nbv: 1.0,
+            eg: 1.11,
+            xti: 3.0,
         }
     }
 }
@@ -427,6 +434,12 @@ pub struct BjtModel {
     pub tf: f64,
     /// The reverse transit time in second.
     pub tr: f64,
+    /// The energy gap in electronvolt, for the saturation current at another temperature.
+    pub eg: f64,
+    /// The exponent of the temperature of the saturation current.
+    pub xti: f64,
+    /// The exponent of the temperature of the current gains.
+    pub xtb: f64,
 }
 
 impl BjtModel {
@@ -453,6 +466,9 @@ impl BjtModel {
             fc: 0.5,
             tf: 0.0,
             tr: 0.0,
+            eg: 1.11,
+            xti: 3.0,
+            xtb: 0.0,
         }
     }
 }
@@ -476,6 +492,8 @@ pub struct MosModel {
     pub cgs: f64,
     /// The gate-drain capacitance in farad (constant).
     pub cgd: f64,
+    /// The surface potential in volt, for the threshold at another temperature.
+    pub phi: f64,
 }
 
 /// An operational-amplifier macromodel (`.model name OPAMP(...)`): a transconductance into a
@@ -585,6 +603,14 @@ pub enum Directive {
         /// The increment (negative to sweep downwards).
         step: f64,
     },
+    /// `.dc` with two sweeps: the first one moves inside each value of the second one. Either of
+    /// them may be `temp`, the temperature.
+    NestedDc {
+        /// The sweep that moves fastest.
+        inner: DcRequest,
+        /// The sweep around it.
+        outer: DcRequest,
+    },
     /// `.tran tstep tstop [uic]`.
     Tran {
         /// The step in seconds.
@@ -640,6 +666,13 @@ pub struct Netlist {
     pub steps: Vec<StepSpec>,
     /// The `.measure` lines.
     pub measures: Vec<MeasureSpec>,
+    /// The nodes of `.global`, in lower case and in order: they are the same node inside every
+    /// subcircuit.
+    pub globals: Vec<String>,
+    /// The temperature of `.temp` in degrees Celsius; [`SimSettings::for_netlist`] applies it.
+    ///
+    /// [`SimSettings::for_netlist`]: crate::settings::SimSettings::for_netlist
+    pub temperature: Option<f64>,
 }
 
 #[cfg(test)]
