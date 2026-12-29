@@ -34,6 +34,7 @@
 
 pub mod codes;
 pub mod d356;
+pub mod d356_read;
 pub mod export;
 pub mod pull;
 pub mod read;
@@ -51,6 +52,7 @@ pub mod zipread;
 
 pub use codes::{title, Finding, Ipc2581Error, Severity};
 pub use d356::{d356, D356};
+pub use d356_read::{read_d356, D356File, D356Record};
 pub use export::{degrees, export, mm, Ipc2581, Summary, SUMMARY_FORMAT};
 pub use read::{read_bytes, read_str, ReadOptions};
 pub use read_model::{Counts, IpcDoc};

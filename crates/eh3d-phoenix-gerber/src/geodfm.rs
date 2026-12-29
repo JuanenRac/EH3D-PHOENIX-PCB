@@ -28,6 +28,15 @@ use crate::geodfm_text as text;
 use crate::identify::Role;
 use crate::import::{Content, ImportedSet};
 use crate::model::{Aperture, ApertureShape, GerberLayer, Item, MacroShape, P};
+use eh3d_phoenix_ipc2581::D356File;
+
+mod facts;
+mod more;
+mod netcheck;
+mod summary;
+
+pub use facts::{judge, measure_set, GeoFacts, Judgement};
+pub use summary::{markers, report_level, BoardFace, GeoLevel, Marker};
 
 /// The settings of the geometric checks, read from `config/gerber_dfm.cfg`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -64,6 +73,33 @@ pub struct GeoSettings {
     pub zip_max_total_bytes: u64,
     /// The most an entry of a ZIP archive may grow, as a multiple of its packed size.
     pub zip_max_ratio: u64,
+    /// Not zero: vias inside a pad are sorted into thermal fields and vias to fill and cap.
+    pub via_pad_policy: usize,
+    /// This many vias in one pad are a thermal field; 0 does not count them.
+    pub thermal_min_vias: usize,
+    /// A pad this many times larger than the area of its holes is a thermal field; 0 does not
+    /// look.
+    pub thermal_area_factor: i64,
+    /// The smallest pad that the area factor takes as a thermal field, in square nanometres.
+    pub thermal_min_area_nm2: i64,
+    /// Not zero: the width of copper is also measured in the geometry (necks).
+    pub measured_width_check: usize,
+    /// Not zero: the web between holes and holes that overlap are looked for.
+    pub drill_web_check: usize,
+    /// The side of the square cells of the density of holes; 0 does not look.
+    pub drill_density_cell_nm: i64,
+    /// The most holes of one cell before it is reported.
+    pub drill_density_max_holes: usize,
+    /// Not zero: pads without an opening of the mask and tracks left bare are looked for.
+    pub mask_opening_check: usize,
+    /// This many regular parallel lines, crossed by others, are hatched copper; 0 does not look.
+    pub hatch_min_lines: usize,
+    /// How far outside a hole the copper of its ring is looked for when a netlist is compared.
+    pub netlist_probe_nm: i64,
+    /// The most plated holes whose ring is measured by `--measure`.
+    pub measure_max_rings: usize,
+    /// How far beyond the hole `--measure` looks for the ring.
+    pub measure_ring_reach_nm: i64,
 }
 
 /// The text of the settings that comes with the program.
@@ -78,7 +114,15 @@ impl GeoSettings {
     /// Read a settings text. A key that is not known, a key twice and a value that is not a whole
     /// number are refused with the number of the line.
     pub fn parse(text: &str) -> Result<GeoSettings, String> {
-        let mut s = GeoSettings::default();
+        let mut s = GeoSettings {
+            thermal_min_vias: 4,
+            thermal_area_factor: 10,
+            thermal_min_area_nm2: 4_000_000_000_000,
+            netlist_probe_nm: 10_000,
+            measure_max_rings: 2_000,
+            measure_ring_reach_nm: 1_000_000,
+            ..GeoSettings::default()
+        };
         let mut seen: Vec<String> = Vec::new();
         for (index, raw) in text.lines().enumerate() {
             let line = raw.trim();
@@ -117,6 +161,19 @@ impl GeoSettings {
                 "zip_max_entries" => s.zip_max_entries = number as usize,
                 "zip_max_total_bytes" => s.zip_max_total_bytes = number as u64,
                 "zip_max_ratio" => s.zip_max_ratio = number as u64,
+                "via_pad_policy" => s.via_pad_policy = number as usize,
+                "thermal_min_vias" => s.thermal_min_vias = number as usize,
+                "thermal_area_factor" => s.thermal_area_factor = number,
+                "thermal_min_area_nm2" => s.thermal_min_area_nm2 = number,
+                "measured_width_check" => s.measured_width_check = number as usize,
+                "drill_web_check" => s.drill_web_check = number as usize,
+                "drill_density_cell_nm" => s.drill_density_cell_nm = number,
+                "drill_density_max_holes" => s.drill_density_max_holes = number as usize,
+                "mask_opening_check" => s.mask_opening_check = number as usize,
+                "hatch_min_lines" => s.hatch_min_lines = number as usize,
+                "netlist_probe_nm" => s.netlist_probe_nm = number,
+                "measure_max_rings" => s.measure_max_rings = number as usize,
+                "measure_ring_reach_nm" => s.measure_ring_reach_nm = number,
                 _ => return Err(format!("line {at}: {key} is not a known key")),
             }
         }
@@ -592,6 +649,8 @@ struct Spot {
     y: f64,
     width: f64,
     area: f64,
+    /// Lowest x and y, highest x and y.
+    bounds: (f64, f64, f64, f64),
 }
 
 fn perimeter(ring: &[Pt]) -> f64 {
@@ -633,6 +692,7 @@ fn spots_of(region: &Region, floor: f64) -> Vec<Spot> {
             y: (b.1 + b.3) / 2.0,
             width: if p > 0.0 { 2.0 * area / p } else { 0.0 },
             area,
+            bounds: b,
         });
     }
     out.sort_by(|a, b| {
@@ -845,6 +905,7 @@ fn near_pairs(ctx: &Ctx, prims: &[Prim], limit: f64) -> Result<Vec<Spot>, String
                 y: spot.y,
                 width: (limit - spot.width).max(0.0),
                 area: spot.area,
+                bounds: spot.bounds,
             });
         }
     }
@@ -863,6 +924,7 @@ fn narrow_tracks(prims: &[Prim], limit_nm: i64) -> Vec<Spot> {
                 y: p.mid.1,
                 width: mm(w),
                 area: 0.0,
+                bounds: p.bbox,
             })
         })
         .collect()
@@ -945,6 +1007,8 @@ struct Hole {
     d_nm: i64,
     plated: bool,
     via: bool,
+    /// The layers a blind or buried file joins, counted from 1 at the top.
+    span: Option<(u32, u32)>,
 }
 
 struct Side {
@@ -953,6 +1017,14 @@ struct Side {
     anchors: Anchors,
     prims: Vec<Prim>,
     has_clear: bool,
+    /// The place in the stack: 0 the top, the number of an inner layer, the largest the bottom.
+    order: u32,
+    /// The dark flashes that are not the pad of a via.
+    pads: Vec<Pt>,
+    /// The flashes of a plain shape without a hole, with their smaller side in nanometres.
+    smd: Vec<(Pt, i64)>,
+    /// The flashes told to be fiducials.
+    fiducials: usize,
 }
 
 struct Layer {
@@ -961,9 +1033,48 @@ struct Layer {
     has_clear: bool,
 }
 
-/// Read the layers of a set of files and check them against a profile.
-pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> GeoReport {
-    let ctx = Ctx {
+/// The pads of a copper layer: every dark flash but the ones told to be of a via, the plain
+/// ones with their size, and how many are fiducials.
+fn pads_of(layer: &GerberLayer) -> (Vec<Pt>, Vec<(Pt, i64)>, usize) {
+    let (mut pads, mut smd, mut fiducials) = (Vec::new(), Vec::new(), 0usize);
+    for item in &layer.items {
+        let Item::Flash {
+            at,
+            aperture,
+            dark: true,
+        } = item
+        else {
+            continue;
+        };
+        let function = layer
+            .aperture_attributes
+            .get(aperture)
+            .and_then(|a| a.get(".AperFunction"));
+        let is = |word: &str| function.is_some_and(|v| v.iter().any(|x| x == word));
+        if is("ViaPad") {
+            continue;
+        }
+        if is("FiducialPad") {
+            fiducials += 1;
+        }
+        pads.push(point(*at));
+        if let Some(ap) = layer.apertures.get(aperture) {
+            let plain = matches!(
+                ap.shape,
+                ApertureShape::Circle { .. }
+                    | ApertureShape::Rect { .. }
+                    | ApertureShape::Obround { .. }
+            );
+            if plain && ap.hole.is_none() {
+                smd.push((point(*at), ap.stroke_width()));
+            }
+        }
+    }
+    (pads, smd, fiducials)
+}
+
+fn context(s: &GeoSettings) -> Ctx<'_> {
+    Ctx {
         s,
         bo: BooleanOptions {
             grid: mm(s.grid_nm).max(1e-9),
@@ -976,24 +1087,26 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                 max_edges: s.max_edges,
             },
         },
-    };
-    let mut col = Collector {
-        s,
-        findings: Vec::new(),
-        dropped: Vec::new(),
-    };
-    if !profile.verified {
-        col.push(GeoFinding {
-            code: text::UNVERIFIED,
-            severity: GeoSeverity::Info,
-            layer: String::new(),
-            x_nm: 0,
-            y_nm: 0,
-            measured_nm: 0,
-            limit_nm: 0,
-            detail: String::new(),
-        });
     }
+}
+
+/// The layers and holes of a set of files.
+struct Loaded {
+    files: usize,
+    coppers: Vec<Side>,
+    top: Option<usize>,
+    bottom: Option<usize>,
+    masks: [Option<Layer>; 2],
+    silks: [Option<Region>; 2],
+    outline: Option<(String, Layer)>,
+    holes: Vec<Hole>,
+    /// The ends of the plated slots: place, width and span.
+    slot_ends: Vec<(Pt, i64, Option<(u32, u32)>)>,
+}
+
+fn load(ctx: &Ctx, col: &mut Collector, set: &ImportedSet) -> Loaded {
+    let s = ctx.s;
+    let mut slot_ends = Vec::new();
     let mut coppers: Vec<Side> = Vec::new();
     let mut top: Option<usize> = None;
     let mut bottom: Option<usize> = None;
@@ -1007,7 +1120,7 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
         match (&file.content, id.role) {
             (Content::Gerber(layer), role) => {
                 files += 1;
-                let made = layer_region(&ctx, layer);
+                let made = layer_region(ctx, layer);
                 let (region, anchors) = match made {
                     Ok(v) => v,
                     Err(why) => {
@@ -1015,7 +1128,7 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                         continue;
                     }
                 };
-                let (prims, has_clear) = match layer_prims(&ctx, layer) {
+                let (prims, has_clear) = match layer_prims(ctx, layer) {
                     Ok(v) => v,
                     Err(why) => {
                         col.skipped(&file.name, "read", &why);
@@ -1030,12 +1143,21 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                         if role == Role::CopperBottom {
                             bottom = Some(coppers.len());
                         }
+                        let (pads, smd, fiducials) = pads_of(layer);
                         coppers.push(Side {
                             name: file.name.clone(),
                             copper: region,
                             anchors,
                             prims,
                             has_clear,
+                            order: match role {
+                                Role::CopperInner(n) => n,
+                                Role::CopperBottom => u32::MAX,
+                                _ => 0,
+                            },
+                            pads,
+                            smd,
+                            fiducials,
                         });
                     }
                     Role::MaskTop => {
@@ -1070,6 +1192,14 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
             (Content::Drill(drill), role) => {
                 files += 1;
                 let plated = matches!(role, Role::DrillPlated | Role::Drill);
+                let span = crate::identify::drill_span(&drill.attributes).map(|d| (d.from, d.to));
+                if plated {
+                    for slot in &drill.slots {
+                        let width = drill.diameter(slot.tool);
+                        slot_ends.push((point(slot.from), width, span));
+                        slot_ends.push((point(slot.to), width, span));
+                    }
+                }
                 for hit in &drill.hits {
                     let d = drill.diameter(hit.tool);
                     let via_attr = drill
@@ -1082,6 +1212,7 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                         d_nm: d,
                         plated,
                         via: via_attr || (plated && d > 0 && d <= s.via_max_drill_nm),
+                        span,
                     });
                 }
             }
@@ -1096,6 +1227,90 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
         );
         holes.truncate(s.max_holes);
     }
+    Loaded {
+        files,
+        coppers,
+        top,
+        bottom,
+        masks,
+        silks,
+        outline,
+        holes,
+        slot_ends,
+    }
+}
+
+/// Read the layers of a set of files and check them against a profile.
+pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> GeoReport {
+    check_set_with_netlist(set, profile, s, None)
+}
+
+/// [`check_set`], and with a netlist also the opens and shorts of the copper against it.
+pub fn check_set_with_netlist(
+    set: &ImportedSet,
+    profile: &DfmProfile,
+    s: &GeoSettings,
+    netlist: Option<&D356File>,
+) -> GeoReport {
+    let ctx = context(s);
+    let mut col = Collector {
+        s,
+        findings: Vec::new(),
+        dropped: Vec::new(),
+    };
+    if !profile.verified {
+        col.push(GeoFinding {
+            code: text::UNVERIFIED,
+            severity: GeoSeverity::Info,
+            layer: String::new(),
+            x_nm: 0,
+            y_nm: 0,
+            measured_nm: 0,
+            limit_nm: 0,
+            detail: String::new(),
+        });
+    }
+    let loaded = load(&ctx, &mut col, set);
+    if let Some(netlist) = netlist {
+        let mut stack: Vec<&Side> = loaded.coppers.iter().collect();
+        stack.sort_by_key(|side| side.order);
+        let last = stack.len().saturating_sub(1);
+        let span = |span: Option<(u32, u32)>| match span {
+            Some((from, to)) => (
+                (from.saturating_sub(1)) as usize,
+                (to.saturating_sub(1)) as usize,
+            ),
+            None => (0, last),
+        };
+        let joints: Vec<netcheck::Joint> = loaded
+            .holes
+            .iter()
+            .filter(|h| h.plated && h.d_nm > 0)
+            .map(|h| (h.at, h.d_nm, h.span))
+            .chain(loaded.slot_ends.iter().copied())
+            .map(|(at, drill_nm, by)| {
+                let (first, last) = span(by);
+                netcheck::Joint {
+                    at,
+                    drill_nm,
+                    first,
+                    last,
+                }
+            })
+            .collect();
+        netcheck::compare(&ctx, &mut col, &stack, &joints, netlist);
+    }
+    let Loaded {
+        files,
+        coppers,
+        top,
+        bottom,
+        masks,
+        silks,
+        outline,
+        holes,
+        slot_ends: _,
+    } = loaded;
     let rules = &profile.rules;
     let clearance: i64 = rules.min_clearance.into();
     let track: i64 = rules.min_track_width.into();
@@ -1122,6 +1337,12 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
         if track > 0 {
             let spots = narrow_tracks(&side.prims, track);
             col.spots(text::WIDTH, &side.name, &spots, track, |p| p.width);
+            if s.measured_width_check > 0 {
+                more::measured_width(&ctx, &mut col, side, track);
+            }
+        }
+        if s.hatch_min_lines > 0 {
+            more::hatch(&ctx, &mut col, side, track, clearance);
         }
     }
     // the ring of copper round a plated hole, on the outer layers
@@ -1179,7 +1400,16 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                     }
                 }
             }
-            if profile.forbid_via_in_pad {
+            if s.via_pad_policy > 0 {
+                more::via_policy(
+                    &ctx,
+                    &mut col,
+                    &side.name,
+                    &exposed,
+                    &holes,
+                    profile.forbid_via_in_pad,
+                );
+            } else if profile.forbid_via_in_pad {
                 for hole in holes.iter().filter(|h| h.via) {
                     if exposed.contains(hole.at) == Containment::Inside {
                         col.push(GeoFinding {
@@ -1196,6 +1426,30 @@ pub fn check_set(set: &ImportedSet, profile: &DfmProfile, s: &GeoSettings) -> Ge
                 }
             }
         }
+    }
+    // the checks that the settings ask for
+    if s.mask_opening_check > 0 {
+        for (n, index) in [top, bottom].into_iter().enumerate() {
+            let Some(index) = index else { continue };
+            match &masks[n] {
+                Some(mask) => {
+                    more::mask_openings(&ctx, &mut col, &coppers[index], mask, &holes);
+                }
+                None => col.missing("mask"),
+            }
+        }
+    }
+    let web: i64 = rules.min_drill_spacing.into();
+    if s.drill_web_check > 0 && web > 0 {
+        more::hole_web(&ctx, &mut col, &holes, web);
+    }
+    if s.drill_density_cell_nm > 0 && s.drill_density_max_holes > 0 {
+        more::drill_density(
+            &mut col,
+            &holes,
+            s.drill_density_cell_nm,
+            s.drill_density_max_holes,
+        );
     }
     // floating copper on the outer layers
     for index in [top, bottom].into_iter().flatten() {
@@ -1352,6 +1606,10 @@ fn floating(col: &mut Collector, side: &Side, holes: &[Hole], s: &GeoSettings) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "geodfm/more_tests.rs"]
+mod more_tests;
 
 #[cfg(test)]
 mod tests {

@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Necks of copper measured in the geometry (new, off by default):** `measured_width_check` of `config/gerber_dfm.cfg` makes `phoenix check --gerber-dfm` find copper narrower than the profile in planes and between antipads too (`PHOENIX-GDF-012`)
+- **A policy for vias inside pads (new, off by default):** `via_pad_policy` tells thermal fields, left open, from vias to be filled and capped (`PHOENIX-GDF-013`, `014`)
+- **Holes and mask openings (new, off by default):** web between holes and overlaps (`drill_web_check`), density of holes, pads without a mask opening and tracks left bare (`mask_opening_check`) (`PHOENIX-GDF-015` to `019`)
+- **Hatched copper (new, off by default):** `hatch_min_lines` checks the line and the opening of a grid (`PHOENIX-GDF-020`)
+- **Opens and shorts against an IPC-D-356 netlist (new, only with `--d356`):** the netlist is read and compared with the copper of the Gerber files through the plated holes (`PHOENIX-GDF-021` to `023`). Run on synthetic files only
+- **Measuring apart from judging (new, only with `--measure`):** the figures of the files, with the copper left open by the mask and the fiducials, are measured once and judged against several profiles
+- **One level and numbered markers by face (new, only with `--summary`):** the window does not draw them yet
+
 ## [0.3.7] - PCB 0.3.7: SPICE netlists, board STEP slots, keepouts and reader hardening
 
 - **Subcircuits with parameters, `.global` and `.temp` in the simulator (new):** `.subckt name ports params: r=1k`, `.param` lines inside a subcircuit and `X1 a b name r=2k` are read; a node named in `.global` is the same inside every subcircuit

@@ -47,6 +47,8 @@ const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 
 pub(crate) const USAGE: &str = "\
 phoenix check --gerber-dfm FOLDER|ZIP --profile NAME|FILE [--config FILE] [--json] [--csv FILE] [--lang CODE]
+                                                       [--d356 FILE] [--summary]
+phoenix check --gerber-dfm FOLDER|ZIP --measure [--profile NAME|FILE,...] [--config FILE] [--json] [--lang CODE]
 phoenix check --ipc2581 FILE [--json] [--lang CODE] [--html FILE] [--stackup-out FILE] [--overwrite] [--config FILE]
 phoenix check [--rules FILE | --rules-dru FILE | --dfm FILE | --dfm-profile NAME | --dfm-compare LIST] [--advanced] [--drc-config FILE] [--limits FILE] [--json | --sarif] [--csv FILE] [--html FILE] [--time] [--lang CODE] <board.brd>
 
