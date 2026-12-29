@@ -176,6 +176,14 @@ impl Builder {
         self.add(format!("EDGE_CURVE('',#{vertex},#{vertex},#{circle},.T.)"))
     }
 
+    /// An edge along a circle about the axis through `centre`, anticlockwise from one vertex
+    /// to the other.
+    fn arc_edge(&mut self, from: usize, to: usize, centre: (i64, i64, i64), radius: i64) -> usize {
+        let placement = self.axis(centre, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
+        let circle = self.add(format!("CIRCLE('',#{placement},{})", step_real(radius)));
+        self.add(format!("EDGE_CURVE('',#{from},#{to},#{circle},.T.)"))
+    }
+
     /// An edge loop of oriented edges.
     fn edge_loop(&mut self, sides: &[(usize, bool)]) -> usize {
         let oriented: Vec<String> = sides
@@ -355,21 +363,121 @@ fn finish(mut b: Builder, solids: &[usize]) -> String {
     out
 }
 
-/// A hole through the board: its centre and its diameter, in nanometres.
+/// A hole through the board, round or a slot, in nanometres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hole {
     /// The centre.
     pub at: P,
-    /// The diameter.
+    /// The diameter; the width of a slot.
     pub diameter_nm: i64,
+    /// The two ends of the centre line of a slot (where the centre of the tool starts and stops),
+    /// `None` for a round hole.
+    pub slot: Option<[P; 2]>,
+}
+
+impl Hole {
+    /// The centre line: the ends of a slot, or the centre twice for a round hole.
+    pub fn ends(&self) -> (P, P) {
+        match self.slot {
+            Some([a, b]) if a != b => (a, b),
+            _ => (self.at, self.at),
+        }
+    }
+}
+
+/// The loops of a slot on the two faces of the board, and the faces of its wall.
+struct SlotFaces {
+    bottom: Vec<(usize, bool)>,
+    top: Vec<(usize, bool)>,
+    walls: Vec<usize>,
+}
+
+/// A slot from `a` to `b`: two plane walls and two half cylinders.
+fn slot_faces(b: &mut Builder, a: P, z: P, radius: i64, thickness_nm: i64) -> SlotFaces {
+    let (ux, uy) = ((z.0 - a.0) as f64, (z.1 - a.1) as f64);
+    let length = ux.hypot(uy);
+    // half the width to the left of the way from the first end to the second
+    let off = (
+        (-uy / length * radius as f64).round() as i64,
+        (ux / length * radius as f64).round() as i64,
+    );
+    // the corners, anticlockwise: right of the first end, right and left of the second, left of
+    // the first
+    let corners = [
+        (a.0 - off.0, a.1 - off.1),
+        (z.0 - off.0, z.1 - off.1),
+        (z.0 + off.0, z.1 + off.1),
+        (a.0 + off.0, a.1 + off.1),
+    ];
+    let vertex = |b: &mut Builder, p: P, height: i64| {
+        let point = b.point(p.0, p.1, height);
+        b.add(format!("VERTEX_POINT('',#{point})"))
+    };
+    let low: Vec<usize> = corners.iter().map(|p| vertex(b, *p, 0)).collect();
+    let high: Vec<usize> = corners
+        .iter()
+        .map(|p| vertex(b, *p, thickness_nm))
+        .collect();
+    let mut bottom = Vec::new();
+    let mut top = Vec::new();
+    let mut upright = Vec::new();
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let (p, q) = (corners[i], corners[j]);
+        // the second and the fourth side are the half circles about the ends
+        if i % 2 == 1 {
+            let centre = if i == 1 { z } else { a };
+            bottom.push(b.arc_edge(low[i], low[j], (centre.0, centre.1, 0), radius));
+            top.push(b.arc_edge(high[i], high[j], (centre.0, centre.1, thickness_nm), radius));
+        } else {
+            bottom.push(b.edge((low[i], (p.0, p.1, 0)), (low[j], (q.0, q.1, 0))));
+            top.push(b.edge(
+                (high[i], (p.0, p.1, thickness_nm)),
+                (high[j], (q.0, q.1, thickness_nm)),
+            ));
+        }
+        upright.push(b.edge((low[i], (p.0, p.1, 0)), (high[i], (p.0, p.1, thickness_nm))));
+    }
+    let mut walls = Vec::new();
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let sides = [
+            (bottom[i], false),
+            (upright[i], true),
+            (top[i], true),
+            (upright[j], false),
+        ];
+        if i % 2 == 1 {
+            // as the wall of a round hole: the cylinder turned inside out
+            let centre = if i == 1 { z } else { a };
+            let axis = b.axis((centre.0, centre.1, 0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
+            let cylinder = b.add(format!(
+                "CYLINDRICAL_SURFACE('',#{axis},{})",
+                step_real(radius)
+            ));
+            walls.push(b.face_on(&sides, &[], cylinder, false));
+        } else {
+            let (p, q) = (corners[i], corners[j]);
+            let (dx, dy) = ((q.0 - p.0) as f64, (q.1 - p.1) as f64);
+            // the normal of the wall points into the slot
+            let placement = b.axis((p.0, p.1, 0), (-dy, dx, 0.0), (dx, dy, 0.0));
+            let plane = b.add(format!("PLANE('',#{placement})"));
+            walls.push(b.face_on(&sides, &[], plane, true));
+        }
+    }
+    SlotFaces {
+        bottom: bottom.iter().map(|e| (*e, true)).collect(),
+        top: top.iter().rev().map(|e| (*e, false)).collect(),
+        walls,
+    }
 }
 
 /// The board as one solid in a STEP file: the prism of the outline from height 0 to
-/// `thickness_nm`, with a cylindrical hole through it for each of `holes` (circles about the
-/// axis of the hole, a cylinder face for the wall, both circles as the inner loops of the top and
-/// the bottom face). The holes must lie inside the outline and clear of each other and of its
-/// edges; `usable_holes` of the enclosure module picks those. The radius is half the diameter,
-/// rounded down to the nanometre.
+/// `thickness_nm`, with a hole through it for each of `holes` (the wall of a round hole is a
+/// cylinder, that of a slot two planes and two half cylinders; their edges are the inner loops
+/// of the top and the bottom face). The holes must lie inside the outline and clear of each
+/// other and of its edges; `usable_holes` of the enclosure module picks those. The radius is half
+/// the diameter, rounded down to the nanometre.
 pub fn board_step(outline: &[P], thickness_nm: i64, holes: &[Hole]) -> String {
     let base = counter_clockwise(outline);
     let n = base.len();
@@ -407,6 +515,14 @@ pub fn board_step(outline: &[P], thickness_nm: i64, holes: &[Hole]) -> String {
     let mut walls: Vec<usize> = Vec::new();
     for hole in holes {
         let radius = hole.diameter_nm / 2;
+        let (from, to) = hole.ends();
+        if from != to {
+            let slot = slot_faces(&mut b, from, to, radius, thickness_nm);
+            bottom_loops.push(slot.bottom);
+            top_loops.push(slot.top);
+            walls.extend(slot.walls);
+            continue;
+        }
         let (cx, cy) = hole.at;
         let at_bottom = (cx + radius, cy, 0);
         let at_top = (cx + radius, cy, thickness_nm);
@@ -609,13 +725,80 @@ mod tests {
             Hole {
                 at: (5 * MM, 5 * MM),
                 diameter_nm: 3 * MM,
+                slot: None,
             },
             Hole {
                 at: (15 * MM, 5 * MM),
                 diameter_nm: 2 * MM,
+                slot: None,
             },
         ];
         board_step(&outline, 1_600_000, &holes)
+    }
+
+    /// Every edge of a closed shell is walked once in each direction.
+    fn every_edge_is_used_once_each_way(text: &str) {
+        let count = |needle: String| text.matches(&needle).count();
+        for line in text.lines().filter(|l| l.contains("=EDGE_CURVE(")) {
+            let id = line.split('=').next().unwrap();
+            for way in [".T.", ".F."] {
+                assert_eq!(
+                    count(format!("ORIENTED_EDGE('',*,*,{id},{way})")),
+                    1,
+                    "{line} {way}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_slot_is_cut_as_a_slot_with_two_planes_and_two_half_cylinders() {
+        let outline = [(0, 0), (20 * MM, 0), (20 * MM, 10 * MM), (0, 10 * MM)];
+        let slot = Hole {
+            at: (10 * MM, 5 * MM),
+            diameter_nm: 2 * MM,
+            slot: Some([(8 * MM, 5 * MM), (12 * MM, 5 * MM)]),
+        };
+        let a = board_step(&outline, 1_600_000, &[slot]);
+        // the six faces of the prism and the four of the wall of the slot
+        assert_eq!(a.matches("ADVANCED_FACE(").count(), 10);
+        assert_eq!(a.matches("FACE_BOUND(").count(), 2);
+        assert_eq!(a.matches("CYLINDRICAL_SURFACE(").count(), 2);
+        assert_eq!(a.matches("CIRCLE(").count(), 4);
+        assert_eq!(a.matches("EDGE_CURVE(").count(), 24);
+        // the corners of the slot are half its width to each side of its ends
+        for corner in ["(8.,4.,0.)", "(12.,4.,0.)", "(12.,6.,0.)", "(8.,6.,1.6)"] {
+            assert!(a.contains(corner), "{corner}");
+        }
+        // the plane of the lower side looks up into the slot, the upper one down
+        assert!(a.contains("DIRECTION('',(0.,1.000000000,0.))"));
+        every_edge_is_used_once_each_way(&a);
+        every_edge_is_used_once_each_way(&board_with_two_holes());
+        // the reader of the suite reads it back
+        let solid = crate::step::read_step(&a, 100_000).unwrap();
+        assert_eq!(solid.kind, crate::step::SolidKind::Curved);
+        assert_eq!(solid.max[0], 20 * MM);
+    }
+
+    #[test]
+    fn a_slot_at_an_angle_stays_closed_and_one_of_no_length_is_a_round_hole() {
+        let outline = [(0, 0), (20 * MM, 0), (20 * MM, 20 * MM), (0, 20 * MM)];
+        let slot = |ends: [P; 2]| Hole {
+            at: (10 * MM, 10 * MM),
+            diameter_nm: MM,
+            slot: Some(ends),
+        };
+        let turned = slot([(8 * MM, 8 * MM), (12 * MM, 12 * MM)]);
+        every_edge_is_used_once_each_way(&board_step(&outline, MM, &[turned]));
+        let short = slot([(10 * MM, 10 * MM), (10 * MM, 10 * MM)]);
+        let round = Hole {
+            slot: None,
+            ..short
+        };
+        assert_eq!(
+            board_step(&outline, MM, &[short]),
+            board_step(&outline, MM, &[round])
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use eh3d_phoenix_board::connectivity::pad_position;
+use eh3d_phoenix_board::connectivity::{pad_position, slot_ends};
 use eh3d_phoenix_board::{Board, PadRef};
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
@@ -461,13 +461,15 @@ impl Sink {
     }
 }
 
-/// The holes of the board: its vias and the drills of its pads, in nanometres.
+/// The holes of the board: its vias and the drills of its pads, in nanometres. A pad whose
+/// design gives it a slot is a slot.
 pub fn board_holes(board: &Board) -> Vec<Hole> {
     let mut holes = Vec::new();
     for via in board.vias.values() {
         holes.push(Hole {
             at: (via.at.x_nm.get(), via.at.y_nm.get()),
             diameter_nm: via.drill.get(),
+            slot: None,
         });
     }
     for (component_id, component) in &board.components {
@@ -484,9 +486,14 @@ pub fn board_holes(board: &Board) -> Vec<Hole> {
                 },
             );
             if let Some(at) = at {
+                let slot = pad
+                    .long_slot()
+                    .and_then(|_| slot_ends(at, component.pad_angle_udeg(pad.rotation), pad))
+                    .map(|(a, b)| [(a.x_nm.get(), a.y_nm.get()), (b.x_nm.get(), b.y_nm.get())]);
                 holes.push(Hole {
                     at: (at.x_nm.get(), at.y_nm.get()),
                     diameter_nm: drill.get(),
+                    slot,
                 });
             }
         }
@@ -720,32 +727,59 @@ pub fn check_enclosure(
     EnclosureChecks { findings, least }
 }
 
+/// The least distance between two segments; a segment may be a single point.
+fn segment_distance(a: (P, P), b: (P, P)) -> f64 {
+    if orientation(a.0, a.1, b.0) * orientation(a.0, a.1, b.1) < 0
+        && orientation(b.0, b.1, a.0) * orientation(b.0, b.1, a.1) < 0
+    {
+        return 0.0;
+    }
+    point_segment(a.0, b.0, b.1)
+        .min(point_segment(a.1, b.0, b.1))
+        .min(point_segment(b.0, a.0, a.1))
+        .min(point_segment(b.1, a.0, a.1))
+}
+
+/// How far a hole reaches from its centre along x.
+fn reach_x(hole: &Hole) -> i64 {
+    let (a, b) = hole.ends();
+    hole.diameter_nm / 2 + (a.0 - hole.at.0).abs().max((b.0 - hole.at.0).abs())
+}
+
 /// The holes that can be written through the STEP solid of the board, and a finding for each that
-/// cannot: one whose centre is outside the outline or whose circle touches the edge, and one that
-/// overlaps a hole before it. They come back in the order of their centres.
+/// cannot: one with an end of its centre line outside the outline or that touches the edge, and
+/// one that overlaps a hole before it. They come back in the order of their centres.
 pub fn usable_holes(outline: &[P], holes: &[Hole]) -> (Vec<Hole>, Vec<Finding>) {
     let mut sorted: Vec<Hole> = holes
         .iter()
         .copied()
         .filter(|h| h.diameter_nm >= 2)
         .collect();
-    sorted.sort_by_key(|h| (h.at.0, h.at.1, h.diameter_nm));
+    sorted.sort_by_key(|h| (h.at.0, h.at.1, h.diameter_nm, h.slot));
     let mut findings = Vec::new();
     let mut kept: Vec<Hole> = Vec::new();
-    let widest = sorted.iter().map(|h| h.diameter_nm / 2).max().unwrap_or(0);
+    let widest = sorted.iter().map(reach_x).max().unwrap_or(0);
     for hole in sorted {
         let radius = hole.diameter_nm / 2;
+        let line = hole.ends();
         let place = format!("hole at ({}, {}) mm", mm(hole.at.0), mm(hole.at.1));
-        if !point_in_polygon(hole.at, outline) {
+        if !point_in_polygon(line.0, outline) || !point_in_polygon(line.1, outline) {
             findings.push(Finding::new(
                 HOLE_SKIPPED,
                 Severity::Warning,
                 Some(&place),
-                "its centre is outside the outline",
+                if line.0 == line.1 {
+                    "its centre is outside the outline"
+                } else {
+                    "an end of the slot is outside the outline"
+                },
             ));
             continue;
         }
-        if distance_to_edges(hole.at, outline) <= radius as f64 {
+        let to_edge = (0..outline.len())
+            .map(|i| segment_distance(line, (outline[i], outline[(i + 1) % outline.len()])))
+            .fold(f64::MAX, f64::min);
+        if to_edge <= radius as f64 {
             findings.push(Finding::new(
                 HOLE_SKIPPED,
                 Severity::Warning,
@@ -758,10 +792,9 @@ pub fn usable_holes(outline: &[P], holes: &[Hole]) -> (Vec<Hole>, Vec<Finding>) 
         let overlaps = kept
             .iter()
             .rev()
-            .take_while(|other| hole.at.0 - other.at.0 <= radius + widest)
+            .take_while(|other| hole.at.0 - other.at.0 <= reach_x(&hole) + widest)
             .any(|other| {
-                (hole.at.0 as f64 - other.at.0 as f64).hypot(hole.at.1 as f64 - other.at.1 as f64)
-                    <= (radius + other.diameter_nm / 2) as f64
+                segment_distance(line, other.ends()) <= (radius + other.diameter_nm / 2) as f64
             });
         if overlaps {
             findings.push(Finding::new(
@@ -1272,10 +1305,12 @@ mod tests {
             Hole {
                 at: (5 * MM, 5 * MM + 100_000),
                 diameter_nm: 3_200_000,
+                slot: None,
             },
             Hole {
                 at: (35 * MM, 25 * MM),
                 diameter_nm: 2_500_000,
+                slot: None,
             },
         ];
         let checks = check(&scene(), &holes, &sp);
@@ -1343,36 +1378,43 @@ mod tests {
             Hole {
                 at: (5 * MM, 5 * MM),
                 diameter_nm: 2 * MM,
+                slot: None,
             },
             // the same place again: overlaps the one before it
             Hole {
                 at: (5 * MM, 5 * MM),
                 diameter_nm: 3 * MM,
+                slot: None,
             },
             // touches the edge x = 0
             Hole {
                 at: (MM, 10 * MM),
                 diameter_nm: 2 * MM,
+                slot: None,
             },
             // outside
             Hole {
                 at: (30 * MM, 10 * MM),
                 diameter_nm: MM,
+                slot: None,
             },
             // clear of the edge by 0.5 mm
             Hole {
                 at: (1_500_000, 15 * MM),
                 diameter_nm: 2 * MM,
+                slot: None,
             },
             // no size
             Hole {
                 at: (10 * MM, 10 * MM),
                 diameter_nm: 0,
+                slot: None,
             },
             // next to the first one without touching it
             Hole {
                 at: (8 * MM, 5 * MM),
                 diameter_nm: MM,
+                slot: None,
             },
         ];
         let (kept, findings) = usable_holes(&outline, &holes);
@@ -1387,6 +1429,38 @@ mod tests {
         assert!(details.contains(&"it touches or crosses an edge of the outline"));
         assert!(details.contains(&"it overlaps a hole before it"));
         assert!(findings.iter().all(|f| f.code == HOLE_SKIPPED));
+    }
+
+    #[test]
+    fn a_slot_is_checked_along_its_whole_length() {
+        let outline = rect(0, 0, 20, 20);
+        let slot = |from: P, to: P| Hole {
+            at: ((from.0 + to.0) / 2, (from.1 + to.1) / 2),
+            diameter_nm: MM,
+            slot: Some([from, to]),
+        };
+        let holes = [
+            // clear of everything
+            slot((4 * MM, 5 * MM), (8 * MM, 5 * MM)),
+            // crosses the one before it, away from both centres
+            slot((7 * MM, 4 * MM), (7 * MM, 9 * MM)),
+            // its centre is inside, an end comes too near the edge
+            slot((12 * MM, 15 * MM), (19_600_000, 15 * MM)),
+            // an end is outside
+            slot((16 * MM, 10 * MM), (22 * MM, 10 * MM)),
+        ];
+        let (kept, findings) = usable_holes(&outline, &holes);
+        assert_eq!(kept, vec![holes[0]]);
+        let mut details: Vec<&str> = findings.iter().map(|f| f.detail.as_str()).collect();
+        details.sort_unstable();
+        assert_eq!(
+            details,
+            vec![
+                "an end of the slot is outside the outline",
+                "it overlaps a hole before it",
+                "it touches or crosses an edge of the outline",
+            ]
+        );
     }
 
     #[test]

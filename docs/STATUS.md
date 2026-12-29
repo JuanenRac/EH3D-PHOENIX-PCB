@@ -13,7 +13,7 @@ The official state of each capability is in REQUIREMENTS.md: 34 requirements, al
 ## Open questions
 
 * Which user-interface and rendering stack to use: candidates are egui on wgpu with a custom canvas, iced, Slint, or everything on wgpu. It is decided after a short prototype measured on small, medium and large boards. The prototype exists (egui on eframe with a canvas of our own, laid out with the docking frame of the suite, `docs/adr/0009-first-interface-stack.md`) and its choice stays provisional until the drawing is measured on a real screen; only the preparation of the data has been timed, and the report panel of the window keeps the frame times for the measurement.
-* Which 2D geometry library to use for offsets and boolean operations, decided with a benchmark on degenerate input.
+* Whether to repair the offset of the general geometry library or to use a published one for it: the benchmark on degenerate input has been run and the offset refuses some inputs (`docs/adr/0007-geometry-library-and-degenerate-cases.md`).
 * Whether the first golden files can be produced semi-automatically from the command line of the reference tool.
 * Whether the simulator of our own (`docs/adr/0010-own-circuit-simulator.md`, provisional) stays the engine of the circuit simulation, and which existing engine to compare it with, once its licence and platform support are checked.
 
