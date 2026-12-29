@@ -237,7 +237,7 @@ fn parameters_temperature_and_nested_sweeps_agree_with_ngspice_when_it_is_instal
     }
 
     // netlists read from files: a corner of a library, and the netlists of the tutorials
-    let folder = std::env::temp_dir().join(format!("phoenix-sim-real-{}", std::process::id()));
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("phoenix-sim-real");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("corners.lib"),
