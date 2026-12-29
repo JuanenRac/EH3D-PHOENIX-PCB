@@ -106,7 +106,7 @@ pub fn decimal_to_nm(text: &str, nm_per_unit: i128) -> Option<i64> {
         scaled.checked_mul(10i128.checked_pow(power.unsigned_abs())?)?
     } else {
         let divisor = 10i128.checked_pow(power.unsigned_abs())?;
-        (scaled + divisor / 2) / divisor
+        scaled.checked_add(divisor / 2)? / divisor
     };
     i64::try_from(if negative { -magnitude } else { magnitude }).ok()
 }
@@ -577,6 +577,11 @@ mod tests {
             assert_eq!(decimal_to_nm(bad, 1_000_000), None, "{bad}");
         }
         assert_eq!(decimal_to_nm("9999999999999999999999", 1_000_000), None);
+        // the half added to round must not overflow next to the limit of the working numbers
+        assert_eq!(
+            decimal_to_nm("170141183460469231731687303715E-38", 1_000_000_000),
+            None
+        );
     }
 
     #[test]

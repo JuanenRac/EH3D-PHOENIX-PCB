@@ -12,6 +12,9 @@
 //! The seed, the number of changed files for each reader and the limits are in
 //! `config/fuzz.cfg`; the same seed always makes the same files, on every computer.
 
+#[path = "../../eh3d-phoenix-altium/tests/builder/mod.rs"]
+#[allow(dead_code)]
+mod altium_builder;
 #[path = "../../eh3d-phoenix-eaglebin/tests/builder/board.rs"]
 #[allow(dead_code)]
 mod binary_board_builder;
@@ -466,6 +469,181 @@ fn readers() -> Vec<Reader> {
     )];
     list.push(zip);
     list.extend(more_readers());
+    list.extend(altium_readers());
+    list.extend(mechanical_readers());
+    list
+}
+
+// ---------------------------------------------------------------------------------------------
+// the documents of Altium: compound files written here
+
+fn altium_readers() -> Vec<Reader> {
+    let mut list = Vec::new();
+
+    let mut board = reader("altium board", &[], |b, _| {
+        let limits = eh3d_phoenix_altium::Limits::default();
+        let _ = eh3d_phoenix_altium::read_pcbdoc(b, "x", &limits);
+    });
+    board.extra = vec![(
+        "board.pcbdoc".to_owned(),
+        altium_builder::small_board("TOP"),
+    )];
+    list.push(board);
+
+    let mut footprints = reader("altium footprint library", &[], |b, _| {
+        let limits = eh3d_phoenix_altium::Limits::default();
+        let _ = eh3d_phoenix_altium::read_pcblib(b, "x", &limits);
+    });
+    // a header block, the library stream and one footprint with a name and one pad record
+    let block = |bytes: &[u8]| -> Vec<u8> {
+        let mut out = u32::try_from(bytes.len()).unwrap().to_le_bytes().to_vec();
+        out.extend_from_slice(bytes);
+        out
+    };
+    let short = |s: &str| -> Vec<u8> {
+        let mut out = vec![u8::try_from(s.len()).unwrap()];
+        out.extend_from_slice(s.as_bytes());
+        out
+    };
+    let mut footprint = block(&short("R"));
+    footprint.extend(altium_builder::pad(
+        "1",
+        1,
+        0xFFFF,
+        0xFFFF,
+        (0.0, 0.0),
+        (40.0, 40.0),
+    ));
+    footprints.extra = vec![(
+        "footprints.pcblib".to_owned(),
+        altium_builder::compound(&[
+            ("FileHeader", block(&short("PCB 6.0 Binary Library File"))),
+            ("Library/Data", vec![0; 8]),
+            ("R/Data", footprint),
+            ("R/Parameters", vec![0; 4]),
+        ]),
+    )];
+    list.push(footprints);
+
+    let records = |header: &str, lines: &[&str]| -> Vec<u8> {
+        let mut stream = altium_builder::text(header);
+        for line in lines {
+            stream.extend(altium_builder::text(line));
+        }
+        stream
+    };
+    let mut sheet = reader("altium schematic", &[], |b, _| {
+        let limits = eh3d_phoenix_altium::Limits::default();
+        let _ = eh3d_phoenix_altium::read_schdoc(b, "x", &limits);
+    });
+    sheet.extra = vec![(
+        "sheet.schdoc".to_owned(),
+        altium_builder::compound(&[(
+            "FileHeader",
+            records(
+                "|HEADER=Protel for Windows - Schematic Capture Binary File Version 5.0",
+                &[
+                    "|RECORD=1|LIBREFERENCE=RES|CURRENTPARTID=1|LOCATION.X=100|LOCATION.Y=100",
+                    "|RECORD=2|OWNERINDEX=0|OWNERPARTID=1|PINCONGLOMERATE=2|PINLENGTH=10|LOCATION.X=100|LOCATION.Y=100|DESIGNATOR=1",
+                    "|RECORD=34|OWNERINDEX=0|TEXT=R1",
+                    "|RECORD=27|LOCATIONCOUNT=2|X1=90|Y1=100|X2=60|Y2=100",
+                    "|RECORD=25|LOCATION.X=60|LOCATION.Y=100|TEXT=IN",
+                ],
+            ),
+        )]),
+    )];
+    list.push(sheet);
+
+    let mut symbols = reader("altium symbol library", &[], |b, _| {
+        let limits = eh3d_phoenix_altium::Limits::default();
+        let _ = eh3d_phoenix_altium::schlib::read(b, &limits);
+    });
+    symbols.extra = vec![(
+        "symbols.schlib".to_owned(),
+        altium_builder::compound(&[
+            (
+                "FileHeader",
+                records(
+                    "|HEADER=Protel for Windows - Schematic Library Editor Binary File Version 5.0",
+                    &[],
+                ),
+            ),
+            (
+                "RES/Data",
+                records(
+                    "|RECORD=1|LIBREFERENCE=RES|PARTCOUNT=2",
+                    &["|RECORD=2|OWNERPARTID=1|PINLENGTH=10|LOCATION.X=0|LOCATION.Y=0|DESIGNATOR=1"],
+                ),
+            ),
+        ]),
+    )];
+    list.push(symbols);
+    list
+}
+
+// ---------------------------------------------------------------------------------------------
+// the readers of the assembly: models, outlines of enclosures and their tables
+
+fn mechanical_readers() -> Vec<Reader> {
+    let mut list = Vec::new();
+
+    let mut step = reader("step model", &[], |b, _| {
+        let settings = eh3d_phoenix_assembly3d::AssemblySettings::default();
+        let _ = eh3d_phoenix_assembly3d::read_step(&text(b), settings.max_step_entities);
+    });
+    let outline = [
+        (0, 0),
+        (20_000_000, 0),
+        (20_000_000, 10_000_000),
+        (0, 10_000_000),
+    ];
+    let holes = [
+        eh3d_phoenix_assembly3d::Hole {
+            at: (3_000_000, 3_000_000),
+            diameter_nm: 2_000_000,
+            slot: None,
+        },
+        eh3d_phoenix_assembly3d::Hole {
+            at: (10_000_000, 5_000_000),
+            diameter_nm: 1_000_000,
+            slot: Some([(9_000_000, 5_000_000), (11_000_000, 5_000_000)]),
+        },
+    ];
+    step.extra = vec![(
+        "board.step".to_owned(),
+        eh3d_phoenix_assembly3d::board_step(&outline, 1_600_000, &holes).into_bytes(),
+    )];
+    list.push(step);
+
+    let mut outline2d = reader("outline of an enclosure", &[], |b, ctx| {
+        let mut board = ctx.board.clone();
+        let _ = eh3d_phoenix_assembly3d::take::take_outline(&mut board, b);
+    });
+    outline2d.extra = vec![(
+        "outline.json".to_owned(),
+        br#"{"artifact":"outline2d","version":2,"units":"nm","outline":[[0,0],[20000000,0],[20000000,10000000]],"cutouts":[[[1,1],[9,1],[9,9]]],"keepouts":[{"kind":"via","height":5,"outline":[[1,1],[9,1],[9,9]]}]}"#
+            .to_vec(),
+    )];
+    list.push(outline2d);
+
+    let mut models = reader("model table", &[], |b, _| {
+        let _ = eh3d_phoenix_assembly3d::ModelTable::parse(&text(b), 10_000);
+    });
+    models.extra = vec![(
+        "models.csv".to_owned(),
+        b"footprint,model,rotation\nR0603,box:1.6x0.8x0.45,0\nPIN,pin.step,90\n".to_vec(),
+    )];
+    list.push(models);
+
+    let mut enclosure = reader("enclosure description", &[], |b, _| {
+        let _ = eh3d_phoenix_assembly3d::EnclosureSpec::parse(&text(b));
+        let _ = eh3d_phoenix_assembly3d::AssemblySettings::parse(&text(b));
+    });
+    enclosure.extra = vec![(
+        "enclosure.cfg".to_owned(),
+        b"# a box\ninner = 100 x 80\nheight = 25\ncontour_layer = case\nclearance = 0.5\n".to_vec(),
+    )];
+    list.push(enclosure);
     list
 }
 

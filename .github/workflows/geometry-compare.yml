@@ -1,0 +1,56 @@
+name: Geometry comparison
+
+# The comparison of docs/adr/0007: run by hand, or when the tool that makes it changes.
+on:
+  pull_request:
+    paths:
+      - "tools/geometry_compare/**"
+      - ".github/workflows/geometry-compare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          path: EH3D-PHOENIX-PCB
+      - name: Check out the geometry library
+        shell: bash
+        run: |
+          git init --quiet EH3D-CORE-LIBS
+          git -C EH3D-CORE-LIBS fetch --quiet --depth 1 https://github.com/JuanenRac/EH3D-CORE-LIBS.git v0.2.3
+          git -C EH3D-CORE-LIBS -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+      - name: Rust toolchain
+        shell: bash
+        working-directory: EH3D-PHOENIX-PCB
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+      - name: Format
+        run: cargo fmt --manifest-path tools/geometry_compare/Cargo.toml --check
+        working-directory: EH3D-PHOENIX-PCB
+      - name: Lints
+        run: cargo clippy -- -D warnings
+        working-directory: EH3D-PHOENIX-PCB/tools/geometry_compare
+      - name: Run the comparison
+        shell: bash
+        working-directory: EH3D-PHOENIX-PCB/tools/geometry_compare
+        run: |
+          set -o pipefail
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+          cargo run --release | tee "$RUNNER_TEMP/geometry-comparison.md"
+          cat "$RUNNER_TEMP/geometry-comparison.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: geometry-comparison
+          path: ${{ runner.temp }}/geometry-comparison.md
+          retention-days: 7

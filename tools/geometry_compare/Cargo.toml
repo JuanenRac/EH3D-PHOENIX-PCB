@@ -1,0 +1,21 @@
+# =============================================================================
+# EH3D-PHOENIX-PCB - tools/geometry_compare/Cargo.toml
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
+# The comparison that docs/adr/0007 asks for. It is a workspace of its own on purpose: the two
+# published libraries it measures are not dependencies of the program.
+
+[package]
+name = "eh3d-phoenix-geometry-compare"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+eh3d-geometry = { path = "../../../EH3D-CORE-LIBS/crates/eh3d-geometry" }
+i_overlay = "=9.5.0"
+clipper2 = "=0.6.1"
+
+[workspace]

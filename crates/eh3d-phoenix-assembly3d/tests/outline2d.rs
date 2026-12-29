@@ -220,6 +220,31 @@ fn a_file_without_the_cutout_of_the_board_does_not_take_it_away() {
 }
 
 #[test]
+fn a_file_with_as_many_areas_as_the_limit_is_taken_in_time() {
+    // 10000 cutouts and 10000 keep-outs, each of them different, and then the same file again
+    let ring = |i: i64| format!("[[{i},0],[{},0],[{},9]]", i + 9, i + 9);
+    let cutouts: Vec<String> = (0..10_000).map(|i| ring(i * 10)).collect();
+    let keepouts: Vec<String> = (0..10_000)
+        .map(|i| format!(r#"{{"kind":"via","outline":{}}}"#, ring(i * 10)))
+        .collect();
+    let text = format!(
+        r#"{{"artifact":"outline2d","version":2,"units":"nm","outline":[[0,0],[200000,0],[200000,200000]],"cutouts":[{}],"keepouts":[{}]}}"#,
+        cutouts.join(","),
+        keepouts.join(",")
+    );
+    let mut board = board();
+    let started = std::time::Instant::now();
+    let report = take_outline(&mut board, text.as_bytes()).unwrap();
+    assert_eq!(
+        (report.cutouts_added, report.keepouts_added),
+        (10_000, 10_000)
+    );
+    let again = take_outline(&mut board, text.as_bytes()).unwrap();
+    assert_eq!(again, TakeReport::default());
+    assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+}
+
+#[test]
 fn an_unknown_version_and_a_broken_polygon_change_nothing() {
     let mut board = board();
     let before = board.clone();
