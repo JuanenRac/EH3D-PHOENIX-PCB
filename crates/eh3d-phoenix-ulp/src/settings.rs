@@ -80,6 +80,8 @@ pub struct UlpSettings {
     /// commands are kept as a script and applied, as one reversible step on a copy, only by
     /// `phoenix ulp run --design-out`. 0 no (the default: the call is refused), 1 yes.
     pub allow_design_changes: usize,
+    /// The most components and silkscreen texts one program may change in that step.
+    pub max_design_changes: usize,
 }
 
 impl Default for UlpSettings {
@@ -112,6 +114,7 @@ impl Default for UlpSettings {
             sandbox_os_max_open_files: 64,
             sandbox_os_cpu_seconds: 300,
             allow_design_changes: 0,
+            max_design_changes: 200,
         }
     }
 }
@@ -174,6 +177,7 @@ impl UlpSettings {
                 "sandbox_os_max_open_files" => s.sandbox_os_max_open_files = number()?,
                 "sandbox_os_cpu_seconds" => s.sandbox_os_cpu_seconds = number()?,
                 "allow_design_changes" => s.allow_design_changes = number()?,
+                "max_design_changes" => s.max_design_changes = number()?,
                 _ => {
                     return Err(Diag::at(
                         SETTINGS_INVALID,
@@ -217,6 +221,7 @@ impl UlpSettings {
             ("sandbox_os_max_open_files", self.sandbox_os_max_open_files),
             ("sandbox_os_cpu_seconds", self.sandbox_os_cpu_seconds),
             ("allow_design_changes", self.allow_design_changes),
+            ("max_design_changes", self.max_design_changes),
         ];
         let mut text = String::new();
         for (key, value) in numbers {
@@ -292,6 +297,9 @@ impl UlpSettings {
         }
         if self.allow_design_changes > 1 {
             return fail("allow_design_changes must be 0 or 1");
+        }
+        if !(1..=100_000).contains(&self.max_design_changes) {
+            return fail("max_design_changes must be between 1 and 100000");
         }
         // As u64: the ceiling does not fit in the usize of a 32-bit build.
         if !(1_048_576..=1_u64 << 40).contains(&(self.sandbox_os_memory_bytes as u64)) {
@@ -419,6 +427,8 @@ mod tests {
             "sandbox_os_cpu_seconds = 0",
             "sandbox_os_cpu_seconds = 86401",
             "allow_design_changes = 2",
+            "max_design_changes = 0",
+            "max_design_changes = 100001",
         ] {
             let e = UlpSettings::parse(text).unwrap_err();
             assert_eq!(e.code, SETTINGS_INVALID, "{text}");

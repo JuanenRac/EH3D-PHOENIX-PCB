@@ -34,6 +34,7 @@ use serde_json::json;
 
 use crate::check::id_source;
 use crate::design::{footprint_names, load_board, load_schematic};
+use crate::ulp_design;
 use crate::ulp_sandbox;
 
 /// The settings file that is read when `--config` is not given and the file exists.
@@ -46,9 +47,10 @@ pub(crate) const USAGE: &str =
     "phoenix ulp check|report [--config FILE] [--support FILE] [--json] [--lang CODE] <program>...
 phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE] [--lang CODE]
                 [--dir FOLDER] [--time SECONDS] [--sandbox] [--sandbox-log FILE]
-                [--design-out FILE] <program> [-- ARGUMENT...]
+                [--design-out FILE [--undo-out FILE]] <program> [-- ARGUMENT...]
+phoenix ulp undo --board FILE --undo FILE --design-out FILE [--lang CODE]
 
-  ulp check     read the programs and list what is wrong with their shape, with the line and
+  ulp check    read the programs and list what is wrong with their shape, with the line and
                 the column and the codes PHOENIX-ULP-<NNN>: texts and comments that are not
                 closed, numbers that are not valid, a mark that is missing, blocks nested too
                 deep; exit code 1 when a program has a problem
@@ -84,7 +86,16 @@ phoenix ulp run [--config FILE] [--board FILE] [--schematic FILE] [--expect FILE
                 of the --board as one step, all or nothing, with an undo that is checked to give the
                 board back byte for byte, and the result is written to FILE, which must not exist;
                 the board that was read is never written. Without --design-out nothing is applied
-                and the request is only reported. Not with --sandbox (run only)
+                and the request is only reported. Only the place, angle, name and value of
+                components and the silkscreen texts already there may change, at most
+                max_design_changes of them; a text is chosen by the point where it starts
+                (MOVE (x y) (x y), CHANGE TEXT 'new' (x y), CHANGE SIZE height (x y)). Not with
+                --sandbox (run; for undo, the file of the board as it was before)
+  --undo-out FILE  also write the record that takes the step back; FILE must not exist (run only)
+  ulp undo      take a step back: --board is the file that --design-out wrote, --undo its
+                record; the board must be exactly the one the step left, and the board of before
+                is written to --design-out. It runs no program
+  --undo FILE   the record that --undo-out wrote (undo only)
   --time N      the clock of a run, in seconds since 1970 UTC (run only)
   --config      the limits of the reader and of the run (default: config/ulp.cfg when it exists)
   --support     the list of allowed names (default: the list that ships with the program,
@@ -99,6 +110,8 @@ enum Mode {
     Check,
     Report,
     Run,
+    /// Takes back the design step of a run; no program is read.
+    Undo,
     /// The child process of `run --sandbox`: the program and the settings come on the standard
     /// input. Not in the usage text: nobody types it.
     Child,
@@ -108,6 +121,8 @@ struct Options {
     sandbox: bool,
     sandbox_log: Option<String>,
     design_out: Option<String>,
+    undo_out: Option<String>,
+    undo: Option<String>,
     mode: Mode,
     json: bool,
     lang: Lang,
@@ -129,14 +144,17 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
         Some(&"check") => Mode::Check,
         Some(&"report") => Mode::Report,
         Some(&"run") => Mode::Run,
+        Some(&"undo") => Mode::Undo,
         Some(&"sandbox-child") => Mode::Child,
-        _ => return Err(bad("the first word is `check`, `report` or `run`")),
+        _ => return Err(bad("the first word is `check`, `report`, `run` or `undo`")),
     };
     let runlike = matches!(mode, Mode::Run | Mode::Child);
     let mut options = Options {
         sandbox: false,
         sandbox_log: None,
         design_out: None,
+        undo_out: None,
+        undo: None,
         mode,
         json: false,
         lang: Lang::En,
@@ -168,10 +186,16 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
             "--sandbox-log" if mode == Mode::Run => {
                 options.sandbox_log = Some(value("--sandbox-log needs a file")?);
             }
-            "--design-out" if mode == Mode::Run => {
+            "--design-out" if matches!(mode, Mode::Run | Mode::Undo) => {
                 options.design_out = Some(value("--design-out needs a file")?);
             }
-            "--board" if runlike => {
+            "--undo-out" if mode == Mode::Run => {
+                options.undo_out = Some(value("--undo-out needs a file")?);
+            }
+            "--undo" if mode == Mode::Undo => {
+                options.undo = Some(value("--undo needs a file")?);
+            }
+            "--board" if runlike || mode == Mode::Undo => {
                 options.board = Some(value("--board needs a file")?);
             }
             "--schematic" if runlike => {
@@ -198,6 +222,21 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
             }
             other => options.files.push(other.to_owned()),
         }
+    }
+    if mode == Mode::Undo {
+        if options.files.is_empty()
+            && options.board.is_some()
+            && options.undo.is_some()
+            && options.design_out.is_some()
+        {
+            return Ok(options);
+        }
+        return Err(bad(
+            "`undo` takes --board, --undo and --design-out, and no program",
+        ));
+    }
+    if options.undo_out.is_some() && options.design_out.is_none() {
+        return Err(bad("--undo-out needs --design-out"));
     }
     if options.files.is_empty() {
         return Err(bad("give at least one program"));
@@ -330,7 +369,7 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, Diag> {
                 text.push_str(&t);
                 values.push(v);
             }
-            Mode::Run | Mode::Child => {}
+            Mode::Run | Mode::Child | Mode::Undo => {}
             Mode::Report => {
                 let report = analyse(path, source, &settings, &support);
                 all_good &= report.verdict == Verdict::Covered;
@@ -348,7 +387,7 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, Diag> {
     if options.json {
         let format = match options.mode {
             Mode::Check => "phoenix-ulp-check/1",
-            Mode::Report | Mode::Run | Mode::Child => "phoenix-ulp-reports/1",
+            Mode::Report | Mode::Run | Mode::Child | Mode::Undo => "phoenix-ulp-reports/1",
         };
         let value = json!({ "format": format, "programs": values });
         text = serde_json::to_string_pretty(&value).unwrap_or_default();
@@ -438,7 +477,13 @@ fn not_passed(options: &Options) -> i32 {
 /// The change of the design that a program asked for with `exit("<commands>")`, which the settings
 /// allowed: applied to a copy of the board as one step, all or nothing, with the undo checked, and
 /// written to a new file. Without `--design-out` it is only reported. Returns 0 when it went well.
-fn design_step(options: &Options, board: Option<&Board>, script: &str, err: &mut dyn Write) -> i32 {
+fn design_step(
+    options: &Options,
+    board: Option<&Board>,
+    script: &str,
+    max_changes: usize,
+    err: &mut dyn Write,
+) -> i32 {
     let lang = options.lang;
     let Some(target) = options.design_out.as_deref() else {
         let _ = writeln!(
@@ -458,7 +503,14 @@ fn design_step(options: &Options, board: Option<&Board>, script: &str, err: &mut
     if eh3d_phoenix_model::output_path_problem(target).is_some() {
         return refuse(err, "the path of --design-out is refused");
     }
-    let settings = ScriptSettings::default();
+    if Path::new(target).exists() {
+        return refuse(err, &format!("{target}: the file exists"));
+    }
+    // no folder is given to the run, so no command of the program can open or write a file
+    let settings = ScriptSettings {
+        pick_texts: true,
+        ..ScriptSettings::default()
+    };
     let parsed = parse_script(script, &settings);
     if let Some(first) = parsed.issues.first() {
         return refuse(err, &first.message(lang));
@@ -483,23 +535,74 @@ fn design_step(options: &Options, board: Option<&Board>, script: &str, err: &mut
             "the undo does not give the board back, so nothing is written",
         );
     }
+    let changed = match ulp_design::changed_objects(board, result) {
+        Ok(changed) => changed,
+        Err(why) => return refuse(err, &why),
+    };
+    if changed > max_changes {
+        return refuse(
+            err,
+            &format!(
+                "{changed} objects would change, more than max_design_changes = {max_changes}"
+            ),
+        );
+    }
     let Ok(bytes) = result.to_bytes() else {
         return refuse(err, "the result cannot be written");
     };
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(target)
-        .and_then(|mut file| file.write_all(&bytes));
-    if let Err(e) = written {
-        return refuse(err, &format!("{target}: {e}"));
+    // the record goes first: a changed board is never left without the record that was asked for
+    if let Some(record_path) = options.undo_out.as_deref() {
+        let written = ulp_design::record(board, result, undo)
+            .and_then(|text| ulp_design::write_new(record_path, text.as_bytes()));
+        if let Err(why) = written {
+            return refuse(err, &why);
+        }
+    }
+    if let Err(why) = ulp_design::write_new(target, &bytes) {
+        if let Some(record_path) = options.undo_out.as_deref() {
+            // the file that was just made by this run
+            let _ = std::fs::remove_file(record_path);
+        }
+        return refuse(err, &why);
     }
     let _ = writeln!(
         err,
-        "design changed on a copy: {} commands carried out, {} operations, the undo was checked; written: {target}",
+        "design changed on a copy: {} commands carried out, {} operations, {changed} objects changed, the undo was checked; written: {target}",
         run.executed, run.operations
     );
     0
+}
+
+/// `phoenix ulp undo`: the board a design step left and its record give the board of before,
+/// written to a new file. Exit code 0 done, 1 refused; nothing that exists is written.
+fn run_undo(options: &Options, err: &mut dyn Write) -> i32 {
+    let done = || -> Result<String, String> {
+        let (Some(board), Some(record), Some(target)) = (
+            options.board.as_deref(),
+            options.undo.as_deref(),
+            options.design_out.as_deref(),
+        ) else {
+            return Err("`undo` takes --board, --undo and --design-out".to_owned());
+        };
+        let mut new_id = id_source()?;
+        let changed = load_board(board, &mut new_id)?;
+        let back = ulp_design::take_back(&changed, record)?;
+        let bytes = back
+            .to_bytes()
+            .map_err(|e| format!("the board cannot be written: {e}"))?;
+        ulp_design::write_new(target, &bytes)?;
+        Ok(target.to_owned())
+    };
+    match done() {
+        Ok(target) => {
+            let _ = writeln!(err, "design taken back; written: {target}");
+            0
+        }
+        Err(why) => {
+            let _ = writeln!(err, "error: the design was not changed: {why}");
+            1
+        }
+    }
 }
 
 /// `phoenix ulp run`: exit code 0 ran (and the output is the expected one), 1 the verification did
@@ -602,7 +705,13 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
     };
     let _ = out.write_all(outcome.output.as_bytes());
     if let Some(script) = outcome.script.as_deref() {
-        let code = design_step(options, board.as_ref(), script, err);
+        let code = design_step(
+            options,
+            board.as_ref(),
+            script,
+            settings.max_design_changes,
+            err,
+        );
         if code != 0 {
             return code;
         }
@@ -649,6 +758,9 @@ pub(crate) fn ulp_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Writ
             };
         }
     };
+    if options.mode == Mode::Undo {
+        return run_undo(&options, err);
+    }
     if matches!(options.mode, Mode::Run | Mode::Child) {
         return run_program(&options, out, err);
     }

@@ -104,6 +104,10 @@ pub struct ScriptSettings {
     pub max_data_bytes: u64,
     /// The options of `SET` that only change the original interface and are accepted and ignored.
     pub set_ignored: Vec<String>,
+    /// Whether a silkscreen text may be chosen by the point where it is (`MOVE (x y) (x y)`,
+    /// `CHANGE TEXT 'new' (x y)`, `CHANGE SIZE height (x y)`). Not a key of the settings file:
+    /// only the design step of a user program switches it on, so a script file is as before.
+    pub pick_texts: bool,
 }
 
 const KNOWN_PENDING: &str = "ADD, ARC, ASSIGN, ATTRIBUTE, AUTO, BOARD, BUS, CLASS, CLOSE, COPY, CUT, DESCRIPTION, DIMENSION, EDIT, ERRORS, EXPORT, FRAME, GATESWAP, HOLE, INFO, INVOKE, JUNCTION, LABEL, LOCK, MARK, MENU, MIRROR, MITER, NET, OPTIMIZE, PACKAGE, PAD, PASTE, PIN, PINSWAP, PLAY, POLYGON, PREFIX, PRINT, QUIT, REDO, REMOVE, RENAME, REPLACE, RIPUP, ROUTE, RUN, SCAN, SHOW, SIGNAL, SMASH, SPLIT, SYMBOL, TECHNOLOGY, UNDO, UPDATE, USE, WINDOW";
@@ -181,6 +185,7 @@ impl Default for ScriptSettings {
             max_data_files: 8,
             max_data_bytes: 1_048_576,
             set_ignored: words(SET_IGNORED, true),
+            pick_texts: false,
         }
     }
 }
