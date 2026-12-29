@@ -17,6 +17,7 @@ use std::path::Path;
 use eh3d_phoenix_board::Board;
 use eh3d_phoenix_eagle_board::read_board_with_limits;
 use eh3d_phoenix_export::backdrill::{self, BackDrillSettings};
+use eh3d_phoenix_export::gbrjob;
 use eh3d_phoenix_export::messages::{localize, written};
 use eh3d_phoenix_export::{
     build, export_package_reproducible, maker_profile, verify, ExportError, Lang, Profile,
@@ -32,7 +33,7 @@ const DEFAULT_PROFILES: &str = "config/export_profiles.json";
 const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 
 pub(crate) const USAGE: &str = "\
-phoenix export [--profile NAME] [--profiles FILE] [--back-drill FILE] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
+phoenix export [--profile NAME] [--profiles FILE] [--back-drill FILE] [--gbrjob] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
 
   export        make the manufacturing files of a board: Gerber X2 for every layer, the drill files
                 (plated and not plated), the placement file, the bill of materials and manifest.json
@@ -46,6 +47,8 @@ phoenix export [--profile NAME] [--profiles FILE] [--back-drill FILE] [--lang CO
   --back-drill  also plan and write the back drill files of the nets that the settings file FILE
                 lists (see config/backdrill.cfg); without this option the default file is read
                 only when it says on_export = yes, which it does not (off), so nothing is added
+  --gbrjob      also write a Gerber job file (.gbrjob) with the size, the number of copper layers
+                and the function of every Gerber file; not put in the .eh3dproj package
   --eh3dproj    also write the files as a reproducible .eh3dproj package
   --lang CODE   the messages in en, es, de, fr, it, ja, zh or pt
 ";
@@ -56,6 +59,7 @@ struct Options {
     profiles: Option<String>,
     package: Option<String>,
     back_drill: Option<String>,
+    gbrjob: bool,
     lang: Lang,
     files: Vec<String>,
 }
@@ -67,6 +71,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
         profiles: None,
         package: None,
         back_drill: None,
+        gbrjob: false,
         lang: Lang::En,
         files: Vec::new(),
     };
@@ -84,6 +89,7 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
                 options.back_drill =
                     Some((*iter.next().ok_or("--back-drill needs a file")?).to_owned())
             }
+            "--gbrjob" => options.gbrjob = true,
             "--eh3dproj" => {
                 options.package = Some((*iter.next().ok_or("--eh3dproj needs a file")?).to_owned())
             }
@@ -246,6 +252,9 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
             let _ = writeln!(err, "error: {message}");
             return 1;
         }
+    }
+    if options.gbrjob {
+        gbrjob::add_to_set(&mut set, &board);
     }
     if let Err(error) = set.write_folder(Path::new(out_dir)) {
         let _ = writeln!(err, "{}", error_line(&error, lang));

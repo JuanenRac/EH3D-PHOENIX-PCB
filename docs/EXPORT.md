@@ -140,10 +140,27 @@ A file that cannot be read is `PHOENIX-EXPORT-018`; a difference is `PHOENIX-EXP
 ## Command
 
 ```
-phoenix export [--profile NAME] [--profiles FILE] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
+phoenix export [--profile NAME] [--profiles FILE] [--gbrjob] [--lang CODE] [--eh3dproj FILE] --out <folder> <board>
 ```
 
 `<board>` is an EAGLE board (`.brd`) or the JSON board of a project (`.json`). `--profiles` defaults to `config/export_profiles.json` when that file exists; without a file only `generic` (the defaults) is known. `--lang` writes the messages in en, es, de, fr, it, ja, zh or pt. Exit codes: 0 done, 1 the check found a difference (nothing is written) or the board, the profile file or the output folder could not be used, 2 wrong use (a profile name that no one has included).
+
+## Gerber job file
+
+With `--gbrjob` the folder also gets `<board>-job.gbrjob`: the generating program, the name of the board, the width and height of the box of the outline, the number of copper layers and, for every Gerber file, its `FileFunction` and `FilePolarity` as the file itself says them. It is listed in `manifest.json` with its SHA-256. It is off unless asked for, carries no date and no material stack-up (the board does not hold the thicknesses), does not list the drill files and is not put in the `.eh3dproj` package. It has not been opened in the viewer of another program.
+
+## Acceptance with a viewer of another program
+
+The check by reading back uses the parsers of the suite, so a mistake that writer and parser share is not seen. Before an export is taken as good for a new version, open it in a viewer that the suite did not write and note the result (date, viewer and its version, board):
+
+1. Every Gerber and drill file loads without an error or a warning.
+2. The layers lie on each other and the holes are at the centre of their pads.
+3. The units and the size of the board are the ones of the design.
+4. Bottom layers are seen from the top (not mirrored), and texts read on their own face.
+5. Zones, thermals, clearances and mask openings look as in the editor.
+6. With `--gbrjob`: the viewer reads the job file and gives each layer its function.
+
+This has not been done yet for any version.
 
 ## Codes
 

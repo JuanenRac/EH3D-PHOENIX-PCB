@@ -100,6 +100,9 @@ pub struct GeoSettings {
     pub measure_max_rings: usize,
     /// How far beyond the hole `--measure` looks for the ring.
     pub measure_ring_reach_nm: i64,
+    /// Two tracks that leave one point at less than this angle, in degrees, are an acid trap; 0
+    /// does not look.
+    pub acid_trap_min_angle_deg: usize,
 }
 
 /// The text of the settings that comes with the program.
@@ -174,6 +177,10 @@ impl GeoSettings {
                 "netlist_probe_nm" => s.netlist_probe_nm = number,
                 "measure_max_rings" => s.measure_max_rings = number as usize,
                 "measure_ring_reach_nm" => s.measure_ring_reach_nm = number,
+                "acid_trap_min_angle_deg" if number <= 90 => {
+                    s.acid_trap_min_angle_deg = number as usize
+                }
+                "acid_trap_min_angle_deg" => return Err(format!("line {at}: {key} is at most 90")),
                 _ => return Err(format!("line {at}: {key} is not a known key")),
             }
         }
@@ -1349,6 +1356,9 @@ pub fn check_set_with_netlist(
         }
         if s.hatch_min_lines > 0 {
             more::hatch(&ctx, &mut col, side, track, clearance);
+        }
+        if s.acid_trap_min_angle_deg > 0 {
+            more::acid_traps(&ctx, &mut col, side);
         }
     }
     // the ring of copper round a plated hole, on the outer layers

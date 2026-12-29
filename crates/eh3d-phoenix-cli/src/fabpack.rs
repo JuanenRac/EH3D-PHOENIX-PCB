@@ -333,7 +333,7 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
             | FileRole::DrillMixed
             | FileRole::DrillSpan { .. }
             | FileRole::BackDrill => "drill",
-            FileRole::Placement | FileRole::Bom => continue,
+            FileRole::Placement | FileRole::Bom | FileRole::Job => continue,
         };
         files.push((
             format!("{folder}/{}", file.folder_name()),
