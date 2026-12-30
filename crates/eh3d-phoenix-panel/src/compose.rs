@@ -19,8 +19,9 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Keepout, KeepoutSide, Layer, LayerKind, Net, Pad, PadNet,
-    PadRef, PadShape, Segment, Side, SilkItem, Track, Via, Zone,
+    Board, Component, Dimension, DimensionKind, Footprint, Id, Keepout, KeepoutSide, Layer,
+    LayerKind, Net, Pad, PadNet, PadRef, PadShape, Segment, Side, SilkItem, TieCopper, Track, Via,
+    Zone,
 };
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 
@@ -90,6 +91,50 @@ impl Xf {
             out.push(moved);
         }
         Ok(out)
+    }
+
+    /// A dimension moved, turned and mirrored, on the layer `layer` of the panel. A quarter turn
+    /// makes a horizontal dimension vertical and the other way round.
+    fn dimension(&self, item: &Dimension, layer: Id) -> Result<Dimension, PanelError> {
+        let from = self.point(item.from)?;
+        let turned = self.rotation_deg % 180 == 90;
+        let kind = match (item.kind, turned) {
+            (DimensionKind::Horizontal, true) => DimensionKind::Vertical,
+            (DimensionKind::Vertical, true) => DimensionKind::Horizontal,
+            (kind, _) => kind,
+        };
+        let offset = match item.kind {
+            // left of the line becomes right of it in a mirror
+            DimensionKind::Aligned if self.mirror => nm(-item.offset.get())?,
+            DimensionKind::Horizontal | DimensionKind::Vertical => {
+                // a point of the dimension line says where the line goes
+                let (mut x, mut y) = (item.from.x_nm.get(), item.from.y_nm.get());
+                if item.kind == DimensionKind::Horizontal {
+                    y += item.offset.get();
+                } else {
+                    x += item.offset.get();
+                }
+                let on_line = Point::from_nm(x, y)
+                    .map_err(|_| too_large("a point leaves the coordinate range"))?;
+                let moved = self.point(on_line)?;
+                nm(if kind == DimensionKind::Horizontal {
+                    moved.y_nm.get() - from.y_nm.get()
+                } else {
+                    moved.x_nm.get() - from.x_nm.get()
+                })?
+            }
+            _ => item.offset,
+        };
+        Ok(Dimension {
+            layer,
+            kind,
+            from,
+            to: self.point(item.to)?,
+            third: item.third.map(|p| self.point(p)).transpose()?,
+            offset,
+            text_height: item.text_height,
+            stroke: item.stroke,
+        })
     }
 
     fn path(&self, path: &[Segment]) -> Result<Vec<Segment>, PanelError> {
@@ -452,7 +497,30 @@ pub fn compose(
             point(plan.width, plan.height)?,
             point(0, plan.height)?,
         ],
-        ..Board::default()
+        // Every field is named here: a new field of the board does not compile until it is
+        // decided what the panel does with it. Those left empty are filled from the copies.
+        outline_cutouts: Vec::new(),
+        // the outline of the panel is a rectangle
+        outline_arcs: Vec::new(),
+        cutout_arcs: Vec::new(),
+        keepouts: Vec::new(),
+        layers: BTreeMap::new(),
+        copper_stack: Vec::new(),
+        nets: BTreeMap::new(),
+        footprints: BTreeMap::new(),
+        components: BTreeMap::new(),
+        pad_nets: Vec::new(),
+        tracks: BTreeMap::new(),
+        vias: BTreeMap::new(),
+        zones: BTreeMap::new(),
+        silkscreen: BTreeMap::new(),
+        test_points: Vec::new(),
+        dimensions: BTreeMap::new(),
+        zone_priorities: BTreeMap::new(),
+        zone_reliefs: BTreeMap::new(),
+        net_ties: BTreeMap::new(),
+        net_tie_copper: BTreeMap::new(),
+        unknown: Default::default(),
     };
     for (id, layer) in &base.layers {
         if layer.kind != LayerKind::Outline {
@@ -551,6 +619,17 @@ pub fn compose(
                             pads,
                         },
                     );
+                    // the bridge of a net tie is in the coordinates of the footprint: like the
+                    // pads, only its layers change in a mirrored copy
+                    out.set_net_ties(id, source.net_tie_groups(component.footprint).to_vec());
+                    let mut bridge = Vec::new();
+                    for piece in source.tie_copper(component.footprint) {
+                        bridge.push(TieCopper {
+                            layer: layers.need(copy.board, copy.mirror, piece.layer)?,
+                            ..piece.clone()
+                        });
+                    }
+                    out.set_tie_copper(id, bridge);
                     footprint_ids.insert(key, id);
                     id
                 }
@@ -707,6 +786,11 @@ pub fn compose(
             };
             let id = ids.make()?;
             out.silkscreen.insert(id, moved);
+        }
+        for item in source.dimensions.values() {
+            let layer = layers.need(copy.board, copy.mirror, item.layer)?;
+            let id = ids.make()?;
+            out.dimensions.insert(id, xf.dimension(item, layer)?);
         }
     }
     pad_nets.sort_by_key(PadNet::pad_ref);
@@ -1236,6 +1320,123 @@ copy_mirror = true
         let (settings, plan) = panel_of(&board, "columns = 1\nrows = 1\ncopy_mirror = true\n");
         let mirrored = compose(std::slice::from_ref(&board), &plan, &settings, 0, false).unwrap();
         assert_eq!(mirrored.keepouts[0].side, KeepoutSide::Bottom);
+    }
+
+    /// The sample with a bridge of a net tie between the two pads of its resistor.
+    fn tied() -> Board {
+        let mut board = sample("tied");
+        board.set_net_ties(id(20), vec![vec!["1".to_owned(), "2".to_owned()]]);
+        board.set_tie_copper(
+            id(20),
+            vec![TieCopper {
+                layer: id(1),
+                points: vec![
+                    Point::from_nm(-800_000, 0).unwrap(),
+                    Point::from_nm(800_000, 0).unwrap(),
+                ],
+                width: Nm::new(300_000).unwrap(),
+                filled: false,
+            }],
+        );
+        board
+    }
+
+    #[test]
+    fn the_bridge_of_a_net_tie_goes_to_every_copy() {
+        let board = tied();
+        for (text, mirrored) in [
+            ("columns = 2\nrows = 1\n", false),
+            (
+                "columns = 2\nrows = 1\ncopy_rotation_deg = 90\ncopy_mirror = true\n",
+                true,
+            ),
+        ] {
+            let (settings, plan) = panel_of(&board, text);
+            let panel = compose(std::slice::from_ref(&board), &plan, &settings, 0, true).unwrap();
+            let bridges = eh3d_phoenix_board::placed_tie_copper(&panel);
+            assert_eq!(bridges.len(), 2, "{text}");
+            for bridge in &bridges {
+                let part = &panel.components[&bridge.component];
+                assert!(panel.is_net_tied(part.footprint, "1", "2"), "{text}");
+                // the bridge is on the face of its part and reaches the centres of its pads
+                let layer = if mirrored { id(2) } else { id(1) };
+                assert_eq!(bridge.layer, layer, "{text}");
+                let footprint = &panel.footprints[&part.footprint];
+                let mut centres: Vec<(i64, i64)> = footprint
+                    .pads
+                    .keys()
+                    .map(|pad| {
+                        let at = eh3d_phoenix_board::connectivity::pad_position(
+                            &panel,
+                            PadRef {
+                                component: bridge.component,
+                                pad: *pad,
+                            },
+                        )
+                        .unwrap();
+                        (at.x_nm.get(), at.y_nm.get())
+                    })
+                    .collect();
+                let mut ends: Vec<(i64, i64)> = bridge
+                    .points
+                    .iter()
+                    .map(|p| (p.x_nm.get(), p.y_nm.get()))
+                    .collect();
+                centres.sort_unstable();
+                ends.sort_unstable();
+                assert_eq!(ends, centres, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_dimensions_go_to_every_copy_turned_and_mirrored_with_their_line() {
+        let mut board = sample("one");
+        board.layers.insert(
+            id(8),
+            Layer {
+                name: "Documentation".to_owned(),
+                kind: LayerKind::Documentation,
+                side: None,
+            },
+        );
+        let dimension = |kind| Dimension {
+            layer: id(8),
+            kind,
+            from: pt(2, 3),
+            to: pt(12, 7),
+            third: None,
+            offset: Nm::new(2 * MM).unwrap(),
+            text_height: Nm::new(1_000_000).unwrap(),
+            stroke: Nm::new(150_000).unwrap(),
+        };
+        board
+            .dimensions
+            .insert(id(60), dimension(DimensionKind::Horizontal));
+        board
+            .dimensions
+            .insert(id(61), dimension(DimensionKind::Aligned));
+        let one = |text: &str| {
+            let (settings, plan) = panel_of(&board, text);
+            let panel = compose(std::slice::from_ref(&board), &plan, &settings, 0, false).unwrap();
+            let found: Vec<Dimension> = panel.dimensions.values().cloned().collect();
+            (plan.copies[0].origin, found)
+        };
+        let (_, two) = one("columns = 2\nrows = 1\n");
+        assert_eq!(two.len(), 4);
+        // a quarter turn: (x, y) goes to (20 - y, x), so the line at y = 5 mm is at x = 15 mm
+        let (o, turned) = one("columns = 1\nrows = 1\ncopy_rotation_deg = 90\n");
+        assert_eq!(turned[0].kind, DimensionKind::Vertical);
+        assert_eq!(turned[0].from.x_nm.get(), o.x + 17 * MM);
+        assert_eq!(turned[0].from.y_nm.get(), o.y + 2 * MM);
+        assert_eq!(turned[0].offset.get(), -2 * MM);
+        assert_eq!(turned[1].kind, DimensionKind::Aligned);
+        assert_eq!(turned[1].offset.get(), 2 * MM);
+        // in a mirror the horizontal line stays above and the aligned one changes its side
+        let (_, mirrored) = one("columns = 1\nrows = 1\ncopy_mirror = true\n");
+        assert_eq!(mirrored[0].kind, DimensionKind::Horizontal);
+        assert_eq!(mirrored[0].offset.get(), 2 * MM);
+        assert_eq!(mirrored[1].offset.get(), -2 * MM);
     }
 
     #[test]

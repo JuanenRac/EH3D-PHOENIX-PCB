@@ -371,6 +371,30 @@ mod tests {
     }
 
     #[test]
+    fn the_copper_files_of_the_panel_hold_the_bridge_of_a_net_tie_of_every_copy() {
+        let mut board = sample();
+        let resistor = board.components[&id(40)].footprint;
+        board.set_net_ties(resistor, vec![vec!["1".to_owned(), "2".to_owned()]]);
+        board.set_tie_copper(
+            resistor,
+            vec![eh3d_phoenix_board::TieCopper {
+                layer: id(1),
+                points: vec![
+                    Point::from_nm(-800_000, 0).unwrap(),
+                    Point::from_nm(800_000, 0).unwrap(),
+                ],
+                width: Nm::new(300_000).unwrap(),
+                filled: false,
+            }],
+        );
+        let lines = |board: Board| {
+            let layers = layers_of("columns = 2\nrows = 1\n", &[board]);
+            file(&layers, "panel_02_top.gbr").matches("D01*").count()
+        };
+        assert_eq!(lines(board), lines(sample()) + 2);
+    }
+
+    #[test]
     fn the_openings_inside_the_boards_are_routed_in_the_profile_of_the_panel() {
         let mut board = sample();
         board.outline_cutouts = vec![vec![pt(10, 3), pt(12, 3), pt(12, 5), pt(10, 5)]];
