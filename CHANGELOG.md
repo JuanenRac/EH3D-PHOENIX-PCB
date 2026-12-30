@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The bridge of a net tie could be shorted by a copper pour in the Gerber files (fix):** a pour of a third net now keeps its clearance from the bridge, as it does from a track. A pour of a net that the tie joins is not cut there; in a footprint with several ties, only a pour of a net that all of them join. Files written before for a board with a net tie under a pour should be written again. Tried with the tests only, on no made board
+- **`phoenix export` refused boards with a net tie (fix):** the check of the written files and the reading back of the Gerber files now count the lines and the region of each bridge, so such a board is exported
 - **Gerber job file (new, only with `--gbrjob`):** `phoenix export` also writes a `.gbrjob` with the size of the board, the number of copper layers and the function and polarity of every Gerber file; it has no material stack-up and is not put in the `.eh3dproj` package. Not opened in the viewer of another program yet
 - **Acid traps in Gerber files (new, off by default):** `acid_trap_min_angle_deg` of `config/gerber_dfm.cfg` makes `phoenix check --gerber-dfm` report two tracks that leave one point at a sharper angle (`PHOENIX-GDF-024`), in the eight languages. Tried on small files written by hand only
 - **Built against EH3D-COMMON v0.5.6:** the workflows take that tag of the shared parts and v0.2.4 of EH3D-CORE-LIBS, also the two that took older ones (the pictures of the window and the comparison of geometry libraries). The third-party notices do not change

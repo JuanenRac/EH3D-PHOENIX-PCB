@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
     Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
-    Track, Via, Zone,
+    TieCopper, Track, Via, Zone,
 };
 use eh3d_phoenix_export::profile::{X2Level, X2Profile};
 use eh3d_phoenix_export::{build, FileRole, Profile};
@@ -328,4 +328,87 @@ fn a_file_of_a_span_that_changes_is_found() {
         "{:?}",
         trip.differences
     );
+}
+
+/// The board with a net tie on the top side between two pads of U9: a stroke, or a filled polygon.
+fn board_with_a_net_tie(filled: bool) -> Board {
+    let mut b = board();
+    b.nets.insert(
+        id(90),
+        Net {
+            name: "AGND".into(),
+        },
+    );
+    b.nets.insert(
+        id(91),
+        Net {
+            name: "DGND".into(),
+        },
+    );
+    let at = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
+    let mut pads = BTreeMap::new();
+    for (pad_id, number, x, net) in [(92, "1", -1, 90), (93, "2", 1, 91)] {
+        let round = PadShape::Circle {
+            diameter: nm(500_000),
+        };
+        let mut p = pad(number, round, x, None, true, 0);
+        p.layers = vec![id(1)];
+        pads.insert(id(pad_id), p);
+        b.pad_nets.push(PadNet {
+            component: id(95),
+            pad: id(pad_id),
+            net: id(net),
+        });
+    }
+    b.pad_nets.sort_by_key(|p| p.pad_ref());
+    b.footprints.insert(
+        id(94),
+        Footprint {
+            name: "TIE".into(),
+            pads,
+        },
+    );
+    b.components.insert(
+        id(95),
+        Component {
+            refdes: "U9".into(),
+            value: "x".into(),
+            symbol: None,
+            footprint: id(94),
+            at: mm(18, 11),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    b.set_net_ties(id(94), vec![vec!["1".into(), "2".into()]]);
+    let points = if filled {
+        vec![
+            at(-1_000_000, -100_000),
+            at(1_000_000, -100_000),
+            at(1_000_000, 100_000),
+        ]
+    } else {
+        vec![at(-1_000_000, 0), at(1_000_000, 0)]
+    };
+    b.set_tie_copper(
+        id(94),
+        vec![TieCopper {
+            layer: id(1),
+            points,
+            width: nm(200_000),
+            filled,
+        }],
+    );
+    b
+}
+
+#[test]
+fn the_files_of_a_board_with_a_net_tie_read_back_as_the_board() {
+    for filled in [false, true] {
+        let b = board_with_a_net_tie(filled);
+        for level in [X2Level::X1, X2Level::Legacy, X2Level::Full] {
+            let trip = round_trip(&b, &profile(level), &ImportSettings::default()).unwrap();
+            assert_eq!(trip.differences, Vec::new(), "{filled} {level:?}");
+        }
+    }
 }

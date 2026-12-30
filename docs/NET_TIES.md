@@ -19,7 +19,8 @@ A net tie is a piece of a footprint that joins two nets by a strip of copper dra
 The tie tool draws a strip from the centre of each pad of a group to the next, as wide as the narrower side of the two pads, and draws it again when the groups change. A bridge that was read from a file is kept as it is.
 
 * The copper Gerber files hold the bridge, without a net attribute (it belongs to two nets).
-* The pours of zones and the router keep away from it.
+* The pours of zones and the router keep away from it. In the Gerber files a pour of another net keeps its own clearance from the bridge; a pour of a net that the tie joins (in a footprint with several ties, that all of them join) is not cut there.
+* The check of an export and the reading back of the files count the lines and the region of the bridge.
 * The DXF, IPC-2581 and ODB++ paths do not carry it.
 
 ## What it changes in the checks

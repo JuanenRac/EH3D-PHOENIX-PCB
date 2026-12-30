@@ -10,8 +10,8 @@
 //! What is compared:
 //!
 //! * every layer file: the number of flashes (pads, and vias on copper) and where each one is,
-//!   and on copper also the number of regions (zones), of lines and of arcs outside the regions
-//!   (tracks);
+//!   and on copper also the number of regions (zones and filled bridges of net ties), of lines
+//!   and of arcs outside the regions (tracks and the strokes of the bridges);
 //! * the outline file: the number of lines and the bounding box against the outline of the board;
 //! * the drill files: the number of holes and slots against the vias and the drilled pads, the
 //!   place and the diameter of each (the middle of a slot), the units, and the order of the tools
@@ -28,7 +28,7 @@ use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_parser_excellon::Units as DrillUnits;
 use eh3d_parser_gerber::{Operation, Polarity};
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Id, LayerKind, PadRef, Segment};
 
 use crate::assembly::parse_csv;
 use crate::codes;
@@ -263,8 +263,23 @@ fn check_layer(
                     z.layer == layer && z.outline.len() >= 3 && !small.zones.contains(*id)
                 })
                 .count();
-            compare(out, file, "regions", zones + pad_regions, regions);
-            let (mut model_lines, mut model_arcs) = (0usize, 0usize);
+            let (mut bridge_lines, mut bridge_regions) = (0usize, 0usize);
+            for piece in placed_tie_copper(board) {
+                if piece.layer == layer {
+                    bridge_regions += usize::from(piece.filled);
+                    if piece.width > 0 {
+                        bridge_lines += piece.edges().len();
+                    }
+                }
+            }
+            compare(
+                out,
+                file,
+                "regions",
+                zones + pad_regions + bridge_regions,
+                regions,
+            );
+            let (mut model_lines, mut model_arcs) = (bridge_lines, 0usize);
             for track in board.tracks.values().filter(|t| t.layer == layer) {
                 for segment in &track.path {
                     match segment {
