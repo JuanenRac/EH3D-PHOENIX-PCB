@@ -288,7 +288,8 @@ impl AdvancedConfig {
     }
 
     /// The spacing the table asks for between copper with a difference of `volts` between them,
-    /// in nanometres.
+    /// in nanometres. Above the last row it is the figure of that row plus the figure per volt for
+    /// each volt over the voltage of the row (not verified against the standard).
     pub fn required_spacing_nm(&self, volts: i64) -> i64 {
         let v = volts.abs();
         for row in &self.iso_rows {
@@ -296,7 +297,13 @@ impl AdvancedConfig {
                 return row.nm[self.iso_column];
             }
         }
-        self.iso_per_volt_nm[self.iso_column].saturating_mul(v)
+        let (top_volts, top_nm) = self
+            .iso_rows
+            .last()
+            .map_or((0, 0), |row| (row.up_to_volts, row.nm[self.iso_column]));
+        self.iso_per_volt_nm[self.iso_column]
+            .saturating_mul(v - top_volts)
+            .saturating_add(top_nm)
     }
 
     /// The distance from copper to the board edge for an item on the layers named: the greatest of

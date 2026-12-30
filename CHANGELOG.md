@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Spacing by voltage above 500 V (fix, changes results):** the spacing is now the figure of the last row of the table plus the figure per volt for each volt over it, not the figure per volt times the whole voltage. At 600 V in column B1 it asks for 0.50 mm instead of 1.50 mm. Taken from published summaries of IPC-2221 revision B; not verified against the standard
 - **The panel was made without the bridges of the net ties (fix):** `phoenix panel` copies them to every board of the panel, so the two nets that a tie joins are no longer left open in the Gerber files. The V-score check counts them as copper. The dimensions of the boards go to the copies too
 - **The bridge of a net tie could be shorted by a copper pour in the Gerber files (fix):** a pour of a third net now keeps its clearance from the bridge, as it does from a track. A pour of a net that the tie joins is not cut there; in a footprint with several ties, only a pour of a net that all of them join. Files written before for a board with a net tie under a pour should be written again. Tried with the tests only, on no made board
 - **`phoenix export` refused boards with a net tie (fix):** the check of the written files and the reading back of the Gerber files now count the lines and the region of each bridge, so such a board is exported
