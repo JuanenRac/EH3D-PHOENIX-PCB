@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use eh3d_parser_gerber::{Aperture, Operation, Polarity};
 use eh3d_phoenix_board::{
     Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
-    Track, Via, Zone,
+    TieCopper, Track, Via, Zone,
 };
 use eh3d_phoenix_export::{build, verify, FabSet, FileRole, Profile};
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
@@ -1307,4 +1307,192 @@ fn the_ring_of_a_slot_is_measured_along_and_across_it() {
         upright: true,
     });
     assert_eq!(across.ring2_nm(), Some(0));
+}
+
+fn at_nm(x: i64, y: i64) -> Point {
+    Point::from_nm(x, y).unwrap()
+}
+
+/// A footprint of U1 at (10, 5) mm with one net tie for each pair of `nets`: two square pads of
+/// 0.5 mm, 1 mm apart, joined by a bridge of 0.3 mm (a filled rectangle with a stroke of `width`
+/// when `filled`). The pairs are 2 mm apart in y. A pour of the net `pour` covers them all.
+fn with_net_ties(nets: &[(u16, u16)], pour: u16, filled: bool, width: i64) -> Board {
+    let mut b = base();
+    b.nets.insert(id(9), Net { name: "N3".into() });
+    b.nets.insert(id(10), Net { name: "N4".into() });
+    let mut pads = BTreeMap::new();
+    let (mut groups, mut copper) = (Vec::new(), Vec::new());
+    for (i, (a, c)) in nets.iter().enumerate() {
+        let y = 2_000_000 * i as i64;
+        let numbers = [(2 * i + 1).to_string(), (2 * i + 2).to_string()];
+        for (k, x) in [-500_000, 500_000].into_iter().enumerate() {
+            let pad_id = id(11 + (2 * i + k) as u16);
+            let square = PadShape::Rect {
+                width: nm(500_000),
+                height: nm(500_000),
+            };
+            let mut p = pad(&numbers[k], square, 0, None, true, 0);
+            p.at = at_nm(x, y);
+            p.layers = vec![id(1)];
+            pads.insert(pad_id, p);
+            b.pad_nets.push(PadNet {
+                component: id(21),
+                pad: pad_id,
+                net: id([*a, *c][k]),
+            });
+        }
+        groups.push(numbers.to_vec());
+        let points = if filled {
+            vec![
+                at_nm(-500_000, y - 150_000),
+                at_nm(500_000, y - 150_000),
+                at_nm(500_000, y + 150_000),
+                at_nm(-500_000, y + 150_000),
+            ]
+        } else {
+            vec![at_nm(-500_000, y), at_nm(500_000, y)]
+        };
+        copper.push(TieCopper {
+            layer: id(1),
+            points,
+            width: nm(width),
+            filled,
+        });
+    }
+    b.pad_nets.sort_by_key(|p| p.pad_ref());
+    b.footprints.insert(
+        id(20),
+        Footprint {
+            name: "TIE".into(),
+            pads,
+        },
+    );
+    b.components.insert(
+        id(21),
+        Component {
+            refdes: "U1".into(),
+            value: "x".into(),
+            symbol: None,
+            footprint: id(20),
+            at: mm(10, 5),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    b.set_net_ties(id(20), groups);
+    b.set_tie_copper(id(20), copper);
+    b.zones.insert(
+        id(30),
+        Zone {
+            net: id(pour),
+            layer: id(1),
+            outline: vec![mm(5, 2), mm(15, 2), mm(15, 9), mm(5, 9)],
+            clearance: nm(200_000),
+            cutouts: Vec::new(),
+        },
+    );
+    b
+}
+
+/// The strokes drawn with clear polarity outside regions, as their ends in millimetres.
+fn clear_strokes(text: &str) -> Vec<((f64, f64), (f64, f64))> {
+    let (mut out, mut clear, mut region) = (Vec::new(), false, false);
+    for command in &eh3d_parser_gerber::parse(text).commands {
+        match &command.op {
+            Operation::Polarity(p) => clear = matches!(p, Polarity::Clear),
+            Operation::RegionStart => region = true,
+            Operation::RegionEnd => region = false,
+            Operation::Line { from, to } if clear && !region => {
+                out.push(((from.x, from.y), (to.x, to.y)));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn has_stroke(text: &str, from: (f64, f64), to: (f64, f64)) -> bool {
+    let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
+    clear_strokes(text)
+        .iter()
+        .any(|(a, b)| near(*a, from) && near(*b, to))
+}
+
+fn has_round_aperture(text: &str, wanted: f64) -> bool {
+    eh3d_parser_gerber::parse(text).apertures.values().any(
+        |a| matches!(a, Aperture::Circle { diameter, .. } if (*diameter - wanted).abs() < 1e-9),
+    )
+}
+
+#[test]
+fn a_pour_of_another_net_keeps_away_from_the_bridge_of_a_net_tie() {
+    let b = with_net_ties(&[(7, 8)], 9, false, 300_000);
+    let set = build(&b, &Profile::default()).unwrap();
+    let text = layer_text(&set, id(1));
+    // the bridge of 0.3 mm and the clearance of 0.2 mm on both sides of it
+    assert!(has_stroke(text, (9.5, 5.0), (10.5, 5.0)), "{text}");
+    assert!(has_round_aperture(text, 0.7), "{text}");
+}
+
+#[test]
+fn a_pour_of_another_net_keeps_away_from_a_filled_bridge() {
+    let b = with_net_ties(&[(7, 8)], 9, true, 100_000);
+    let set = build(&b, &Profile::default()).unwrap();
+    let text = layer_text(&set, id(1));
+    // every edge of the polygon with its stroke of 0.1 mm and the clearance
+    let corners = [(9.5, 4.85), (10.5, 4.85), (10.5, 5.15), (9.5, 5.15)];
+    for i in 0..4 {
+        assert!(has_stroke(text, corners[i], corners[(i + 1) % 4]), "{text}");
+    }
+    assert!(has_round_aperture(text, 0.5), "{text}");
+    // and the inside of the polygon is cleared too
+    let inside = clear_region_points(text);
+    assert!(
+        inside.iter().any(|p| (p.1 - 4.85).abs() < 1e-6),
+        "{inside:?}"
+    );
+}
+
+#[test]
+fn a_pour_of_a_net_of_the_tie_does_not_clear_the_bridge() {
+    for net in [7, 8] {
+        let b = with_net_ties(&[(7, 8)], net, false, 300_000);
+        let set = build(&b, &Profile::default()).unwrap();
+        let text = layer_text(&set, id(1));
+        assert!(!has_stroke(text, (9.5, 5.0), (10.5, 5.0)), "{text}");
+    }
+}
+
+#[test]
+fn a_pour_keeps_away_from_the_bridge_of_another_tie_of_the_same_footprint() {
+    // two ties, N1 with N2 and N3 with N4, under a pour of N1
+    let b = with_net_ties(&[(7, 8), (9, 10)], 7, false, 300_000);
+    let set = build(&b, &Profile::default()).unwrap();
+    assert!(has_stroke(layer_text(&set, id(1)), (9.5, 7.0), (10.5, 7.0)));
+}
+
+#[test]
+fn a_board_with_a_net_tie_passes_the_check_of_its_export() {
+    for (filled, width) in [(false, 300_000), (true, 100_000), (true, 0)] {
+        for pour in [7, 9] {
+            let b = with_net_ties(&[(7, 8)], pour, filled, width);
+            let set = build(&b, &Profile::default()).unwrap();
+            let found = verify(&b, &Profile::default(), &set);
+            assert!(found.is_empty(), "{filled} {width} {pour}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_bridge_that_the_files_do_not_hold_is_told() {
+    for (filled, width) in [(false, 300_000), (true, 0)] {
+        let b = with_net_ties(&[(7, 8)], 7, filled, width);
+        let mut without = b.clone();
+        without.set_tie_copper(id(20), Vec::new());
+        let set = build(&without, &Profile::default()).unwrap();
+        assert!(
+            !verify(&b, &Profile::default(), &set).is_empty(),
+            "{filled}"
+        );
+    }
 }
