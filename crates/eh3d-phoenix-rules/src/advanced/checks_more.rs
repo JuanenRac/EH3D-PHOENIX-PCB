@@ -301,7 +301,7 @@ pub(super) fn isolation(ctx: &Ctx<'_>, out: &mut Report) {
         .fold((i64::MAX, i64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
     let column = cfg.iso_column;
     let table_max = cfg.iso_rows.iter().map(|r| r.nm[column]).max().unwrap_or(0);
-    let margin = i128::from(table_max.max(cfg.iso_per_volt_nm[column].saturating_mul(high - low)));
+    let margin = i128::from(table_max.max(cfg.required_spacing_nm(high.saturating_sub(low))));
     let volts: Vec<Option<i64>> = ctx.items.iter().map(|c| volts_of(ctx, c.net)).collect();
     for (i, j) in ctx.pairs(margin) {
         let (a, b) = (&ctx.items[i], &ctx.items[j]);

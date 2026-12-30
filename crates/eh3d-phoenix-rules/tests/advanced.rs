@@ -568,7 +568,8 @@ fn the_spacing_follows_the_voltage_between_the_nets() {
     // 12 V is in the row up to 15 V: 100000 is enough
     assert!(by_rule(&check_advanced(&b, &on("12")), "isolation").is_empty());
 
-    // above 500 V the spacing is the figure per volt times the voltage: 5000 * 600 = 3000000
+    // above 500 V: the row of 500 V and the figure per volt for the volts over it,
+    // 2500000 + 5000 * 100 = 3000000
     let mut far = b.clone();
     track(
         &mut far,
@@ -606,7 +607,31 @@ fn the_table_of_spacing_reads_as_the_file_says() {
     assert_eq!(own.iso_rows.len(), 2);
     assert_eq!(own.required_spacing_nm(10), 7);
     assert_eq!(own.required_spacing_nm(11), 14);
-    assert_eq!(own.required_spacing_nm(21), 3_050 * 21);
+    assert_eq!(own.required_spacing_nm(21), 14 + 3_050);
+}
+
+#[test]
+fn above_the_last_row_only_the_volts_over_it_are_counted_per_volt() {
+    let at = |column: &str, volts: i64| {
+        AdvancedConfig::parse(&format!("iso_column = {column}\n"))
+            .unwrap()
+            .required_spacing_nm(volts)
+    };
+    for (column, at_500, at_600) in [
+        ("b1", 250_000, 500_000),
+        ("b2", 2_500_000, 3_000_000),
+        ("b3", 12_500_000, 15_000_000),
+        ("b4", 800_000, 1_105_000),
+        ("a5", 800_000, 1_105_000),
+        ("a6", 1_500_000, 1_805_000),
+        ("a7", 800_000, 1_105_000),
+    ] {
+        assert_eq!(at(column, 500), at_500, "{column}");
+        assert_eq!(at(column, 600), at_600, "{column}");
+        assert_eq!(at(column, -600), at_600, "{column}");
+    }
+    // no step down just above the last row
+    assert_eq!(at("b1", 501), 252_500);
 }
 
 #[test]

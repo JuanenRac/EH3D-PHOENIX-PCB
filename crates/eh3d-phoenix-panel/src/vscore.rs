@@ -5,14 +5,14 @@
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The check of the V-score lines of a panel: no line may pass closer than a distance to a pad, a
-//! track, a via or a zone of the boards. A V-score line runs from edge to edge of the panel, so
+//! track, a via, a zone or the bridge of a net tie of the boards. A V-score line runs from edge to edge of the panel, so
 //! only the distance across the line counts. Every object is held in a box that is a little
 //! larger than the object (a pad turned by an angle that is not a right angle is held in its
 //! circle, an arc in the box of its ends widened by its chord), so a line that passes close to a
 //! curved piece may be refused although it is clear.
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, LayerKind, PadRef, PadShape, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, LayerKind, PadRef, PadShape, Segment};
 
 use crate::codes::{PanelError, VSCORE_NEAR_COPPER};
 use crate::files::mm;
@@ -143,6 +143,22 @@ fn copper_boxes(board: &Board) -> Vec<CopperBox> {
             });
         }
     }
+    for bridge in placed_tie_copper(board) {
+        let half = (bridge.width + 1) / 2;
+        let xs = bridge.points.iter().map(|p| p.x_nm.get());
+        let ys = bridge.points.iter().map(|p| p.y_nm.get());
+        if let (Some(x0), Some(x1), Some(y0), Some(y1)) =
+            (xs.clone().min(), xs.max(), ys.clone().min(), ys.max())
+        {
+            boxes.push(CopperBox {
+                x0: x0 - half,
+                y0: y0 - half,
+                x1: x1 + half,
+                y1: y1 + half,
+                what: "the bridge of a net tie",
+            });
+        }
+    }
     boxes
 }
 
@@ -257,6 +273,44 @@ mod tests {
         assert!(check_v_score(&clear, &plan, 300_000).is_ok());
         // a clearance of 0 turns the check off
         assert!(check_v_score(&near, &plan, 0).is_ok());
+    }
+
+    #[test]
+    fn a_line_too_close_to_the_bridge_of_a_net_tie_is_refused() {
+        let mut b = board_with_via(1_000_000);
+        b.components.insert(
+            id(4),
+            eh3d_phoenix_board::Component {
+                refdes: "NT1".to_owned(),
+                value: String::new(),
+                symbol: None,
+                footprint: id(5),
+                at: Point::from_nm(9_000_000, 5_000_000).unwrap(),
+                rotation: eh3d_phoenix_model::Udeg::ZERO,
+                side: eh3d_phoenix_board::Side::Top,
+            },
+        );
+        b.footprints.insert(
+            id(5),
+            eh3d_phoenix_board::Footprint {
+                name: "TIE".to_owned(),
+                pads: Default::default(),
+            },
+        );
+        b.set_tie_copper(
+            id(5),
+            vec![eh3d_phoenix_board::TieCopper {
+                layer: id(1),
+                points: vec![
+                    Point::from_nm(0, 0).unwrap(),
+                    Point::from_nm(800_000, 0).unwrap(),
+                ],
+                width: Nm::new(200_000).unwrap(),
+                filled: false,
+            }],
+        );
+        let e = check_v_score(&b, &plan_with_line_at(10_000_000), 300_000).unwrap_err();
+        assert!(e.detail.contains("net tie"), "{}", e.detail);
     }
 
     #[test]
