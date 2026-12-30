@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, LayerKind, PadRef, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Id, LayerKind, PadRef, Segment};
 use eh3d_phoenix_export::excellon::{via_span, ViaSpan};
 use eh3d_phoenix_export::fab::{FabFile, FileRole};
 use eh3d_phoenix_export::gerber::{pad_is_region, via_on_layer};
@@ -246,6 +246,20 @@ fn dark_arcs(gerber: &crate::model::GerberLayer) -> usize {
         .count()
 }
 
+/// The lines and the regions that the bridges of the net ties add to a copper layer.
+fn bridge_objects(board: &Board, layer: Id) -> (usize, usize) {
+    let (mut lines, mut regions) = (0, 0);
+    for piece in placed_tie_copper(board) {
+        if piece.layer == layer {
+            regions += usize::from(piece.filled);
+            if piece.width > 0 {
+                lines += piece.edges().len();
+            }
+        }
+    }
+    (lines, regions)
+}
+
 /// The label of a net for the attribute `.N`: its name, or `N/C` when there is no net.
 fn net_label(board: &Board, id: Option<Id>) -> String {
     id.and_then(|i| board.nets.get(&i))
@@ -360,8 +374,14 @@ impl Checker<'_> {
                     .filter(|z| z.layer == layer && z.outline.len() >= 3)
                     .count();
                 let pad_regions = region_pads_on(self.board, layer).len();
-                self.count(name, "regions", zones + pad_regions, dark_regions(gerber));
-                let (mut lines, mut arcs) = (0usize, 0usize);
+                let (bridge_lines, bridge_regions) = bridge_objects(self.board, layer);
+                self.count(
+                    name,
+                    "regions",
+                    zones + pad_regions + bridge_regions,
+                    dark_regions(gerber),
+                );
+                let (mut lines, mut arcs) = (bridge_lines, 0usize);
                 for track in self.board.tracks.values().filter(|t| t.layer == layer) {
                     for segment in &track.path {
                         match segment {
@@ -629,7 +649,9 @@ impl Checker<'_> {
             );
         }
         if nets_wanted {
-            if without_net > 0 {
+            // the bridge of a net tie belongs to two nets: it is written without one
+            let (bridge_lines, bridge_regions) = bridge_objects(self.board, layer);
+            if without_net > bridge_lines + bridge_regions {
                 self.differ(name, format!("{without_net} object(s) without a net"));
             }
             let mut vias: Vec<String> = self
@@ -648,8 +670,9 @@ impl Checker<'_> {
                 .map(|z| net_label(self.board, Some(z.net)))
                 .collect();
             zones.extend(region_pads_on(self.board, layer));
-            zones.sort_unstable();
-            let tracks = track_nets(self.board, layer);
+            zones.extend(std::iter::repeat_n(String::new(), bridge_regions));
+            let mut tracks = track_nets(self.board, layer);
+            tracks.extend(std::iter::repeat_n(String::new(), bridge_lines));
             for (what, mut expected, mut found, applies) in [
                 ("vias", vias, loose, pins_wanted),
                 ("lines", tracks, lines, true),

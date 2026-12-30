@@ -127,6 +127,19 @@ pub struct PlacedTieCopper {
     pub filled: bool,
 }
 
+impl PlacedTieCopper {
+    /// The straight pieces of the stroke, in order. A filled polygon has the piece that closes it
+    /// too.
+    pub fn edges(&self) -> Vec<(Point, Point)> {
+        let closing = self.points.first().filter(|_| self.filled).copied();
+        self.points
+            .iter()
+            .copied()
+            .zip(self.points.iter().copied().skip(1).chain(closing))
+            .collect()
+    }
+}
+
 /// The bridges of the net ties of every placed component, placed like its pads (mirrored on the
 /// bottom side, then turned), in a fixed order. A piece with a point outside the checked range is
 /// left out.

@@ -572,9 +572,32 @@ fn hole_width(shape: PadShape, drill: i64) -> i64 {
     i64::try_from(slot).unwrap_or(i64::MAX).max(drill)
 }
 
+/// Whether every net tie of the footprint of `component` has a pad of `net`: only then is each
+/// part of its bridge, which is not told apart by tie, copper that a pour of `net` may join.
+fn ties_join(board: &Board, component: Id, net: Id) -> bool {
+    let Some(placed) = board.components.get(&component) else {
+        return false;
+    };
+    let Some(footprint) = board.footprints.get(&placed.footprint) else {
+        return false;
+    };
+    let groups = board.net_tie_groups(placed.footprint);
+    !groups.is_empty()
+        && groups.iter().all(|group| {
+            footprint.pads.iter().any(|(pid, pad)| {
+                let pad_ref = PadRef {
+                    component,
+                    pad: *pid,
+                };
+                group.contains(&pad.number) && board.net_of(pad_ref) == Some(net)
+            })
+        })
+}
+
 /// The objects that clear the copper of a zone: its own cutouts, the gaps of the thermal relief
 /// of the round pads of its own net, when the profile asks for them, and a keep-away of its
-/// clearance around the tracks, vias and pads of other nets that lie on the layer and around the
+/// clearance around the tracks, vias and pads of other nets that lie on the layer, around the
+/// bridges of the net ties that do not join its net and around the
 /// holes that are not plated, which go through every layer. An object is drawn when its keep-away
 /// takes copper from this pour, wherever its ends are. All are drawn
 /// with clear polarity, between a change to clear and a change back to dark, so that what is
@@ -672,6 +695,28 @@ fn zone_clearing(
             let key = ApKey::Circle(via.diameter.get().saturating_add(grow));
             if takes(via.at, via.at, flash_reach(key)) {
                 clear.push((Draw::Flash(ap(key, ApFunction::ViaPad), via.at), none()));
+            }
+        }
+        // the bridge of a net tie is copper of two nets, drawn after the pours: without this a
+        // pour of a third net under it would be joined to both
+        for piece in placed_tie_copper(board)
+            .into_iter()
+            .filter(|p| p.layer == layer && !ties_join(board, p.component, zone.net))
+        {
+            let width = piece.width.max(0).saturating_add(grow).max(1);
+            let key = ap(ApKey::Circle(width), ApFunction::Conductor);
+            let radius = flash_reach(ApKey::Circle(width));
+            let edges = piece.edges();
+            if piece.filled
+                && (poly::meet(&piece.points, &zone.outline)
+                    || edges.iter().any(|(a, b)| takes(*a, *b, radius)))
+            {
+                clear.push((Draw::Region(piece.points.clone(), None), none()));
+            }
+            for (from, to) in edges {
+                if takes(from, to, radius) {
+                    clear.push((Draw::Line(key, from, to), none()));
+                }
             }
         }
         for (cid, component) in &board.components {
@@ -1173,12 +1218,9 @@ fn collect(
                 ));
             }
             if piece.width > 0 {
-                let closing = piece.points.first().filter(|_| piece.filled).copied();
                 let path: Vec<Segment> = piece
-                    .points
-                    .iter()
-                    .copied()
-                    .zip(piece.points.iter().copied().skip(1).chain(closing))
+                    .edges()
+                    .into_iter()
                     .map(|(start, end)| Segment::Line { start, end })
                     .collect();
                 push_pieces(
