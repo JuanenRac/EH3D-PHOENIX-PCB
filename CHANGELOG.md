@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Connections: a pad, via or track in a cutout of a zone, taken from it by a zone filled first, or on a zone that joins no pad, is no longer counted as connected, so the missing connection shows and can be routed.
 - Server: the keychain keeps one token for each server address, so a token of one server is no longer sent to another when the address or the settings file changes. A token kept before has to be written once more.
 - Panel: a board that is not a rectangle with square corners is refused (`PHOENIX-PANEL-009`); it was cut as the rectangle around it.
 - `sanitize --apply`: a footprint or symbol that bears the same pad names in other places is left out (`names-differ`); it was replaced, which swaps the legs of the part.

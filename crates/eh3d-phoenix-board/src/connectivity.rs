@@ -680,7 +680,7 @@ impl Board {
         ) else {
             return false;
         };
-        layers.contains(&z.layer) && point_in_polygon(centre, &z.outline)
+        layers.contains(&z.layer) && self.zone_joins_pads(zone) && self.zone_covers(zone, centre)
     }
 
     fn track_track(&self, x: Id, y: Id) -> bool {
@@ -726,7 +726,7 @@ impl Board {
         t.layer == z.layer
             && track_points(&t.path)
                 .into_iter()
-                .any(|p| point_in_polygon(p, &z.outline))
+                .any(|p| self.zone_covers(zone, p))
     }
 
     fn via_via(&self, x: Id, y: Id) -> bool {
@@ -743,7 +743,7 @@ impl Board {
         let (Some(v), Some(z)) = (self.vias.get(&via), self.zones.get(&zone)) else {
             return false;
         };
-        self.via_layers(v).contains(&z.layer) && point_in_polygon(v.at, &z.outline)
+        self.via_layers(v).contains(&z.layer) && self.zone_covers(zone, v.at)
     }
 
     fn zone_zone(&self, x: Id, y: Id) -> bool {
@@ -974,6 +974,38 @@ mod tests {
         assert!(!r.is_fully_connected());
         assert_eq!(r.diagnostics[0].code.as_deref(), Some(NET_SPLIT));
         assert_eq!(r.diagnostics[0].severity, Severity::Info);
+    }
+
+    #[test]
+    fn a_pad_in_a_cutout_of_a_zone_or_one_it_does_not_join_is_not_connected() {
+        let (mut b, top, _, net, _, _) = base();
+        let square = |x0: i64, y0: i64, x1: i64, y1: i64| {
+            vec![pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)]
+        };
+        let zone = id(30);
+        b.zones.insert(
+            zone,
+            Zone {
+                net,
+                layer: top,
+                outline: square(-2_000_000, -2_000_000, 12_000_000, 2_000_000),
+                clearance: nm(100_000),
+                cutouts: Vec::new(),
+            },
+        );
+        assert!(b.connectivity().is_fully_connected());
+        b.zones.get_mut(&zone).unwrap().cutouts =
+            vec![square(9_000_000, -1_000_000, 11_000_000, 1_000_000)];
+        assert_eq!(b.connectivity().nets[0].missing_connections(), 1);
+        b.zones.get_mut(&zone).unwrap().cutouts.clear();
+        b.set_zone_relief(
+            zone,
+            crate::model::ZoneRelief {
+                connection: Some(crate::model::ZoneConnection::None),
+                ..Default::default()
+            },
+        );
+        assert!(!b.connectivity().is_fully_connected());
     }
 
     #[test]

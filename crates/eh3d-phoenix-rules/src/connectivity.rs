@@ -35,7 +35,7 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig};
 
 use crate::advanced::IndexMode;
 use crate::codes;
-use crate::geometry::{contact, inside_polygon, polygons_touch, Contact, Prim};
+use crate::geometry::{contact, polygons_touch, Contact, Prim};
 use crate::items::{bridges, pad_prim, placed_pads, tie_nets, track_prim, via_prim, Bridge};
 use crate::report::{Finding, Report, Severity};
 
@@ -66,6 +66,10 @@ struct Node {
     outline: Option<Vec<Point>>,
     /// The net tie group (component, group) a pad belongs to: two pads of one group may touch.
     tie: Option<(Id, usize)>,
+    /// True for a pad.
+    pad: bool,
+    /// The zone of the board that the node is.
+    zone: Option<Id>,
 }
 
 struct Sets {
@@ -129,6 +133,8 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             probes: vec![pad.at],
             outline: None,
             tie,
+            pad: true,
+            zone: None,
         });
     }
     for (id, track) in &board.tracks {
@@ -148,6 +154,8 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             probes,
             outline: None,
             tie: None,
+            pad: false,
+            zone: None,
         });
     }
     for (id, via) in &board.vias {
@@ -159,6 +167,8 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             probes: vec![via.at],
             outline: None,
             tie: None,
+            pad: false,
+            zone: None,
         });
     }
     for (id, zone) in &board.zones {
@@ -170,6 +180,8 @@ fn nodes_of(board: &Board) -> Vec<Node> {
             probes: Vec::new(),
             outline: Some(zone.outline.clone()),
             tie: None,
+            pad: false,
+            zone: Some(*id),
         });
     }
     nodes
@@ -400,9 +412,13 @@ pub fn analyse_board_with(board: &Board, tolerance: Nm, mode: IndexMode) -> Repo
             if ni == zi || n.net != Some(net) || !shares_layer(z, n) {
                 continue;
             }
-            let touches = match &n.outline {
-                Some(other) => polygons_touch(outline, other),
-                None => n.probes.iter().any(|p| inside_polygon(*p, outline)),
+            let touches = match (&n.outline, z.zone) {
+                (Some(other), _) => polygons_touch(outline, other),
+                (None, Some(id)) => {
+                    (!n.pad || board.zone_joins_pads(id))
+                        && n.probes.iter().any(|p| board.zone_covers(id, *p))
+                }
+                (None, None) => false,
             };
             if touches {
                 sets.join(zi, ni);
