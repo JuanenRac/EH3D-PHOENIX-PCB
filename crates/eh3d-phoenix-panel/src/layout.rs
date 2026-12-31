@@ -86,10 +86,11 @@ pub struct BoardShape {
 }
 
 impl BoardShape {
-    /// Reads the outline and the holes of a board. The outline needs at least three points and a
-    /// box with a width and a height; one that is not a rectangle is used by its box, with a note.
+    /// Reads the outline and the holes of a board. The panel cuts each board along the box around
+    /// its outline, so the outline has to be that box: a rectangle with square corners. Any other
+    /// is refused, since it would be made as a rectangle.
     pub fn from_board(board: &Board) -> Result<(BoardShape, Vec<Note>), PanelError> {
-        let mut notes = Vec::new();
+        let notes = Vec::new();
         let outline = &board.outline;
         if outline.len() < 3 {
             return Err(PanelError::new(
@@ -115,15 +116,21 @@ impl BoardShape {
         if corners.len() > 1 && corners.first() == corners.last() {
             corners.pop();
         }
-        let on_corners = corners.len() == 4
-            && corners
-                .iter()
-                .all(|(x, y)| (*x == min_x || *x == max_x) && (*y == min_y || *y == max_y));
-        if !on_corners {
-            notes.push(Note {
-                code: OUTLINE_NOT_RECTANGLE,
-                detail: "the box around the outline is used".to_owned(),
-            });
+        // every corner on the edge of the box, and the area of the box: the outline is the box
+        let on_edges = corners
+            .iter()
+            .all(|(x, y)| *x == min_x || *x == max_x || *y == min_y || *y == max_y);
+        let mut twice_area = 0_i128;
+        for (i, (x, y)) in corners.iter().enumerate() {
+            let (nx, ny) = corners[(i + 1) % corners.len()];
+            twice_area += i128::from(*x) * i128::from(ny) - i128::from(nx) * i128::from(*y);
+        }
+        let box_area = i128::from(width) * i128::from(height);
+        if !board.outline_arcs.is_empty() || !on_edges || twice_area.abs() != 2 * box_area {
+            return Err(PanelError::new(
+                OUTLINE_NOT_RECTANGLE,
+                "the panel cuts each board along the box around its outline, so only a rectangle with square corners can be panelized",
+            ));
         }
         let mut holes = Vec::new();
         for via in board.vias.values() {
@@ -1198,7 +1205,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shape_of_a_board_is_its_box_and_a_note_when_it_is_not_a_rectangle() {
+    fn the_shape_of_a_board_is_its_box_and_any_other_outline_is_refused() {
         use eh3d_phoenix_model::Point;
         let mut board = Board::default();
         let pt = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
@@ -1229,9 +1236,23 @@ mod tests {
             pt(20_000_000, 20_000_000),
             pt(0, 20_000_000),
         ];
-        let (read, notes) = BoardShape::from_board(&board).unwrap();
-        assert_eq!(read.width, 30_000_000);
-        assert_eq!(notes[0].code, OUTLINE_NOT_RECTANGLE);
+        assert_eq!(
+            BoardShape::from_board(&board).unwrap_err().code,
+            OUTLINE_NOT_RECTANGLE
+        );
+        // an L: its corners are all on the edges of the box, its area is not that of the box
+        board.outline = vec![
+            pt(0, 0),
+            pt(50_000_000, 0),
+            pt(50_000_000, 20_000_000),
+            pt(20_000_000, 20_000_000),
+            pt(20_000_000, 40_000_000),
+            pt(0, 40_000_000),
+        ];
+        assert_eq!(
+            BoardShape::from_board(&board).unwrap_err().code,
+            OUTLINE_NOT_RECTANGLE
+        );
         board.outline = vec![pt(0, 0), pt(1, 1)];
         assert_eq!(
             BoardShape::from_board(&board).unwrap_err().code,

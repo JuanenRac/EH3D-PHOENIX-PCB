@@ -19,7 +19,7 @@ use super::checks::{
 };
 use super::grid::{inflate, overlap, Bx};
 use super::{make, not_judged, R_ISLAND, R_ISOLATION, R_NECK, R_SILK_HOLE, R_STUB};
-use crate::geometry::{contact, inside_polygon, Contact, Prim};
+use crate::geometry::{contact, Contact, Prim};
 use crate::report::Report;
 
 /// A piece of drawn silkscreen or a hole, with the box that holds it.
@@ -221,11 +221,9 @@ fn end_state(ctx: &Ctx<'_>, i: usize, track: &Track, p: Point) -> End {
     if !touch.joined.is_empty() {
         return End::Joined;
     }
-    let in_zone = ctx
-        .board
-        .zones
-        .values()
-        .any(|z| z.net == track.net && z.layer == track.layer && inside_polygon(p, &z.outline));
+    let in_zone = ctx.board.zones.iter().any(|(id, z)| {
+        z.net == track.net && z.layer == track.layer && ctx.board.zone_covers(*id, p)
+    });
     if in_zone {
         End::Joined
     } else if touch.undecided {

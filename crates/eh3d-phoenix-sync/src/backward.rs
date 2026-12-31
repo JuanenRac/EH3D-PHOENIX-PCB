@@ -12,7 +12,6 @@
 //! applying the inverse; the history can be written and replayed. Nothing that is not named by an
 //! edit is touched.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::Board;
@@ -20,7 +19,8 @@ use eh3d_phoenix_schematic::{Id, NetPin, Schematic};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::codes::{ChangeKind, FOOTPRINT_UNUSABLE, PART_TWICE, REFDES_CLASH};
+use crate::codes::{ChangeKind, FOOTPRINT_UNUSABLE, NOT_APPLIED, PART_TWICE, REFDES_CLASH};
+use crate::link::{links, Links, HIERARCHY_NOT_EXPANDED};
 use crate::report::{Change, Direction, Report, Skipped};
 use crate::settings::SyncSettings;
 
@@ -327,25 +327,31 @@ pub fn plan_backward(
     let mut changes: Vec<Change> = Vec::new();
     let mut skipped: Vec<Skipped> = Vec::new();
 
-    // part -> its component; two components of one part are reported and the first is used
-    let mut component_of: BTreeMap<Id, Id> = BTreeMap::new();
-    for (cid, component) in &board.components {
-        let Some(part_id) = component.symbol else {
-            continue;
+    if schematic.has_hierarchy() {
+        skipped.push(Skipped::new(
+            NOT_APPLIED,
+            &schematic.name,
+            HIERARCHY_NOT_EXPANDED,
+        ));
+        return BackwardPackage {
+            changes,
+            skipped,
+            edits: Vec::new(),
         };
-        if !schematic.parts.contains_key(&part_id) {
-            continue;
-        }
-        match component_of.entry(part_id) {
-            Entry::Occupied(_) => skipped.push(Skipped::new(
-                PART_TWICE,
-                &component.refdes,
-                "a second component of the same part is left alone",
-            )),
-            Entry::Vacant(slot) => {
-                slot.insert(*cid);
-            }
-        }
+    }
+
+    // part -> its component; two components of one part are reported and the first is used
+    let Links {
+        component_of,
+        second,
+        ..
+    } = links(schematic, board);
+    for component in second.iter().filter_map(|cid| board.components.get(cid)) {
+        skipped.push(Skipped::new(
+            PART_TWICE,
+            &component.refdes,
+            "a second component of the same part is left alone",
+        ));
     }
 
     // the reference designators the parts would have, to refuse a clash

@@ -837,8 +837,27 @@ pub fn output_option_problem(args: &[String]) -> Option<String> {
 /// Run the command line with the arguments that follow the program name. Returns the exit code.
 pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     check::take_conversion_notes();
+    check::take_lost();
     exit::reset();
-    let code = dispatch(args, out, err);
+    let mut code = dispatch(args, out, err);
+    // fabrication files written from a design that was not read whole: done, but not as asked
+    let command = match args.first().map(String::as_str) {
+        Some("--config") => args.get(2),
+        _ => args.first(),
+    };
+    let fabrication = [
+        "export",
+        "fabpack",
+        "panel",
+        "pnp",
+        "stencil",
+        "ipc2581",
+        "dxf-export",
+    ];
+    if check::take_lost() && code == 0 && command.is_some_and(|c| fabrication.contains(&c.as_str()))
+    {
+        code = 3;
+    }
     for note in check::take_conversion_notes() {
         let _ = writeln!(err, "{note}");
     }

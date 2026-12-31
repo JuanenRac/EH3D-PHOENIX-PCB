@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{
     Board, Component, Footprint, Id, LayerKind, PadNet, PadRef, TieCopper, Track, Via, Zone,
+    ZoneRelief,
 };
 use crate::silk::SilkItem;
 
@@ -182,6 +183,17 @@ pub enum Operation {
     RemoveDimension {
         /// The dimension.
         id: Id,
+    },
+    /// Replaces the priority, the relief and the cutouts of a zone; its outline stays.
+    SetZoneDetails {
+        /// The zone.
+        id: Id,
+        /// The priority (`Board::zone_priorities`); 0 takes the entry away.
+        priority: i32,
+        /// The relief (`Board::zone_reliefs`); an empty one takes the entry away.
+        relief: ZoneRelief,
+        /// The holes of the pour (`Zone::cutouts`).
+        cutouts: Vec<Vec<Point>>,
     },
     /// Replaces the board outline, a closed polygon (the last corner joins the first).
     SetOutline {
@@ -478,6 +490,25 @@ impl Board {
             Operation::RemoveZone { id } => {
                 let zone = self.zones.remove(id).ok_or(OpError::Missing(*id))?;
                 Ok(Operation::AddZone { id: *id, zone })
+            }
+            Operation::SetZoneDetails {
+                id,
+                priority,
+                relief,
+                cutouts,
+            } => {
+                let zone = self.zones.get_mut(id).ok_or(OpError::Missing(*id))?;
+                let cutouts_before = std::mem::replace(&mut zone.cutouts, cutouts.clone());
+                let priority_before = self.zone_priority(*id);
+                let relief_before = self.zone_relief(*id);
+                self.set_zone_priority(*id, *priority);
+                self.set_zone_relief(*id, *relief);
+                Ok(Operation::SetZoneDetails {
+                    id: *id,
+                    priority: priority_before,
+                    relief: relief_before,
+                    cutouts: cutouts_before,
+                })
             }
             Operation::AddFootprint { id, footprint } => {
                 if self.footprints.contains_key(id) {

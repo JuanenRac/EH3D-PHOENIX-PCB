@@ -339,3 +339,60 @@ fn the_commands_refuse_what_they_cannot_use() {
         assert!(!err.is_empty(), "{args:?}");
     }
 }
+
+#[test]
+fn a_part_given_as_not_fitted_is_out_of_the_bill_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = write_board(dir.path());
+    let pack = dir.path().join("pack");
+    let pack = pack.to_str().unwrap();
+    let (code, out, err) = command(&["fabpack", "--dnp", "R1", "--out", pack, board.as_str()]);
+    assert_eq!(code, 0, "{out}{err}");
+    let bill = fs::read_to_string(Path::new(pack).join("bom/bom_board.csv")).unwrap();
+    assert!(
+        bill.lines().any(|l| l.contains("R1") && l.contains("dnp")),
+        "{bill}"
+    );
+    let other = dir.path().join("other");
+    let (code, _, err) = command(&[
+        "fabpack",
+        "--dnp",
+        "R99",
+        "--out",
+        other.to_str().unwrap(),
+        board.as_str(),
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("R99"), "{err}");
+}
+
+#[test]
+fn what_the_reader_of_the_board_leaves_out_is_told_and_ends_with_3() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = dir.path().join("hatched.brd");
+    fs::write(
+        &board,
+        "<eagle version=\"9.6.2\"><drawing><layers>\
+         <layer number=\"1\" name=\"Top\" color=\"4\" fill=\"1\"/>\
+         <layer number=\"16\" name=\"Bottom\" color=\"1\" fill=\"1\"/>\
+         <layer number=\"20\" name=\"Dimension\" color=\"15\" fill=\"1\"/></layers><board><plain>\
+         <wire x1=\"0\" y1=\"0\" x2=\"20\" y2=\"0\" width=\"0\" layer=\"20\"/>\
+         <wire x1=\"20\" y1=\"0\" x2=\"20\" y2=\"10\" width=\"0\" layer=\"20\"/>\
+         <wire x1=\"20\" y1=\"10\" x2=\"0\" y2=\"10\" width=\"0\" layer=\"20\"/>\
+         <wire x1=\"0\" y1=\"10\" x2=\"0\" y2=\"0\" width=\"0\" layer=\"20\"/></plain>\
+         <libraries/><elements/><signals><signal name=\"GND\">\
+         <polygon width=\"0.2\" layer=\"1\" pour=\"hatch\" isolate=\"0.3\">\
+         <vertex x=\"1\" y=\"1\"/><vertex x=\"9\" y=\"1\"/><vertex x=\"9\" y=\"9\"/></polygon>\
+         </signal></signals></board></drawing></eagle>",
+    )
+    .unwrap();
+    let out_folder = dir.path().join("files");
+    let (code, out, err) = command(&[
+        "export",
+        "--out",
+        out_folder.to_str().unwrap(),
+        board.to_str().unwrap(),
+    ]);
+    assert!(err.contains("hatched"), "{out}{err}");
+    assert_eq!(code, 3, "{out}{err}");
+}

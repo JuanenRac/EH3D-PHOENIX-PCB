@@ -191,7 +191,10 @@ pub(crate) fn read_kicad_board(
     let settings = KicadSettings::default();
     let bytes = read_limited(Path::new(path), settings.max_file_bytes)?;
     read_pcb(&bytes, &settings, new_id)
-        .map(|read| read.board)
+        .map(|read| {
+            crate::check::note_reading(path, &read.diagnostics);
+            read.board
+        })
         .map_err(|d| format!("cannot read {path}: {}", d.message))
 }
 
@@ -207,9 +210,18 @@ pub(crate) fn read_kicad_schematic(
         .map(Path::to_path_buf)
         .unwrap_or_default();
     let mut loader = sheet_loader(folder, settings.max_file_bytes);
-    read_schematic_with_sheets(&bytes, &settings, new_id, &mut loader)
-        .map(|read| read.schematic)
-        .map_err(|d| format!("cannot read {path}: {}", d.message))
+    let read = read_schematic_with_sheets(&bytes, &settings, new_id, &mut loader)
+        .map_err(|d| format!("cannot read {path}: {}", d.message))?;
+    // half a design would pass every check of the other half
+    if let Some(missing) = read
+        .diagnostics
+        .iter()
+        .find(|d| d.message.contains("sheet file"))
+    {
+        return Err(format!("cannot read {path}: {}", missing.message));
+    }
+    crate::check::note_reading(path, &read.diagnostics);
+    Ok(read.schematic)
 }
 
 struct Options {

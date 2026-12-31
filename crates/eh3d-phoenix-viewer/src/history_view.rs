@@ -226,6 +226,7 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
     let mut removed_tracks = 0usize;
     let mut zone_added: Option<Id> = None;
     let mut zone_removed = false;
+    let mut zone_changed = None;
     let mut outline = false;
     let mut openings: Option<usize> = None;
     let mut keep_outs: Option<usize> = None;
@@ -235,6 +236,9 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
             Operation::RemoveTrack { .. } => removed_tracks += 1,
             Operation::AddZone { zone, .. } => zone_added = Some(zone.net),
             Operation::RemoveZone { .. } => zone_removed = true,
+            Operation::SetZoneDetails { id, .. } => {
+                zone_changed = board.zones.get(id).map(|z| z.net);
+            }
             Operation::SetOutline { .. } => outline = true,
             Operation::SetOutlineCutouts { cutouts, .. } => openings = Some(cutouts.len()),
             Operation::SetKeepouts { keepouts } => keep_outs = Some(keepouts.len()),
@@ -251,6 +255,9 @@ fn named_batch(ops: &[Operation], board: &Board, lang: Lang) -> Option<String> {
         return Some(fill(WinText::OpSetKeepouts, lang, &count.to_string()));
     }
     if let (Some(net), true) = (zone_added, zone_removed) {
+        return Some(fill(WinText::OpChangeZone, lang, &net_name(board, net)));
+    }
+    if let Some(net) = zone_changed {
         return Some(fill(WinText::OpChangeZone, lang, &net_name(board, net)));
     }
     let arc = added
@@ -376,6 +383,10 @@ pub fn describe_operation(
         }
         Operation::RemoveZone { .. } => {
             fill(WinText::OpRemoveZone, lang, &item_net(board, inverse))
+        }
+        Operation::SetZoneDetails { id, .. } => {
+            let net = board.zones.get(id).map(|z| net_name(board, z.net));
+            fill(WinText::OpChangeZone, lang, net.as_deref().unwrap_or("?"))
         }
         Operation::AddFootprint { footprint, .. } => {
             fill(WinText::OpAddFootprint, lang, &footprint.name)

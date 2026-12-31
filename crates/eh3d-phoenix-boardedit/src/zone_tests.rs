@@ -836,3 +836,59 @@ fn the_operations_are_read_from_a_file_with_their_defaults() {
         OPERATIONS_INVALID
     );
 }
+
+#[test]
+fn cutouts_priority_and_relief_of_a_zone_are_part_of_the_saved_board() {
+    let f = fixture();
+    let mut e = editor(&f);
+    let z = e
+        .apply(&add_op(
+            f.gnd,
+            f.top,
+            rect(2, 2, 58, 38),
+            ZoneProps::default(),
+        ))
+        .unwrap()
+        .created[0];
+    let plain = e.board().to_bytes().unwrap();
+    e.apply(&EditOp::ZoneCutout {
+        zone: z,
+        polygon: rect(40, 25, 50, 32),
+    })
+    .unwrap();
+    e.apply(&EditOp::ZonePriority {
+        zone: z,
+        priority: 5,
+    })
+    .unwrap();
+    let saved = eh3d_phoenix_board::Board::from_bytes(&e.board().to_bytes().unwrap()).unwrap();
+    assert_eq!(saved.zones[&z].cutouts, vec![rect(40, 25, 50, 32)]);
+    assert_eq!(saved.zone_priority(z), 5);
+    // an editor opened on the saved board knows them and can take the cutout away
+    let mut again = BoardEdit::new(saved, strict_rules(), BoardEditSettings::default()).unwrap();
+    assert_eq!(again.zone_data().props_of(z).priority, 5);
+    again
+        .apply(&EditOp::ZoneEdit {
+            zone: z,
+            net: None,
+            layer: None,
+            outline: None,
+            clearance_nm: None,
+            props: ZoneChanges {
+                remove_cutout: Some(0),
+                ..ZoneChanges::default()
+            },
+        })
+        .unwrap();
+    assert!(again.board().zones[&z].cutouts.is_empty());
+    // undo takes the model back too
+    assert!(e.undo());
+    assert!(e.undo());
+    assert_eq!(e.board().to_bytes().unwrap(), plain);
+    assert!(e.redo());
+    assert_eq!(e.board().zones[&z].cutouts.len(), 1);
+    // a zone that is removed leaves no entry behind
+    assert!(e.redo());
+    e.apply(&EditOp::ZoneRemove { zone: z }).unwrap();
+    assert!(e.board().zone_priorities.is_empty());
+}

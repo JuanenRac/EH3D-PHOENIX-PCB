@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 use eh3d_phoenix_model::{Arc, Nm, ObjectId, Point, Udeg, Unknown};
 use serde::{Deserialize, Serialize};
 
+use crate::connectivity::point_in_polygon;
+
 /// The identity of any part.
 pub type Id = ObjectId;
 
@@ -641,6 +643,31 @@ impl Board {
     /// What the zone says of its relief (see [`Board::zone_reliefs`]).
     pub fn zone_relief(&self, zone: Id) -> ZoneRelief {
         self.zone_reliefs.get(&zone).copied().unwrap_or_default()
+    }
+
+    /// Whether the pour of a zone reaches `p`: inside its outline, outside its cutouts and not in
+    /// a zone of another net on the same layer that is filled before it.
+    pub fn zone_covers(&self, zone: Id, p: Point) -> bool {
+        let Some(z) = self.zones.get(&zone) else {
+            return false;
+        };
+        let within = |z: &Zone| {
+            point_in_polygon(p, &z.outline)
+                && !z.cutouts.iter().any(|hole| point_in_polygon(p, hole))
+        };
+        let priority = self.zone_priority(zone);
+        within(z)
+            && !self.zones.iter().any(|(id, other)| {
+                other.layer == z.layer
+                    && other.net != z.net
+                    && self.zone_priority(*id) > priority
+                    && within(other)
+            })
+    }
+
+    /// Whether a zone is joined to the pads of its net; one that says `none` is not.
+    pub fn zone_joins_pads(&self, zone: Id) -> bool {
+        self.zone_relief(zone).connection != Some(ZoneConnection::None)
     }
 
     /// The groups of pad numbers that a footprint ties together (see [`Board::net_ties`]).

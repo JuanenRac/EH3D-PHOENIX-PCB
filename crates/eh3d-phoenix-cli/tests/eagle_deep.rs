@@ -374,11 +374,13 @@ fn the_bill_and_the_placement_follow_a_variant() {
     assert_eq!(code, 2);
     assert!(err.contains("needs --variant"), "{err}");
 
+    // the parts marked as not to be fitted are still listed: the command says so and ends with 3
     let (code, plain, err) = call(&["pnp", board.as_str()]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 3, "{err}");
+    assert!(err.contains("populate"), "{err}");
     assert!(plain.contains("top: 3 part(s)"), "{plain}");
     let (code, lite, err) = call(&["pnp", "--variant", "LITE", board.as_str()]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 3, "{err}");
     assert!(lite.contains("variant: LITE, not fitted: 1\n"), "{lite}");
     assert!(lite.contains("top: 2 part(s)"), "{lite}");
 }

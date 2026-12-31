@@ -7,7 +7,8 @@
 //! The exit codes of the command line, those of the suite (EH3D-DOCS, CONVENTIONS).
 //!
 //! `0` done, `1` not done (a check that was not passed, or something that could not be read or
-//! written), `2` wrong use. Most errors carry a stable code; the codes of this list are the ones
+//! written), `2` wrong use, `3` fabrication files written while part of the input was not read
+//! (the warnings say what). Most errors carry a stable code; the codes of this list are the ones
 //! that say an option or an argument was used wrongly.
 
 use std::cell::Cell;

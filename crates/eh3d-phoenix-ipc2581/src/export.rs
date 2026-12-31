@@ -202,17 +202,27 @@ fn arc_centre(start: Point, end: Point, sweep_udeg: i64) -> Option<(f64, f64)> {
 // shapes and padstacks
 
 /// A standard shape of the dictionary, in nanometres.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Shape {
     Circle(i64),
     Rect(i64, i64),
     Oval(i64, i64),
     RoundRect(i64, i64, i64),
+    /// The outline of the copper about the position of the pad, when it is not its plain shape.
+    Contour(Vec<(i64, i64)>),
 }
 
 impl Shape {
     fn of(pad: &Pad) -> Shape {
-        match pad.envelope() {
+        if pad.copper.is_some() {
+            return Shape::Contour(
+                pad.copper_ring()
+                    .iter()
+                    .map(|p| (p.x_nm.get(), p.y_nm.get()))
+                    .collect(),
+            );
+        }
+        match pad.shape {
             PadShape::Circle { diameter } => Shape::Circle(diameter.get()),
             PadShape::Rect { width, height } => match pad.corner_radius_nm() {
                 Some(r) => Shape::RoundRect(width.get(), height.get(), r),
@@ -222,17 +232,27 @@ impl Shape {
         }
     }
 
-    fn id(self) -> String {
-        match self {
+    fn id(&self) -> String {
+        match *self {
             Shape::Circle(d) => format!("C_{}", mm(d)),
             Shape::Rect(w, h) => format!("R_{}x{}", mm(w), mm(h)),
             Shape::Oval(w, h) => format!("O_{}x{}", mm(w), mm(h)),
             Shape::RoundRect(w, h, r) => format!("RR_{}x{}_{}", mm(w), mm(h), mm(r)),
+            Shape::Contour(ref points) => {
+                // the same outline gets the same name in every run (FNV-1a over the corners)
+                let bytes = points.iter().flat_map(|(x, y)| [*x, *y]);
+                let hash = bytes
+                    .flat_map(i64::to_le_bytes)
+                    .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+                    });
+                format!("CT_{hash:016x}")
+            }
         }
     }
 
-    fn element(self) -> Element {
-        let shape = match self {
+    fn element(&self) -> Element {
+        let shape = match *self {
             Shape::Circle(d) => el("Circle").with("diameter", mm(d)),
             Shape::Rect(w, h) => el("RectCenter").with("width", mm(w)).with("height", mm(h)),
             Shape::Oval(w, h) => el("Oval").with("width", mm(w)).with("height", mm(h)),
@@ -244,15 +264,34 @@ impl Shape {
                 .with("upperLeft", "true")
                 .with("lowerRight", "true")
                 .with("lowerLeft", "true"),
+            Shape::Contour(ref points) => {
+                let corners: Vec<Point> = points
+                    .iter()
+                    .filter_map(|(x, y)| Point::from_nm(*x, *y).ok())
+                    .collect();
+                el("Contour").push(polygon_steps(el("Polygon"), &corners))
+            }
         };
         el("EntryStandard").with("id", self.id()).push(shape)
     }
 
     /// The half extent in x and y, in nanometres.
-    fn half_box(self) -> (i64, i64) {
-        match self {
+    fn half_box(&self) -> (i64, i64) {
+        match *self {
             Shape::Circle(d) => (d / 2, d / 2),
             Shape::Rect(w, h) | Shape::Oval(w, h) | Shape::RoundRect(w, h, _) => (w / 2, h / 2),
+            Shape::Contour(ref points) => (
+                points
+                    .iter()
+                    .map(|p| p.0.saturating_abs())
+                    .max()
+                    .unwrap_or(0),
+                points
+                    .iter()
+                    .map(|p| p.1.saturating_abs())
+                    .max()
+                    .unwrap_or(0),
+            ),
         }
     }
 }

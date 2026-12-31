@@ -52,7 +52,9 @@ pub(crate) fn point(e: &Element, kx: &str, ky: &str) -> Option<Point> {
     })
 }
 
-/// The rotation of an element or pad (`R90`, `MR45.5`) and whether it is mirrored.
+/// The rotation of an element or pad (`R90`, `MR45.5`) and whether it is mirrored. EAGLE turns a
+/// mirrored object and then mirrors it; the model mirrors and then turns, so the angle of a
+/// mirrored one is given with the other sign.
 pub(crate) fn rotation(e: &Element) -> (Udeg, bool) {
     let Some(text) = e.attr("rot") else {
         return (Udeg::ZERO, false);
@@ -67,7 +69,63 @@ pub(crate) fn rotation(e: &Element) -> (Udeg, bool) {
         rest = r;
     }
     let rest = rest.strip_prefix('R').unwrap_or(rest);
-    (parse_udeg(rest).unwrap_or(Udeg::ZERO), mirrored)
+    let angle = parse_udeg(rest).unwrap_or(Udeg::ZERO);
+    match Udeg::new(-angle.get()) {
+        Ok(back) if mirrored => (back.normalised(), mirrored),
+        _ => (angle, mirrored),
+    }
+}
+
+/// The copper layers of the board: those of the layer setup of the design rules or, without one,
+/// those that are not switched off; plus, with a warning, any other that signals draw on.
+fn copper_in_use(
+    drawing: &Element,
+    board_element: &Element,
+    rules: DesignRules,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> std::collections::BTreeSet<u32> {
+    let number = |e: &Element, key: &str| {
+        e.attr(key)
+            .and_then(|n| n.trim().parse::<u32>().ok())
+            .filter(|n| (1..=16).contains(n))
+    };
+    // `(1*16)`, `[2:1+(2*15)+16:15]`: every number names a copper layer
+    let mut used: std::collections::BTreeSet<u32> = rules
+        .value("layerSetup")
+        .unwrap_or("")
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|n| n.parse().ok())
+        .filter(|n| (1..=16).contains(n))
+        .collect();
+    if used.is_empty() {
+        used = drawing
+            .child("layers")
+            .into_iter()
+            .flat_map(|l| l.children_named("layer"))
+            .filter(|l| l.attr("active") != Some("no"))
+            .filter_map(|l| number(l, "number"))
+            .collect();
+    }
+    let drawn: std::collections::BTreeSet<u32> = board_element
+        .child("signals")
+        .into_iter()
+        .flat_map(|s| s.children_named("signal"))
+        .flat_map(|s| s.children.iter())
+        .filter(|item| matches!(item.name.as_str(), "wire" | "polygon"))
+        .filter_map(|item| number(item, "layer"))
+        .collect();
+    for layer in drawn {
+        if used.insert(layer) {
+            diagnostics.push(codes::diagnostic(
+                NOT_READ,
+                Severity::Warning,
+                &format!(
+                    "layer {layer} is not in the layer setup but has copper on it: it is kept"
+                ),
+            ));
+        }
+    }
+    used
 }
 
 /// Counts an element that is not read.
@@ -621,6 +679,14 @@ pub fn read_board_with_limits(
                 },
             );
             layer_ids.insert(number, id);
+        }
+    }
+    let used = copper_in_use(drawing, board_element, rules, &mut diagnostics);
+    for number in 1..=16 {
+        if !used.contains(&number) {
+            if let Some(id) = layer_ids.remove(&number) {
+                board.layers.remove(&id);
+            }
         }
     }
     board.copper_stack = layer_ids

@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_phoenix_board::Id;
 use eh3d_phoenix_eagle::xml::{parse, Element};
-use eh3d_phoenix_model::{Nm, Point};
+use eh3d_phoenix_model::{Nm, Point, Udeg};
 use eh3d_phoenix_schematic::{
     expand_spec, Bus, BusEntry, HierPin, NetPin, Part, Pin, PinKind, Placement, PortDir, Schematic,
     SchematicNet, Sheet, SheetBlock, SheetPort, Symbol, Wire,
@@ -97,92 +97,49 @@ pub fn read_schematic_with_limits(
     let mut s = Schematic::default();
     let mut notes: BTreeMap<String, usize> = BTreeMap::new();
 
-    // symbols: name -> (id, pin number -> pin id)
-    let mut symbols: BTreeMap<String, (Id, BTreeMap<String, Id>)> = BTreeMap::new();
-    // device sets: name -> (symbol name, device name -> package name)
-    let mut sets: BTreeMap<String, (String, BTreeMap<String, String>)> = BTreeMap::new();
-    let library = element.child("libraries").and_then(|l| l.child("library"));
-    if let Some(library) = library {
-        if let Some(list) = library.child("symbols") {
-            for symbol in list.children_named("symbol") {
-                let name = symbol.attr("name").unwrap_or("").to_owned();
-                let mut pins = BTreeMap::new();
-                let mut numbers = BTreeMap::new();
-                for pin in symbol.children_named("pin") {
-                    let number = pin.attr("name").unwrap_or("").to_owned();
-                    let id = new_id();
-                    if let Some(kind) = pin.attr("direction").and_then(pin_kind) {
-                        s.pin_kinds.insert(id, kind);
-                    }
-                    pins.insert(
-                        id,
-                        Pin {
-                            number: number.clone(),
-                            at: point(pin, "x", "y"),
-                        },
-                    );
-                    numbers.insert(number, id);
-                }
-                let id = new_id();
-                s.symbols.insert(
-                    id,
-                    Symbol {
-                        name: name.clone(),
-                        pins,
-                    },
-                );
-                symbols.insert(name, (id, numbers));
-            }
-        }
-        if let Some(list) = library.child("devicesets") {
-            for set in list.children_named("deviceset") {
-                let name = set.attr("name").unwrap_or("").to_owned();
-                let symbol = set
-                    .child("gates")
-                    .and_then(|g| g.child("gate"))
-                    .and_then(|g| g.attr("symbol"))
-                    .unwrap_or("")
-                    .to_owned();
-                let mut devices = BTreeMap::new();
-                if let Some(list) = set.child("devices") {
-                    for device in list.children_named("device") {
-                        devices.insert(
-                            device.attr("name").unwrap_or("").to_owned(),
-                            device.attr("package").unwrap_or("").to_owned(),
-                        );
-                    }
-                }
-                sets.insert(name, (symbol, devices));
-            }
+    // every library of the file: a part says which one it comes from
+    let mut libraries = Libraries::default();
+    if let Some(list) = element.child("libraries") {
+        for library in list.children_named("library") {
+            libraries.read(library, &mut s, new_id);
         }
     }
 
     // parts
     let mut parts: BTreeMap<String, Id> = BTreeMap::new();
+    // the pins of each part by gate and name, and the gate that gives the part its place
+    let mut part_pins: PartPins = BTreeMap::new();
+    let mut first_gates: BTreeMap<Id, String> = BTreeMap::new();
+    let mut lost: Vec<String> = Vec::new();
     if let Some(list) = element.child("parts") {
         for part in list.children_named("part") {
             let refdes = part.attr("name").unwrap_or("").to_owned();
-            let set = sets.get(part.attr("deviceset").unwrap_or(""));
-            let symbol = set.and_then(|(sym, _)| symbols.get(sym));
-            let Some((symbol, _)) = symbol else {
-                note("part", &mut notes);
+            let device = part.attr("device").unwrap_or("");
+            let Some((symbol, pins, first_gate, package)) =
+                libraries.symbol_of(part, device, &mut s, new_id)
+            else {
+                // a mechanical part has nothing to draw: that is not a part that was lost
+                if libraries.has_no_gates(part) {
+                    note("part without gates", &mut notes);
+                } else {
+                    lost.push(refdes);
+                }
                 continue;
             };
-            let footprint = set
-                .and_then(|(_, devices)| devices.get(part.attr("device").unwrap_or("")))
-                .and_then(|package| footprints.get(package))
-                .copied();
+            let footprint = package.and_then(|name| footprints.get(&name)).copied();
             let id = new_id();
             s.parts.insert(
                 id,
                 Part {
                     refdes: refdes.clone(),
                     value: part.attr("value").unwrap_or("").to_owned(),
-                    symbol: *symbol,
+                    symbol,
                     footprint,
                     placement: None,
                 },
             );
+            part_pins.insert(id, pins);
+            first_gates.insert(id, first_gate);
             parts.insert(refdes, id);
         }
     }
@@ -219,15 +176,25 @@ pub fn read_schematic_with_limits(
                     match placed {
                         Some((part, at)) => {
                             let (rot, mirrored) = rotation(instance);
+                            // a mirrored symbol is not modelled: the angle of the file is kept
+                            let rot = match Udeg::new(-rot.get()) {
+                                Ok(back) if mirrored => back.normalised(),
+                                _ => rot,
+                            };
                             if mirrored {
                                 note("mirrored instance", &mut notes);
                             }
+                            // the first gate of a part gives it its place
+                            let first =
+                                instance.attr("gate") == first_gates.get(part).map(String::as_str);
                             if let Some(p) = s.parts.get_mut(part) {
-                                p.placement = Some(Placement {
-                                    sheet: sheet_id,
-                                    at,
-                                    rotation: rot,
-                                });
+                                if first || p.placement.is_none() {
+                                    p.placement = Some(Placement {
+                                        sheet: sheet_id,
+                                        at,
+                                        rotation: rot,
+                                    });
+                                }
                             }
                         }
                         None => note("instance", &mut notes),
@@ -257,7 +224,8 @@ pub fn read_schematic_with_limits(
                     });
                     for segment in net.children_named("segment") {
                         read_segment(
-                            segment, sheet_id, net_id, &parts, &symbols, &mut s, new_id, &mut notes,
+                            segment, sheet_id, net_id, &parts, &part_pins, &mut s, new_id,
+                            &mut notes,
                         );
                     }
                 }
@@ -292,20 +260,269 @@ pub fn read_schematic_with_limits(
             note("plain", &mut notes);
         }
     }
-    let diagnostics = notes
+    let mut diagnostics: Vec<Diagnostic> = lost
         .iter()
-        .map(|(name, count)| {
+        .map(|refdes| {
             codes::diagnostic(
                 NOT_READ,
-                Severity::Info,
-                &format!("{count} {name} element(s)"),
+                Severity::Error,
+                &format!("part {refdes}: its device set is not in the libraries of the file, the part is left out"),
             )
         })
         .collect();
+    diagnostics.extend(notes.iter().map(|(name, count)| {
+        codes::diagnostic(
+            NOT_READ,
+            Severity::Info,
+            &format!("{count} {name} element(s)"),
+        )
+    }));
     Ok(ReadSchematic {
         schematic: s,
         diagnostics,
     })
+}
+
+/// The pins of each part by gate and pin name.
+type PartPins = BTreeMap<Id, BTreeMap<(String, String), Id>>;
+
+struct PinDef {
+    name: String,
+    at: Option<Point>,
+    kind: Option<PinKind>,
+}
+
+struct SymbolDef {
+    id: Id,
+    pins: Vec<(Id, PinDef)>,
+}
+
+struct Device {
+    package: String,
+    /// The pad of each pin of each gate (`connect`).
+    pads: BTreeMap<(String, String), String>,
+}
+
+struct DeviceSet {
+    /// The gates in the order of the file: name and symbol.
+    gates: Vec<(String, String)>,
+    devices: BTreeMap<String, Device>,
+}
+
+/// The key of a library: its name and, for a managed one, its urn.
+type LibKey = (String, String);
+
+/// A symbol made for a device and its pins by gate and name.
+type Variant = (Id, BTreeMap<(String, String), Id>);
+
+#[derive(Default)]
+struct Libraries {
+    symbols: BTreeMap<(LibKey, String), SymbolDef>,
+    sets: BTreeMap<(LibKey, String), DeviceSet>,
+    /// The symbols made for a device whose pads are not the pin names, or with several gates.
+    variants: BTreeMap<(LibKey, String, String), Variant>,
+}
+
+/// The symbol of a part, its pins by gate and name, its first gate and the name of its package.
+type Found = (Id, BTreeMap<(String, String), Id>, String, Option<String>);
+
+impl Libraries {
+    fn read(&mut self, library: &Element, s: &mut Schematic, new_id: &mut dyn FnMut() -> Id) {
+        let key: LibKey = (
+            library.attr("name").unwrap_or("").to_owned(),
+            library.attr("urn").unwrap_or("").to_owned(),
+        );
+        if let Some(list) = library.child("symbols") {
+            for symbol in list.children_named("symbol") {
+                let name = symbol.attr("name").unwrap_or("").to_owned();
+                let mut pins = BTreeMap::new();
+                let mut defs = Vec::new();
+                for pin in symbol.children_named("pin") {
+                    let def = PinDef {
+                        name: pin.attr("name").unwrap_or("").to_owned(),
+                        at: point(pin, "x", "y"),
+                        kind: pin.attr("direction").and_then(pin_kind),
+                    };
+                    let id = new_id();
+                    if let Some(kind) = def.kind {
+                        s.pin_kinds.insert(id, kind);
+                    }
+                    pins.insert(
+                        id,
+                        Pin {
+                            number: def.name.clone(),
+                            at: def.at,
+                        },
+                    );
+                    defs.push((id, def));
+                }
+                let id = new_id();
+                s.symbols.insert(
+                    id,
+                    Symbol {
+                        name: name.clone(),
+                        pins,
+                    },
+                );
+                self.symbols
+                    .insert((key.clone(), name), SymbolDef { id, pins: defs });
+            }
+        }
+        if let Some(list) = library.child("devicesets") {
+            for set in list.children_named("deviceset") {
+                let name = set.attr("name").unwrap_or("").to_owned();
+                let gates = set
+                    .child("gates")
+                    .map(|g| {
+                        g.children_named("gate")
+                            .map(|g| {
+                                (
+                                    g.attr("name").unwrap_or("").to_owned(),
+                                    g.attr("symbol").unwrap_or("").to_owned(),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut devices = BTreeMap::new();
+                if let Some(list) = set.child("devices") {
+                    for device in list.children_named("device") {
+                        let mut pads = BTreeMap::new();
+                        if let Some(connects) = device.child("connects") {
+                            for c in connects.children_named("connect") {
+                                // several pads of one pin: the first names it
+                                let Some(pad) =
+                                    c.attr("pad").and_then(|p| p.split_whitespace().next())
+                                else {
+                                    continue;
+                                };
+                                pads.insert(
+                                    (
+                                        c.attr("gate").unwrap_or("").to_owned(),
+                                        c.attr("pin").unwrap_or("").to_owned(),
+                                    ),
+                                    pad.to_owned(),
+                                );
+                            }
+                        }
+                        devices.insert(
+                            device.attr("name").unwrap_or("").to_owned(),
+                            Device {
+                                package: device.attr("package").unwrap_or("").to_owned(),
+                                pads,
+                            },
+                        );
+                    }
+                }
+                self.sets
+                    .insert((key.clone(), name), DeviceSet { gates, devices });
+            }
+        }
+    }
+
+    /// The library that `part` names; a file that does not say the urn is matched by name.
+    fn key_of(&self, part: &Element, set: &str) -> Option<LibKey> {
+        let name = part.attr("library").unwrap_or("");
+        let exact = (
+            name.to_owned(),
+            part.attr("library_urn").unwrap_or("").to_owned(),
+        );
+        if self.sets.contains_key(&(exact.clone(), set.to_owned())) {
+            return Some(exact);
+        }
+        self.sets
+            .keys()
+            .find(|((n, _), s)| n == name && s == set)
+            .map(|(key, _)| key.clone())
+    }
+
+    /// Whether the device set of `part` is in the libraries and has no gate at all.
+    fn has_no_gates(&self, part: &Element) -> bool {
+        let set = part.attr("deviceset").unwrap_or("");
+        self.key_of(part, set)
+            .and_then(|key| self.sets.get(&(key, set.to_owned())))
+            .is_some_and(|s| s.gates.is_empty())
+    }
+
+    fn symbol_of(
+        &mut self,
+        part: &Element,
+        device: &str,
+        s: &mut Schematic,
+        new_id: &mut dyn FnMut() -> Id,
+    ) -> Option<Found> {
+        let set_name = part.attr("deviceset").unwrap_or("");
+        let key = self.key_of(part, set_name)?;
+        let set = self.sets.get(&(key.clone(), set_name.to_owned()))?;
+        let gates: Vec<(&str, &SymbolDef)> = set
+            .gates
+            .iter()
+            .filter_map(|(gate, symbol)| {
+                let def = self.symbols.get(&(key.clone(), symbol.clone()))?;
+                Some((gate.as_str(), def))
+            })
+            .collect();
+        let (first_gate, first) = *gates.first()?;
+        let device_of = set.devices.get(device);
+        let package = device_of.map(|d| d.package.clone());
+        let pad = |gate: &str, pin: &str| {
+            device_of.and_then(|d| d.pads.get(&(gate.to_owned(), pin.to_owned())))
+        };
+        let single = gates.len() == 1;
+        if single
+            && first
+                .pins
+                .iter()
+                .all(|(_, p)| pad(first_gate, &p.name).is_none_or(|n| *n == p.name))
+        {
+            let pins = first
+                .pins
+                .iter()
+                .map(|(id, p)| ((first_gate.to_owned(), p.name.clone()), *id))
+                .collect();
+            return Some((first.id, pins, first_gate.to_owned(), package));
+        }
+        let variant = (key.clone(), set_name.to_owned(), device.to_owned());
+        if let Some((id, pins)) = self.variants.get(&variant) {
+            return Some((*id, pins.clone(), first_gate.to_owned(), package));
+        }
+        let mut symbol_pins = BTreeMap::new();
+        let mut by_name = BTreeMap::new();
+        for (gate, def) in &gates {
+            for (_, p) in &def.pins {
+                // the number is the pad of the pin; without one, the gate tells pins apart
+                let number = match pad(gate, &p.name) {
+                    Some(pad) => pad.clone(),
+                    None if single => p.name.clone(),
+                    None => format!("{gate}.{}", p.name),
+                };
+                let id = new_id();
+                if let Some(kind) = p.kind {
+                    s.pin_kinds.insert(id, kind);
+                }
+                // the gates of a part are drawn apart, and the model places a part once
+                let at = if single { p.at } else { None };
+                symbol_pins.insert(id, Pin { number, at });
+                by_name.insert(((*gate).to_owned(), p.name.clone()), id);
+            }
+        }
+        let name = if single {
+            set.gates[0].1.clone()
+        } else {
+            set_name.to_owned()
+        };
+        let id = new_id();
+        s.symbols.insert(
+            id,
+            Symbol {
+                name,
+                pins: symbol_pins,
+            },
+        );
+        let first_gate = first_gate.to_owned();
+        self.variants.insert(variant, (id, by_name.clone()));
+        Some((id, by_name, first_gate, package))
+    }
 }
 
 /// The wires of the segments of a net or a bus, as pairs of end points.
@@ -638,7 +855,7 @@ fn read_segment(
     sheet: Id,
     net: Id,
     parts: &BTreeMap<String, Id>,
-    symbols: &BTreeMap<String, (Id, BTreeMap<String, Id>)>,
+    part_pins: &PartPins,
     s: &mut Schematic,
     new_id: &mut dyn FnMut() -> Id,
     notes: &mut BTreeMap<String, usize>,
@@ -651,11 +868,18 @@ fn read_segment(
                     .attr("part")
                     .and_then(|p| parts.get(p))
                     .and_then(|pid| {
-                        let part = s.parts.get(pid)?;
-                        let (_, numbers) = symbols.values().find(|(id, _)| *id == part.symbol)?;
+                        let pins = part_pins.get(pid)?;
+                        let name = item.attr("pin")?;
+                        let gate = item.attr("gate").unwrap_or("");
+                        let pin = pins.get(&(gate.to_owned(), name.to_owned())).or_else(|| {
+                            // a gate that is not named: the pin, when only one has that name
+                            let mut named = pins.iter().filter(|((_, n), _)| n == name);
+                            let only = named.next()?;
+                            named.next().is_none().then_some(only.1)
+                        })?;
                         Some(NetPin {
                             part: *pid,
-                            pin: *numbers.get(item.attr("pin")?)?,
+                            pin: *pin,
                         })
                     });
                 match found {

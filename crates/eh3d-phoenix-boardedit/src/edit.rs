@@ -28,7 +28,10 @@ use crate::plan::{plan, Env};
 use crate::selection::Selection;
 use crate::settings::BoardEditSettings;
 use crate::shove::{plan_shove, ShovePreview, ShoveRequest};
-use crate::zone::{plan_zone, run_fill, zone_issues, ZoneData, ZoneEnv, ZoneIssue, ZonePlan};
+use crate::zone::{
+    join_model, plan_zone, run_fill, with_model_changes, zone_issues, ZoneData, ZoneEnv, ZoneIssue,
+    ZonePlan,
+};
 use crate::zone_codes::PASTE_REFUSED;
 
 /// The findings of the design rules, less the overlaps of zones of different nets that have
@@ -276,12 +279,15 @@ pub struct BoardEdit {
 impl BoardEdit {
     /// An editor on a board, under rules.
     pub fn new(
-        board: Board,
+        mut board: Board,
         ctx: RuleContext,
         settings: BoardEditSettings,
     ) -> Result<BoardEdit, BoardEditError> {
+        // what the board itself says of its zones is what the editor starts with
+        let mut zone_data = ZoneData::default();
+        join_model(&mut board, &mut zone_data);
         let found = if settings.live_drc {
-            rule_findings(&board, &ctx, &ZoneData::default(), settings.advanced_drc)
+            rule_findings(&board, &ctx, &zone_data, settings.advanced_drc)
         } else {
             Vec::new()
         };
@@ -298,7 +304,7 @@ impl BoardEdit {
             pairs: PairConfig::default(),
             revision: 0,
             zone_settings: ZoneSettings::default(),
-            zone_data: Arc::new(ZoneData::default()),
+            zone_data: Arc::new(zone_data),
             data_done: Vec::new(),
             data_undone: Vec::new(),
             fresh,
@@ -342,6 +348,8 @@ impl BoardEdit {
     /// The editor with the properties and fills of the zones that were kept earlier. The history
     /// starts from them.
     pub fn with_zone_data(mut self, data: ZoneData) -> BoardEdit {
+        let mut data = data;
+        join_model(&mut self.board, &mut data);
         self.zone_data = Arc::new(data);
         if self.settings.live_drc {
             self.findings = rule_findings(
@@ -717,9 +725,10 @@ impl BoardEdit {
     /// Keeps a planned operation on zones: the change of the board and the new zone data, or
     /// nothing. The board is tried on a copy and checked by the rules first.
     fn commit_zone(&mut self, plan: ZonePlan, force: bool) -> Result<Outcome, BoardEditError> {
+        let board_op = with_model_changes(&self.board, &self.zone_data, &plan)?;
         let mut trial = self.board.clone();
         trial
-            .apply(&plan.board_op)
+            .apply(&board_op)
             .map_err(|e| BoardEditError::new(OPERATION_REFUSED, e.to_string()))?;
         let checked = self.settings.live_drc || plan.strict;
         let after = if checked {
@@ -753,10 +762,10 @@ impl BoardEdit {
         }
         let inverse = self
             .board
-            .apply(&plan.board_op)
+            .apply(&board_op)
             .map_err(|e| BoardEditError::new(OPERATION_REFUSED, e.to_string()))?;
         self.done.push(Step {
-            op: plan.board_op.clone(),
+            op: board_op,
             inverse,
         });
         let past = Past {

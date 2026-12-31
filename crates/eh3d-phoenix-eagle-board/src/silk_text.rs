@@ -62,7 +62,9 @@ fn lines(style: &Element, content: &str, placing: &Placing, layer: Id) -> Vec<Si
     };
     let (mut h, mut v) = alignment(style.attr("align").unwrap_or("bottom-left"));
     let spins = style.attr("rot").is_some_and(|r| r.trim().starts_with('S'));
-    let mut angle = placing.angle.rem_euclid(360_000_000);
+    // which side up a text reads is judged by the angle as EAGLE writes it
+    let sign = if placing.mirrored { -1 } else { 1 };
+    let mut angle = (sign * placing.angle).rem_euclid(360_000_000);
     if !spins && angle > 90_000_000 && angle <= 270_000_000 {
         angle = (angle + 180_000_000) % 360_000_000;
         h = match h {
@@ -76,7 +78,7 @@ fn lines(style: &Element, content: &str, placing: &Placing, layer: Id) -> Vec<Si
             VAlign::Center => VAlign::Center,
         };
     }
-    let Ok(turn) = Udeg::new(angle) else {
+    let Ok(turn) = Udeg::new((sign * angle).rem_euclid(360_000_000)) else {
         return Vec::new();
     };
     let rows: Vec<&str> = content.trim_matches(['\r', '\n']).split('\n').collect();

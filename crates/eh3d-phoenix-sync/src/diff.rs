@@ -9,11 +9,11 @@
 //! other pins) and of the conflicts that copying one document into the other would not settle, in
 //! a fixed order, as text in eight languages and as JSON.
 //!
-//! The parts and the components are paired by identity (`Component::symbol`), never by name. The
+//! The parts and the components are paired by identity (`Component::symbol`), and by a
+//! unique reference designator when a component holds no link. The
 //! comparison changes nothing and judges nothing: it says what differs and what clashes, and the
 //! plans (`plan_forward`, `plan_backward`, `plan_annotation`) say what to do about it.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -25,6 +25,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::annot_codes::{title, word, DiffKind};
+use crate::link::{links, Links};
 
 /// The most pins named in the text of one difference.
 const MAX_LISTED: usize = 8;
@@ -175,28 +176,19 @@ pub fn compare(schematic: &Schematic, board: &Board) -> DiffReport {
     let mut entries: Vec<DiffEntry> = Vec::new();
 
     // part -> component; the second component of a part is a conflict and is left out
-    let mut component_of: BTreeMap<Id, Id> = BTreeMap::new();
-    let mut second: BTreeSet<Id> = BTreeSet::new();
-    for (cid, component) in &board.components {
-        let Some(pid) = component.symbol else {
-            continue;
-        };
-        let Some(part) = schematic.parts.get(&pid) else {
-            continue;
-        };
-        match component_of.entry(pid) {
-            Entry::Occupied(_) => {
-                second.insert(*cid);
-                entries.push(DiffEntry::new(
-                    DiffKind::PartTwice,
-                    &part.refdes,
-                    &part.refdes,
-                    &component.refdes,
-                ));
-            }
-            Entry::Vacant(slot) => {
-                slot.insert(*cid);
-            }
+    let Links {
+        component_of,
+        second,
+        ..
+    } = links(schematic, board);
+    for component in second.iter().filter_map(|cid| board.components.get(cid)) {
+        if let Some(part) = component.symbol.and_then(|pid| schematic.parts.get(&pid)) {
+            entries.push(DiffEntry::new(
+                DiffKind::PartTwice,
+                &part.refdes,
+                &part.refdes,
+                &component.refdes,
+            ));
         }
     }
     let linked: BTreeSet<Id> = component_of.values().copied().collect();

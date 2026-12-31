@@ -426,6 +426,46 @@ fn names_of(item: &Item) -> Vec<String> {
     names
 }
 
+/// The pads or pins of an item by name, from the middle of the box around their centres.
+fn places_of(item: &Item) -> Vec<(&str, i64, i64)> {
+    let mut places: Vec<(&str, i64, i64)> = item
+        .prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Pad { name, x, y, .. } | Prim::Pin { name, x, y, .. } => {
+                Some((name.as_str(), *x, *y))
+            }
+            _ => None,
+        })
+        .collect();
+    let xs = places.iter().map(|p| p.1);
+    let ys = places.iter().map(|p| p.2);
+    let cx = (xs.clone().min().unwrap_or(0) + xs.max().unwrap_or(0)) / 2;
+    let cy = (ys.clone().min().unwrap_or(0) + ys.max().unwrap_or(0)) / 2;
+    for p in &mut places {
+        p.1 -= cx;
+        p.2 -= cy;
+    }
+    places
+}
+
+/// Whether each name is in the master where it is in the target: for every pad or pin of the
+/// target, one of the closest of the master has its name. The same names in another order would
+/// move each connection to another leg.
+fn numbered_alike(target: &Item, master: &Item) -> bool {
+    let theirs = places_of(master);
+    places_of(target).iter().all(|(name, x, y)| {
+        let distance = |p: &(&str, i64, i64)| {
+            let (dx, dy) = (i128::from(p.1 - x), i128::from(p.2 - y));
+            dx * dx + dy * dy
+        };
+        let closest = theirs.iter().map(distance).min();
+        theirs
+            .iter()
+            .any(|p| p.0 == *name && Some(distance(p)) == closest)
+    })
+}
+
 fn step_of(group: &PlanGroup, replacement: &Replacement) -> Step {
     Step {
         group: group.id.clone(),
@@ -490,7 +530,7 @@ fn make_step(
     let master_item = items_of(master_data, &step.kind)
         .and_then(|list| list.iter().find(|i| i.name == step.master_name))
         .ok_or(Reason::ItemMissing)?;
-    if names_of(target_item) != names_of(master_item) {
+    if names_of(target_item) != names_of(master_item) || !numbered_alike(target_item, master_item) {
         return Err(Reason::NamesDiffer);
     }
     let target_text = std::str::from_utf8(&work[target_at].bytes).map_err(|_| Reason::NotUtf8)?;
@@ -950,6 +990,25 @@ mod tests {
         .unwrap()
         .to_text();
         assert!(text.contains("left out X001 package w.lbr:W (names-differ)"));
+    }
+
+    #[test]
+    fn a_footprint_that_numbers_the_same_names_the_other_way_round_is_left_out() {
+        let s = SanitizerSettings::default();
+        let a_text = library_xml(&[package_xml("A", &TWO, 1.2, 1.4)], &[], &[]);
+        let b_text = a_text
+            .replace("name=\"A\"", "name=\"B\"")
+            .replace("smd name=\"1\"", "smd name=\"X\"")
+            .replace("smd name=\"2\"", "smd name=\"1\"")
+            .replace("smd name=\"X\"", "smd name=\"2\"");
+        let files = vec![file("a.lbr", &a_text), file("b.lbr", &b_text)];
+        let mut exact = replacement("b.lbr", "B");
+        exact.exact = true;
+        let plan = step_group("package", exact, ("a.lbr", "A"));
+        let outcome = preview_plan(&plan, &files, &ApplyOptions::default(), &s).unwrap();
+        assert!(outcome.applied.is_empty());
+        assert_eq!(outcome.skipped[0].reason, Reason::NamesDiffer);
+        assert_eq!(outcome.files, files);
     }
 
     #[test]

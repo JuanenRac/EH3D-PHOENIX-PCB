@@ -921,3 +921,92 @@ fn generated_pairs_keep_the_properties_of_the_backward_package() {
         }
     }
 }
+
+/// Two resistors in parallel, and a board read from another program (no link) with the two nets
+/// of R1 crossed.
+fn unlinked_crossed() -> (Schematic, Board) {
+    let mut s = schematic_fixture();
+    s.parts
+        .retain(|part, _| *part == id(PART_A) || *part == id(PART_B));
+    s.nets.clear();
+    let np = |part: u16, pin: u16| NetPin {
+        part: id(part),
+        pin: id(pin),
+    };
+    for (net, name, pin) in [(50u16, "GND", PIN1), (51, "VCC", PIN2)] {
+        s.nets.insert(
+            id(net),
+            SchematicNet {
+                name: name.into(),
+                pins: vec![np(PART_A, pin), np(PART_B, pin)],
+            },
+        );
+    }
+    let mut b = board_fixture();
+    b.components.clear();
+    b.pad_nets.clear();
+    b.tracks.clear();
+    b.vias.clear();
+    b.nets.clear();
+    b.nets.insert(id(N_GND), Net { name: "GND".into() });
+    b.nets.insert(id(N_X), Net { name: "VCC".into() });
+    b.components
+        .insert(id(CA), component("R1", "10k", None, id(FP_R), 1));
+    b.components
+        .insert(id(CB), component("R2", "1k", None, id(FP_R), 3));
+    pad_net(&mut b, id(CA), id(R_PAD1), id(N_X));
+    pad_net(&mut b, id(CA), id(R_PAD2), id(N_GND));
+    pad_net(&mut b, id(CB), id(R_PAD1), id(N_GND));
+    pad_net(&mut b, id(CB), id(R_PAD2), id(N_X));
+    (s, b)
+}
+
+#[test]
+fn a_board_with_no_links_is_paired_by_reference_and_its_crossed_pads_are_found() {
+    let (s, b) = unlinked_crossed();
+    assert_eq!(eh3d_phoenix_sync::paired_by_name(&s, &b), ["R1", "R2"]);
+    let package = plan_forward(&s, &b, &SyncSettings::default(), &mut id_source());
+    let mut crossed: Vec<&str> = package
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::PadNetChanged)
+        .map(|c| c.location.as_str())
+        .collect();
+    crossed.sort_unstable();
+    assert_eq!(crossed, ["R1.1", "R1.2"]);
+    assert!(!package.is_empty());
+    assert!(!eh3d_phoenix_sync::compare(&s, &b).in_sync());
+}
+
+#[test]
+fn a_schematic_with_sheet_symbols_is_not_transferred_flat() {
+    let (mut s, b) = unlinked_crossed();
+    s.sheet_blocks.insert(
+        id(900),
+        eh3d_phoenix_schematic::SheetBlock {
+            sheet: id(901),
+            child: id(902),
+            name: "PSU1".into(),
+            at: pt(0, 0),
+            width: nm(1_000_000),
+            height: nm(1_000_000),
+        },
+    );
+    let package = plan_forward(&s, &b, &SyncSettings::default(), &mut id_source());
+    assert!(package.operations.is_empty() && package.changes.is_empty());
+    assert_eq!(package.skipped.len(), 1);
+    let back = plan_backward(&s, &b, &SyncSettings::default());
+    assert!(back.changes.is_empty());
+    assert_eq!(back.skipped.len(), 1);
+}
+
+#[test]
+fn once_links_are_held_a_name_pairs_only_with_the_same_value() {
+    let (s, mut b) = unlinked_crossed();
+    b.components.get_mut(&id(CA)).unwrap().symbol = Some(id(PART_A));
+    let value = s.parts[&id(PART_B)].value.clone();
+    b.components.get_mut(&id(CB)).unwrap().value = value;
+    assert_eq!(eh3d_phoenix_sync::paired_by_name(&s, &b), ["R2"]);
+    b.components.get_mut(&id(CB)).unwrap().value = "another".into();
+    assert!(eh3d_phoenix_sync::paired_by_name(&s, &b).is_empty());
+}

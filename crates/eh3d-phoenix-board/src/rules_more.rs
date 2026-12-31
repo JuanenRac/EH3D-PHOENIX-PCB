@@ -134,6 +134,44 @@ fn may_touch(a: &PadInfo, b: &PadInfo) -> bool {
     (a.net.is_some() && a.net == b.net) || (a.tie.is_some() && a.tie == b.tie)
 }
 
+/// How a track stands to a pad, `c2` being twice the clearance.
+fn track_gap(pad: &PadInfo, track: &Track, pieces: &[Piece], c2: i128) -> Verdict {
+    let w = i128::from(track.width.get());
+    let mut verdict = Verdict::Fine;
+    for (s, e, doubt) in pieces {
+        let (sure, widest) = (
+            c2 + w + pad.ins2 - 2 * doubt,
+            c2 + w + pad.circ2 + 2 * doubt,
+        );
+        verdict = worst(verdict, gap_segment(pad.at, *s, *e, sure, widest));
+    }
+    verdict
+}
+
+/// How a via stands to a pad, `c2` being twice the clearance.
+fn via_gap(pad: &PadInfo, via: &Via, c2: i128) -> Verdict {
+    let d = i128::from(via.diameter.get());
+    gap_points(
+        centre_distance2x4(pad.at, via.at),
+        c2 + d + pad.ins2,
+        c2 + d + pad.circ2,
+    )
+}
+
+/// True for a track or a via of net `net` at a net tie: it reaches a pad of its own net that the
+/// tie of `pad` joins to it, so it may be nearer than the clearance to `pad` too.
+fn at_the_tie(
+    pad: &PadInfo,
+    all_pads: &[PadInfo],
+    net: Id,
+    gap: impl Fn(&PadInfo) -> Verdict,
+) -> bool {
+    pad.tie.is_some()
+        && all_pads
+            .iter()
+            .any(|own| own.tie == pad.tie && own.net == Some(net) && gap(own) != Verdict::Fine)
+}
+
 fn share_layer(a: &[Id], b: &[Id], filter: impl Fn(&Id) -> bool) -> bool {
     a.iter().any(|l| filter(l) && b.contains(l))
 }
@@ -632,14 +670,10 @@ impl Board {
                 if (a.net.is_some() && a.net == Some(t.net)) || !a.layers.contains(&t.layer) {
                     continue;
                 }
-                let w = i128::from(t.width.get());
-                let mut verdict = Verdict::Fine;
-                for (s, e, doubt) in pieces {
-                    let (sure, widest) =
-                        (c2 + w + a.ins2 - 2 * doubt, c2 + w + a.circ2 + 2 * doubt);
-                    verdict = worst(verdict, gap_segment(a.at, *s, *e, sure, widest));
-                }
-                if verdict == Verdict::Fine {
+                let verdict = track_gap(a, t, pieces, c2);
+                if verdict == Verdict::Fine
+                    || at_the_tie(a, all_pads, t.net, |own| track_gap(own, t, pieces, c2))
+                {
                     continue;
                 }
                 push(
@@ -656,13 +690,10 @@ impl Board {
                 {
                     continue;
                 }
-                let d = i128::from(v.diameter.get());
-                let verdict = gap_points(
-                    centre_distance2x4(a.at, v.at),
-                    c2 + d + a.ins2,
-                    c2 + d + a.circ2,
-                );
-                if verdict == Verdict::Fine {
+                let verdict = via_gap(a, v, c2);
+                if verdict == Verdict::Fine
+                    || at_the_tie(a, all_pads, v.net, |own| via_gap(own, v, c2))
+                {
                     continue;
                 }
                 push(
@@ -741,14 +772,10 @@ impl Board {
                 if (a.net.is_some() && a.net == Some(t.net)) || !a.layers.contains(&t.layer) {
                     continue;
                 }
-                let w = i128::from(t.width.get());
-                let mut verdict = Verdict::Fine;
-                for (s, e, doubt) in pieces {
-                    let (sure, widest) =
-                        (c2 + w + a.ins2 - 2 * doubt, c2 + w + a.circ2 + 2 * doubt);
-                    verdict = worst(verdict, gap_segment(a.at, *s, *e, sure, widest));
-                }
-                if verdict == Verdict::Fine {
+                let verdict = track_gap(a, t, pieces, c2);
+                if verdict == Verdict::Fine
+                    || at_the_tie(a, all_pads, t.net, |own| track_gap(own, t, pieces, c2))
+                {
                     continue;
                 }
                 push(
@@ -764,13 +791,10 @@ impl Board {
                 {
                     continue;
                 }
-                let d = i128::from(v.diameter.get());
-                let verdict = gap_points(
-                    centre_distance2x4(a.at, v.at),
-                    c2 + d + a.ins2,
-                    c2 + d + a.circ2,
-                );
-                if verdict == Verdict::Fine {
+                let verdict = via_gap(a, v, c2);
+                if verdict == Verdict::Fine
+                    || at_the_tie(a, all_pads, v.net, |own| via_gap(own, v, c2))
+                {
                     continue;
                 }
                 push(
@@ -884,7 +908,9 @@ impl Board {
                     b2 + a.ins2 + b.ins2,
                     b2 + a.circ2 + b.circ2,
                 );
+                // the pads of one net tie are joined on purpose: solder between them does no harm
                 if verdict == Verdict::Fine
+                    || (a.tie.is_some() && a.tie == b.tie)
                     || !share_layer(&a.layers, &b.layers, |l| is_mask(self, l))
                 {
                     continue;
@@ -909,7 +935,9 @@ impl Board {
                     b2 + a.ins2 + b.ins2,
                     b2 + a.circ2 + b.circ2,
                 );
+                // the pads of one net tie are joined on purpose: solder between them does no harm
                 if verdict == Verdict::Fine
+                    || (a.tie.is_some() && a.tie == b.tie)
                     || !share_layer(&a.layers, &b.layers, |l| is_mask(self, l))
                 {
                     continue;
@@ -1212,6 +1240,70 @@ mod tests {
             !both.iter().any(|m| m.contains("U1 pad 1 and U1 pad 2")),
             "{both:?}"
         );
+    }
+
+    #[test]
+    fn a_track_and_a_via_at_a_net_tie_may_reach_the_other_pad() {
+        let round = PadShape::Circle {
+            diameter: nm(1_000_000),
+        };
+        let (mut b, top, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, round),
+            (11_000_000, 10_000_000, round),
+        ]);
+        // a track of the net of pad 1 that leaves it over pad 2, and a via of that net on pad 1
+        b.tracks.insert(
+            id(301),
+            Track {
+                net: id(200),
+                layer: top,
+                width: nm(500_000),
+                path: vec![Segment::Line {
+                    start: pt(10_000_000, 10_000_000),
+                    end: pt(10_500_000, 10_000_000),
+                }],
+            },
+        );
+        b.vias.insert(
+            id(302),
+            Via {
+                net: id(200),
+                at: pt(10_300_000, 10_000_000),
+                drill: nm(300_000),
+                diameter: nm(600_000),
+                from_layer: top,
+                to_layer: top,
+            },
+        );
+        assert_eq!(pad_findings(&b).confirmed.len(), 3);
+        b.set_net_ties(id(3), vec![vec!["1".into(), "2".into()]]);
+        let tied = pad_findings(&b);
+        assert!(tied.confirmed.is_empty(), "{tied:?}");
+        // the same net near pad 2 and nowhere near pad 1 is not at the tie
+        b.vias.get_mut(&id(302)).unwrap().at = pt(11_900_000, 10_000_000);
+        let far = pad_findings(&b);
+        assert_eq!(far.confirmed.len(), 1, "{far:?}");
+    }
+
+    #[test]
+    fn the_mask_between_the_pads_of_a_net_tie_is_not_judged() {
+        let round = PadShape::Circle {
+            diameter: nm(1_000_000),
+        };
+        let (mut b, _, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, round),
+            (11_050_000, 10_000_000, round),
+        ]);
+        let thin = |b: &Board| {
+            b.check_rules(&rules("min_mask_bridge = 0.1\n"))
+                .confirmed
+                .iter()
+                .filter(|d| d.code.as_deref() == Some(MASK_BRIDGE_THIN))
+                .count()
+        };
+        assert_eq!(thin(&b), 1);
+        b.set_net_ties(id(3), vec![vec!["1".into(), "2".into()]]);
+        assert_eq!(thin(&b), 0);
     }
 
     #[test]

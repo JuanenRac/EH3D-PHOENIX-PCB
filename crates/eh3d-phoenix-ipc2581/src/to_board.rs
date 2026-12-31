@@ -28,8 +28,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 
 use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Id, Layer, LayerKind, Net, OutlineArc, Pad, PadMargins, PadNet,
-    PadRef, PadShape, Segment, Side as BoardSide, SilkItem, Track, Via, Zone,
+    Board, Component, Footprint, Id, Layer, LayerKind, Net, OutlineArc, Pad, PadCopper, PadForm,
+    PadMargins, PadNet, PadRef, PadShape, Segment, Side as BoardSide, SilkItem, Track, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use serde::Serialize;
@@ -204,6 +204,7 @@ fn net_name(text: &str) -> Option<&str> {
 struct PinPad {
     shape: PadShape,
     roundness: u16,
+    copper: Option<PadCopper>,
     turn: i64,
     layers: Vec<Id>,
     padstack: String,
@@ -249,7 +250,7 @@ struct Make<'a> {
     refdes: BTreeSet<String>,
 }
 
-impl Make<'_> {
+impl<'a> Make<'a> {
     fn id(&mut self) -> Result<Id, Ipc2581Error> {
         self.n += 1;
         Id::from_parts(BASE_MS + self.n, 0, self.n)
@@ -549,6 +550,16 @@ impl Make<'_> {
                 self.approximate("a donut or thermal pad is a full circle of its outer diameter");
                 (PadShape::Circle { diameter }, 0)
             }
+            PrimShape::Polygon { ref points_nm } => {
+                let (x0, y0, x1, y1) = bounds(points_nm);
+                (
+                    PadShape::Rect {
+                        width: size(x1.saturating_sub(x0))?,
+                        height: size(y1.saturating_sub(y0))?,
+                    },
+                    0,
+                )
+            }
             PrimShape::Other(_) => return None,
         };
         Some(made)
@@ -561,9 +572,23 @@ impl Make<'_> {
         stack: Option<&IpcPadstack>,
         layer: &str,
     ) -> Option<(PadShape, u16)> {
+        let found = self.primitive_for(shape, stack, layer)?;
+        self.pad_shape(found)
+    }
+
+    /// The primitive of a pad: its own, else the regular one of its padstack on the layer.
+    fn primitive_for<'s>(
+        &self,
+        shape: Option<&'s ShapeRef>,
+        stack: Option<&'s IpcPadstack>,
+        layer: &str,
+    ) -> Option<&'s PrimShape>
+    where
+        'a: 's,
+    {
         let doc = self.doc;
         let own = shape.and_then(|s| doc.resolve(s));
-        let found = own.or_else(|| {
+        own.or_else(|| {
             stack?
                 .defs
                 .iter()
@@ -571,8 +596,34 @@ impl Make<'_> {
                 .find(|d| d.layer == layer)
                 .and_then(|d| d.shape.as_ref())
                 .and_then(|s| doc.resolve(s))
-        })?;
-        self.pad_shape(found)
+        })
+    }
+
+    /// The copper of a pad that has an outline of its own.
+    fn copper_for(
+        &self,
+        shape: Option<&ShapeRef>,
+        stack: Option<&IpcPadstack>,
+        layer: &str,
+    ) -> Option<PadCopper> {
+        let PrimShape::Polygon { points_nm } = self.primitive_for(shape, stack, layer)? else {
+            return None;
+        };
+        let (x0, y0, x1, y1) = bounds(points_nm);
+        let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
+        let points = points_nm
+            .iter()
+            .filter_map(|(x, y)| Point::from_nm(x - cx, y - cy).ok())
+            .collect();
+        let offset = if (cx, cy) == (0, 0) {
+            None
+        } else {
+            Point::from_nm(cx, cy).ok()
+        };
+        Some(PadCopper {
+            form: Some(PadForm::Custom { points }),
+            offset,
+        })
     }
 
     fn drill(&self, hole: &Hole) -> Option<Nm> {
@@ -721,6 +772,7 @@ impl Make<'_> {
                 let stack = stacks.get(pad.padstack.as_str()).copied();
                 let shape = self.shape_for(pad.shape.as_ref(), stack, &content.layer);
                 let angle = turn_udeg(pad.rotation_deg);
+                let copper = self.copper_for(pad.shape.as_ref(), stack, &content.layer);
                 match &pad.pin {
                     Some((part, pin)) if !part.is_empty() => {
                         let Some((shape, roundness)) = shape else {
@@ -734,6 +786,7 @@ impl Make<'_> {
                             .or_insert_with(|| PinPad {
                                 shape,
                                 roundness,
+                                copper,
                                 turn: angle,
                                 layers: Vec::new(),
                                 padstack: pad.padstack.clone(),
@@ -743,7 +796,14 @@ impl Make<'_> {
                             entry.layers.push(layer);
                         }
                     }
-                    _ => add_free(&mut free, pad, index, shape, angle),
+                    _ => {
+                        if copper.is_some() {
+                            self.approximate(
+                                "a pad of no pin with its own outline is the rectangle that holds it",
+                            );
+                        }
+                        add_free(&mut free, pad, index, shape, angle);
+                    }
                 }
             }
         }
@@ -824,7 +884,7 @@ impl Make<'_> {
                             plated: !hole.is_some_and(|h| h.plating == Plating::NonPlated),
                             slot: None,
                             margins: PadMargins::default(),
-                            copper: None,
+                            copper: p.copper,
                         };
                         pads.push((pad, net));
                     }
@@ -845,6 +905,7 @@ impl Make<'_> {
                             continue;
                         }
                         let shape = self.shape_for(pin.shape.as_ref(), None, "");
+                        let copper = self.copper_for(pin.shape.as_ref(), None, "");
                         let (Some((shape, roundness)), Some(layer)) = (shape, layer) else {
                             self.leave("a pin with a shape that the board does not have", 1);
                             continue;
@@ -862,7 +923,7 @@ impl Make<'_> {
                             plated: true,
                             slot: None,
                             margins: PadMargins::default(),
-                            copper: None,
+                            copper,
                         };
                         pads.push((pad, net_of(&pin.number, "")));
                     }
@@ -1269,6 +1330,18 @@ impl Make<'_> {
             counts,
         })
     }
+}
+
+/// The box of a list of corners: lowest x and y, highest x and y.
+fn bounds(points: &[(i64, i64)]) -> (i64, i64, i64, i64) {
+    let xs = points.iter().map(|p| p.0);
+    let ys = points.iter().map(|p| p.1);
+    (
+        xs.clone().min().unwrap_or(0),
+        ys.clone().min().unwrap_or(0),
+        xs.max().unwrap_or(0),
+        ys.max().unwrap_or(0),
+    )
 }
 
 fn add_free(

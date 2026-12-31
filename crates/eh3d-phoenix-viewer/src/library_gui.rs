@@ -163,6 +163,11 @@ impl LibraryUi {
         self.tool_drag = false;
     }
 
+    /// True when the open library has changes that are not saved.
+    pub fn dirty(&self) -> bool {
+        self.session.as_ref().is_some_and(LibrarySession::dirty)
+    }
+
     /// Leaves the library mode; what was not saved is lost.
     pub fn close(&mut self) {
         self.session = None;

@@ -69,7 +69,7 @@ impl<'a> DesignRules<'a> {
         self.board.child("designrules").is_some()
     }
 
-    fn value(self, wanted: &str) -> Option<&'a str> {
+    pub(crate) fn value(self, wanted: &str) -> Option<&'a str> {
         self.board
             .child("designrules")?
             .children_named("param")

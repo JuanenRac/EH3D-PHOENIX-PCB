@@ -149,6 +149,12 @@ pub enum EditMsg {
     NoteNoPlace,
     /// The line of keyboard shortcuts.
     ShortcutsHint,
+    /// The question before something drops changes that are not saved.
+    LoseQuestion,
+    /// The button that drops them.
+    DiscardChanges,
+    /// The button that keeps them and does nothing.
+    KeepEditing,
 }
 
 /// The rows of the table: the variant and the text in each language.
@@ -1001,11 +1007,50 @@ const TABLE: [(EditMsg, [&str; 8]); EditMsg::COUNT] = [
             "Ctrl+Z anular · Ctrl+Y refazer · R rodar · Del apagar · Esc cancelar",
         ],
     ),
+    (
+        EditMsg::LoseQuestion,
+        [
+            "There are changes that are not saved. Cancel and save them first, or discard them.",
+            "Hay cambios sin guardar. Cancele y guárdelos antes, o descártelos.",
+            "Es gibt ungespeicherte Änderungen. Brechen Sie ab und speichern Sie zuerst, oder verwerfen Sie sie.",
+            "Des modifications ne sont pas enregistrées. Annulez et enregistrez-les d'abord, ou abandonnez-les.",
+            "Ci sono modifiche non salvate. Annulla e salvale prima, oppure scartale.",
+            "保存していない変更があります。キャンセルして先に保存するか、破棄してください。",
+            "有未保存的更改。请取消并先保存，或放弃更改。",
+            "Há alterações por guardar. Cancele e guarde-as primeiro, ou rejeite-as.",
+        ],
+    ),
+    (
+        EditMsg::DiscardChanges,
+        [
+            "Discard the changes",
+            "Descartar los cambios",
+            "Änderungen verwerfen",
+            "Abandonner les modifications",
+            "Scarta le modifiche",
+            "変更を破棄",
+            "放弃更改",
+            "Rejeitar as alterações",
+        ],
+    ),
+    (
+        EditMsg::KeepEditing,
+        [
+            "Cancel",
+            "Cancelar",
+            "Abbrechen",
+            "Annuler",
+            "Annulla",
+            "キャンセル",
+            "取消",
+            "Cancelar",
+        ],
+    ),
 ];
 
 impl EditMsg {
     /// How many texts there are: one more than the number of the last variant.
-    pub const COUNT: usize = EditMsg::ShortcutsHint as usize + 1;
+    pub const COUNT: usize = EditMsg::KeepEditing as usize + 1;
 
     /// The text in a language.
     pub fn tr(self, lang: Lang) -> &'static str {

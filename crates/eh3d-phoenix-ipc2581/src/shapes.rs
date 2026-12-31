@@ -35,6 +35,11 @@ pub enum PrimShape {
         /// The radius of the corners.
         radius_nm: i64,
     },
+    /// `Contour` with straight sides only.
+    Polygon {
+        /// The corners about the position of the pad.
+        points_nm: Vec<(i64, i64)>,
+    },
     /// `Oval`.
     Oval {
         /// The width.
@@ -139,6 +144,9 @@ pub fn primitive(node: &Node<'_>, unit: Unit) -> PrimShape {
                 },
             }
         }
+        "Contour" => {
+            contour(node, unit).map_or_else(other, |points_nm| PrimShape::Polygon { points_nm })
+        }
         "Donut" => match size("outerDiameter") {
             Some(outer_nm) => PrimShape::Donut {
                 outer_nm,
@@ -163,6 +171,27 @@ pub fn primitive(node: &Node<'_>, unit: Unit) -> PrimShape {
         },
         _ => other(),
     }
+}
+
+/// The corners of a `Contour` with no curve and no cutout; `None` for any other.
+fn contour(node: &Node<'_>, unit: Unit) -> Option<Vec<(i64, i64)>> {
+    let mut children = node.children.iter();
+    let polygon = children.next().filter(|c| c.name() == "Polygon")?;
+    if children.next().is_some() {
+        return None;
+    }
+    let mut points = Vec::new();
+    for step in &polygon.children {
+        if !matches!(step.name(), "PolyBegin" | "PolyStepSegment") {
+            return None;
+        }
+        let at = |key: &str| step.attr(key).and_then(|v| to_nm(v, unit));
+        points.push((at("x")?, at("y")?));
+    }
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    (points.len() >= 3).then_some(points)
 }
 
 /// The shape that an element gives with one of its children: a `StandardPrimitiveRef` or a

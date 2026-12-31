@@ -165,7 +165,22 @@ fn dim(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text.into()).color(ui_dim())
 }
 
+/// Something that drops changes that are not saved, waiting for the person to agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Leaving {
+    Open(PathBuf),
+    Example,
+    SuiteOpen(PathBuf),
+    NewLibrary,
+    CloseLibrary,
+    Quit,
+}
+
 struct App {
+    /// The question on the screen about changes that are not saved.
+    leaving: Option<Leaving>,
+    /// Set by a yes to a question about quitting: the window may close.
+    may_close: bool,
     lang: Lang,
     settings: ViewerSettings,
     route_settings: RouteSettings,
@@ -261,6 +276,8 @@ impl App {
         let launcher = Launcher::new(&settings);
         let (engine, fell_back) = engine_for(settings.canvas_engine);
         let mut app = App {
+            leaving: None,
+            may_close: false,
             lang,
             settings: settings.clone(),
             route_settings: RouteSettings::default(),
@@ -319,8 +336,91 @@ impl App {
         app
     }
 
-    /// Reads and draws a file; a file that cannot be used leaves the drawing as it was.
+    /// Whether doing `what` would drop changes that are not saved.
+    fn would_lose(&self, what: &Leaving) -> bool {
+        let document = self.workspace.as_ref().is_some_and(|w| w.dirty());
+        match what {
+            Leaving::Open(path) if crate::library_gui::is_library_path(path) => self.lib.dirty(),
+            Leaving::Open(_) | Leaving::Example | Leaving::SuiteOpen(_) => document,
+            Leaving::NewLibrary | Leaving::CloseLibrary => self.lib.dirty(),
+            Leaving::Quit => document || self.lib.dirty(),
+        }
+    }
+
+    /// Does `what`, or asks first when it would drop changes.
+    fn leave(&mut self, what: Leaving) {
+        if self.would_lose(&what) {
+            self.leaving = Some(what);
+        } else {
+            self.left(what);
+        }
+    }
+
+    /// Does what was asked, the changes being saved or given up.
+    fn left(&mut self, what: Leaving) {
+        match what {
+            Leaving::Open(path) => self.open_now(&path),
+            Leaving::Example => self.open_example_now(),
+            Leaving::SuiteOpen(path) => self.suite_open_now(&path),
+            Leaving::NewLibrary => {
+                self.lib.new_library();
+                self.show_panel(panels::id::LIBRARY_EDITOR);
+            }
+            Leaving::CloseLibrary => {
+                self.lib.close();
+                self.hide_panel(panels::id::LIBRARY_EDITOR);
+            }
+            Leaving::Quit => self.may_close = true,
+        }
+    }
+
+    /// True when a request to close the window has to wait for the answer of the person.
+    fn holds_the_close(&mut self) -> bool {
+        if self.may_close || !self.would_lose(&Leaving::Quit) {
+            return false;
+        }
+        self.leaving = Some(Leaving::Quit);
+        true
+    }
+
+    /// The question about changes that are not saved.
+    fn leaving_window(&mut self, ctx: &egui::Context) {
+        let Some(what) = self.leaving.clone() else {
+            return;
+        };
+        let lang = self.lang;
+        let mut answer = None;
+        egui::Modal::new(egui::Id::unique("unsaved_changes")).show(ctx, |ui| {
+            ui.set_max_width(420.0);
+            ui.add(egui::Label::new(EditMsg::LoseQuestion.tr(lang)).wrap());
+            ui.horizontal(|ui| {
+                if ui.button(EditMsg::DiscardChanges.tr(lang)).clicked() {
+                    answer = Some(true);
+                }
+                if ui.button(EditMsg::KeepEditing.tr(lang)).clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+        if let Some(agreed) = answer {
+            self.leaving = None;
+            if agreed {
+                let quit = what == Leaving::Quit;
+                self.left(what);
+                if quit {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    /// Reads and draws a file; unsaved changes are asked about first.
     fn open(&mut self, path: &Path) {
+        self.leave(Leaving::Open(path.to_path_buf()));
+    }
+
+    /// Reads and draws a file; a file that cannot be used leaves the drawing as it was.
+    fn open_now(&mut self, path: &Path) {
         if crate::library_gui::is_library_path(path) {
             self.lib.open(path);
             if self.lib.is_open() {
@@ -359,6 +459,10 @@ impl App {
     /// Opens the example board that is inside the program: it has no file of its own, so it does not
     /// go to the list of recent files and it is saved under a new name.
     fn open_example(&mut self) {
+        self.leave(Leaving::Example);
+    }
+
+    fn open_example_now(&mut self) {
         let loaded = crate::load::parse_document("brd", EXAMPLE_BOARD);
         let opened = loaded.and_then(|loaded| {
             Workspace::new(
@@ -408,10 +512,7 @@ impl App {
                 self.show_panel(panels::id::BOARDS);
             }
             Launch::Example => self.open_example(),
-            Launch::NewLibrary => {
-                self.lib.new_library();
-                self.show_panel(panels::id::LIBRARY_EDITOR);
-            }
+            Launch::NewLibrary => self.leave(Leaving::NewLibrary),
         }
     }
 
@@ -936,8 +1037,13 @@ impl App {
                 .and_then(|t| eh3d_phoenix_altium::Limits::parse(&t).ok())
                 .unwrap_or_default();
             if let Some((library, target)) = self.altium.convert(&limits) {
-                self.lib.open_new(library, &target);
-                self.show_panel(panels::id::LIBRARY_EDITOR);
+                if self.lib.dirty() {
+                    // the library on the screen is not given up: the person saves or closes it
+                    self.leaving = Some(Leaving::CloseLibrary);
+                } else {
+                    self.lib.open_new(library, &target);
+                    self.show_panel(panels::id::LIBRARY_EDITOR);
+                }
             }
         }
         if let Some(error) = &self.altium.error {
@@ -1794,8 +1900,7 @@ impl App {
         });
         self.lib.show(ui, lang);
         if close {
-            self.lib.close();
-            self.hide_panel(panels::id::LIBRARY_EDITOR);
+            self.leave(Leaving::CloseLibrary);
         }
     }
 
@@ -1990,6 +2095,10 @@ impl Shell {
         self.after(chosen, &ctx);
         self.keep_layout();
         let mut app = self.app.borrow_mut();
+        if ctx.input(|i| i.viewport().close_requested()) && app.holds_the_close() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        app.leaving_window(&ctx);
         app.common(&ctx);
         app.suite_windows(&ctx);
         app.toolbox_window(&ctx);
@@ -2335,6 +2444,31 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
             app.attachments.model.poll();
         }
+    }
+
+    #[test]
+    fn opening_over_unsaved_changes_and_quitting_ask_first() {
+        let mut app = app();
+        with_board(&mut app);
+        assert!(!app.holds_the_close());
+        let workspace = app.workspace.as_mut().unwrap();
+        let mut changed = workspace.board_session().unwrap().board.clone();
+        changed.name = "changed".into();
+        workspace.replace_board(changed);
+        assert!(app.workspace.as_ref().unwrap().dirty());
+        app.open_example();
+        assert!(
+            app.workspace.as_ref().unwrap().dirty(),
+            "the change was dropped"
+        );
+        assert_eq!(app.leaving, Some(Leaving::Example));
+        app.leaving = None;
+        assert!(app.holds_the_close());
+        assert_eq!(app.leaving, Some(Leaving::Quit));
+        app.left(Leaving::Quit);
+        assert!(!app.holds_the_close());
+        app.left(Leaving::Example);
+        assert!(!app.workspace.as_ref().unwrap().dirty());
     }
 
     #[test]

@@ -286,6 +286,24 @@ impl SuiteState {
         }
     }
 
+    /// Saves what the window has open, into the project or under `target`. `Err` is a document
+    /// whose data could not be prepared: nothing is written or copied, so it stays unsaved.
+    pub fn save_open(
+        &mut self,
+        target: Option<&Path>,
+        open: Option<Result<Design, String>>,
+        settings: &ViewerSettings,
+    ) -> Outcome {
+        let design = match open.transpose() {
+            Ok(design) => design,
+            Err(why) => return Outcome::Refused(why),
+        };
+        match target {
+            Some(target) => self.save_as(target, design.as_ref(), settings),
+            None => self.save(design.as_ref(), settings),
+        }
+    }
+
     /// Saves under another name. A new file gets every branch of the project that is open; a file
     /// that is there keeps its own branches and only `pcb/` is written, once the person agreed.
     pub fn save_as(
@@ -670,6 +688,26 @@ mod tests {
             .unwrap()
             .read_entry(id, name)
             .unwrap()
+    }
+
+    #[test]
+    fn a_design_that_cannot_be_prepared_is_not_reported_as_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.eh3d");
+        let second = dir.path().join("second.eh3d");
+        let mut suite = SuiteState::default();
+        suite.save_as(&first, Some(&board_design()), &settings());
+        let before = std::fs::read(&first).unwrap();
+        let failed = || Some(Err("the settings cannot be read".to_owned()));
+        for target in [Some(second.as_path()), Some(first.as_path()), None] {
+            assert_eq!(
+                suite.save_open(target, failed(), &settings()),
+                Outcome::Refused("the settings cannot be read".to_owned())
+            );
+        }
+        assert!(!second.exists());
+        assert_eq!(std::fs::read(&first).unwrap(), before);
+        assert_eq!(suite.file.as_deref(), Some(first.as_path()));
     }
 
     #[test]

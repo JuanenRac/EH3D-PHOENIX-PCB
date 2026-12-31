@@ -15,8 +15,8 @@
 //! not saved by a newer version than the board. Each of those is named and the footprint stays as
 //! it was.
 //!
-//! A footprint on the bottom side is replaced by the master mirrored the way the model holds a
-//! bottom footprint (x negated, the turn of each pad reversed, the layers of the front and the
+//! A footprint on the bottom side is replaced by the master flipped top to bottom, the way KiCad
+//! stores a bottom footprint (y negated, the turn of each pad reversed, the layers of the front and the
 //! back exchanged, the texts mirrored). The zones of a footprint stay as drawn in the board and the
 //! zones of the master are not copied (their place on the page is not worked out here); the groups
 //! of a footprint keep the members that still exist, with the identifiers of the old drawings
@@ -155,7 +155,7 @@ fn text_of(sx: &Sx) -> Option<&str> {
     }
 }
 
-/// Mirrors a drawing of a master for the bottom side: x of every point is negated, the layers are
+/// Mirrors a drawing of a master for the bottom side: y of every point is negated, the layers are
 /// exchanged and a text is mirrored. The `at` of pads and texts is not touched here.
 fn mirrored(sx: Sx) -> Sx {
     let mut items = match sx {
@@ -164,9 +164,15 @@ fn mirrored(sx: Sx) -> Sx {
     };
     let head = items.first().and_then(text_of).map(str::to_owned);
     match head.as_deref() {
-        Some("start" | "end" | "center" | "mid" | "xy" | "offset" | "pos" | "angle") => {
-            if let Some(Sx::Atom(x)) = items.get_mut(1) {
-                *x = negated(x);
+        Some("start" | "end" | "center" | "mid" | "xy" | "offset" | "pos") => {
+            if let Some(Sx::Atom(y)) = items.get_mut(2) {
+                *y = negated(y);
+            }
+        }
+        // the sweep of an arc of the older form runs the other way round in a mirror
+        Some("angle") => {
+            if let Some(Sx::Atom(sweep)) = items.get_mut(1) {
+                *sweep = negated(sweep);
             }
         }
         Some("layer") => {
@@ -209,15 +215,20 @@ fn mirrored(sx: Sx) -> Sx {
 }
 
 /// A pad or a text of a master with the angle of the placed footprint added to its own: a board
-/// holds these angles from the page, a library from the footprint. On the bottom side x is
-/// negated and the angle of the footprint is turned by the reverse of the own angle, as the model
-/// places a pad of a bottom footprint.
+/// holds these angles from the page, a library from the footprint. On the bottom side the drawing
+/// is flipped top to bottom, as KiCad does it: y is negated, the own turn of a pad is reversed and
+/// that of a text is taken from a half turn (the text is mirrored from left to right).
 fn turned(node: &Node, footprint_udeg: i64, bottom: bool) -> Sx {
     let Sx::List(mut items) = to_sx(node) else {
         return to_sx(node);
     };
+    let half_turn = if items.first().and_then(text_of) == Some("pad") {
+        0
+    } else {
+        180_000_000
+    };
     let angle = if bottom {
-        (footprint_udeg - angle_of(node)).rem_euclid(360_000_000)
+        (footprint_udeg + half_turn - angle_of(node)).rem_euclid(360_000_000)
     } else {
         (angle_of(node) + footprint_udeg).rem_euclid(360_000_000)
     };
@@ -231,8 +242,8 @@ fn turned(node: &Node, footprint_udeg: i64, bottom: bool) -> Sx {
         let unlocked = at.iter().any(|a| *a == Sx::Atom("unlocked".to_owned()));
         at.truncate(3);
         if bottom {
-            if let Some(Sx::Atom(x)) = at.get_mut(1) {
-                *x = negated(x);
+            if let Some(Sx::Atom(y)) = at.get_mut(2) {
+                *y = negated(y);
             }
         }
         if angle != 0 {

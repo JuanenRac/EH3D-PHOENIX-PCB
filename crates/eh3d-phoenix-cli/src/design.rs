@@ -28,7 +28,10 @@ use eh3d_phoenix_erc::{check_hier, ErcConfig};
 use eh3d_phoenix_model::ObjectId;
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_schematic::{HierConfig, Schematic};
-use eh3d_phoenix_sync::{compare, plan_backward, plan_forward, SchematicHistory, SyncSettings};
+use eh3d_phoenix_sync::{
+    compare, paired_by_name, plan_backward, plan_forward, SchematicHistory, SyncSettings,
+    HIERARCHY_NOT_EXPANDED,
+};
 
 use crate::check::{id_source, read_text};
 
@@ -192,7 +195,10 @@ pub(crate) fn load_board(
         Board::from_bytes(text.as_bytes()).map_err(|e| format!("cannot read {path}: {e}"))
     } else {
         read_board_with_limits(&text, new_id, &crate::limits::active().eagle)
-            .map(|read| read.board)
+            .map(|read| {
+                crate::check::note_reading(path, &read.diagnostics);
+                read.board
+            })
             .map_err(|d| format!("cannot read {path}: {}", d.message))
     }
 }
@@ -209,9 +215,19 @@ pub(crate) fn load_schematic(
     if has_extension(path, "json") {
         Schematic::from_bytes(text.as_bytes()).map_err(|e| format!("cannot read {path}: {e}"))
     } else {
-        read_schematic_with_limits(&text, footprints, new_id, &crate::limits::active().eagle)
-            .map(|read| read.schematic)
-            .map_err(|d| format!("cannot read {path}: {}", d.message))
+        let read =
+            read_schematic_with_limits(&text, footprints, new_id, &crate::limits::active().eagle)
+                .map_err(|d| format!("cannot read {path}: {}", d.message))?;
+        // a part that is missing would make every check of the design pass it over
+        if let Some(lost) = read
+            .diagnostics
+            .iter()
+            .find(|d| d.severity == eh3d_phoenix_eagle_board::Severity::Error)
+        {
+            return Err(format!("cannot read {path}: {}", lost.message));
+        }
+        crate::check::note_reading(path, &read.diagnostics);
+        Ok(read.schematic)
     }
 }
 
@@ -432,6 +448,18 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             Ok(schematic) => schematic,
             Err(message) => return fail(err, &message),
         };
+
+    if schematic.has_hierarchy() {
+        return fail(err, HIERARCHY_NOT_EXPANDED);
+    }
+    let paired = paired_by_name(&schematic, &board);
+    if !paired.is_empty() {
+        let _ = writeln!(
+            err,
+            "note: without a link, paired by reference designator: {}",
+            paired.join(", ")
+        );
+    }
 
     if options.diff {
         let report = compare(&schematic, &board);

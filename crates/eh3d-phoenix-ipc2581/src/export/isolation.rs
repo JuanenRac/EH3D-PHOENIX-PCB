@@ -82,8 +82,16 @@ fn circle_feature(at: Point, diameter: i64) -> Element {
 }
 
 /// The keep-away of a pad: its shape grown by `grow` in each dimension, turned like the pad, and
-/// how far it reaches from its centre.
-fn pad_keep_away(at: Point, pad: &Pad, angle_udeg: i64, grow: i64) -> (Element, i64) {
+/// how far it reaches from its centre. `mirrored` for a component on the bottom: it only shows on a
+/// pad with its own outline, the plain shapes are the same in a mirror.
+fn pad_keep_away(
+    at: Point,
+    pad: &Pad,
+    angle_udeg: i64,
+    mirrored: bool,
+    grow: i64,
+) -> (Element, i64) {
+    let mut mirror = false;
     let (shape, reach) = match Shape::of(pad) {
         Shape::Circle(d) => {
             let d = d.saturating_add(grow);
@@ -117,11 +125,36 @@ fn pad_keep_away(at: Point, pad: &Pad, angle_udeg: i64, grow: i64) -> (Element, 
                 ((w as f64).hypot(h as f64) / 2.0).ceil() as i64,
             )
         }
+        Shape::Contour(_) => {
+            mirror = mirrored;
+            // the outline of the pad in its own frame, every side moved out by half of `grow`
+            let origin = Point {
+                x_nm: eh3d_phoenix_model::Nm::ZERO,
+                y_nm: eh3d_phoenix_model::Nm::ZERO,
+            };
+            let corners = pad.copper_on_board(origin, 0, false, grow / 2);
+            let reach = corners
+                .iter()
+                .map(|p| (p.x_nm.get() as f64).hypot(p.y_nm.get() as f64).ceil() as i64)
+                .max()
+                .unwrap_or(0);
+            (
+                el("Contour").push(polygon_steps(el("Polygon"), &corners)),
+                reach,
+            )
+        }
     };
     let turn = angle_udeg.rem_euclid(360_000_000);
     let mut features = el("Features");
-    if turn != 0 {
-        features = features.push(el("Xform").with("rotation", degrees(turn)));
+    if turn != 0 || mirror {
+        let mut xform = el("Xform");
+        if turn != 0 {
+            xform = xform.with("rotation", degrees(turn));
+        }
+        if mirror {
+            xform = xform.with("mirror", "true");
+        }
+        features = features.push(xform);
     }
     (
         features.push(point_attrs("Location", at)).push(shape),
@@ -199,7 +232,13 @@ pub(super) fn isolation_set(
                     let d = width.saturating_add(grow);
                     (circle_feature(at, d), d / 2 + d % 2)
                 }
-                None => pad_keep_away(at, pad, component.pad_angle_udeg(pad.rotation), grow),
+                None => pad_keep_away(
+                    at,
+                    pad,
+                    component.pad_angle_udeg(pad.rotation),
+                    component.side == Side::Bottom,
+                    grow,
+                ),
             };
             if keep_away_reaches(&zone.outline, at, at, reach) {
                 set = set.push(feature);
