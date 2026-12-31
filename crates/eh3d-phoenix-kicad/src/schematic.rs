@@ -169,9 +169,58 @@ fn property_named(node: &Node, names: &[&str]) -> Option<String> {
 
 /// Whether a label names a bus (`D[0..7]`) or a group of signals (`USB{DP DM}`) and not one net.
 pub(crate) fn is_bus_name(text: &str) -> bool {
-    let vector = text.contains('[') && text.contains("..") && text.ends_with(']');
-    let group = text.contains('{') && text.ends_with('}');
+    let plain = without_markup(text);
+    let vector = plain.contains('[') && plain.contains("..") && plain.ends_with(']');
+    let group = plain.contains('{') && plain.ends_with('}');
     vector || group
+}
+
+/// A name without the braces that only say how it is written: an overbar (`~{RESET}`) keeps its
+/// letters, and an escaped character (`{slash}`) is one character of the name.
+fn without_markup(text: &str) -> String {
+    const ESCAPES: [&str; 11] = [
+        "{slash}",
+        "{backslash}",
+        "{lt}",
+        "{gt}",
+        "{colon}",
+        "{dblquote}",
+        "{quote}",
+        "{tilde}",
+        "{bar}",
+        "{brace}",
+        "{return}",
+    ];
+    let mut out = String::new();
+    // for each open brace, whether it is that of an overbar
+    let mut open: Vec<bool> = Vec::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if let Some(escape) = ESCAPES.iter().find(|e| rest.starts_with(**e)) {
+            out.push('_');
+            rest = &rest[escape.len()..];
+            continue;
+        }
+        if rest.starts_with("~{") {
+            open.push(true);
+            rest = &rest[2..];
+            continue;
+        }
+        match c {
+            '{' => {
+                open.push(false);
+                out.push(c);
+            }
+            '}' => {
+                if open.pop() != Some(true) {
+                    out.push(c);
+                }
+            }
+            _ => out.push(c),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    out
 }
 
 fn parse_label(node: &Node, kind: LabelKind, ctx: &mut Ctx) -> Option<RawLabel> {
@@ -217,6 +266,11 @@ fn parse_part(node: &Node, ctx: &mut Ctx) -> Option<RawPart> {
         .and_then(|u| u.arg_text(0))
         .and_then(|t| t.parse::<u32>().ok())
         .unwrap_or(1);
+    // a symbol that was changed in this schematic has a definition of its own
+    let lib_id = node
+        .child("lib_name")
+        .and_then(|n| n.arg_text(0))
+        .unwrap_or(lib_id);
     Some(RawPart {
         lib_id: lib_id.to_owned(),
         unit,
@@ -1847,6 +1901,57 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_label_with_an_overbar_joins_what_bears_it() {
+        let text = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (paper "A4")
+  {LIBS}
+  (wire (pts (xy 100 46.19) (xy 110 46.19)) (stroke (width 0) (type default)) (uuid "w1"))
+  (wire (pts (xy 120 46.19) (xy 130 46.19)) (stroke (width 0) (type default)) (uuid "w2"))
+  (label "~{{RESET}}" (at 105 46.19 0) (effects (font (size 1.27 1.27))) (uuid "l1"))
+  (label "~{{RESET}}" (at 125 46.19 0) (effects (font (size 1.27 1.27))) (uuid "l2"))
+  {a}
+  {b})"#,
+            a = placed_symbol("Device:R", "R1", "1k", "100 50 0", ""),
+            b = placed_symbol("Device:R", "R2", "1k", "120 50 0", ""),
+        );
+        let r = read(&text);
+        let net = r
+            .schematic
+            .nets
+            .values()
+            .find(|n| n.name == "/~{RESET}")
+            .expect("a net with the name of the label");
+        assert_eq!(net.pins.len(), 2);
+    }
+
+    #[test]
+    fn a_symbol_changed_in_the_schematic_is_read_from_its_own_definition() {
+        let changed = r##"(symbol "R_1" (in_bom yes) (on_board yes)
+      (property "Reference" "R" (id 0) (at 0 0 0) (effects (font (size 1.27 1.27))))
+      (symbol "R_1_1_1"
+        (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1 1)))) (number "7" (effects (font (size 1 1)))))
+        (pin passive line (at 0 -3.81 90) (length 1.27) (name "~" (effects (font (size 1 1)))) (number "8" (effects (font (size 1 1)))))))
+  )"##;
+        let libs = format!("{}{changed}", LIBS.trim_end().strip_suffix(')').unwrap());
+        let placed = placed_symbol("Device:R", "R1", "1k", "100 50 0", "").replacen(
+            "(lib_id",
+            "(lib_name \"R_1\") (lib_id",
+            1,
+        );
+        let text = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (paper "A4")
+  {libs}
+  {placed})"#
+        );
+        let r = read(&text);
+        let part = r.schematic.parts.values().next().expect("the part");
+        let symbol = &r.schematic.symbols[&part.symbol];
+        let mut numbers: Vec<&str> = symbol.pins.values().map(|p| p.number.as_str()).collect();
+        numbers.sort_unstable();
+        assert_eq!(numbers, ["7", "8"]);
+    }
+
+    #[test]
     fn a_symbol_that_is_not_in_the_library_is_reported() {
         let text = r#"(kicad_sch (version 20211123) (generator eeschema) (paper "A4")
   (lib_symbols)
@@ -1896,6 +2001,11 @@ pub(crate) mod tests {
         assert!(is_bus_name("USB{DP DM}"));
         assert!(!is_bus_name("D3"));
         assert!(!is_bus_name("A[3]"));
+        assert!(!is_bus_name("~{RESET}"));
+        assert!(!is_bus_name("A{slash}"));
+        assert!(!is_bus_name("~{CS}{slash}~{EN}"));
+        assert!(is_bus_name("{~{RD} ~{WR}}"));
+        assert!(is_bus_name("~{D[0..7]}"));
         let text = format!(
             r#"(kicad_sch (version 20230121) (generator eeschema) (paper "A4")
   {LIBS}

@@ -29,6 +29,7 @@ use crate::legacy_lib::legacy_symbol_defs;
 use crate::legacy_sch::{
     LegacyComponent, LegacyLabelKind, LegacyLineKind, LegacySchematic, LegacySheet, Mil,
 };
+use crate::schematic::is_bus_name;
 use crate::settings::KicadSettings;
 use crate::symbols::SymbolDef;
 
@@ -156,12 +157,6 @@ fn in_range(p: Mil) -> bool {
     p.0.unsigned_abs() <= MAX_MIL.unsigned_abs() && p.1.unsigned_abs() <= MAX_MIL.unsigned_abs()
 }
 
-/// A label that names a group of signals (`D[0..7]`) and not a net.
-fn names_a_bus(text: &str) -> bool {
-    (text.contains('[') && text.contains("..") && text.ends_with(']'))
-        || (text.contains('{') && text.ends_with('}') && !text.starts_with("~{"))
-}
-
 /// The definition of a placed symbol: by its name, or by `library_name` as a cache library
 /// writes it. The first library that holds it wins.
 fn definition<'a>(
@@ -241,7 +236,7 @@ pub fn legacy_schematic_nets(
             if label.kind == LegacyLabelKind::Notes {
                 continue;
             }
-            if names_a_bus(&label.text) {
+            if is_bus_name(&label.text) {
                 out.note("bus labels (members are not joined through a bus)");
                 continue;
             }
