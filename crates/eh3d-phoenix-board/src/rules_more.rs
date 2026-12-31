@@ -1137,6 +1137,87 @@ mod tests {
         b
     }
 
+    /// Both passes over the pads, which have to agree.
+    fn pad_findings(b: &Board) -> RuleReport {
+        let all_pads = pads(b);
+        let mut indexed = RuleReport::default();
+        b.pad_clearances(nm(200_000), &all_pads, &mut indexed);
+        let mut every = RuleReport::default();
+        b.pad_clearances_all(nm(200_000), &all_pads, &mut every);
+        assert_eq!(indexed, every);
+        indexed
+    }
+
+    #[test]
+    fn the_pads_of_one_net_tie_of_a_part_may_touch() {
+        // three round pads of 1 mm in a row that touch each other, each on its own net
+        let round = PadShape::Circle {
+            diameter: nm(1_000_000),
+        };
+        let (mut b, _, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, round),
+            (11_000_000, 10_000_000, round),
+            (12_000_000, 10_000_000, round),
+        ]);
+        let messages = |r: &RuleReport| -> Vec<String> {
+            r.confirmed.iter().map(|d| d.message.clone()).collect()
+        };
+        assert_eq!(pad_findings(&b).confirmed.len(), 2);
+        b.set_net_ties(id(3), vec![vec!["1".into(), "2".into()]]);
+        let tied = messages(&pad_findings(&b));
+        assert_eq!(tied.len(), 1, "{tied:?}");
+        assert!(tied[0].contains("U1 pad 2 and U1 pad 3"), "{tied:?}");
+
+        // two ties of one part are two unions: a pad of one against a pad of the other is judged
+        let (mut two, _, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, round),
+            (11_000_000, 10_000_000, round),
+            (12_000_000, 10_000_000, round),
+            (13_000_000, 10_000_000, round),
+        ]);
+        two.set_net_ties(
+            id(3),
+            vec![vec!["1".into(), "2".into()], vec!["3".into(), "4".into()]],
+        );
+        let two = messages(&pad_findings(&two));
+        assert_eq!(two.len(), 1, "{two:?}");
+        assert!(two[0].contains("U1 pad 2 and U1 pad 3"), "{two:?}");
+
+        // the same footprint placed twice: the tie is of each part, not between the parts
+        let mut other = b.components[&id(4)].clone();
+        other.refdes = "U2".into();
+        other.at = pt(0, 1_000_000);
+        b.components.insert(id(5), other);
+        let both = messages(&pad_findings(&b));
+        assert!(
+            both.iter()
+                .any(|m| m.contains("U1 pad 1") && m.contains("U2 pad 1")),
+            "{both:?}"
+        );
+        assert!(
+            !both.iter().any(|m| m.contains("U1 pad 1 and U1 pad 2")),
+            "{both:?}"
+        );
+    }
+
+    #[test]
+    fn a_pair_of_tied_pads_that_cannot_be_judged_is_not_said() {
+        // two squares whose circles around them meet but whose circles inside them do not
+        let square = PadShape::Rect {
+            width: nm(1_000_000),
+            height: nm(1_000_000),
+        };
+        let (mut b, _, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, square),
+            (11_300_000, 10_000_000, square),
+        ]);
+        assert_eq!(pad_findings(&b).inconclusive.len(), 1);
+        b.set_net_ties(id(3), vec![vec!["1".into(), "2".into()]]);
+        let tied = pad_findings(&b);
+        assert!(tied.confirmed.is_empty(), "{tied:?}");
+        assert!(tied.inconclusive.is_empty(), "{tied:?}");
+    }
+
     #[test]
     fn the_grid_gives_the_findings_of_the_pass_over_every_pair() {
         let mut seed = 11;

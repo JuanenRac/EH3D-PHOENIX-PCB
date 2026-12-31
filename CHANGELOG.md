@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Tied pads and the general clearance (tests):** tests of which pads of a net tie the general clearance has to leave alone
+
 - **A short-circuited stub was made open (fix, changes results):** `phoenix rfgen` (`stub-short`, `stub-match` and `l-match` with a shorted stub) put the via on the signal net, so the copper of the reference plane was cleared around it in the Gerber files. The stub now ends in a net tie (a part `NT`, copper only; leave it out of the assembly) and the via is on the ground net. A stub too short for its via to stay clear of the line is now refused. The bridge of the net tie is in the Gerber and KiCad files; the `.brd`, DXF, IPC-2581 and ODB++ files do not carry it, so there the stub is still open. Boards made before with a shorted stub should be made again. Tried with the tests only, on no made board
 
 - **Spacing by voltage above 500 V (fix, changes results):** the spacing is now the figure of the last row of the table plus the figure per volt for each volt over it, not the figure per volt times the whole voltage. At 600 V in column B1 it asks for 0.50 mm instead of 1.50 mm. Taken from published summaries of IPC-2221 revision B; not verified against the standard
