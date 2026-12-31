@@ -51,6 +51,8 @@ struct PadInfo {
     at: Point,
     layers: Vec<Id>,
     net: Option<Id>,
+    /// The placed part and the net tie of its footprint that the pad is in.
+    tie: Option<(Id, usize)>,
     /// Twice the radius of the inscribed circle (a diameter) and of the circumscribed circle.
     ins2: i128,
     circ2: i128,
@@ -106,11 +108,17 @@ fn pads(board: &Board) -> Vec<PadInfo> {
                 continue;
             };
             let (ins2, circ2) = diameters(pad.envelope());
+            let tie = board
+                .net_tie_groups(component.footprint)
+                .iter()
+                .position(|group| group.contains(&pad.number))
+                .map(|group| (*cid, group));
             out.push(PadInfo {
                 label: format!("{} pad {}", component.refdes, pad.number),
                 at,
                 layers: pad.layers.clone(),
                 net: board.net_of(pad_ref),
+                tie,
                 ins2,
                 circ2,
                 through: pad.drill.is_some(),
@@ -118,6 +126,12 @@ fn pads(board: &Board) -> Vec<PadInfo> {
         }
     }
     out
+}
+
+/// True for two pads that are one net or that one net tie of one part joins on purpose: they may
+/// be nearer than the clearance.
+fn may_touch(a: &PadInfo, b: &PadInfo) -> bool {
+    (a.net.is_some() && a.net == b.net) || (a.tie.is_some() && a.tie == b.tie)
 }
 
 fn share_layer(a: &[Id], b: &[Id], filter: impl Fn(&Id) -> bool) -> bool {
@@ -601,7 +615,7 @@ impl Board {
                     c2 + a.circ2 + b.circ2,
                 );
                 if verdict == Verdict::Fine
-                    || (a.net.is_some() && a.net == b.net)
+                    || may_touch(a, b)
                     || !share_layer(&a.layers, &b.layers, |l| is_copper(self, l))
                 {
                     continue;
@@ -711,7 +725,7 @@ impl Board {
                     c2 + a.circ2 + b.circ2,
                 );
                 if verdict == Verdict::Fine
-                    || (a.net.is_some() && a.net == b.net)
+                    || may_touch(a, b)
                     || !share_layer(&a.layers, &b.layers, |l| is_copper(self, l))
                 {
                     continue;
