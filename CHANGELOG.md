@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`phoenix export` refused a round board, one whose outline is made of arcs only (fix):** the check of the written files now takes the ends of the arcs into the box of the outline
 - **Only the first library of an EAGLE schematic was read, and only the first gate of a part (fix, changes results):** every library and every gate is read, the pins of a part are numbered by the pads of its device (`connect`), and a part that cannot be read is an error that names it. The gates of a part with several have no drawing position. Tried on files written by the tests only
 - **A two-layer EAGLE board was read as a board of sixteen layers (fix, changes results):** the copper layers are those of the layer setup of the design rules or, without one, those not switched off; a layer left out of the setup that has copper is kept and reported
 - **Parts on the bottom side of an EAGLE board turned 90 or 270 degrees were read upside down (fix, changes results):** EAGLE turns a part and then mirrors it, and the program does the opposite, so the angle of everything mirrored now changes sign when an EAGLE board is read and written. Their pads were exchanged in the Gerber and placement files. Projects made before from such a `.brd` must be imported again

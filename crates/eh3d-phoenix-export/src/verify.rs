@@ -61,6 +61,14 @@ fn compare(out: &mut Vec<Diagnostic>, file: &FabFile, what: &str, model: usize, 
 /// A thing of a file as `[diameter, x, y]` in millimetres (the diameter 0 for a flash).
 type Spot = [f64; 3];
 
+/// The box `bbox` grown to hold the point.
+fn widen(bbox: Option<(f64, f64, f64, f64)>, x: f64, y: f64) -> (f64, f64, f64, f64) {
+    match bbox {
+        None => (x, y, x, y),
+        Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+    }
+}
+
 fn mm(nm: i64) -> f64 {
     nm as f64 / 1_000_000.0
 }
@@ -216,17 +224,16 @@ fn check_layer(
                     lines += 1;
                 }
                 for p in [from, to] {
-                    bbox = Some(match bbox {
-                        None => (p.x, p.y, p.x, p.y),
-                        Some((x0, y0, x1, y1)) => {
-                            (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y))
-                        }
-                    });
+                    bbox = Some(widen(bbox, p.x, p.y));
                 }
             }
-            Operation::Arc { .. } => {
+            Operation::Arc { from, to, .. } => {
                 if !in_region {
                     arcs += 1;
+                }
+                // an outline can be made of arcs only, a round board is
+                for p in [from, to] {
+                    bbox = Some(widen(bbox, p.x, p.y));
                 }
             }
             Operation::RegionStart => {

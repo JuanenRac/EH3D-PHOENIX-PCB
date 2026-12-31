@@ -1496,3 +1496,23 @@ fn a_bridge_that_the_files_do_not_hold_is_told() {
         );
     }
 }
+
+#[test]
+fn a_round_outline_made_of_arcs_is_exported() {
+    use eh3d_phoenix_board::OutlineArc;
+    let mut b = base();
+    let p = |x: i64, y: i64| Point::from_nm(x * 1_000_000, y * 1_000_000).unwrap();
+    b.outline = vec![p(30, 15), p(15, 30), p(0, 15), p(15, 0)];
+    b.outline_arcs = (0..4)
+        .map(|edge| OutlineArc {
+            edge,
+            sweep: Udeg::new(90_000_000).unwrap(),
+        })
+        .collect();
+    let set = build(&b, &Profile::default()).unwrap();
+    let found = verify(&b, &Profile::default(), &set);
+    assert!(
+        !found.iter().any(|d| d.message.contains("bounding box")),
+        "{found:?}"
+    );
+}
