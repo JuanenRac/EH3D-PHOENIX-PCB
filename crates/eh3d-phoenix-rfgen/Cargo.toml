@@ -16,5 +16,9 @@ eh3d-phoenix-stackup = { path = "../eh3d-phoenix-stackup" }
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+eh3d-parser-gerber = { version = ">=0.0.4", path = "../../../EH3D-CORE-LIBS/crates/eh3d-parser-gerber" }
+eh3d-phoenix-export = { path = "../eh3d-phoenix-export" }
+
 [lints]
 workspace = true
