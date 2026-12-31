@@ -20,7 +20,7 @@ use eh3d_phoenix_route::{Element, Mode, RouteRequest, RouteSettings};
 use eh3d_phoenix_rules::{Lang, Severity};
 use eh3d_project::suitetext::fill;
 
-use crate::codes::ViewError;
+use crate::codes::{ViewError, SAVE_REFUSED};
 use crate::drc_panel::{DrcPanel, FindingKey};
 use crate::editmsg::EditMsg;
 use crate::load::{self, Document, Loaded};
@@ -1147,6 +1147,18 @@ impl Workspace {
     /// Opens the board that the schematic is compared with.
     pub fn open_companion(&mut self, path: &Path) -> bool {
         let settings = self.viewer.settings.clone();
+        // another board would take the place of one with changes that are not saved
+        if self.schematic_session().is_some_and(|s| {
+            s.companion
+                .as_ref()
+                .is_some_and(crate::session::Companion::dirty)
+        }) {
+            self.note = Some(Note::Failed(ViewError::new(
+                SAVE_REFUSED,
+                "the board of the comparison has changes that are not saved: save it first",
+            )));
+            return false;
+        }
         let result = match self.schematic_session_mut() {
             Some(s) => s.open_companion(path, &settings),
             None => return false,

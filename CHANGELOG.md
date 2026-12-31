@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Opening another file, the example or a project, loading another board to compare with, closing the library editor or closing the window dropped unsaved changes without asking (fix, changes behaviour):** the window now asks before doing it, in the eight languages. Tried with the tests only; the question has not been seen on a screen
 - **Cutouts, priority and thermal relief set to a zone in the editor were lost when the board was saved from the window (fix, changes results):** every zone operation now writes them into the board, so "Save as", the Gerber files and a later editing session have them. A zone cutout that was drawn and saved before this is not in the file: draw it again
 - **"Save as" of a project could report a board as saved without writing it (fix):** when the board could not be prepared (for example a settings file that cannot be read), the window now shows the error, writes nothing and leaves the changes marked as unsaved
 - **A new outline from a DXF kept the arcs of the old one (fix, changes results):** `outline_from_dxf` now removes the arcs of the old outline with it, so its edges are not bent in the Gerber files; one undo gives both back. Boards made before by taking a new outline on a board with arcs should be looked at

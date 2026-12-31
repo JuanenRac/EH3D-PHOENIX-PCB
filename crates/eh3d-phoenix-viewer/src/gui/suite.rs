@@ -223,8 +223,12 @@ impl App {
         }
     }
 
-    /// Opens a project chosen in the menu of the suite.
+    /// Opens a project chosen in the menu of the suite; unsaved changes are asked about first.
     pub(super) fn suite_open(&mut self, path: &Path) {
+        self.leave(super::Leaving::SuiteOpen(path.to_path_buf()));
+    }
+
+    pub(super) fn suite_open_now(&mut self, path: &Path) {
         let before = self.suite.file.clone();
         match self.suite.open(path, &self.settings) {
             Ok(loaded) => {
