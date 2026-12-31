@@ -154,6 +154,20 @@ fn the_clearance_of_a_class_does_not_judge_the_pads_of_a_net_tie_against_each_ot
     assert!(between(&ties, "U1 pad 2", "U1 pad 3"), "{ties:?}");
 }
 
+#[test]
+fn the_general_clearance_does_not_judge_the_pads_of_a_net_tie_against_each_other() {
+    // the pads are 0.3 mm apart, under this limit
+    let rules = RuleValues {
+        min_clearance: nm(500_000),
+        ..RuleValues::default()
+    };
+    let loose = pairs_of(&check_board(&board(), &rules), "copper_clearance");
+    assert!(between(&loose, "U1 pad 1", "U1 pad 2"), "{loose:?}");
+    let ties = pairs_of(&check_board(&tied(board()), &rules), "copper_clearance");
+    assert!(!between(&ties, "U1 pad 1", "U1 pad 2"), "{ties:?}");
+    assert!(between(&ties, "U1 pad 2", "U1 pad 3"), "{ties:?}");
+}
+
 fn volts(extra: &str) -> AdvancedConfig {
     AdvancedConfig::parse(&format!(
         "voltage.A = 48\nvoltage.B = 0\nvoltage.C = 100\n{extra}"
