@@ -1158,3 +1158,31 @@ fn every_example_passes_the_static_check_with_its_target() {
     sorted.dedup();
     assert_eq!(names, sorted);
 }
+
+#[test]
+fn connect_joins_every_pad_that_has_the_number() {
+    let fx = fixture();
+    let mut board = fx.board.clone();
+    let mut ids = IdGenerator::new(
+        StepClock::new(1_660_000_000_000, 1),
+        DeterministicRandom::new(5),
+    );
+    let footprint = board.footprints.values_mut().next().unwrap();
+    let mut second = footprint
+        .pads
+        .values()
+        .find(|p| p.number == "1")
+        .unwrap()
+        .clone();
+    second.at = at(0, 1);
+    footprint.pads.insert(ids.generate().unwrap(), second);
+    let o = done(&board, "connect(\"R1\", \"1\", \"SIG\")");
+    let made = o.board.as_ref().unwrap();
+    let net = made
+        .nets
+        .iter()
+        .find(|(_, n)| n.name == "SIG")
+        .map(|(id, _)| *id);
+    let joined = made.pad_nets.iter().filter(|p| Some(p.net) == net).count();
+    assert_eq!(joined, 2);
+}

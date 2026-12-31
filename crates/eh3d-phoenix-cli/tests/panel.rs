@@ -564,3 +564,13 @@ fn the_rectangle_option_does_not_take_a_board_of_another_shape() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("PHOENIX-PANEL-009"), "{err}");
 }
+
+#[test]
+fn the_json_report_carries_what_the_export_had_to_say() {
+    let f = Files::new();
+    let json = f.board();
+    let (code, out, err) = call(&["panel", "--json", json.as_str()]);
+    assert_eq!(code, 0, "{err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(value["messages"].is_array(), "{out}");
+}

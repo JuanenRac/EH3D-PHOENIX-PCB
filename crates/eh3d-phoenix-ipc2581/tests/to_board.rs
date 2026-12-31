@@ -146,3 +146,145 @@ fn a_hole_that_is_not_plated_stays_a_hole_and_a_through_pin_gets_no_copper_made_
         .unwrap();
     assert!(made.board.is_bare_feature(hole));
 }
+
+/// True when a finding of the board says `words`.
+fn said(made: &eh3d_phoenix_ipc2581::IpcBoard, words: &str) -> bool {
+    made.findings.iter().any(|f| f.detail.contains(words))
+}
+
+fn made_of(text: &str) -> eh3d_phoenix_ipc2581::IpcBoard {
+    to_board(&doc(text), &BoardOptions::default()).unwrap()
+}
+
+#[test]
+fn a_shape_put_on_copper_outside_a_pad_is_said() {
+    let text = FILE.replace(
+        "<Set net=\"A\">\n    <Pad>",
+        "<Set><LocalFiducial><Location x=\"15\" y=\"8\"/><StandardPrimitiveRef id=\"C\"/>\
+         </LocalFiducial></Set><Set net=\"A\">\n    <Pad>",
+    );
+    let made = made_of(&text);
+    assert!(made.is_partial(), "{:?}", made.findings);
+    assert!(said(&made, "shape or fiducial"), "{:?}", made.findings);
+}
+
+#[test]
+fn names_that_differ_after_eighty_characters_stay_two_names() {
+    let name = format!("{}-LAST", "N".repeat(90));
+    let text = FILE
+        .replace("net=\"A\"", &format!("net=\"{name}\""))
+        .replace(
+            "<LogicalNet name=\"A\">",
+            &format!("<LogicalNet name=\"{name}\">"),
+        );
+    let made = made_of(&text);
+    assert!(made.board.nets.values().any(|n| n.name == name));
+}
+
+#[test]
+fn a_pad_that_is_not_at_the_place_of_its_package_pin_stays_where_it_is() {
+    let text = FILE.replace(
+        "<Pad><Location x=\"4\" y=\"5\"/>",
+        "<Pad><Location x=\"4.5\" y=\"5\"/>",
+    );
+    let made = made_of(&text);
+    let footprint = made.board.footprints.values().next().unwrap();
+    let pad = footprint.pads.values().next().unwrap();
+    assert_eq!(pad.at.x_nm.get(), -500_000);
+    assert!(said(&made, "not where the pin"), "{:?}", made.findings);
+}
+
+#[test]
+fn a_pin_pad_with_another_shape_on_another_layer_is_said() {
+    let text = FILE.replace(
+        "<Set net=\"A\"><Pad padstackDefRef=\"V\">",
+        "<Set net=\"A\"><Pad><Location x=\"4\" y=\"5\"/><StandardPrimitiveRef id=\"C\"/>\
+         <PinRef componentRef=\"R1\" pin=\"1\"/></Pad><Pad padstackDefRef=\"V\">",
+    );
+    let made = made_of(&text);
+    assert!(
+        said(&made, "shape differs between layers"),
+        "{:?}",
+        made.findings
+    );
+}
+
+#[test]
+fn blind_vias_of_other_layers_at_one_place_are_all_made() {
+    let drills =
+        "<Layer name=\"IN1\" layerFunction=\"SIGNAL\" side=\"INTERNAL\" polarity=\"POSITIVE\"/>\
+        <Layer name=\"IN2\" layerFunction=\"SIGNAL\" side=\"INTERNAL\" polarity=\"POSITIVE\"/>\
+        <Layer name=\"BOT\" layerFunction=\"SIGNAL\" side=\"BOTTOM\" polarity=\"POSITIVE\"/>\
+        <Layer name=\"D1\" layerFunction=\"DRILL\" side=\"ALL\" polarity=\"POSITIVE\">\
+        <Span fromLayer=\"TOP\" toLayer=\"IN1\"/></Layer>\
+        <Layer name=\"D2\" layerFunction=\"DRILL\" side=\"ALL\" polarity=\"POSITIVE\">\
+        <Span fromLayer=\"IN2\" toLayer=\"BOT\"/></Layer>";
+    let hole = "<Set><Hole name=\"h\" diameter=\"0.3\" platingStatus=\"VIA\" plusTol=\"0\" \
+        minusTol=\"0\" x=\"15\" y=\"8\"/></Set>";
+    let text = FILE
+        .replace(
+            " <Layer name=\"BOT\" layerFunction=\"SIGNAL\" side=\"BOTTOM\" polarity=\"POSITIVE\"/>",
+            drills,
+        )
+        .replace(
+            "<LayerFeature layerRef=\"BOT\">",
+            &format!(
+                "<LayerFeature layerRef=\"D1\">{hole}</LayerFeature>\
+                 <LayerFeature layerRef=\"D2\">{hole}</LayerFeature>\
+                 <LayerFeature layerRef=\"BOT\">"
+            ),
+        );
+    let made = made_of(&text);
+    let here = made
+        .board
+        .vias
+        .values()
+        .filter(|v| v.at.x_nm.get() == 15_000_000)
+        .count();
+    assert_eq!(here, 2, "{:?}", made.findings);
+}
+
+#[test]
+fn a_via_of_a_drill_layer_keeps_the_net_of_its_set() {
+    let text = FILE.replace(
+        "<LayerFeature layerRef=\"BOT\">",
+        "<LayerFeature layerRef=\"TOP\"><Set net=\"A\"><Hole name=\"h\" diameter=\"0.3\" \
+         platingStatus=\"VIA\" plusTol=\"0\" minusTol=\"0\" x=\"15\" y=\"8\"/></Set>\
+         </LayerFeature><LayerFeature layerRef=\"BOT\">",
+    );
+    let made = made_of(&text);
+    let via = made
+        .board
+        .vias
+        .values()
+        .find(|v| v.at.x_nm.get() == 15_000_000)
+        .unwrap();
+    assert_eq!(made.board.nets[&via.net].name, "A");
+}
+
+#[test]
+fn a_pad_of_the_old_form_of_a_padstack_is_said() {
+    let text = FILE.replace(
+        "  <LayerFeature layerRef=\"TOP\">",
+        "  <PadStack net=\"A\"><LayerPad layerRef=\"TOP\"><Location x=\"15\" y=\"8\"/>\
+         <StandardPrimitiveRef id=\"C\"/></LayerPad></PadStack>\n  <LayerFeature layerRef=\"TOP\">",
+    );
+    let made = made_of(&text);
+    assert!(said(&made, "old form of a padstack"), "{:?}", made.findings);
+}
+
+#[test]
+fn a_surface_pad_on_the_bottom_is_probed_from_the_bottom() {
+    // the part is on top, its only pad is drawn on the bottom copper
+    let pad = "<Pad><Location x=\"4\" y=\"5\"/><StandardPrimitiveRef id=\"R\"/>\
+               <PinRef componentRef=\"R1\" pin=\"1\"/></Pad>";
+    let text = FILE.replace(pad, "").replace(
+        "<Set net=\"A\"><Pad padstackDefRef=\"V\">",
+        &format!("<Set net=\"A\">{pad}<Pad padstackDefRef=\"V\">"),
+    );
+    let made = made_of(&text);
+    let file = eh3d_phoenix_ipc2581::d356(&made.board, &Default::default()).unwrap();
+    let records = eh3d_phoenix_ipc2581::read_d356(&file.text).unwrap().records;
+    let of_part = records.iter().find(|r| r.refdes == "R1").unwrap();
+    assert_eq!(of_part.access, 2);
+}

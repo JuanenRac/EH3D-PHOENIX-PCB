@@ -1877,3 +1877,20 @@ fn a_pad_in_a_route_keep_out_is_a_warning_on_its_layers_only() {
     b.keepouts[0].kind = KeepoutKind::Via;
     assert!(by_rule(&check_board(&b, &off), "keep_out").is_empty());
 }
+
+#[test]
+fn a_hole_that_is_not_plated_has_no_ring_to_be_thin() {
+    let mut b = base();
+    mounting_hole(&mut b, (5_000_000, 5_000_000));
+    // the pad would leave a ring of 0.25 mm around the hole, less than asked
+    let ring = RuleValues {
+        min_annular_ring: nm(300_000),
+        ..RuleValues::default()
+    };
+    let report = check_board(&b, &ring);
+    assert!(
+        by_rule(&report, "annular_ring").is_empty(),
+        "{:?}",
+        report.confirmed
+    );
+}
