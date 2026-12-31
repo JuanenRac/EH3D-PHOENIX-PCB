@@ -790,6 +790,16 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
     } else {
         findings.push(Finding::new(NO_OUTLINE, Severity::Warning, None, ""));
     }
+    // the bridges of net ties are not drawn, so a board made from the file leaves their nets apart
+    let bridges = eh3d_phoenix_board::placed_tie_copper(board).len();
+    if bridges > 0 {
+        findings.push(Finding::new(
+            LEFT_OUT,
+            Severity::Warning,
+            None,
+            format!("{bridges} copper piece(s) of net ties: their nets are not joined in the file"),
+        ));
+    }
     // the packages: the footprints in use, by name
     let mut packages: Vec<(&str, Id)> = package_of
         .iter()

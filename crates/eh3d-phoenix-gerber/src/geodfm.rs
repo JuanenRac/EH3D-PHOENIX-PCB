@@ -1361,6 +1361,30 @@ pub fn check_set_with_netlist(
             more::acid_traps(&ctx, &mut col, side);
         }
     }
+    // a layer that is not among the files leaves its checks unmade, and that is said
+    let has_drill = set.files.iter().any(|f| {
+        f.identified.as_ref().is_some_and(|i| {
+            matches!(
+                i.role,
+                Role::Drill | Role::DrillPlated | Role::DrillNonPlated
+            )
+        })
+    });
+    if ring_min > 0 && !has_drill {
+        col.missing("drill");
+    }
+    let mask_needed = bridge_min > 0 || rules.silkscreen_over_pads || profile.forbid_via_in_pad;
+    let outer_without_mask = [top, bottom]
+        .into_iter()
+        .enumerate()
+        .any(|(n, index)| index.is_some() && masks[n].is_none());
+    if mask_needed && outer_without_mask {
+        col.missing("mask");
+    }
+    // a board may have its legend on one face only: it is missing when there is none at all
+    if rules.silkscreen_over_pads && silks.iter().all(Option::is_none) {
+        col.missing("legend");
+    }
     // the ring of copper round a plated hole, on the outer layers
     if ring_min > 0 {
         let plated: Vec<&Hole> = holes.iter().filter(|h| h.plated && h.d_nm > 0).collect();
@@ -1802,6 +1826,24 @@ mod tests {
             "min_mask_bridge_nm = 90000\nverified = true\n",
         );
         assert_eq!(ok.count(text::MASK_BRIDGE), 0, "{:?}", ok.findings);
+    }
+
+    #[test]
+    fn a_check_with_no_mask_drill_or_legend_file_is_not_confirmed() {
+        let pad = "%ADD10R,1.000000X1.000000*%\nD10*\nX5000000Y5000000D03*\n";
+        let r = run(
+            vec![file("top.gtl", Role::CopperTop, pad)],
+            "min_mask_bridge_nm = 90000\nmin_annular_ring_nm = 100000\n\
+             silkscreen_over_pads = true\nverified = true\n",
+        );
+        let missing: Vec<&str> = r
+            .findings
+            .iter()
+            .filter(|f| f.code == text::LAYER_MISSING)
+            .map(|f| f.layer.as_str())
+            .collect();
+        assert_eq!(missing, vec!["drill", "mask", "legend"]);
+        assert_eq!(r.verdict(), GeoVerdict::Inconclusive);
     }
 
     #[test]
