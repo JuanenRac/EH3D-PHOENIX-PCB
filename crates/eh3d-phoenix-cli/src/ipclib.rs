@@ -403,6 +403,10 @@ fn generate_command(o: &Opts, out: &mut dyn Write) -> Result<i32, IpcError> {
             Some(target.clone())
         }
     };
+    let narrowed = match &written {
+        Some(target) if target.to_ascii_lowercase().ends_with(".lbr") => fp.eagle_narrowed(),
+        _ => Vec::new(),
+    };
     let lang = o.lang();
     if o.json {
         let list: Vec<Value> = found
@@ -412,6 +416,7 @@ fn generate_command(o: &Opts, out: &mut dyn Write) -> Result<i32, IpcError> {
         let mut value = fp.to_json();
         value["check"] = json!(list);
         value["written"] = json!(written);
+        value["eagle_narrowed_pads"] = json!(narrowed);
         print_json(out, &value);
     } else {
         let _ = writeln!(
@@ -423,6 +428,13 @@ fn generate_command(o: &Opts, out: &mut dyn Write) -> Result<i32, IpcError> {
         );
         for note in fp.notes.iter().skip(1) {
             let _ = writeln!(out, "  {note}");
+        }
+        if !narrowed.is_empty() {
+            let _ = writeln!(
+                out,
+                "  warning: EAGLE cannot hold the size of pad(s) {}: written smaller than listed",
+                narrowed.join(", ")
+            );
         }
         let _ = out.write_all(pad_lines(&fp).as_bytes());
         let _ = writeln!(

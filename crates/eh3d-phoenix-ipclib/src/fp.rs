@@ -171,6 +171,19 @@ impl IpcFootprint {
         Some(grow(union(pads, self.body), self.court_excess))
     }
 
+    /// The through pads that an EAGLE library cannot hold at their size: it has no pad that is
+    /// longer than wide except the oval of two to one, so these are written smaller.
+    pub fn eagle_narrowed(&self) -> Vec<&str> {
+        self.pads
+            .iter()
+            .filter(|p| {
+                let exact_oval = p.shape == PadKind::Oval && p.w.max(p.h) == 2 * p.w.min(p.h);
+                !p.is_smd() && p.w != p.h && !exact_oval
+            })
+            .map(|p| p.name.as_str())
+            .collect()
+    }
+
     /// The footprint as a footprint of the library editor.
     pub fn to_package(&self) -> Package {
         let mut items: Vec<Item> = Vec::new();
@@ -188,18 +201,27 @@ impl IpcFootprint {
                     ..Smd::default()
                 }));
             } else {
+                // the long pad of EAGLE is twice as long as wide: a pad that is not that long
+                // is round, or it would reach its neighbours
+                let (short, long) = (p.w.min(p.h), p.w.max(p.h));
                 let shape = match p.shape {
                     PadKind::Rect => EaglePadShape::Square,
-                    PadKind::Round => EaglePadShape::Round,
-                    PadKind::Oval => EaglePadShape::Long,
+                    PadKind::Oval if long >= 2 * short => EaglePadShape::Long,
+                    PadKind::Round | PadKind::Oval => EaglePadShape::Round,
+                };
+                let rot = if shape == EaglePadShape::Long && p.h > p.w {
+                    "R90".to_owned()
+                } else {
+                    String::new()
                 };
                 items.push(Item::Pad(Pad {
                     name: p.name.clone(),
                     x: p.x,
                     y: p.y,
                     drill: p.drill,
-                    diameter: p.w.min(p.h),
+                    diameter: short,
                     shape,
+                    rot,
                     stop: p.mask,
                     ..Pad::default()
                 }));
@@ -527,6 +549,33 @@ mod tests {
             .filter(|i| matches!(i, Item::Text(_)))
             .count();
         assert_eq!(texts, 2);
+    }
+
+    #[test]
+    fn oval_pads_of_a_connector_do_not_reach_each_other_in_an_eagle_library() {
+        let mut fp = sample();
+        let pin = |name: &str, x: i64, w: i64, h: i64| IpcPad {
+            name: name.to_owned(),
+            x,
+            y: 0,
+            w,
+            h,
+            shape: PadKind::Oval,
+            drill: 1_000_000,
+            mask: true,
+            paste: 0,
+        };
+        // 1.7 by 2.0 mm at a pitch of 2.5 mm, and one of 1.0 by 2.0 mm upright
+        fp.pads = vec![
+            pin("1", 0, 1_700_000, 2_000_000),
+            pin("2", 2_500_000, 1_700_000, 2_000_000),
+            pin("3", 5_000_000, 1_000_000, 2_000_000),
+        ];
+        let written = crate::pads::from_package(&fp.to_package());
+        assert!(written[0].x + written[0].w / 2 < written[1].x - written[1].w / 2);
+        assert!(written.iter().all(|p| p.w <= 1_700_000 && p.h <= 2_000_000));
+        assert_eq!((written[2].w, written[2].h), (1_000_000, 2_000_000));
+        assert_eq!(fp.eagle_narrowed(), ["1", "2"]);
     }
 
     #[test]

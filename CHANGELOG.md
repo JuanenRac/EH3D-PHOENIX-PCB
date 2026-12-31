@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- `ipc generate` to `.lbr`: oval connector pads that are not twice as long as wide were written as long pads that touched each other (XH, PH); they are now written no larger than asked, upright when they are, and the pads written smaller are named.
 - Net ties: the solder mask between two pads of one tie is no longer reported as too thin.
 - Net ties: a track or a via that reaches the pad of its own net may be near the other pads of the tie; it was reported as too close.
 - Connections: a pad, via or track in a cutout of a zone, taken from it by a zone filled first, or on a zone that joins no pad, is no longer counted as connected, so the missing connection shows and can be routed.
