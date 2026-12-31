@@ -129,6 +129,9 @@ pub struct PanelSettings {
     pub local_fiducial_inset_nm: i64,
     /// The places of the boards of a list (lines `place = ...`); empty to pack them by rows.
     pub placements: Vec<Placement>,
+    /// Cut a board with rounded corners along the rectangle around it, so that its corners are
+    /// lost; off, such a board is refused. No other shape of outline is taken.
+    pub box_rounded_corners: bool,
 }
 
 impl Default for PanelSettings {
@@ -165,6 +168,7 @@ impl Default for PanelSettings {
             local_fiducial_count: 0,
             local_fiducial_inset_nm: 3_000_000,
             placements: Vec::new(),
+            box_rounded_corners: false,
         }
     }
 }
@@ -332,6 +336,9 @@ impl PanelSettings {
                     s.local_fiducial_inset_nm = value.parse().map_err(|_| bad())?
                 }
                 "place" => s.placements.push(parse_place(value).ok_or_else(bad)?),
+                "box_rounded_corners" => {
+                    s.box_rounded_corners = parse_bool(value).ok_or_else(bad)?
+                }
                 _ => {
                     return Err(PanelError::new(
                         SETTINGS_INVALID,

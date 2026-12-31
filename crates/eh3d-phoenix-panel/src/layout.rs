@@ -15,7 +15,7 @@ use eh3d_phoenix_board::{Board, LayerKind, PadRef};
 use crate::codes::{
     Note, PanelError, BITES_DONT_FIT, GAP_IGNORED, LOCAL_MARK_DOESNT_FIT, MARKS_OVERLAP,
     MARKS_SKIPPED, MARK_DOESNT_FIT, OUTLINE_NOT_RECTANGLE, OUTLINE_UNUSABLE, PANEL_TOO_LARGE,
-    TABS_DONT_FIT,
+    ROUNDED_CORNERS_BOXED, TABS_DONT_FIT,
 };
 use crate::settings::{Joint, PanelSettings};
 
@@ -85,12 +85,105 @@ pub struct BoardShape {
     pub holes: Vec<(bool, Pt, i64)>,
 }
 
+/// How far a point of a rounded corner may be from where it should be, in nanometres.
+const CORNER_TOLERANCE_NM: i64 = 1_000;
+
+/// How far the sweep of a rounded corner may be from a quarter turn, in millionths of a degree.
+const QUARTER_TOLERANCE_UDEG: u64 = 10_000;
+
+/// The number of rounded corners and their largest radius when the outline is a rectangle some of
+/// whose corners are quarter circles that bulge outwards and touch both sides, and nothing else.
+/// `ring` holds the corners of the outline and `low` and `high` the corners of the box around them.
+fn rounded_rectangle(
+    board: &Board,
+    ring: &[(i64, i64)],
+    low: (i64, i64),
+    high: (i64, i64),
+) -> Option<(usize, i64)> {
+    let near = |a: i64, b: i64| (a - b).abs() <= CORNER_TOLERANCE_NM;
+    let n = ring.len();
+    let mut arcs = std::collections::BTreeMap::new();
+    for arc in &board.outline_arcs {
+        if arc.edge as usize >= n || arcs.insert(arc.edge as usize, arc.sweep.get()).is_some() {
+            return None;
+        }
+    }
+    let mut twice_area = 0_i128;
+    for (i, (x, y)) in ring.iter().enumerate() {
+        let (nx, ny) = ring[(i + 1) % n];
+        twice_area += i128::from(*x) * i128::from(ny) - i128::from(nx) * i128::from(*y);
+    }
+    let turn = twice_area.signum();
+    let box_corners = [
+        (low.0, low.1),
+        (high.0, low.1),
+        (high.0, high.1),
+        (low.0, high.1),
+    ];
+    let mut rounded = [false; 4];
+    // left, right, bottom, top: whether a straight piece runs along it
+    let mut sides = [false; 4];
+    let mut squares = 0_i128;
+    let mut largest = 0_i64;
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        if let Some(&sweep) = arcs.get(&i) {
+            let quarter = sweep.unsigned_abs().abs_diff(90_000_000) <= QUARTER_TOLERANCE_UDEG;
+            if !quarter || i128::from(sweep.signum()) != turn {
+                return None;
+            }
+            let (index, radius) = box_corners.iter().enumerate().find_map(|(index, c)| {
+                let touches =
+                    (near(a.0, c.0) && near(b.1, c.1)) || (near(a.1, c.1) && near(b.0, c.0));
+                let from_a = (a.0 - c.0).abs() + (a.1 - c.1).abs();
+                let from_b = (b.0 - c.0).abs() + (b.1 - c.1).abs();
+                (touches && from_a > CORNER_TOLERANCE_NM && near(from_a, from_b))
+                    .then_some((index, from_a))
+            })?;
+            if std::mem::replace(&mut rounded[index], true) {
+                return None;
+            }
+            squares += i128::from(radius) * i128::from(radius);
+            largest = largest.max(radius);
+        } else {
+            let side = [
+                near(a.0, low.0) && near(b.0, low.0),
+                near(a.0, high.0) && near(b.0, high.0),
+                near(a.1, low.1) && near(b.1, low.1),
+                near(a.1, high.1) && near(b.1, high.1),
+            ]
+            .iter()
+            .position(|on| *on)?;
+            if !near(a.0, b.0) || !near(a.1, b.1) {
+                sides[side] = true;
+            }
+        }
+    }
+    let (width, height) = (i128::from(high.0 - low.0), i128::from(high.1 - low.1));
+    // the chords of the corners cut a triangle of half the square of the radius each
+    let expected = 2 * width * height - squares;
+    let slack = 4 * i128::from(CORNER_TOLERANCE_NM) * (width + height);
+    let count = rounded.iter().filter(|r| **r).count();
+    // a circle or a slot with round ends has no straight side left: it is not a rectangle
+    (count > 0 && sides.iter().all(|s| *s) && (twice_area.abs() - expected).abs() <= slack)
+        .then_some((count, largest))
+}
+
 impl BoardShape {
     /// Reads the outline and the holes of a board. The panel cuts each board along the box around
     /// its outline, so the outline has to be that box: a rectangle with square corners. Any other
     /// is refused, since it would be made as a rectangle.
     pub fn from_board(board: &Board) -> Result<(BoardShape, Vec<Note>), PanelError> {
-        let notes = Vec::new();
+        BoardShape::from_board_with(board, false)
+    }
+
+    /// As [`BoardShape::from_board`]; with `box_rounded_corners` a rectangle with rounded corners
+    /// is taken as the box around it, and a note says that the corners are lost.
+    pub fn from_board_with(
+        board: &Board,
+        box_rounded_corners: bool,
+    ) -> Result<(BoardShape, Vec<Note>), PanelError> {
+        let mut notes = Vec::new();
         let outline = &board.outline;
         if outline.len() < 3 {
             return Err(PanelError::new(
@@ -127,10 +220,23 @@ impl BoardShape {
         }
         let box_area = i128::from(width) * i128::from(height);
         if !board.outline_arcs.is_empty() || !on_edges || twice_area.abs() != 2 * box_area {
-            return Err(PanelError::new(
-                OUTLINE_NOT_RECTANGLE,
-                "the panel cuts each board along the box around its outline, so only a rectangle with square corners can be panelized",
-            ));
+            let refused = "the panel cuts each board along the box around its outline, so only a rectangle with square corners can be panelized";
+            match rounded_rectangle(board, &corners, (min_x, min_y), (max_x, max_y)) {
+                Some((count, radius)) if box_rounded_corners => notes.push(Note {
+                    code: ROUNDED_CORNERS_BOXED,
+                    detail: format!(
+                        "{count} rounded corners, largest radius {} mm",
+                        crate::files::mm(radius)
+                    ),
+                }),
+                Some(_) => {
+                    return Err(PanelError::new(
+                        OUTLINE_NOT_RECTANGLE,
+                        format!("{refused}; this one has rounded corners: with box_rounded_corners = true in the settings (--box-rounded-corners) it is cut along the rectangle around it and the corners are lost"),
+                    ))
+                }
+                None => return Err(PanelError::new(OUTLINE_NOT_RECTANGLE, refused)),
+            }
         }
         let mut holes = Vec::new();
         for via in board.vias.values() {
@@ -879,6 +985,8 @@ impl PanelPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eh3d_phoenix_board::OutlineArc;
+    use eh3d_phoenix_model::Udeg;
 
     const MM: i64 = 1_000_000;
 
@@ -1263,6 +1371,116 @@ mod tests {
             BoardShape::from_board(&board).unwrap_err().code,
             OUTLINE_UNUSABLE
         );
+    }
+
+    fn pt(x: i64, y: i64) -> eh3d_phoenix_model::Point {
+        eh3d_phoenix_model::Point::from_nm(x, y).unwrap()
+    }
+
+    /// A rectangle of 30 by 20 mm whose corners are quarter circles of 3 mm, counter-clockwise.
+    fn rounded() -> Board {
+        let mut board = Board {
+            outline: vec![
+                pt(3_000_000, 0),
+                pt(27_000_000, 0),
+                pt(30_000_000, 3_000_000),
+                pt(30_000_000, 17_000_000),
+                pt(27_000_000, 20_000_000),
+                pt(3_000_000, 20_000_000),
+                pt(0, 17_000_000),
+                pt(0, 3_000_000),
+            ],
+            ..Board::default()
+        };
+        board.outline_arcs = [1, 3, 5, 7]
+            .map(|edge| OutlineArc {
+                edge,
+                sweep: Udeg::new(90_000_000).unwrap(),
+            })
+            .to_vec();
+        board
+    }
+
+    fn taken(board: &Board) -> bool {
+        BoardShape::from_board_with(board, true).is_ok()
+    }
+
+    #[test]
+    fn rounded_corners_are_boxed_only_when_asked() {
+        let board = rounded();
+        assert_eq!(
+            BoardShape::from_board(&board).unwrap_err().code,
+            OUTLINE_NOT_RECTANGLE
+        );
+        let (shape, notes) = BoardShape::from_board_with(&board, true).unwrap();
+        assert_eq!(shape.origin, Pt { x: 0, y: 0 });
+        assert_eq!((shape.width, shape.height), (30_000_000, 20_000_000));
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].code, ROUNDED_CORNERS_BOXED);
+        assert_eq!(notes[0].detail, "4 rounded corners, largest radius 3.0 mm");
+
+        // one corner only, drawn clockwise
+        let one = Board {
+            outline: vec![
+                pt(0, 0),
+                pt(0, 20_000_000),
+                pt(27_000_000, 20_000_000),
+                pt(30_000_000, 17_000_000),
+                pt(30_000_000, 0),
+            ],
+            outline_arcs: vec![OutlineArc {
+                edge: 2,
+                sweep: Udeg::new(-90_000_000).unwrap(),
+            }],
+            ..Board::default()
+        };
+        assert!(taken(&one));
+    }
+
+    #[test]
+    fn other_outlines_with_arcs_stay_refused_with_the_option() {
+        // a corner that bulges inwards
+        let mut board = rounded();
+        board.outline_arcs[0].sweep = Udeg::new(-90_000_000).unwrap();
+        assert!(!taken(&board));
+        // not a quarter turn
+        let mut board = rounded();
+        board.outline_arcs[0].sweep = Udeg::new(60_000_000).unwrap();
+        assert!(!taken(&board));
+        // round ends: no straight piece on the left and the right
+        let slot = Board {
+            outline: vec![
+                pt(10_000_000, 0),
+                pt(30_000_000, 0),
+                pt(30_000_000, 20_000_000),
+                pt(10_000_000, 20_000_000),
+            ],
+            outline_arcs: [1, 3]
+                .map(|edge| OutlineArc {
+                    edge,
+                    sweep: Udeg::new(180_000_000).unwrap(),
+                })
+                .to_vec(),
+            ..Board::default()
+        };
+        assert!(!taken(&slot));
+        // a circle of four quarters
+        let circle = Board {
+            outline: vec![
+                pt(10_000_000, 0),
+                pt(20_000_000, 10_000_000),
+                pt(10_000_000, 20_000_000),
+                pt(0, 10_000_000),
+            ],
+            outline_arcs: [0, 1, 2, 3]
+                .map(|edge| OutlineArc {
+                    edge,
+                    sweep: Udeg::new(90_000_000).unwrap(),
+                })
+                .to_vec(),
+            ..Board::default()
+        };
+        assert!(!taken(&circle));
     }
 
     #[test]

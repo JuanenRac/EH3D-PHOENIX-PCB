@@ -41,7 +41,7 @@ const DEFAULT_FAB_CONFIG: &str = "config/panel_fab.cfg";
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
 
 pub(crate) const USAGE: &str = "\
-phoenix panel [--config FILE] [--template NAME] [--fab-rules NAME] [--fab-config FILE] [--columns N] [--rows N] [--boards A,B,...] [--profile NAME] [--profiles FILE] [--json] [--lang CODE] [--out FOLDER] [<board>]
+phoenix panel [--config FILE] [--template NAME] [--fab-rules NAME] [--fab-config FILE] [--columns N] [--rows N] [--box-rounded-corners] [--boards A,B,...] [--profile NAME] [--profiles FILE] [--json] [--lang CODE] [--out FOLDER] [<board>]
 
   panel         lay a board out in a matrix of columns and rows, or a list of different boards
                 packed by rows or placed with the `place` lines of the settings, with a routed gap
@@ -57,6 +57,9 @@ phoenix panel [--config FILE] [--template NAME] [--fab-rules NAME] [--fab-config
                 lines that come before the first template (several templates can live in one file)
   --columns N   the boards across, instead of the settings (a matrix of one board)
   --rows N      the boards up, instead of the settings (a matrix of one board)
+  --box-rounded-corners  cut a board with rounded corners along the rectangle around it, so that
+                its corners are lost (off by default: such a board is refused; the setting
+                box_rounded_corners does the same)
   --boards LIST the board files of a panel of different boards, separated by commas; a board that
                 appears twice is placed twice. Boards are numbered from 0 in `place` lines
   --profile     the export profile of the layer files (default: generic); --profiles FILE is the
@@ -78,6 +81,7 @@ struct Options {
     template: Option<String>,
     columns: Option<u32>,
     rows: Option<u32>,
+    box_rounded_corners: bool,
     boards: Option<Vec<String>>,
     profile: String,
     profiles: Option<String>,
@@ -95,6 +99,7 @@ fn parse_options(args: &[&str]) -> Result<Options, PanelError> {
         template: None,
         columns: None,
         rows: None,
+        box_rounded_corners: false,
         boards: None,
         profile: "generic".to_owned(),
         profiles: None,
@@ -113,6 +118,7 @@ fn parse_options(args: &[&str]) -> Result<Options, PanelError> {
         };
         match *arg {
             "--json" => o.json = true,
+            "--box-rounded-corners" => o.box_rounded_corners = true,
             "--lang" => {
                 let tag = value("--lang")?;
                 o.lang = Some(Lang::from_tag(&tag).ok_or_else(|| bad("unknown language code"))?);
@@ -236,6 +242,7 @@ fn load_settings(options: &Options) -> Result<PanelSettings, PanelError> {
         }
         None => PanelSettings::default(),
     };
+    settings.box_rounded_corners |= options.box_rounded_corners;
     // when the settings were good and --columns or --rows spoils them, the value is the mistake
     let spoilt_here =
         (options.columns.is_some() || options.rows.is_some()) && settings.validate().is_ok();
@@ -301,7 +308,7 @@ fn build_panel(
     let mut notes: Vec<Note> = Vec::new();
     let mut shapes: Vec<BoardShape> = Vec::new();
     for board in boards {
-        let (shape, mut found) = BoardShape::from_board(board)?;
+        let (shape, mut found) = BoardShape::from_board_with(board, settings.box_rounded_corners)?;
         shapes.push(shape);
         notes.append(&mut found);
     }

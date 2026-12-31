@@ -69,6 +69,8 @@ pub const FAB_FIDUCIAL: &str = "PHOENIX-PANEL-027";
 pub const FAB_TOOL_EDGE: &str = "PHOENIX-PANEL-028";
 /// The tooling holes differ from what the maker asks.
 pub const FAB_TOOL_HOLE: &str = "PHOENIX-PANEL-029";
+/// Rounded corners are lost: the board is cut along the rectangle around it.
+pub const ROUNDED_CORNERS_BOXED: &str = "PHOENIX-PANEL-030";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -448,6 +450,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ツーリング穴がメーカーの要求と異なります",
             "工艺孔与制造商的要求不同",
             "Os furos de ferramenta diferem do que o fabricante pede",
+        ],
+    ),
+    (
+        ROUNDED_CORNERS_BOXED,
+        [
+            "Rounded corners are lost: the board is cut along the rectangle around it",
+            "Las esquinas redondeadas se pierden: la placa se corta por el rectángulo que la envuelve",
+            "Die runden Ecken gehen verloren: die Platine wird entlang des umschließenden Rechtecks getrennt",
+            "Les coins arrondis sont perdus : la carte est découpée suivant le rectangle qui l'entoure",
+            "Gli angoli arrotondati vanno persi: la scheda viene tagliata lungo il rettangolo che la racchiude",
+            "角の丸みは失われます：基板は外接する長方形に沿って切断されます",
+            "圆角将丢失：电路板沿外接矩形切割",
+            "Os cantos arredondados perdem-se: a placa é cortada pelo retângulo que a envolve",
         ],
     ),
 ];

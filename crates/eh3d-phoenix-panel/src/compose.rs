@@ -415,7 +415,8 @@ fn with_suffix(name: &str, suffix: &str) -> String {
 pub fn panel_openings(boards: &[Board], plan: &PanelPlan) -> Result<Vec<Vec<Pt>>, PanelError> {
     let mut shapes = Vec::with_capacity(boards.len());
     for board in boards {
-        shapes.push(BoardShape::from_board(board)?.0);
+        // the plan has already said whether rounded corners are taken
+        shapes.push(BoardShape::from_board_with(board, true)?.0);
     }
     let mut out: Vec<Vec<Pt>> = Vec::new();
     for copy in &plan.copies {
@@ -482,7 +483,7 @@ pub fn compose(
                 ),
             ));
         }
-        shapes.push(BoardShape::from_board(board)?.0);
+        shapes.push(BoardShape::from_board_with(board, settings.box_rounded_corners)?.0);
         maps.push(layer_map(base, board, index + 1)?);
     }
     let mut out = Board {
