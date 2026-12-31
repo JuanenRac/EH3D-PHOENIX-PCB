@@ -12,7 +12,6 @@
 //! board is never changed by planning (a dry run), and what the plan does not name is not touched:
 //! no track, via, zone, silkscreen item or position is ever changed or removed by it.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::{Board, Component, History, Id, OpError, Operation, PadRef};
@@ -24,6 +23,7 @@ use crate::codes::{
     ChangeKind, FOOTPRINT_UNUSABLE, NET_NAME_TWICE, NOT_APPLIED, PART_TWICE, PIN_WITHOUT_PAD,
     REFDES_CLASH,
 };
+use crate::link::{links, Links, HIERARCHY_NOT_EXPANDED};
 use crate::report::{Change, Direction, Report, Skipped};
 use crate::settings::SyncSettings;
 
@@ -528,26 +528,33 @@ pub fn plan_forward(
     settings: &SyncSettings,
     new_id: &mut dyn FnMut() -> Id,
 ) -> ForwardPackage {
-    let mut component_of: BTreeMap<Id, Id> = BTreeMap::new();
-    let mut skipped: Vec<Skipped> = Vec::new();
-    for (cid, component) in &board.components {
-        let Some(part_id) = component.symbol else {
-            continue;
+    if schematic.has_hierarchy() {
+        return ForwardPackage {
+            changes: Vec::new(),
+            skipped: vec![Skipped::new(
+                NOT_APPLIED,
+                &schematic.name,
+                HIERARCHY_NOT_EXPANDED,
+            )],
+            operations: Vec::new(),
         };
-        if !schematic.parts.contains_key(&part_id) {
-            continue;
-        }
-        match component_of.entry(part_id) {
-            Entry::Occupied(_) => skipped.push(Skipped::new(
+    }
+    let Links {
+        component_of,
+        second,
+        ..
+    } = links(schematic, board);
+    let skipped: Vec<Skipped> = second
+        .iter()
+        .filter_map(|cid| board.components.get(cid))
+        .map(|component| {
+            Skipped::new(
                 PART_TWICE,
                 &component.refdes,
                 "a second component of the same part is left alone",
-            )),
-            Entry::Vacant(slot) => {
-                slot.insert(*cid);
-            }
-        }
-    }
+            )
+        })
+        .collect();
     let mut planner = Planner {
         schematic,
         settings,

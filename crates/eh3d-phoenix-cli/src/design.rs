@@ -28,7 +28,10 @@ use eh3d_phoenix_erc::{check_hier, ErcConfig};
 use eh3d_phoenix_model::ObjectId;
 use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_schematic::{HierConfig, Schematic};
-use eh3d_phoenix_sync::{compare, plan_backward, plan_forward, SchematicHistory, SyncSettings};
+use eh3d_phoenix_sync::{
+    compare, paired_by_name, plan_backward, plan_forward, SchematicHistory, SyncSettings,
+    HIERARCHY_NOT_EXPANDED,
+};
 
 use crate::check::{id_source, read_text};
 
@@ -445,6 +448,18 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             Ok(schematic) => schematic,
             Err(message) => return fail(err, &message),
         };
+
+    if schematic.has_hierarchy() {
+        return fail(err, HIERARCHY_NOT_EXPANDED);
+    }
+    let paired = paired_by_name(&schematic, &board);
+    if !paired.is_empty() {
+        let _ = writeln!(
+            err,
+            "note: without a link, paired by reference designator: {}",
+            paired.join(", ")
+        );
+    }
 
     if options.diff {
         let report = compare(&schematic, &board);

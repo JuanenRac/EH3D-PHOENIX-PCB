@@ -52,6 +52,7 @@ pub mod codes;
 pub mod diff;
 pub mod forward;
 pub mod kicad_net;
+mod link;
 pub mod nets_board;
 pub mod nets_codes;
 pub mod nets_text;
@@ -68,5 +69,6 @@ pub use backward::{
 pub use codes::{title, ChangeKind, REGISTRY};
 pub use diff::{compare, DiffEntry, DiffReport};
 pub use forward::{plan_forward, ForwardPackage};
+pub use link::{paired_by_name, HIERARCHY_NOT_EXPANDED};
 pub use report::{Change, Direction, Finding, Report, Skipped};
 pub use settings::{SettingsError, SyncSettings};

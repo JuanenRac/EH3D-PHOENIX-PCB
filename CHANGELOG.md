@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- `sync` and `annotate`: parts and components with no link (a board and a schematic read from another program) are paired by a unique reference designator, so crossed pads are found; before nothing was compared and the design passed.
+- `sync`: a schematic with sheet symbols is refused, since the sheets are not expanded by the transfer and parts and connections would be missing.
 - `kicad-relink`: a footprint on the bottom side is flipped top to bottom as KiCad stores it; it was left turned half a turn, with each pad on the track of another net.
 - IPC-2581: a pad with its own form or with its copper to one side is written with that outline, not as a larger rectangle about the hole, and is read back.
 - KiCad schematic: a symbol changed in the schematic (`lib_name`) is read with its own pins.

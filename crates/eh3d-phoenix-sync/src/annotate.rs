@@ -23,7 +23,6 @@
 //! to a copy that the caller gives, as one step of the history, so it can be undone. The same
 //! schematic, board and settings always give the same plan and the same digest.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -37,6 +36,7 @@ use serde_json::json;
 use crate::annot_codes::{title, word, ItemKind, CLASH, DIGEST_MISMATCH, LEFT_OUT, NOT_APPLIED};
 use crate::annotate_settings::{AnnotateSettings, Order};
 use crate::backward::{PinMove, SchematicEdit, SchematicHistory};
+use crate::link::{links, Links};
 
 /// What becomes of an item of the plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -616,31 +616,20 @@ pub fn plan_annotation(
     let mut items: Vec<PlanItem> = Vec::new();
 
     // part -> component; a second component of a part is a clash and is left alone
-    let mut component_of: BTreeMap<Id, Id> = BTreeMap::new();
-    let mut second: BTreeSet<Id> = BTreeSet::new();
-    for (cid, component) in &board.components {
-        let Some(pid) = component.symbol else {
-            continue;
-        };
-        if !schematic.parts.contains_key(&pid) {
-            continue;
-        }
-        match component_of.entry(pid) {
-            Entry::Occupied(_) => {
-                second.insert(*cid);
-                items.push(draft(
-                    ItemKind::Clash,
-                    Status::Conflict,
-                    &component.refdes,
-                    "-",
-                    "-",
-                    "a second component of the same part is left alone",
-                ));
-            }
-            Entry::Vacant(slot) => {
-                slot.insert(*cid);
-            }
-        }
+    let Links {
+        component_of,
+        second,
+        ..
+    } = links(schematic, board);
+    for component in second.iter().filter_map(|cid| board.components.get(cid)) {
+        items.push(draft(
+            ItemKind::Clash,
+            Status::Conflict,
+            &component.refdes,
+            "-",
+            "-",
+            "a second component of the same part is left alone",
+        ));
     }
 
     let renamed: BTreeMap<Id, String> = if settings.renumber {
