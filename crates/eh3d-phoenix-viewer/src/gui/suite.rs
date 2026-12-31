@@ -147,15 +147,17 @@ impl App {
         }
     }
 
-    fn design(&mut self) -> Option<Design> {
-        let workspace = self.workspace.as_ref()?;
-        match design_of(workspace) {
-            Ok(design) => Some(design),
-            Err(e) => {
-                self.error = Some(ViewError::new(SAVE_FAILED, e));
-                None
-            }
-        }
+    /// The design of the open document, `None` without one.
+    fn design(&self) -> Option<Result<Design, String>> {
+        self.workspace.as_ref().map(design_of)
+    }
+
+    /// The design for a write that is not a save. `Err` when the open document cannot be
+    /// prepared: the reason is shown and nothing is written.
+    fn prepared_design(&mut self) -> Result<Option<Design>, ()> {
+        self.design()
+            .transpose()
+            .map_err(|e| self.error = Some(ViewError::new(SAVE_FAILED, e)))
     }
 
     /// Whether the panel of the attachments is writing: a write of the window waits for it.
@@ -243,7 +245,7 @@ impl App {
             return;
         }
         let design = self.design();
-        let outcome = self.suite.save(design.as_ref(), &self.settings);
+        let outcome = self.suite.save_open(None, design, &self.settings);
         self.after_suite(outcome, true);
     }
 
@@ -254,15 +256,16 @@ impl App {
             Purpose::SaveAs => {
                 if !self.attaching() {
                     let design = self.design();
-                    let outcome = self.suite.save_as(&path, design.as_ref(), &self.settings);
+                    let outcome = self.suite.save_open(Some(&path), design, &self.settings);
                     self.after_suite(outcome, true);
                 }
             }
             Purpose::Import => {
                 if !self.attaching() {
-                    let design = self.design();
-                    let outcome = self.suite.import(&path, design.as_ref(), &self.settings);
-                    self.after_suite(outcome, false);
+                    if let Ok(design) = self.prepared_design() {
+                        let outcome = self.suite.import(&path, design.as_ref(), &self.settings);
+                        self.after_suite(outcome, false);
+                    }
                 }
             }
             Purpose::TakeOutline => {
@@ -534,9 +537,10 @@ impl App {
         match answer {
             Some(true) => {
                 if !self.attaching() {
-                    let design = self.design();
-                    let outcome = self.suite.confirm(design.as_ref(), &self.settings);
-                    self.after_suite(outcome, saves);
+                    if let Ok(design) = self.prepared_design() {
+                        let outcome = self.suite.confirm(design.as_ref(), &self.settings);
+                        self.after_suite(outcome, saves);
+                    }
                 }
             }
             Some(false) => self.suite.cancel(),
