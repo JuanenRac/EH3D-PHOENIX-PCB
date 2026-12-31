@@ -10,7 +10,7 @@
 //!
 //! Exit codes: 0 done and the rules prove no error on the result, 1 done and the rules prove an
 //! error on the result, 1 too when the input, an operation or the output could not be used, 2
-//! wrong use.
+//! wrong use, 3 done without a rule error but the EAGLE file could not hold something.
 
 use std::io::Write;
 use std::path::Path;
@@ -34,7 +34,7 @@ use eh3d_phoenix_zones::ZoneSettings;
 use serde_json::json;
 
 use crate::check::read_text;
-use crate::design::{has_extension, same_file};
+use crate::design::{eagle_bytes, has_extension, same_file};
 use crate::pairs::load_pair_config;
 use crate::route::{load_board, load_context, write_new};
 
@@ -91,7 +91,8 @@ phoenix boardedit [--rules FILE] [--settings FILE] [--pair-config FILE] [--pairs
                 to a new .json file, for the writers of files that know only outlines
   --json        print the report as JSON. --lang CODE writes the rule titles in en, es, de, fr, it,
                 ja, zh or pt. Exit code: 0 no error proven on the result, 1 an error is proven by
-                the rules, 2 unusable input
+                the rules, 2 unusable input, 3 done but the EAGLE file could not hold something
+                (each one is told).
 ";
 
 struct Options {
@@ -467,6 +468,7 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
         .count();
 
     let mut written: Option<String> = None;
+    let mut lost = false;
     if let Some(path) = options.out.as_deref() {
         // the board that is written carries the priority and the relief of the zones
         let board = with_zone_settings(edit.board(), edit.zone_data());
@@ -476,7 +478,7 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
             }
         } else {
             let bytes = if has_extension(path, "brd") {
-                write_board(&board).text.into_bytes()
+                eagle_bytes(path, write_board(&board), err, &mut lost)
             } else {
                 match board.to_bytes() {
                     Ok(bytes) => bytes,
@@ -570,6 +572,8 @@ pub(crate) fn boardedit_command(args: &[&str], out: &mut dyn Write, err: &mut dy
     }
     if rule_errors > 0 {
         1
+    } else if lost {
+        3
     } else {
         0
     }

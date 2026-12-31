@@ -12,8 +12,8 @@
 //!
 //! Exit codes of `erc`: 0 no error is proven, 1 at least one error is proven, 1 too when the input
 //! could not be used, 2 wrong use. Exit codes of `sync`: 0 the documents agree or the package was
-//! applied, 1 a dry run found changes to make, 1 too when the input could not be used, 2 wrong
-//! use.
+//! applied, 3 it was applied and an EAGLE file could not hold something, 1 a dry run found changes
+//! to make, 1 too when the input could not be used, 2 wrong use.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use eh3d_phoenix_board::{Board, History};
 use eh3d_phoenix_eagle_board::{
-    read_board_with_limits, read_schematic_with_limits, write_board, write_schematic,
+    read_board_with_limits, read_schematic_with_limits, write_board, write_schematic, Written,
 };
 use eh3d_phoenix_erc::{check_hier, ErcConfig};
 use eh3d_phoenix_model::ObjectId;
@@ -71,8 +71,9 @@ phoenix sync --diff [--json] [--lang CODE] <schematic> <board>
 
   --json        print the report as JSON. --lang CODE writes the text in en, es, de, fr, it, ja,
                 zh or pt. Exit code of erc: 0 no error proven, 1 an error is proven, 2 unusable
-                input. Exit code of sync: 0 in agreement or applied, 1 changes to make (dry run),
-                2 unusable input
+                input. Exit code of sync: 0 in agreement or applied, 3 applied and an
+                EAGLE file could not hold something (each one is told), 1 changes to make (dry
+                run), 2 unusable input
 ";
 
 struct Options {
@@ -160,6 +161,23 @@ fn parse_options(args: &[&str]) -> Result<Options, String> {
 fn usage(err: &mut dyn Write) -> i32 {
     let _ = err.write_all(USAGE.as_bytes());
     2
+}
+
+/// The bytes of an EAGLE file that was written. What it could not hold is told as warnings and
+/// sets `lost`, so that the command ends with exit code 3.
+pub(crate) fn eagle_bytes(
+    path: &str,
+    written: Written,
+    err: &mut dyn Write,
+    lost: &mut bool,
+) -> Vec<u8> {
+    for d in &written.diagnostics {
+        if d.severity != eh3d_phoenix_eagle_board::Severity::Info {
+            let _ = writeln!(err, "warning: {path}: {}", d.message);
+            *lost = true;
+        }
+    }
+    written.text.into_bytes()
 }
 
 /// The command line was used wrongly: exit code 2.
@@ -425,6 +443,9 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         if same_file(path, schematic_path) || same_file(path, board_path) {
             return fail(err, "--out is one of the input files; give another file");
         }
+        if options.apply && Path::new(path).exists() {
+            return fail(err, "--out exists already; give a new file");
+        }
     }
     let settings = match &options.config {
         Some(path) => match read_text(path)
@@ -472,6 +493,7 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         return i32::from(!report.in_sync());
     }
 
+    let mut lost = false;
     let (pending, text, written) = if options.backward {
         let package = plan_backward(&schematic, &board, &settings);
         let text = if options.package {
@@ -492,7 +514,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
                 .as_deref()
                 .is_some_and(|p| has_extension(p, "sch"));
             written = Some(if wrote_eagle {
-                write_schematic(&board, &changed).text.into_bytes()
+                let path = options.out.as_deref().unwrap_or_default();
+                eagle_bytes(path, write_schematic(&board, &changed), err, &mut lost)
             } else {
                 match changed.to_bytes() {
                     Ok(bytes) => bytes,
@@ -528,7 +551,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
                 .as_deref()
                 .is_some_and(|p| has_extension(p, "brd"));
             written = Some(if wrote_eagle {
-                write_board(&changed).text.into_bytes()
+                let path = options.out.as_deref().unwrap_or_default();
+                eagle_bytes(path, write_board(&changed), err, &mut lost)
             } else {
                 match changed.to_bytes() {
                     Ok(bytes) => bytes,
@@ -550,7 +574,7 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             return fail(err, &message);
         }
         let _ = writeln!(err, "note: wrote {path}");
-        return 0;
+        return if lost { 3 } else { 0 };
     }
     if pending {
         1

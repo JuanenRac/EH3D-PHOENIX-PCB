@@ -7,8 +7,9 @@
 //! The export of a board as a Specctra DSN file, the design file that external autorouters read.
 //!
 //! The text is a function of the board, the rules and the settings only: the same input always
-//! gives the same bytes. Coordinates are integer nanometres (`(unit um)` with
-//! `(resolution um 1000)`), so nothing is rounded on the way out. What is written:
+//! gives the same bytes. The file is in micrometres (`(unit um)` with `(resolution um 1000)`), so
+//! the integer nanometres of the model are written with up to three decimals and nothing is rounded
+//! on the way out. What is written:
 //!
 //! * the copper layers in the order of the stack, the board outline and the general width and
 //!   clearance of the rules;
@@ -206,21 +207,27 @@ fn padstack_key(spec: &PadstackSpec) -> String {
 fn shape_lines(shape: PadShape, layer: &str) -> String {
     let l = word(layer);
     match shape {
-        PadShape::Circle { diameter } => format!("(shape (circle {l} {} 0 0))", diameter.get()),
+        PadShape::Circle { diameter } => format!("(shape (circle {l} {} 0 0))", um(diameter.get())),
         PadShape::Rect { width, height } => {
             let (hx, hy) = (half_up(width.get()), half_up(height.get()));
-            format!("(shape (rect {l} {} {} {hx} {hy}))", -hx, -hy)
+            format!(
+                "(shape (rect {l} {} {} {} {}))",
+                um(-hx),
+                um(-hy),
+                um(hx),
+                um(hy)
+            )
         }
         PadShape::Oblong { width, height } => {
             let (w, h) = (width.get(), height.get());
             if w == h {
-                format!("(shape (circle {l} {w} 0 0))")
+                format!("(shape (circle {l} {} 0 0))", um(w))
             } else if w > h {
                 let e = half_up(w - h);
-                format!("(shape (path {l} {h} {} 0 {e} 0))", -e)
+                format!("(shape (path {l} {} {} 0 {} 0))", um(h), um(-e), um(e))
             } else {
                 let e = half_up(h - w);
-                format!("(shape (path {l} {w} 0 {} 0 {e}))", -e)
+                format!("(shape (path {l} {} 0 {} 0 {}))", um(w), um(-e), um(e))
             }
         }
     }
@@ -258,10 +265,21 @@ fn rel(p: Point, origin: Point) -> (i64, i64) {
     )
 }
 
+/// A length of the model, in nanometres, as the micrometres of the file.
+fn um(nm: i64) -> String {
+    let sign = if nm < 0 { "-" } else { "" };
+    let (whole, rest) = (nm.unsigned_abs() / 1000, nm.unsigned_abs() % 1000);
+    if rest == 0 {
+        return format!("{sign}{whole}");
+    }
+    let decimals = format!("{rest:03}");
+    format!("{sign}{whole}.{}", decimals.trim_end_matches('0'))
+}
+
 fn polygon(points: &[Point]) -> String {
     let mut out = String::new();
     for p in points.iter().chain(points.first()) {
-        out.push_str(&format!(" {} {}", p.x_nm.get(), p.y_nm.get()));
+        out.push_str(&format!(" {} {}", um(p.x_nm.get()), um(p.y_nm.get())));
     }
     out
 }
@@ -550,15 +568,15 @@ pub fn export(
         .max()
         .filter(|c| *c > clearance_of(""));
     let areas = zone_clearance.map_or(String::new(), |c| {
-        format!(" (clearance {c} (type area_wire area_via))")
+        format!(" (clearance {} (type area_wire area_via))", um(c))
     });
     push(
         &mut out,
         2,
         &format!(
             "(rule (width {}) (clearance {}){areas})",
-            track_width(ctx, settings, ""),
-            clearance_of("")
+            um(track_width(ctx, settings, "")),
+            um(clearance_of(""))
         ),
     );
     let mut zone_cutouts = 0usize;
@@ -609,8 +627,8 @@ pub fn export(
             &format!(
                 "(place {} {} {} front 0)",
                 word(&image.refdes),
-                image.at.x_nm.get(),
-                image.at.y_nm.get()
+                um(image.at.x_nm.get()),
+                um(image.at.y_nm.get())
             ),
         );
         push(&mut out, 2, ")");
@@ -631,8 +649,8 @@ pub fn export(
                 &format!(
                     "(pin {name}{rotate} {} {} {})",
                     word(&pin.number),
-                    pin.x,
-                    pin.y
+                    um(pin.x),
+                    um(pin.y)
                 ),
             );
         }
@@ -652,7 +670,7 @@ pub fn export(
             push(
                 &mut out,
                 3,
-                &format!("(shape (circle {} {diameter} 0 0))", word(layer)),
+                &format!("(shape (circle {} {} 0 0))", word(layer), um(*diameter)),
             );
         }
         push(&mut out, 3, "(attach off)");
@@ -701,8 +719,8 @@ pub fn export(
             3,
             &format!(
                 "(rule (width {}) (clearance {}))",
-                track_width(ctx, settings, first),
-                clearance_of(first)
+                um(track_width(ctx, settings, first)),
+                um(clearance_of(first))
             ),
         );
         push(&mut out, 2, ")");
@@ -722,9 +740,13 @@ pub fn export(
             match segment {
                 Segment::Line { start, end } => {
                     if i == 0 {
-                        vertices.push_str(&format!(" {} {}", start.x_nm.get(), start.y_nm.get()));
+                        vertices.push_str(&format!(
+                            " {} {}",
+                            um(start.x_nm.get()),
+                            um(start.y_nm.get())
+                        ));
                     }
-                    vertices.push_str(&format!(" {} {}", end.x_nm.get(), end.y_nm.get()));
+                    vertices.push_str(&format!(" {} {}", um(end.x_nm.get()), um(end.y_nm.get())));
                 }
                 Segment::Arc { .. } => {
                     return Err(fail("a track has an arc piece, which is not written yet"))
@@ -737,7 +759,7 @@ pub fn export(
             &format!(
                 "(wire (path {} {}{vertices}) (net {}) (type fix))",
                 word(&stack.names[layer]),
-                track.width.get(),
+                um(track.width.get()),
                 word(net_name(board, track.net)?)
             ),
         );
@@ -749,8 +771,8 @@ pub fn export(
             &format!(
                 "(via {} {} {} (net {}) (type fix))",
                 word(padstack),
-                via.at.x_nm.get(),
-                via.at.y_nm.get(),
+                um(via.at.x_nm.get()),
+                um(via.at.y_nm.get()),
                 word(net_name(board, via.net)?)
             ),
         );

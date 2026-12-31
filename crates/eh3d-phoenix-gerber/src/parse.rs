@@ -808,15 +808,36 @@ impl<'a> Reader<'a> {
 
     fn extended(&mut self, text: &str, line: usize) -> Result<(), GbrError> {
         let parts: Vec<&str> = text.split('*').collect();
-        let command = parts[0];
-        if !command.is_ascii() {
+        if parts[0].starts_with("AM") {
+            if !parts[0].is_ascii() {
+                return Err(syntax(
+                    line,
+                    "a command holds characters that are not ASCII",
+                ));
+            }
+            return self.define_macro(&parts, line);
+        }
+        // a block may hold several commands, each ended by an asterisk
+        let commands: Vec<&str> = parts.into_iter().filter(|c| !c.is_empty()).collect();
+        if commands.is_empty() {
+            return Err(syntax(line, "an empty extended command"));
+        }
+        for command in commands {
+            self.extended_command(command, line)?;
+        }
+        Ok(())
+    }
+
+    fn extended_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
+        // the fields of an attribute may hold any character; the rest of the language is ASCII
+        let attribute = ["TF", "TA", "TO", "TD"]
+            .iter()
+            .any(|kind| command.starts_with(kind));
+        if !attribute && !command.is_ascii() {
             return Err(syntax(
                 line,
                 "a command holds characters that are not ASCII",
             ));
-        }
-        if command.starts_with("AM") {
-            return self.define_macro(&parts, line);
         }
         if command.len() < 2 {
             return Err(syntax(line, "an empty extended command"));

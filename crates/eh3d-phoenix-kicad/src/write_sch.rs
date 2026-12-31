@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_model::Point;
-use eh3d_phoenix_schematic::{Bus, BusEntry, Id, Part, Schematic, Sheet};
+use eh3d_phoenix_schematic::{Bus, BusEntry, Id, NetPin, Part, Schematic, Sheet};
 
 use crate::settings::KicadSettings;
 use crate::write_codes::{
@@ -408,6 +408,23 @@ pub fn write_schematic(
         .enumerate()
         .map(|(index, (id, _))| (*id, index))
         .collect();
+    let split = split_nets(&env);
+    if split.unnamed > 0 {
+        report.note_many(
+            ROUND_TRIP,
+            "nets without a name that the drawing holds in more than one piece",
+            "no label can join the pieces",
+            split.unnamed,
+        );
+    }
+    if !split.global.is_empty() {
+        report.note_many(
+            CHANGED,
+            "nets drawn in more than one piece",
+            "joined by global labels on their pins",
+            split.global.len(),
+        );
+    }
     let mut power_count = 0usize;
     let mut files: Vec<ExportFile> = Vec::new();
     let mut written_parts_root = 0usize;
@@ -477,8 +494,25 @@ pub fn write_schematic(
                 &env,
                 &unplaced,
                 &unplaced_index,
+                &split.global,
                 &mut report,
             ));
+        }
+        for (net_id, pin, on, at) in &split.labels {
+            let on_this = sheets.iter().position(|(id, _)| *id == on).unwrap_or(0) == index;
+            let Some(net) = schematic.nets.get(net_id).filter(|_| on_this) else {
+                continue;
+            };
+            let mut key = key2(net_id, &pin.part);
+            key.extend_from_slice(pin.pin.as_bytes());
+            body.push(global_label_node(
+                &net.name,
+                sx(*at),
+                sy(*at),
+                list("uuid", vec![string(&uuid_from("net-label", &key))]),
+                settings,
+            ));
+            report.wrote("labels", 1);
         }
         // wires, junctions, labels
         for (wire_id, points) in &bucket.wires {
@@ -707,12 +741,127 @@ pub fn write_schematic(
         report.note(
             CHANGED,
             "labels of a sheet",
-            "labels are local to their sheet; connections between sheets are not written",
+            "labels are local to their sheet; a net of the model that is on several sheets is joined by global labels",
         );
     }
     report.wrote("sheets", count);
     check_root(&files[0].text, written_parts_root, &mut report);
     Export { files, report }
+}
+
+/// The nets that the drawing holds in more than one piece. KiCad derives the nets from the wires
+/// and labels, so each piece gets a global label with the name of the net.
+#[derive(Default)]
+struct SplitNets {
+    /// The nets that get global labels.
+    global: BTreeSet<Id>,
+    /// For each label: the net, a pin of the piece, the sheet and the point of the pin.
+    labels: Vec<(Id, NetPin, Id, Point)>,
+    /// The nets without a name that are in more than one piece.
+    unnamed: usize,
+}
+
+fn split_nets(env: &Env) -> SplitNets {
+    // the drawing as KiCad reads it: the labels join on their own sheet only, and a pin that has
+    // no position in the model is where the symbol written here puts it
+    let mut copy = env.schematic.clone();
+    for (id, symbol) in &mut copy.symbols {
+        let Some(plans) = env.plans.get(id) else {
+            continue;
+        };
+        for (pin_id, pin) in &mut symbol.pins {
+            if pin.at.is_none() {
+                if let Some(plan) = plans.iter().find(|p| p.id == *pin_id) {
+                    pin.at = Point::from_nm(plan.x, plan.y).ok();
+                }
+            }
+        }
+    }
+    for label in copy.labels.values_mut() {
+        label.name = format!("{}\u{1f}{}", label.sheet, label.name);
+    }
+    let drawn = copy.drawn();
+    let group_of: BTreeMap<NetPin, usize> = drawn
+        .groups
+        .iter()
+        .enumerate()
+        .flat_map(|(index, group)| group.iter().map(move |pin| (*pin, index)))
+        .collect();
+    let positions: BTreeMap<NetPin, (Id, Point)> = copy
+        .pin_positions()
+        .into_iter()
+        .map(|(pin, sheet, at)| (pin, (sheet, at)))
+        .collect();
+    let root = env.schematic.sheets.keys().next();
+    let mut split = SplitNets::default();
+    for (net_id, net) in &env.schematic.nets {
+        let mut pieces: BTreeMap<usize, NetPin> = BTreeMap::new();
+        for pin in &net.pins {
+            if let Some(group) = group_of.get(pin) {
+                pieces.entry(*group).or_insert(*pin);
+            }
+        }
+        if pieces.is_empty() {
+            continue;
+        }
+        // the pins of parts without a place get a label of their own on the first sheet
+        let unplaced = net.pins.iter().any(|pin| {
+            env.schematic
+                .parts
+                .get(&pin.part)
+                .is_some_and(|part| part.placement.is_none())
+        });
+        if net.name.is_empty() {
+            if pieces.len() + usize::from(unplaced) > 1 {
+                split.unnamed += 1;
+            }
+            continue;
+        }
+        // the labels of the first sheet with the name of the net are one piece with each other
+        // and with those of the parts without a place
+        let root_name = root.map(|sheet| format!("{sheet}\u{1f}{}", net.name));
+        let apart = pieces
+            .keys()
+            .filter(|group| {
+                !root_name.as_ref().is_some_and(|name| {
+                    drawn
+                        .group_names
+                        .get(**group)
+                        .is_some_and(|names| names.contains(name))
+                })
+            })
+            .count();
+        let at_root = unplaced || apart < pieces.len();
+        if apart + usize::from(at_root) < 2 {
+            continue;
+        }
+        split.global.insert(*net_id);
+        for pin in pieces.values() {
+            if let Some((sheet, at)) = positions.get(pin) {
+                split.labels.push((*net_id, *pin, *sheet, *at));
+            }
+        }
+    }
+    split
+}
+
+/// A global label with the text, the place and the id given.
+fn global_label_node(name: &str, x: i64, y: i64, uuid: Sx, settings: &WriteSettings) -> Sx {
+    list(
+        "global_label",
+        vec![
+            string(name),
+            list("shape", vec![atom("passive")]),
+            at3(x, y, 0),
+            effects(
+                settings.text_size_nm,
+                settings.text_thickness_nm,
+                false,
+                &["left", "bottom"],
+            ),
+            uuid,
+        ],
+    )
 }
 
 /// A label with the text, the place and the id given.
@@ -738,6 +887,7 @@ fn unplaced_labels(
     env: &Env,
     unplaced: &[(&Id, &Part)],
     index: &BTreeMap<&Id, usize>,
+    global: &BTreeSet<Id>,
     report: &mut ExportReport,
 ) -> Vec<Sx> {
     let settings = env.settings;
@@ -771,7 +921,12 @@ fn unplaced_labels(
             let origin_y = (slot_index / 8 + 1) * settings.grid_nm;
             let mut key = key2(net_id, &pin.part);
             key.extend_from_slice(pin.pin.as_bytes());
-            out.push(label_node(
+            let node = if global.contains(net_id) {
+                global_label_node
+            } else {
+                label_node
+            };
+            out.push(node(
                 &net.name,
                 origin_x + plan.x,
                 origin_y - plan.y,

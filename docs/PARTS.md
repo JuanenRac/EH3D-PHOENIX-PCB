@@ -58,7 +58,7 @@ phoenix parts import [--out NEW.json] [--config FILE] <file.csv | file.json>
 phoenix parts export [--out NEW.csv | NEW.json] [--base PATH]
 ```
 
-`--base` is the file or folder of the base (default `parts`). `search` gives the parts, in the order of the ids, whose text holds all the words (in the id, value, footprint, symbol, maker, number, ratings, notes, parameters and model) and that pass the filters; a value is compared without case, blanks or the ohm sign, so `10k` finds `10 kΩ`; the same search gives the same list every time. `show` prints one part in full (exit 1 when the id is not in the base, `PHOENIX-PARTS-017`).
+`--base` is the file or folder of the base (default `parts`). `search` gives the parts, in the order of the ids, whose text holds all the words (in the id, value, footprint, symbol, maker, number, ratings, notes, parameters and model) and that pass the filters; a value is compared without case, blanks or the ohm sign, so `10k` finds `10 kΩ` (a capital `M` after a number stays apart from a small one, because `1M` is a million and `1m` a thousandth, and `MEG` after a number is `M`); the same search gives the same list every time. `show` prints one part in full (exit 1 when the id is not in the base, `PHOENIX-PARTS-017`).
 
 `import` reads a CSV (or JSON) file and, with `--out`, writes a **new** `.json` base; without `--out` it is a dry run that says how many parts it read and what the check finds. A base with an error is not written. `export` writes the base as CSV or JSON to a **new** file. Neither command writes over a file that exists or over an input file (`PHOENIX-PARTS-006`), and the files of the base are never changed.
 

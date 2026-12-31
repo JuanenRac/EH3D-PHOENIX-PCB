@@ -138,13 +138,40 @@ fn rule_of(node: &Node) -> Option<DruRule> {
     })
 }
 
+/// The text with every comment line emptied, so that the line numbers stay: a line whose first
+/// character that is not a blank is `#`, outside a quoted text.
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut quoted = false;
+    for line in text.split_inclusive('\n') {
+        if !quoted && line.trim_start().starts_with('#') {
+            if line.ends_with('\n') {
+                out.push('\n');
+            }
+            continue;
+        }
+        let mut escaped = false;
+        for c in line.chars() {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' && quoted {
+                escaped = true;
+            } else if c == '"' {
+                quoted = !quoted;
+            }
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 /// Reads the text of a `.kicad_dru` file. A text that is not made of well-formed lists is refused
 /// with the error of the reader of lists; a rule that has no name is left out and listed in
 /// [`ReadDru::ignored`].
 pub fn read_dru(text: &str, settings: &KicadSettings) -> Result<ReadDru, KicadError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     // the file holds several lists one after the other; the reader takes one, so they are wrapped
-    let wrapped = format!("(rules {text}\n)");
+    let wrapped = format!("(rules {}\n)", without_comments(text));
     let root = parse(&wrapped, settings)?;
     let mut read = ReadDru {
         version: None,

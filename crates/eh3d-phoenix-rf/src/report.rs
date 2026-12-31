@@ -228,7 +228,7 @@ pub fn touchstone_report(
             let _ = writeln!(
                 out,
                 "  maximum stable gain: {:.3} dB",
-                20.0 * max_stable_gain(&m).log10()
+                10.0 * max_stable_gain(&m).log10()
             );
             match max_available_gain(&m) {
                 Some(g) => {

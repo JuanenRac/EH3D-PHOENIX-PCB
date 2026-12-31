@@ -417,7 +417,7 @@ fn kicad_pad(p: &IpcPad) -> String {
             layers.push_str(" \"F.Mask\"");
         }
         let margin = if p.paste > 0 && p.paste < 100 {
-            let ratio = (f64::from(p.paste) / 100.0).sqrt() - 1.0;
+            let ratio = ((f64::from(p.paste) / 100.0).sqrt() - 1.0) / 2.0;
             format!(" (solder_paste_margin_ratio {ratio:.4})")
         } else {
             String::new()

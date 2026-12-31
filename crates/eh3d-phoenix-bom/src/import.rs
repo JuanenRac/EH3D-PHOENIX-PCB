@@ -461,7 +461,7 @@ impl ImportedBill {
                 Some(board_value) => {
                     let bill_value = imported[reference];
                     if !bill_value.is_empty()
-                        && !bill_value.trim().eq_ignore_ascii_case(board_value.trim())
+                        && comparable_value(bill_value) != comparable_value(board_value)
                     {
                         found.push(Finding::new(
                             IMPORT_DISAGREES,
@@ -490,6 +490,43 @@ impl ImportedBill {
         }
         found
     }
+}
+
+/// A value in a form that can be compared: lower case, without blanks, `µ` and `μ` as `u`, and
+/// without the ohm sign (`10 kΩ` is `10k`). A capital `M` after a number stays a capital, because
+/// `1M` is a million and `1m` a thousandth; `MEG` after a number is that capital `M`.
+pub fn comparable_value(value: &str) -> String {
+    let chars: Vec<char> = value
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{2126}' | '\u{3a9}' | '\u{3c9}'))
+        .collect();
+    let mut out = String::with_capacity(value.len());
+    let mut number = false;
+    let mut at = 0;
+    while at < chars.len() {
+        let c = chars[at];
+        let after_number = number && out.chars().all(|d| d.is_ascii_digit() || ".,".contains(d));
+        if after_number && matches!(c, 'm' | 'M') {
+            let meg = chars.get(at + 1).is_some_and(|e| matches!(e, 'e' | 'E'))
+                && chars.get(at + 2).is_some_and(|g| matches!(g, 'g' | 'G'));
+            if meg {
+                out.push('M');
+                at += 3;
+                continue;
+            }
+            out.push(c);
+            at += 1;
+            continue;
+        }
+        number |= c.is_ascii_digit();
+        if matches!(c, '\u{b5}' | '\u{3bc}') {
+            out.push('u');
+        } else {
+            out.extend(c.to_lowercase());
+        }
+        at += 1;
+    }
+    out
 }
 
 #[cfg(test)]

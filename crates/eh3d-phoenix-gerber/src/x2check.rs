@@ -602,42 +602,43 @@ fn check_gerber(text: &str) -> Vec<Finding> {
             continue;
         }
         if block.extended {
-            let command = block.text.split('*').next().unwrap_or("");
-            match command.get(..2) {
-                Some(kind @ ("TF" | "TA" | "TO")) => {
-                    let (name, values) = name_and_values(&command[2..]);
-                    check_attribute(&mut out, block.line, kind, name, &values, false);
-                    match kind {
-                        "TF" => {
-                            attributes.insert(
-                                name.to_owned(),
-                                values.iter().map(|v| (*v).to_owned()).collect(),
-                            );
-                        }
-                        "TA" => {
-                            in_force.aperture.insert(name.to_owned());
-                        }
-                        _ => {
-                            in_force.object.insert(name.to_owned());
-                        }
-                    }
-                }
-                Some("TD") => in_force.delete(&mut out, block.line, &command[2..]),
-                Some("FS") => format_seen = true,
-                Some("MO") => units_seen = true,
-                Some("AD") => {
-                    if let Some(number) = command.strip_prefix("ADD").and_then(digits_of) {
-                        if number < 10 || !defined.insert(number) {
-                            out.push(Finding::new(
-                                APERTURE_DEFINITION,
-                                Severity::Error,
-                                block.line,
-                                format!("D{number}"),
-                            ));
+            for command in block.text.split('*').filter(|c| !c.is_empty()) {
+                match command.get(..2) {
+                    Some(kind @ ("TF" | "TA" | "TO")) => {
+                        let (name, values) = name_and_values(&command[2..]);
+                        check_attribute(&mut out, block.line, kind, name, &values, false);
+                        match kind {
+                            "TF" => {
+                                attributes.insert(
+                                    name.to_owned(),
+                                    values.iter().map(|v| (*v).to_owned()).collect(),
+                                );
+                            }
+                            "TA" => {
+                                in_force.aperture.insert(name.to_owned());
+                            }
+                            _ => {
+                                in_force.object.insert(name.to_owned());
+                            }
                         }
                     }
+                    Some("TD") => in_force.delete(&mut out, block.line, &command[2..]),
+                    Some("FS") => format_seen = true,
+                    Some("MO") => units_seen = true,
+                    Some("AD") => {
+                        if let Some(number) = command.strip_prefix("ADD").and_then(digits_of) {
+                            if number < 10 || !defined.insert(number) {
+                                out.push(Finding::new(
+                                    APERTURE_DEFINITION,
+                                    Severity::Error,
+                                    block.line,
+                                    format!("D{number}"),
+                                ));
+                            }
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
             continue;
         }

@@ -55,7 +55,8 @@ impl IdSupply {
                 || board.nets.contains_key(&id)
                 || board.footprints.contains_key(&id)
                 || board.layers.contains_key(&id)
-                || board.silkscreen.contains_key(&id);
+                || board.silkscreen.contains_key(&id)
+                || board.dimensions.contains_key(&id);
             if !taken {
                 break;
             }

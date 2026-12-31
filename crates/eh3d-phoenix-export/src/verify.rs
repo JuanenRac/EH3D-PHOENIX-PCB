@@ -28,7 +28,7 @@ use eh3d_diagnostic::{Diagnostic, Severity};
 use eh3d_parser_excellon::Units as DrillUnits;
 use eh3d_parser_gerber::{Operation, Polarity};
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{placed_tie_copper, Board, Id, LayerKind, PadRef, Segment};
+use eh3d_phoenix_board::{placed_tie_copper, Board, Component, Id, LayerKind, PadRef, Segment};
 
 use crate::assembly::parse_csv;
 use crate::codes;
@@ -438,11 +438,20 @@ fn column(columns: &[crate::profile::Column], key: &str) -> Option<usize> {
     columns.iter().position(|c| c.key == key)
 }
 
+/// The components that are parts: mounting holes and other features of the bare board are in
+/// neither the placement file nor the bill.
+fn parts_of(board: &Board) -> impl Iterator<Item = &Component> {
+    board
+        .components
+        .values()
+        .filter(move |c| !board.is_bare_feature(c))
+}
+
 fn check_placement(board: &Board, profile: &Profile, file: &FabFile, out: &mut Vec<Diagnostic>) {
     let p = &profile.placement;
     let rows = parse_csv(file.text(), p.delimiter);
     let data = rows.get(1..).unwrap_or(&[]);
-    compare(out, file, "lines", board.components.len(), data.len());
+    compare(out, file, "lines", parts_of(board).count(), data.len());
     if rows.iter().any(|r| r.len() != p.columns.len()) {
         out.push(codes::diagnostic(
             codes::VERIFY_MISMATCH,
@@ -455,11 +464,7 @@ fn check_placement(board: &Board, profile: &Profile, file: &FabFile, out: &mut V
         return;
     }
     if let Some(index) = column(&p.columns, "ref") {
-        let model: BTreeSet<&str> = board
-            .components
-            .values()
-            .map(|c| c.refdes.as_str())
-            .collect();
+        let model: BTreeSet<&str> = parts_of(board).map(|c| c.refdes.as_str()).collect();
         let found: BTreeSet<&str> = data.iter().map(|r| r[index].as_str()).collect();
         if model != found {
             out.push(codes::diagnostic(
@@ -491,7 +496,7 @@ fn check_bom(board: &Board, profile: &Profile, file: &FabFile, out: &mut Vec<Dia
             .skip(1)
             .map(|r| r[index].parse::<usize>().unwrap_or(0))
             .sum();
-        compare(out, file, "components", board.components.len(), total);
+        compare(out, file, "components", parts_of(board).count(), total);
     }
 }
 

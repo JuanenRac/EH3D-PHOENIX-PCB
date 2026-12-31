@@ -111,21 +111,10 @@ pub struct PartsDb {
     pub parts: Vec<Part>,
 }
 
-/// A value in a form that can be compared: lower case, without blanks, `µ` and `μ` as `u`, and
-/// without the ohm sign (`10 kΩ` is `10k`).
+/// A value in a form that can be compared, the same one the comparison of a bill uses: see
+/// [`eh3d_phoenix_bom::comparable_value`].
 pub fn norm_value(value: &str) -> String {
-    value
-        .chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{2126}' | '\u{3a9}' | '\u{3c9}'))
-        .flat_map(char::to_lowercase)
-        .map(|c| {
-            if matches!(c, '\u{b5}' | '\u{3bc}') {
-                'u'
-            } else {
-                c
-            }
-        })
-        .collect()
+    eh3d_phoenix_bom::comparable_value(value)
 }
 
 #[cfg(test)]
