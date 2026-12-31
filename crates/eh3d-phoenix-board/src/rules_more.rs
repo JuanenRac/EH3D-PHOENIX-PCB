@@ -908,7 +908,9 @@ impl Board {
                     b2 + a.ins2 + b.ins2,
                     b2 + a.circ2 + b.circ2,
                 );
+                // the pads of one net tie are joined on purpose: solder between them does no harm
                 if verdict == Verdict::Fine
+                    || (a.tie.is_some() && a.tie == b.tie)
                     || !share_layer(&a.layers, &b.layers, |l| is_mask(self, l))
                 {
                     continue;
@@ -933,7 +935,9 @@ impl Board {
                     b2 + a.ins2 + b.ins2,
                     b2 + a.circ2 + b.circ2,
                 );
+                // the pads of one net tie are joined on purpose: solder between them does no harm
                 if verdict == Verdict::Fine
+                    || (a.tie.is_some() && a.tie == b.tie)
                     || !share_layer(&a.layers, &b.layers, |l| is_mask(self, l))
                 {
                     continue;
@@ -1279,6 +1283,27 @@ mod tests {
         b.vias.get_mut(&id(302)).unwrap().at = pt(11_900_000, 10_000_000);
         let far = pad_findings(&b);
         assert_eq!(far.confirmed.len(), 1, "{far:?}");
+    }
+
+    #[test]
+    fn the_mask_between_the_pads_of_a_net_tie_is_not_judged() {
+        let round = PadShape::Circle {
+            diameter: nm(1_000_000),
+        };
+        let (mut b, _, _) = board_with_pads(&[
+            (10_000_000, 10_000_000, round),
+            (11_050_000, 10_000_000, round),
+        ]);
+        let thin = |b: &Board| {
+            b.check_rules(&rules("min_mask_bridge = 0.1\n"))
+                .confirmed
+                .iter()
+                .filter(|d| d.code.as_deref() == Some(MASK_BRIDGE_THIN))
+                .count()
+        };
+        assert_eq!(thin(&b), 1);
+        b.set_net_ties(id(3), vec![vec!["1".into(), "2".into()]]);
+        assert_eq!(thin(&b), 0);
     }
 
     #[test]
