@@ -875,6 +875,10 @@ impl Reader {
         let layer = u32::try_from(layer).unwrap_or(u32::MAX);
         let Some(net) = self.net(ctx, code, "") else {
             ctx.lose("tracks and vias without a net", 1);
+            ctx.warn(
+                "track or via without a net",
+                "its copper and its hole are not in the fabrication files",
+            );
             return;
         };
         let Ok(width) = Nm::new(width) else {

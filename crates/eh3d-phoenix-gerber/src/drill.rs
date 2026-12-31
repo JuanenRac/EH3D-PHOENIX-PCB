@@ -327,6 +327,10 @@ impl Reader<'_> {
         }
         if list[0].0 == 'T' {
             self.tool_line(&list, line, *in_header)?;
+            // the tool and its first hole may be on one line (T01X1Y1)
+            if !*in_header && list.iter().any(|(letter, _)| matches!(letter, 'X' | 'Y')) {
+                self.body_line(&list[1..], line)?;
+            }
             return Ok(false);
         }
         self.body_line(&list, line)?;
@@ -408,6 +412,9 @@ impl Reader<'_> {
         let mut linear = false;
         let mut arc = false;
         let mut repeat = false;
+        // the coordinates of a line with these codes are not the place of a hole
+        let mut zero_set = false;
+        let mut pattern = false;
         for (letter, value) in list {
             match letter {
                 'G' => match Self::tool_number(value, line)
@@ -434,7 +441,8 @@ impl Reader<'_> {
                     }
                     5 => self.route = false,
                     85 => slot_marker = true,
-                    90 | 93 => {}
+                    90 => {}
+                    93 => zero_set = true,
                     91 => {
                         return Err(GbrError::at(
                             FORMAT_INVALID,
@@ -452,6 +460,16 @@ impl Reader<'_> {
                     30 | 0 => self.ended = true,
                     71 => self.units = Some(Units::Millimetres),
                     72 => self.units = Some(Units::Inches),
+                    1 | 2 | 8 | 25 => {
+                        pattern = true;
+                        self.note_once(
+                            "PATTERN",
+                            FEATURE_SKIPPED,
+                            Severity::Warning,
+                            line,
+                            "repeated patterns (M25, M01, M02, M08) are not read: their repeated holes are missing",
+                        );
+                    }
                     _ => self.note_once(
                         "MCODE",
                         FEATURE_SKIPPED,
@@ -488,7 +506,26 @@ impl Reader<'_> {
                 other => return Err(syntax(line, format!("the word '{other}' is not known"))),
             }
         }
-        if self.ended || repeat || (x1.is_none() && y1.is_none() && x2.is_none() && y2.is_none()) {
+        if zero_set {
+            let moved = [x1, y1]
+                .into_iter()
+                .flatten()
+                .any(|v| v.bytes().any(|b| matches!(b, b'1'..=b'9')));
+            return if moved {
+                Err(GbrError::at(
+                    FORMAT_INVALID,
+                    line,
+                    "a zero set at another place (G93) is not read",
+                ))
+            } else {
+                Ok(())
+            };
+        }
+        if self.ended
+            || repeat
+            || pattern
+            || (x1.is_none() && y1.is_none() && x2.is_none() && y2.is_none())
+        {
             return Ok(());
         }
         let first = P {

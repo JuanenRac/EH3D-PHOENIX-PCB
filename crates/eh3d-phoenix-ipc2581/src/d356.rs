@@ -44,7 +44,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::connectivity::pad_position;
-use eh3d_phoenix_board::{Board, Id, PadRef, PadShape, Side};
+use eh3d_phoenix_board::{Board, Id, Pad, PadRef, PadShape, Side};
 
 use crate::codes::{Ipc2581Error, LIMIT_EXCEEDED};
 use crate::settings::Ipc2581Settings;
@@ -173,6 +173,20 @@ struct Row {
     via: bool,
 }
 
+/// The face a surface pad is probed from: the one of its copper layers, else the one of its part.
+fn face(board: &Board, pad: &Pad, part: Side) -> Side {
+    let on = |layer: Option<&Id>| layer.is_some_and(|l| pad.layers.contains(l));
+    if pad.drill.is_some() {
+        part
+    } else if on(board.copper_stack.first()) {
+        Side::Top
+    } else if on(board.copper_stack.last()) {
+        Side::Bottom
+    } else {
+        part
+    }
+}
+
 /// The size of a pad in x and y, in nanometres.
 fn size_nm(shape: &PadShape) -> (i64, i64) {
     match shape {
@@ -243,7 +257,7 @@ pub fn d356(board: &Board, settings: &Ipc2581Settings) -> Result<D356, Ipc2581Er
                 pin: pad.number.clone(),
                 hole_um: pad.drill.map(|d| um(d.get())),
                 plated: pad.plated,
-                side: component.side,
+                side: face(board, pad, component.side),
                 x_um,
                 y_um,
                 size_um: (um(sx), um(sy)),

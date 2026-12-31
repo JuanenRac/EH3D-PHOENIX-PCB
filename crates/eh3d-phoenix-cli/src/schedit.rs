@@ -23,7 +23,7 @@ use eh3d_phoenix_schedit::{apply_operations, read_operations};
 use serde_json::json;
 
 use crate::check::{id_source, read_text};
-use crate::design::{has_extension, load_schematic, same_file, write_atomic};
+use crate::design::{eagle_bytes, has_extension, load_schematic, same_file, write_atomic};
 
 pub(crate) const USAGE: &str = "\
 phoenix schedit [--erc-config FILE] [--json] [--lang CODE] --apply OPERATIONS.json [--out FILE]
@@ -166,11 +166,28 @@ pub(crate) fn schedit_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
     let erc = check(&result, &erc_config);
 
     let mut written: Option<String> = None;
+    let mut lost = false;
     if let Some(path) = options.out.as_deref() {
         let bytes = if has_extension(path, "sch") {
-            write_schematic(&Board::default(), &result)
-                .text
-                .into_bytes()
+            // no board is given here, so no package can be named in the file
+            let packaged = result
+                .parts
+                .values()
+                .filter(|part| part.footprint.is_some())
+                .count();
+            if packaged > 0 {
+                let _ = writeln!(
+                    err,
+                    "warning: {path}: {packaged} part(s) lose their package: an EAGLE schematic written here has none (save as a .json schematic to keep them)"
+                );
+                lost = true;
+            }
+            eagle_bytes(
+                path,
+                write_schematic(&Board::default(), &result),
+                err,
+                &mut lost,
+            )
         } else {
             match result.to_bytes() {
                 Ok(bytes) => bytes,
@@ -194,6 +211,7 @@ pub(crate) fn schedit_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
             "wires": [report.wires.0, report.wires.1],
             "nets": [report.nets.0, report.nets.1],
             "written": written,
+            "lost": lost,
             "erc": erc_value,
         });
         let _ = writeln!(out, "{value}");

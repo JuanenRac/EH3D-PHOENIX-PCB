@@ -87,16 +87,23 @@ impl ForwardPackage {
     }
 }
 
-/// The pad of a component by the number of a pin.
-fn pad_of(board: &Board, component: Id, number: &str) -> Option<PadRef> {
-    let footprint = board
-        .footprints
-        .get(&board.components.get(&component)?.footprint)?;
-    let (pad, _) = footprint.pads.iter().find(|(_, p)| p.number == number)?;
-    Some(PadRef {
-        component,
-        pad: *pad,
-    })
+/// The pads of a component that have the number of a pin: all of them are that pin.
+fn pads_of(board: &Board, component: Id, number: &str) -> Vec<PadRef> {
+    board
+        .components
+        .get(&component)
+        .and_then(|c| board.footprints.get(&c.footprint))
+        .map_or_else(Vec::new, |footprint| {
+            footprint
+                .pads
+                .iter()
+                .filter(|(_, p)| p.number == number)
+                .map(|(pad, _)| PadRef {
+                    component,
+                    pad: *pad,
+                })
+                .collect()
+        })
 }
 
 fn net_name(board: &Board, net: Option<Id>) -> String {
@@ -336,14 +343,16 @@ impl Planner<'_> {
                 ) else {
                     continue; // the part has no component: already reported
                 };
-                match pad_of(&self.scratch, cid, number) {
-                    Some(pad) => pads.push((pad, format!("{}.{number}", part.refdes))),
-                    None => self.skipped.push(Skipped::new(
+                let found = pads_of(&self.scratch, cid, number);
+                if found.is_empty() {
+                    self.skipped.push(Skipped::new(
                         PIN_WITHOUT_PAD,
                         &format!("{}.{number}", part.refdes),
                         "the footprint of the component has no pad of this number",
-                    )),
+                    ));
                 }
+                let label = format!("{}.{number}", part.refdes);
+                pads.extend(found.into_iter().map(|pad| (pad, label.clone())));
             }
             if pads.is_empty() {
                 continue;
@@ -432,6 +441,8 @@ impl Planner<'_> {
                 continue;
             };
             claimed.insert(target);
+            // one line of the report for a pin, however many pads it has
+            let mut told: BTreeSet<String> = BTreeSet::new();
             for (pad, label) in pads {
                 let current = self.scratch.net_of(pad);
                 if current != Some(target) {
@@ -442,7 +453,8 @@ impl Planner<'_> {
                             net: Some(target),
                         },
                         &label,
-                    ) {
+                    ) && told.insert(label.clone())
+                    {
                         self.changes.push(Change::new(
                             ChangeKind::PadNetChanged,
                             &label,
@@ -476,18 +488,23 @@ impl Planner<'_> {
                 if in_net.contains(&np) {
                     continue;
                 }
-                let Some(pad) = pad_of(&self.scratch, cid, &pin.number) else {
-                    continue;
-                };
-                let current = self.scratch.net_of(pad);
-                if current.is_none() {
-                    continue;
-                }
                 let label = format!("{}.{}", part.refdes, pin.number);
-                let from = net_name(&self.scratch, current);
-                if self.push(Operation::SetPadNet { pad, net: None }, &label) {
-                    self.changes
-                        .push(Change::new(ChangeKind::PadNetChanged, &label, &from, "-"));
+                let mut told = false;
+                for pad in pads_of(&self.scratch, cid, &pin.number) {
+                    let current = self.scratch.net_of(pad);
+                    if current.is_none() {
+                        continue;
+                    }
+                    let from = net_name(&self.scratch, current);
+                    if self.push(Operation::SetPadNet { pad, net: None }, &label) && !told {
+                        told = true;
+                        self.changes.push(Change::new(
+                            ChangeKind::PadNetChanged,
+                            &label,
+                            &from,
+                            "-",
+                        ));
+                    }
                 }
             }
         }

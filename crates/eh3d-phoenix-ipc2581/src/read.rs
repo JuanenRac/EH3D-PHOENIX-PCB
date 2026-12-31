@@ -103,12 +103,26 @@ fn map_pull(e: PullError) -> Ipc2581Error {
     }
 }
 
-/// A name from the file made safe to print: control characters become `?` and a long text is cut.
+/// A name from the file made safe to print: control characters become `?`. It is kept whole: nets,
+/// parts and shapes are told apart and found by their names (the memory limit counts them).
 fn clean(text: &str) -> String {
     text.chars()
-        .take(80)
         .map(|c| if c.is_control() { '?' } else { c })
         .collect()
+}
+
+/// A name that is only shown, cut to eighty characters.
+fn clipped(text: &str) -> String {
+    clean(text).chars().take(80).collect()
+}
+
+/// Whether an element puts a shape on a layer by itself: a primitive, a reference to one or a
+/// fiducial. Inside a pad or a dictionary these are not read through here.
+fn is_loose_shape(name: &str) -> bool {
+    name == "StandardPrimitiveRef"
+        || name == "UserPrimitiveRef"
+        || name.ends_with("Fiducial")
+        || is_primitive(name)
 }
 
 /// The estimated memory of an item of type `T` with `text` bytes of names.
@@ -285,7 +299,7 @@ impl Reader {
 
     fn skip_named(&mut self, name: &str, count: usize) {
         if !QUIET.contains(&name) {
-            let name = clean(name);
+            let name = clipped(name);
             // a new name is kept until the end: it takes memory from what is left
             if !self.doc.skipped.contains_key(&name) {
                 self.kept_bytes = self.kept_bytes.saturating_add(cost::<Finding>(name.len()));
@@ -326,7 +340,7 @@ impl Reader {
                 if name != "IPC-2581" {
                     return Err(Ipc2581Error::new(
                         READ_NOT_IPC2581,
-                        format!("the root element is {}", clean(name)),
+                        format!("the root element is {}", clipped(name)),
                     ));
                 }
                 tag.attr("revision")
@@ -882,6 +896,7 @@ impl Reader {
             x_nm: x.saturating_add(offset.0),
             y_nm: y.saturating_add(offset.1),
             layer: layer.to_owned(),
+            net: String::new(),
         })
     }
 
@@ -958,6 +973,7 @@ impl Reader {
                 step.contents.len() - 1
             });
             step.contents[at].pads = step.contents[at].pads.saturating_add(pads);
+            step.contents[at].old_pads = step.contents[at].old_pads.saturating_add(pads);
         }
         for _ in 0..pads {
             self.tick()?;
@@ -1123,6 +1139,7 @@ impl Reader {
             .attr("polarity")
             .is_some_and(|p| p.trim().eq_ignore_ascii_case("NEGATIVE"));
         let kept = self.kept_lengths();
+        let loose = self.loose_shapes();
         for child in &node.children {
             match child.name() {
                 "Pad" => {
@@ -1132,8 +1149,9 @@ impl Reader {
                 }
                 "Hole" => {
                     self.tick()?;
-                    if let Some(h) = self.hole_of(child, &layer, (0, 0)) {
-                        self.keep(cost::<Hole>(h.name.len() + h.layer.len()))?;
+                    if let Some(mut h) = self.hole_of(child, &layer, (0, 0)) {
+                        h.net.clone_from(&net);
+                        self.keep(cost::<Hole>(h.name.len() + h.layer.len() + h.net.len()))?;
                         if let Some(step) = self.step.as_mut() {
                             step.holes.push(h);
                         }
@@ -1143,6 +1161,11 @@ impl Reader {
                 "SlotCavity" => {
                     self.tick()?;
                     self.content_mut(|c| c.slots += 1);
+                }
+                other if is_loose_shape(other) => {
+                    self.tick()?;
+                    self.content_mut(|c| c.loose_shapes += 1);
+                    self.skip_named(other, 1);
                 }
                 "Features" => {
                     let offset = child
@@ -1158,6 +1181,7 @@ impl Reader {
         if negative {
             self.content_mut(|c| {
                 c.negative_sets += 1;
+                c.loose_shapes = loose;
                 c.pad_items.truncate(kept[0]);
                 c.line_items.truncate(kept[1]);
                 c.arc_items.truncate(kept[2]);
@@ -1166,6 +1190,14 @@ impl Reader {
             });
         }
         Ok(())
+    }
+
+    /// How many shapes and fiducials outside a pad the current layer has.
+    fn loose_shapes(&self) -> usize {
+        self.step
+            .as_ref()
+            .and_then(|s| s.contents.get(self.content))
+            .map_or(0, |c| c.loose_shapes)
     }
 
     /// How many pads, lines, arcs, polylines and regions are kept for the current layer.
@@ -1306,6 +1338,11 @@ impl Reader {
                     }
                 }
                 "UserSpecial" => self.geometry(child, net, xf)?,
+                other if is_loose_shape(other) => {
+                    self.tick()?;
+                    self.content_mut(|c| c.loose_shapes += 1);
+                    self.skip_named(other, 1);
+                }
                 other => self.skip_named(other, 1),
             }
         }

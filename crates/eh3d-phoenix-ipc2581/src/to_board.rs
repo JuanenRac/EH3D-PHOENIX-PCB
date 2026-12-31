@@ -245,7 +245,8 @@ struct Make<'a> {
     nets: BTreeMap<String, Id>,
     left: BTreeMap<&'static str, usize>,
     approx: BTreeMap<&'static str, usize>,
-    via_places: BTreeSet<(i64, i64)>,
+    /// The vias made: their place and the copper layers they go from and to.
+    via_places: BTreeSet<((i64, i64), usize, usize)>,
     footprints: BTreeMap<String, Id>,
     refdes: BTreeSet<String>,
 }
@@ -658,7 +659,7 @@ impl<'a> Make<'a> {
                 to_layer: self.copper[to],
             },
         );
-        self.via_places.insert(at);
+        self.via_places.insert((at, from, to));
         Ok(())
     }
 
@@ -745,6 +746,10 @@ impl<'a> Make<'a> {
         let mut pins = PinPads::new();
         let mut free = FreePads::new();
         for content in &step.contents {
+            self.leave(
+                "a pad of the old form of a padstack (its shape and place are not read)",
+                content.old_pads,
+            );
             let Some((layer, negative, kind)) = self
                 .plans
                 .get(&content.layer)
@@ -792,8 +797,15 @@ impl<'a> Make<'a> {
                                 padstack: pad.padstack.clone(),
                                 net: pad.net.clone(),
                             });
+                        let other_shape = entry.shape != shape || entry.roundness != roundness;
                         if !entry.layers.contains(&layer) {
                             entry.layers.push(layer);
+                        }
+                        if other_shape {
+                            self.leave(
+                                "a pad whose shape differs between layers (the first one was taken)",
+                                1,
+                            );
                         }
                     }
                     _ => {
@@ -802,7 +814,12 @@ impl<'a> Make<'a> {
                                 "a pad of no pin with its own outline is the rectangle that holds it",
                             );
                         }
-                        add_free(&mut free, pad, index, shape, angle);
+                        if add_free(&mut free, pad, index, shape, angle) {
+                            self.leave(
+                                "a pad whose shape differs between layers (the first one was taken)",
+                                1,
+                            );
+                        }
                     }
                 }
             }
@@ -844,23 +861,41 @@ impl<'a> Make<'a> {
             let mut pads: Vec<(Pad, String)> = Vec::new();
             match pins.remove(c.ref_des.as_str()) {
                 Some(found) => {
+                    let mut times: BTreeMap<String, usize> = BTreeMap::new();
+                    for (number, _) in found.keys() {
+                        *times.entry(number.clone()).or_insert(0) += 1;
+                    }
                     for ((number, world), p) in found {
-                        // the place of the pin in the package, else the place of the pad turned back
+                        // the place of the pin in the package when it is the only one and agrees
+                        // with the place of the pad, else the place of the pad turned back
                         let same: Vec<_> = package
                             .iter()
                             .flat_map(|k| k.pin_items.iter())
                             .filter(|i| i.number == number)
                             .collect();
-                        let local = if same.len() == 1 {
-                            same[0].at_nm
+                        let d = (world.0.saturating_sub(at.0), world.1.saturating_sub(at.1));
+                        let (x, y) = turn(d.0, d.1, -rotation);
+                        let placed = if side == BoardSide::Bottom {
+                            (x.saturating_neg(), y)
                         } else {
-                            let d = (world.0.saturating_sub(at.0), world.1.saturating_sub(at.1));
-                            let (x, y) = turn(d.0, d.1, -rotation);
-                            if side == BoardSide::Bottom {
-                                (x.saturating_neg(), y)
-                            } else {
-                                (x, y)
+                            (x, y)
+                        };
+                        let only = same.len() == 1 && times.get(&number) == Some(&1);
+                        let local = match same.first() {
+                            Some(pin) if only => {
+                                let (px, py) = pin.at_nm;
+                                if px.abs_diff(placed.0) <= 1_000 && py.abs_diff(placed.1) <= 1_000
+                                {
+                                    pin.at_nm
+                                } else {
+                                    self.leave(
+                                        "a pad that is not where the pin of its package is (the place of the pad was taken)",
+                                        1,
+                                    );
+                                    placed
+                                }
                             }
+                            _ => placed,
                         };
                         let own = if side == BoardSide::Top {
                             p.turn - rotation
@@ -1044,10 +1079,11 @@ impl<'a> Make<'a> {
         let mut number = 0usize;
         for hole in &step.holes {
             let at = (hole.x_nm, hole.y_nm);
-            if self.via_places.contains(&at) {
-                continue;
-            }
+            let here = (at, 0, 0)..=(at, usize::MAX, usize::MAX);
             if hole.plating != Plating::Via {
+                if self.via_places.range(here.clone()).next().is_some() {
+                    continue;
+                }
                 if drilled.contains(&at) {
                     continue;
                 }
@@ -1109,9 +1145,20 @@ impl<'a> Make<'a> {
                 },
                 None => (0, self.copper.len().saturating_sub(1)),
             };
+            // a via that already covers these layers, or is covered by them, is this one
+            if self
+                .via_places
+                .range(here)
+                .any(|&(_, a, b)| (a <= from && to <= b) || (from <= a && b <= to))
+            {
+                continue;
+            }
             let diameter = self.nm(drill.get().saturating_add(2 * self.opt.via_ring_nm))?;
             self.approximate("a via with no round pad has a ring around its hole");
-            self.add_via(at, drill, diameter, from, to, "")?;
+            if net_name(&hole.net).is_none() {
+                self.approximate("a via of a drill layer whose file gives it no net");
+            }
+            self.add_via(at, drill, diameter, from, to, &hole.net)?;
         }
         Ok(())
     }
@@ -1210,6 +1257,16 @@ impl<'a> Make<'a> {
                 content.negative_sets,
             );
             self.leave("a slot", content.slots);
+            if self
+                .plans
+                .get(&content.layer)
+                .is_some_and(|p| p.kind == LayerKind::Copper)
+            {
+                self.leave(
+                    "a shape or fiducial put on copper outside a pad (it is not in the board)",
+                    content.loose_shapes,
+                );
+            }
             let Some((layer, kind, negative)) = self
                 .plans
                 .get(&content.layer)
@@ -1350,7 +1407,7 @@ fn add_free(
     layer: usize,
     size: Option<(PadShape, u16)>,
     turn: i64,
-) {
+) -> bool {
     let entry = free
         .entry((pad.at_nm, pad.padstack.clone()))
         .or_insert_with(|| Free {
@@ -1366,6 +1423,7 @@ fn add_free(
     if !entry.layers.contains(&layer) {
         entry.layers.push(layer);
     }
+    entry.size != size
 }
 
 fn check_totals(step: &IpcStep, opt: &BoardOptions) -> Result<(), Ipc2581Error> {

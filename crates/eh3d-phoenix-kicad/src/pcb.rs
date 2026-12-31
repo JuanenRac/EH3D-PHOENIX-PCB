@@ -301,7 +301,7 @@ fn signature(def: &FootprintDef) -> String {
     for pad in &def.pads {
         let relative = (pad.angle_udeg - def.angle_udeg) % 360_000_000;
         text.push_str(&format!(
-            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{:?}/{:?}/{}/{:?}/{:?};",
+            "{}/{}/{}/{:?}/{}/{:?}/{:?}/{:?}/{:?}/{}/{:?}/{:?}/{:?};",
             pad.number,
             pad.kind,
             pad.shape,
@@ -313,7 +313,8 @@ fn signature(def: &FootprintDef) -> String {
             pad.offset,
             pad.roundness,
             pad.layers,
-            pad.margins.or(def.margins)
+            pad.margins.or(def.margins),
+            pad.form
         ));
     }
     text
@@ -398,6 +399,11 @@ impl Reader {
         };
         let Some(net) = net else {
             ctx.lose("tracks without a net", 1);
+            // it is copper of the design, as a zone without a net is: the person has to know
+            ctx.warn(
+                "track without a net",
+                "its copper is not in the fabrication files",
+            );
             return;
         };
         let (Some(a), Some(b)) = (to_model(start), to_model(end)) else {
@@ -458,6 +464,10 @@ impl Reader {
         };
         let Some(net) = net else {
             ctx.lose("vias without a net", 1);
+            ctx.warn(
+                "via without a net",
+                "its copper and its hole are not in the fabrication files",
+            );
             return;
         };
         if removes_unused_rings(node) {

@@ -148,7 +148,7 @@ The commands write new files and new folders and refuse a name that exists; only
 These calls do not follow those ways and are on purpose:
 
 * the error file of the window (`window_run.rs`): a small file of the window in its own folder of settings;
-* the save of a file by the window (`session.rs`): it writes over a file only when the window itself saved it before, and makes a copy first;
+* the save of a file by the window (`session.rs`): it replaces a file only when the window itself saved it before; the new bytes are written whole to a side file, a copy of the old file is made and the side file is renamed over it;
 * the project of the suite written by the window (`suite_menu.rs`): before a project that exists is written over, it is copied beside it with the suffix of the backups; a project that was not opened there, a branch that changed, a signature that the write removes and a design that an import replaces are asked about first, and the write itself is the atomic one of the shared library of EH3D-COMMON, which was not reviewed here;
 * the save of a settings file by the rules window (`cfg_edit.rs`): it writes a side file next to the destination and renames it, the default destination is never the input, and a file that is already there is replaced only when the person asks for it (with a copy of the old one);
 * the files of the external autorouter (`autorouter.rs`): created in a folder that was made new for the run.

@@ -65,7 +65,7 @@ pub(super) fn near<V>(map: &BTreeMap<Key, V>, key: Key) -> Option<(Key, &V)> {
 }
 
 /// A symbol with no shape in the board: the size of a diamond, when it is one.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Unread {
     diamond: Option<(i64, i64)>,
 }
@@ -170,10 +170,12 @@ fn tool_kind(data: &OdbLayerData, diameter: i64) -> Option<&OdbToolKind> {
 }
 
 impl Converter<'_> {
-    /// The pad records of every copper layer, by place, in the order of the stack.
-    fn flashes(&self) -> Vec<BTreeMap<Key, Flash>> {
+    /// The pad records of every copper layer, by place, in the order of the stack, and how many
+    /// records were dropped because another pad of the same layer is at their place.
+    fn flashes(&self) -> (Vec<BTreeMap<Key, Flash>>, usize) {
         let job = self.job;
         let mut out = Vec::new();
+        let mut dropped = 0usize;
         for &index in &self.copper_order {
             let (Some(data), Some(plan)) = (job.step.layers.get(index), self.plans.get(index))
             else {
@@ -230,18 +232,26 @@ impl Converter<'_> {
                         // a record is turned clockwise and then mirrored left to right, which is
                         // the mirrored symbol turned counter-clockwise
                         let turn = rotation_millideg.saturating_mul(1_000);
-                        map.entry((at.x, at.y)).or_insert(Flash {
+                        let flash = Flash {
                             shape,
                             symbol: found.map_or_else(|| "(none)".to_owned(), |s| s.name.clone()),
                             angle_udeg: if *mirrored { turn } else { -turn },
                             user_box,
-                        });
+                        };
+                        if let Some(first) = map.get(&(at.x, at.y)) {
+                            if first.symbol != flash.symbol || first.angle_udeg != flash.angle_udeg
+                            {
+                                dropped += 1;
+                            }
+                        } else {
+                            map.insert((at.x, at.y), flash);
+                        }
                     }
                 }
             }
             out.push(map);
         }
-        out
+        (out, dropped)
     }
 
     /// The holes of the drill layers that are not vias, by place.
@@ -514,6 +524,11 @@ impl Converter<'_> {
             } else {
                 vec![stack[layer]]
             };
+            if hole.is_some() && differs_between_layers(tables.flashes, at, flash) {
+                self.skip("a pad whose shape differs between copper layers (one shape was taken)");
+            }
+            state.taken.insert(at, ());
+            state.taken.insert(key, ());
             // every record of this place is used, on every layer and in the drill layers
             state.used.insert(at, ());
             state.used.insert(key, ());
@@ -656,7 +671,11 @@ impl Converter<'_> {
     /// The components, their pads and nets, and the free pads and holes.
     pub(super) fn parts(&mut self) -> Result<(), GbrError> {
         let job = self.job;
-        let flashes = self.flashes();
+        let (flashes, dropped) = self.flashes();
+        self.skip_n(
+            "a pad on top of another pad of the same layer (only the first one is kept)",
+            dropped,
+        );
         let holes = self.holes();
         let tables = Tables {
             flashes: &flashes,
@@ -673,6 +692,7 @@ impl Converter<'_> {
             footprints: HashMap::new(),
             refs: HashSet::new(),
             packages_mirrored: false,
+            taken: BTreeMap::new(),
         };
         let first = self.first_copper;
         let last = self.copper_order.last().copied().or(first);
@@ -708,6 +728,27 @@ impl Converter<'_> {
         for (side, comp) in sides {
             self.part(comp, side, &tables, &mut state)?;
         }
+        // a via carries its round ring only: any other pad at its place is not in the board
+        let lost = self
+            .board
+            .vias
+            .values()
+            .filter(|v| {
+                let key = (v.at.x_nm.get(), v.at.y_nm.get());
+                let ring = PadShape::Circle {
+                    diameter: v.diameter,
+                };
+                near(&state.taken, key).is_none()
+                    && flashes
+                        .iter()
+                        .filter_map(|m| near(m, key))
+                        .any(|(_, f)| f.shape.as_ref().ok().map(|s| s.shape) != Some(ring))
+            })
+            .count();
+        self.skip_n(
+            "a pad at a via that is not the round ring of the via (only the ring is kept)",
+            lost,
+        );
         // the pads that no toeprint and no via uses
         let mut free: BTreeMap<Key, Vec<usize>> = BTreeMap::new();
         for (i, map) in flashes.iter().enumerate() {
@@ -742,6 +783,9 @@ impl Converter<'_> {
             };
             let drilled = near(&holes, key).map(|(k, h)| (k, *h));
             let hole = drilled.map(|(_, h)| h);
+            if hole.is_some() && differs_between_layers(&flashes, key, flash) {
+                self.skip("a pad whose shape differs between copper layers (one shape was taken)");
+            }
             let fitted = self.flash_shape(flash, hole)?;
             let ids: Vec<Id> = flashes
                 .iter()
@@ -833,6 +877,14 @@ impl Converter<'_> {
     }
 }
 
+/// True when a copper layer has at this place a pad of another shape than `flash`.
+fn differs_between_layers(flashes: &[BTreeMap<Key, Flash>], at: Key, flash: &Flash) -> bool {
+    flashes
+        .iter()
+        .filter_map(|m| near(m, at))
+        .any(|(_, other)| other.shape.as_ref().ok() != flash.shape.as_ref().ok())
+}
+
 /// The tables that the parts are made from.
 struct Tables<'a> {
     flashes: &'a [BTreeMap<Key, Flash>],
@@ -846,4 +898,6 @@ struct State {
     footprints: Footprints,
     refs: HashSet<String>,
     packages_mirrored: bool,
+    /// The places of the pads that the toeprints of the components use.
+    taken: BTreeMap<Key, ()>,
 }

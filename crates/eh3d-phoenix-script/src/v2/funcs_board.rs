@@ -416,18 +416,31 @@ fn f_connect(i: &mut Interp<'_>, a: &[Value]) -> R {
     let w = i.board()?;
     let id = component_id(w, &a[0])?;
     let footprint = component_of(w, id)?.footprint;
-    let pad = w
+    // every pad with this number is the same pin: a split thermal pad, the tab of a regulator
+    let pads: Vec<Id> = w
         .board
         .footprints
         .get(&footprint)
-        .and_then(|f| f.pads.iter().find(|(_, p)| p.number == number))
-        .map(|(pad_id, _)| *pad_id)
-        .ok_or_else(|| Diag::plain(NOT_FOUND, format!("the footprint has no pad {number}")))?;
+        .map_or_else(Vec::new, |f| {
+            f.pads
+                .iter()
+                .filter(|(_, p)| p.number == number)
+                .map(|(pad_id, _)| *pad_id)
+                .collect()
+        });
+    if pads.is_empty() {
+        return Err(Diag::plain(
+            NOT_FOUND,
+            format!("the footprint has no pad {number}"),
+        ));
+    }
     let net_id = w.net_or_new(&net)?;
-    w.push(Operation::SetPadNet {
-        pad: PadRef { component: id, pad },
-        net: Some(net_id),
-    })?;
+    for pad in pads {
+        w.push(Operation::SetPadNet {
+            pad: PadRef { component: id, pad },
+            net: Some(net_id),
+        })?;
+    }
     Ok(Value::Nil)
 }
 

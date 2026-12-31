@@ -172,7 +172,9 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Writes a file under a name that is not the input. The input is never written; a file that is
 /// there already is replaced only when `owned` says this window saved it, and then a copy of it is
-/// kept next to it with `suffix` added to its name.
+/// kept next to it with `suffix` added to its name. The new bytes are first written whole to a file
+/// beside it, which is then renamed over it: a write that fails leaves the file and its copy as
+/// they were.
 pub fn write_checked(
     target: &Path,
     bytes: &[u8],
@@ -199,12 +201,28 @@ pub fn write_checked(
                 ),
             ));
         }
+        let mut part_name = target.as_os_str().to_os_string();
+        part_name.push(format!(".{}.part", std::process::id()));
+        let part = PathBuf::from(part_name);
         let mut name = target.as_os_str().to_os_string();
         name.push(suffix);
         let copy = PathBuf::from(name);
-        fs::copy(target, &copy).map_err(failed)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+            .map_err(failed)?;
+        let done = file
+            .write_all(bytes)
+            .and_then(|()| file.sync_all())
+            // the copy is replaced only when the new bytes are whole on the disk
+            .and_then(|()| fs::copy(target, &copy).map(|_| ()));
+        drop(file);
+        if let Err(e) = done.and_then(|()| fs::rename(&part, target)) {
+            let _ = fs::remove_file(&part);
+            return Err(failed(e));
+        }
         backup = Some(copy);
-        fs::write(target, bytes).map_err(failed)?;
     } else {
         let mut file = OpenOptions::new()
             .write(true)

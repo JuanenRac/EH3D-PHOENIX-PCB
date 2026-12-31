@@ -382,14 +382,15 @@ fn net_differences(
             continue;
         };
         for (pin_id, pin) in &symbol.pins {
-            let Some(pad) = footprint
+            let pads: Vec<Id> = footprint
                 .pads
                 .iter()
-                .find(|(_, p)| p.number == pin.number)
+                .filter(|(_, p)| p.number == pin.number)
                 .map(|(id, _)| *id)
-            else {
+                .collect();
+            if pads.is_empty() {
                 continue;
-            };
+            }
             let label = format!("{}.{}", part.refdes, pin.number);
             let sch = net_of_pin
                 .get(&NetPin {
@@ -397,13 +398,24 @@ fn net_differences(
                     pin: *pin_id,
                 })
                 .copied();
-            let brd = board
-                .net_of(PadRef {
-                    component: *cid,
-                    pad,
+            // all the pads of the number are the pin: the one that differs is told
+            let of_pads: Vec<Option<&str>> = pads
+                .iter()
+                .map(|pad| {
+                    board
+                        .net_of(PadRef {
+                            component: *cid,
+                            pad: *pad,
+                        })
+                        .and_then(|n| board.nets.get(&n))
+                        .map(|n| n.name.as_str())
                 })
-                .and_then(|n| board.nets.get(&n))
-                .map(|n| n.name.as_str());
+                .collect();
+            let brd = of_pads
+                .iter()
+                .copied()
+                .find(|net| *net != sch)
+                .unwrap_or(sch);
             match (sch, brd) {
                 (None, None) => {}
                 (Some(s), Some(b)) => {

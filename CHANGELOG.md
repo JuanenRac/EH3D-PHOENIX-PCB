@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **CAM job import: the drill sections were told apart by their order, and one section with plated and unplated holes lost that (fix, changes results):** the layers 44 and 45 of each section decide; a section with both asks for one mixed file with the attributes of its tools
+- **Drill files: the repeat of a pattern (`M25`, `M01`, `M02`, `M08`) and the setting of the zero (`G93`) were drilled as holes, and a hole on the line of its tool was not (fix, changes results):** patterns are not read and are warned about; a zero set at another place is refused
+- **KiCad board import: tracks and vias without a net were left out without a word (fix):** they are still not kept, and are now warned about
+- **KiCad board import: two footprints that differ only in the form of a pad became one (fix, changes results)**
+- **KiCad symbol files: a renamed or copied symbol could take the properties of another one, and a pin that goes to several pads was written for one of them (fix)**
+- **ODB++ import said nothing about drill records that make no hole, hole sizes shared by tools of different kinds, pads hidden by other pads, pads of another shape on another layer and steps that repeat other steps (fix):** each is told. The repeated steps are still not put in the board
+- **ODB++ import: a via lost its ring when only the inner or bottom layers have a pad for it (fix, changes results)**
+- **IPC-2581 import: long names were cut and could collide, a pad away from its package pin was moved to the pin, blind vias at one place were lost, a via of a drill layer lost its net (fix, changes results)**
+- **IPC-2581 import said nothing about shapes put on copper outside a pad, pads of another shape on another layer and pads of the old form of a padstack (fix):** each is told; they are still not all read
+- **IPC-2581 export did not say that the openings of mask and paste are not written (fix):** it warns
+- **IPC-D-356: a surface pad on the bottom was probed from the top (fix, changes results)**
+- **Script, synchronisation and schematic checks used only the first pad of a number (fix, changes results):** every pad with the number of the pin is connected and checked
+- **The design rule check asked for an annular ring around holes that are not plated (fix, changes results)**
+- **A save over a file could leave the file half written (fix):** the new content is written aside and then takes the place of the file
+- **`schedit` writing an EAGLE schematic dropped the package of the parts without saying so (fix):** it warns
+- **`panel --json` did not carry the messages of the export (fix)**
 - **A plane cut in two, or a pad that nothing joins, was not told (fix):** the fill and its check follow the joins through pads, tracks, vias and islands and warn with `PHOENIX-ZONE-021`. Tried with the tests only, as the other entries of this list
 - **A zone in a cutout of a zone of higher priority lost all its copper (fix, changes results)**
 - **A plane of another net could touch the wall of a plated hole on a layer where the pad has no ring (fix, changes results):** the zones keep away from the hole on every copper layer. The design rule check does not look for this case yet

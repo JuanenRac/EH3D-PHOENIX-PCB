@@ -238,6 +238,8 @@ pub struct Hole {
     pub y_nm: i64,
     /// The layer of the file the hole is on (the drill layer); empty for a hole of a padstack.
     pub layer: String,
+    /// The net of the set the hole is in, empty when none.
+    pub net: String,
 }
 
 /// A corner of a polygon or a polyline: a straight segment to the point, or an arc round a centre.
@@ -338,6 +340,10 @@ pub struct LayerContent {
     pub placed_features: usize,
     /// The sets of negative polarity (keep-aways): their geometry is not kept as copper.
     pub negative_sets: usize,
+    /// The pads of the old form of a padstack (`LayerPad`): counted, their places are not read.
+    pub old_pads: usize,
+    /// The shapes and fiducials put on the layer outside a pad, whose geometry is not read.
+    pub loose_shapes: usize,
     /// The geometry, when kept: the pads.
     pub pad_items: Vec<IpcPad>,
     /// The geometry, when kept: lines.

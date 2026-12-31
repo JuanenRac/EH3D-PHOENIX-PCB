@@ -101,6 +101,8 @@ pub struct OdbStepData {
     pub name: String,
     /// The header of the step.
     pub header: Option<OdbKeys>,
+    /// The steps that the header places inside this one (`STEP-REPEAT`), as a panel does.
+    pub repeated: Vec<String>,
     /// The units of the step.
     pub units: Option<OdbUnits>,
     /// The profile (the outline of the step).
@@ -159,6 +161,28 @@ fn units_of(keys: &Option<OdbKeys>) -> Option<OdbUnits> {
     keys.as_ref()
         .and_then(|k| k.get("UNITS"))
         .and_then(OdbUnits::from_word)
+}
+
+/// The names of the steps that the `STEP-REPEAT` blocks of a step header place, once each.
+fn repeated_steps(bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut names: Vec<String> = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if !inside {
+            inside = line.ends_with('{') && line.to_ascii_uppercase().starts_with("STEP-REPEAT");
+        } else if line == "}" {
+            inside = false;
+        } else if let Some((key, value)) = line.split_once('=') {
+            let name: String = value.trim().chars().take(80).collect();
+            if key.trim().eq_ignore_ascii_case("NAME") && !name.is_empty() && !names.contains(&name)
+            {
+                names.push(name);
+            }
+        }
+    }
+    names
 }
 
 /// What a file gave: the value, or nothing with a finding.
@@ -253,6 +277,10 @@ pub fn read_odb_job(
             parse_keys(b, &limits.text)
         }),
     );
+    let repeated = package
+        .file(&format!("{base}/stephdr"))
+        .map(repeated_steps)
+        .unwrap_or_default();
     let units = units_of(&header).or(job_units);
     // the units of the files that say none: those of the step or the job, else inches
     let read_units = units.or(Some(OdbUnits::Inch));
@@ -404,6 +432,7 @@ pub fn read_odb_job(
         step: OdbStepData {
             name: chosen,
             header,
+            repeated,
             units,
             profile,
             layers,
