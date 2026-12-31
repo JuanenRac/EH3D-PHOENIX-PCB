@@ -180,7 +180,7 @@ fn the_cutouts_of_a_zone_are_keep_out_areas_of_its_layer_and_the_file_says_so() 
     // on the layer of the zone, closed back to its first point
     assert!(
         dsn.text.contains(
-            "(keepout \"zone_cutout1\" (polygon Bottom 0 8000000 8000000 10000000 8000000 10000000 10000000 8000000 8000000))"
+            "(keepout \"zone_cutout1\" (polygon Bottom 0 8000 8000 10000 8000 10000 10000 8000 8000))"
         ),
         "{}",
         dsn.text
@@ -211,13 +211,13 @@ fn the_export_is_the_same_every_time_and_describes_the_board() {
         "(unit um)",
         "(layer Top",
         "(layer Bottom",
-        "(boundary (path pcb 0 0 0 20000000 0 20000000 20000000 0 20000000 0 0))",
+        "(boundary (path pcb 0 0 0 20000 0 20000 20000 0 20000 0 0))",
         "(via Via_600000_300000_nm)",
-        "(rule (width 250000) (clearance 201000))",
+        "(rule (width 250) (clearance 201))",
         "(place U1 0 0 front 0)",
-        "(pin Pad_1 1 2000000 2000000)",
-        "(pin Pad_1 2 6000000 6000000)",
-        "(shape (circle Top 600000 0 0))",
+        "(pin Pad_1 1 2000 2000)",
+        "(pin Pad_1 2 6000 6000)",
+        "(shape (circle Top 600 0 0))",
         "(pins U1-1 U1-2)",
         "(class eh3d_default A",
         "(circuit (use_via Via_600000_300000_nm))",
@@ -253,7 +253,7 @@ fn the_net_classes_give_the_width_the_clearance_and_the_via_of_their_nets() {
     let dsn = export_dsn(&board(true), &ctx, &RouteSettings::default()).unwrap();
     for line in [
         "(class power B",
-        "(rule (width 400000) (clearance 301000))",
+        "(rule (width 400) (clearance 301))",
         "(circuit (use_via Via_900000_400000_nm))",
         "(via Via_900000_400000_nm)",
         "(class eh3d_default A",
@@ -291,10 +291,10 @@ fn the_copper_that_exists_is_written_as_fixed_wiring() {
     let dsn = export_dsn(&b, &rules(), &RouteSettings::default()).unwrap();
     assert!(dsn
         .text
-        .contains("(wire (path Top 250000 2000000 2000000 2000000 6000000) (net A) (type fix))"));
+        .contains("(wire (path Top 250 2000 2000 2000 6000) (net A) (type fix))"));
     assert!(dsn
         .text
-        .contains("(via Via_600000_300000_nm 2000000 6000000 (net A) (type fix))"));
+        .contains("(via Via_600000_300000_nm 2000 6000 (net A) (type fix))"));
     assert_eq!((dsn.tracks, dsn.vias), (1, 1));
 }
 

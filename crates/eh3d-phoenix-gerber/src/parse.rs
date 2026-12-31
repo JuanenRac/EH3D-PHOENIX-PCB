@@ -2228,4 +2228,28 @@ M02*
         let e = fail(&format!("{HEAD}%ADD10C,1*%\nD10*\n\nX0Y0D07*\nM02*\n"));
         assert_eq!(e.line, 6);
     }
+
+    #[test]
+    fn every_command_of_an_extended_block_is_obeyed() {
+        let layer = read(
+            "%FSLAX24Y24*MOIN*%\n%ADD10C,0.01*%\nD10*\n%LNTOP*LPC*%\nX10000Y10000D03*\nM02*\n",
+        );
+        assert_eq!(layer.units, Units::Inches);
+        let cleared =
+            read("%FSLAX24Y24*MOIN*%\n%ADD10C,0.01*%\nD10*\n%LPC*%\nX10000Y10000D03*\nM02*\n");
+        assert_eq!(layer.items, cleared.items);
+    }
+
+    #[test]
+    fn an_attribute_may_hold_letters_with_accents() {
+        let layer = read(&format!(
+            "{HEAD}%TO.N,TENSI\u{d3}N*%\n%ADD10C,0.6*%\nD10*\nX1000000Y1000000D03*\nM02*\n"
+        ));
+        assert_eq!(
+            layer.object_attributes(0).unwrap()[".N"],
+            vec!["TENSI\u{d3}N"]
+        );
+        // the rest of the language stays ASCII
+        fail("%FSLAX46Y46*%\n%MOMM\u{d3}*%\nM02*\n");
+    }
 }

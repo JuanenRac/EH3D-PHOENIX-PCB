@@ -1178,4 +1178,21 @@ mod tests {
             ("D[0..3]", spt(10_000_000, 20_000_000))
         );
     }
+
+    #[test]
+    fn a_net_drawn_in_pieces_is_joined_by_global_labels() {
+        let mut s = sample_schematic();
+        s.wires.clear();
+        let out = write(&s);
+        let tree = parse(&out.files[0].text).unwrap();
+        let names: Vec<&str> = children(&tree, "global_label")
+            .iter()
+            .filter_map(|l| arg(l, 0))
+            .collect();
+        assert_eq!(names, vec!["SIG", "SIG", "SIG"]);
+        // a net that the drawing already joins needs no label more
+        let whole = write(&sample_schematic());
+        let tree = parse(&whole.files[0].text).unwrap();
+        assert!(children(&tree, "global_label").is_empty());
+    }
 }

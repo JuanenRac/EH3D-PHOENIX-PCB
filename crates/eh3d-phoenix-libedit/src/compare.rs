@@ -550,4 +550,34 @@ mod tests {
         assert_eq!(compare_pads(&a, &b, 0).len(), 1);
         assert!(compare_pads(&a, &a, i64::MAX).is_empty());
     }
+
+    #[test]
+    fn the_turn_the_mask_and_the_paste_of_a_pad_are_compared() {
+        let pad = |rot: &str, stop: bool, cream: bool| {
+            Item::Smd(Smd {
+                name: "1".to_owned(),
+                dx: 600_000,
+                dy: 1_200_000,
+                rot: rot.to_owned(),
+                stop,
+                cream,
+                ..Smd::default()
+            })
+        };
+        let old = library(vec![package("P", vec![pad("", true, true)])]);
+        for (rot, stop, cream, word) in [
+            ("R90", true, true, "turn"),
+            ("R0", false, true, "mask"),
+            ("R0", true, false, "paste"),
+        ] {
+            let new = library(vec![package("P", vec![pad(rot, stop, cream)])]);
+            let found = compare_libraries(&old, &new, 0);
+            assert_eq!(found.changed.len(), 1, "{word}");
+            let all = found.changed[0].differences.join("\n");
+            assert!(all.contains(word), "{word}: {all}");
+        }
+        // half a turn leaves a rectangle as it was
+        let new = library(vec![package("P", vec![pad("R180", true, true)])]);
+        assert!(compare_libraries(&old, &new, 0).changed.is_empty());
+    }
 }

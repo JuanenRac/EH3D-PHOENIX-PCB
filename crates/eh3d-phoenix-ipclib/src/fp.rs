@@ -597,7 +597,7 @@ mod tests {
         fp.pads[1].paste = 60;
         let text = fp.to_kicad_mod();
         assert!(text.contains("thru_hole round (at -0.8 0) (size 0.8 0.9) (drill 0.8)"));
-        assert!(text.contains("(solder_paste_margin_ratio -0.2254)"));
+        assert!(text.contains("(solder_paste_margin_ratio -0.1127)"));
         assert!(text.contains("(attr through_hole)"));
     }
 

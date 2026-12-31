@@ -396,3 +396,12 @@ fn what_the_reader_of_the_board_leaves_out_is_told_and_ends_with_3() {
     assert!(err.contains("hatched"), "{out}{err}");
     assert_eq!(code, 3, "{out}{err}");
 }
+
+#[test]
+fn pnp_refuses_a_part_given_as_not_fitted_that_the_board_does_not_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = write_board(dir.path());
+    let (code, _, err) = command(&["pnp", "--dnp", "R112", board.as_str()]);
+    assert_ne!(code, 0, "{err}");
+    assert!(err.contains("R112"), "{err}");
+}

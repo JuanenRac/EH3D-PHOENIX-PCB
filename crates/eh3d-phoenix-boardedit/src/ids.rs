@@ -96,4 +96,26 @@ mod tests {
         let mut supply = IdSupply::new().unwrap();
         assert_ne!(supply.next_for(&board), taken);
     }
+
+    #[test]
+    fn an_id_that_a_dimension_uses_is_skipped() {
+        let mut probe = IdSupply::new().unwrap();
+        let taken = probe.next_for(&Board::default());
+        let mut board = Board::default();
+        board.dimensions.insert(
+            taken,
+            eh3d_phoenix_board::Dimension {
+                layer: taken,
+                kind: eh3d_phoenix_board::DimensionKind::Aligned,
+                from: eh3d_phoenix_model::Point::from_nm(0, 0).unwrap(),
+                to: eh3d_phoenix_model::Point::from_nm(1_000_000, 0).unwrap(),
+                third: None,
+                offset: eh3d_phoenix_model::Nm::new(1_000_000).unwrap(),
+                text_height: eh3d_phoenix_model::Nm::new(1_000_000).unwrap(),
+                stroke: eh3d_phoenix_model::Nm::new(100_000).unwrap(),
+            },
+        );
+        let mut supply = IdSupply::new().unwrap();
+        assert_ne!(supply.next_for(&board), taken);
+    }
 }

@@ -253,4 +253,15 @@ mod tests {
         assert_eq!(dru.rules.len(), 1);
         assert_eq!(dru.ignored.len(), 1);
     }
+
+    #[test]
+    fn a_line_that_begins_with_a_hash_is_a_comment() {
+        let read = read(
+            "(version 1)\n# (rule \"off\" (constraint clearance (min 1mm)))\n  # a \" lone ( quote\n(rule \"on\"\n  (constraint clearance (min 8mil)))\n",
+        )
+        .unwrap();
+        let names: Vec<&str> = read.rules.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["on"]);
+        assert_eq!(read.rules[0].line, 4);
+    }
 }

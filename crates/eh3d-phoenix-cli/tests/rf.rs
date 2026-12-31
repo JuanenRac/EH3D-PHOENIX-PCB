@@ -432,3 +432,13 @@ fn a_word_or_an_option_that_a_command_does_not_read_is_a_wrong_use() {
         assert_eq!(code, 2, "{list:?}: {err}");
     }
 }
+
+#[test]
+fn the_maximum_stable_gain_is_a_ratio_of_powers() {
+    let dir = tempfile::tempdir().unwrap();
+    // |S21| / |S12| = 100, which is 20 dB of power gain
+    let path = write(&dir, "amp.s2p", "# GHz S RI R 50\n1 0 0 1 0 0.01 0 0 0\n");
+    let (code, text, err) = call(&["rf", "touchstone", &path, "--freq-ghz", "1"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(text.contains("maximum stable gain: 20.000 dB"), "{text}");
+}

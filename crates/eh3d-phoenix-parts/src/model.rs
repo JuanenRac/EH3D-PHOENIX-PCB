@@ -160,4 +160,14 @@ mod tests {
         assert_eq!(norm_value("NE555"), "ne555");
         assert_ne!(norm_value("10k"), norm_value("100k"));
     }
+
+    #[test]
+    fn a_capital_m_after_a_number_is_not_a_small_one() {
+        assert_ne!(norm_value("1M"), norm_value("1m"));
+        assert_ne!(norm_value("1 M\u{3a9}"), norm_value("1 m\u{3a9}"));
+        assert_eq!(norm_value("1 M\u{3a9}"), norm_value("1M"));
+        assert_eq!(norm_value("1MEG"), norm_value("1M"));
+        assert_eq!(norm_value("1meg"), norm_value("1M"));
+        assert_eq!(norm_value("BC847M"), norm_value("bc847m"));
+    }
 }

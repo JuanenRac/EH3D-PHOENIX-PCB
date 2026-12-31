@@ -734,4 +734,16 @@ R3;10k;R0603;1;;;x\n";
         assert_eq!(bill.lines[0].mpn, "ABC");
         assert_eq!(bill.lines[1].mpn, "XYZ");
     }
+
+    #[test]
+    fn a_megaohm_and_a_milliohm_disagree() {
+        let bill = import_bill("references,value\nR1,1M\nR2,10K\n", &ImportMap::default()).unwrap();
+        let board = vec![
+            ("R1".to_owned(), "1m".to_owned()),
+            ("R2".to_owned(), "10k".to_owned()),
+        ];
+        let found = bill.compare(&board);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].subject.as_deref(), Some("R1"));
+    }
 }

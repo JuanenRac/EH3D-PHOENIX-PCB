@@ -182,4 +182,11 @@ mod tests {
             close(parse_number(&written), parse_value(text, true).unwrap());
         }
     }
+
+    #[test]
+    fn a_capital_f_alone_is_the_farad_of_a_part() {
+        close(parse_value("1F", true), 1.0);
+        close(parse_value("0.47F", true), 0.47);
+        close(parse_value("100nF", true), 1e-7);
+    }
 }
