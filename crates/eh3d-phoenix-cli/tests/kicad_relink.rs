@@ -137,8 +137,8 @@ const BOTTOM_BOARD: &str = r#"(kicad_pcb (version 20221018) (generator pcbnew)
   (net 0 "") (net 1 "A") (net 2 "B")
   (footprint "Lib:R" (layer "B.Cu") (at 10 10 90)
     (fp_text reference "R1" (at 0 -2 90) (layer "B.SilkS") (effects (font (size 1 1))))
-    (pad "1" smd rect (at 1 0 270) (size 1 1) (layers "B.Cu") (net 1 "A"))
-    (pad "2" smd rect (at -1 0 270) (size 1 1) (layers "B.Cu") (net 2 "B")))
+    (pad "1" smd rect (at -1 0 90) (size 1 1) (layers "B.Cu") (net 1 "A"))
+    (pad "2" smd rect (at 1 0 90) (size 1 1) (layers "B.Cu") (net 2 "B")))
 )"#;
 
 const MASTER_R_LINE: &str = r#"(footprint "R" (version 20221018) (generator pcbnew) (layer "F.Cu")
@@ -155,11 +155,12 @@ fn a_footprint_on_the_bottom_takes_the_master_mirrored_and_keeps_its_nets() {
     assert!(text.contains("mirrored for the bottom side"), "{text}");
     for want in [
         "(layer \"B.Cu\") (at 10 10 90)",
-        // x negated, the turn of the footprint minus the own turn of the pad
-        "(pad \"1\" smd rect (at 2 0 90) (size 1.5 1.5) (layers \"B.Cu\" \"B.Mask\") (net 1 \"A\")",
-        "(at -2 0 60)",
+        // y negated (pad 1 stays on its side), the turn of the footprint minus the own turn
+        "(pad \"1\" smd rect (at -2 0 90) (size 1.5 1.5) (layers \"B.Cu\" \"B.Mask\") (net 1 \"A\")",
+        "(at 2 0 60)",
         "(net 2 \"B\")",
-        "(start 1 1) (end -2 3) (layer \"B.SilkS\")",
+        "(start -1 -1) (end 2 -3) (layer \"B.SilkS\")",
+        "(fp_text user \"X\" (at 0 -3 270)",
         "(layer \"B.Fab\") (effects (font (size 1 1) ) (justify mirror) )",
     ] {
         assert!(flat.contains(want), "{want}: {flat}");

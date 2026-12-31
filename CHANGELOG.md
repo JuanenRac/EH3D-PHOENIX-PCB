@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- `kicad-relink`: a footprint on the bottom side is flipped top to bottom as KiCad stores it; it was left turned half a turn, with each pad on the track of another net.
 - IPC-2581: a pad with its own form or with its copper to one side is written with that outline, not as a larger rectangle about the hole, and is read back.
 - KiCad schematic: a symbol changed in the schematic (`lib_name`) is read with its own pins.
 - KiCad schematic: a label with an overbar (`~{RESET}`) or an escaped character is one net again, not a bus that joins nothing.
