@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Net ties: a track or a via that reaches the pad of its own net may be near the other pads of the tie; it was reported as too close.
 - Connections: a pad, via or track in a cutout of a zone, taken from it by a zone filled first, or on a zone that joins no pad, is no longer counted as connected, so the missing connection shows and can be routed.
 - Server: the keychain keeps one token for each server address, so a token of one server is no longer sent to another when the address or the settings file changes. A token kept before has to be written once more.
 - Panel: a board that is not a rectangle with square corners is refused (`PHOENIX-PANEL-009`); it was cut as the rectangle around it.
