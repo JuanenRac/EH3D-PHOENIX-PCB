@@ -244,3 +244,25 @@ fn it_goes_through_a_group_with_the_other_operations_all_or_nothing() {
     assert_eq!(e.board().outline.len(), 4);
     assert_eq!(e.steps(), 1);
 }
+
+#[test]
+fn the_arcs_of_the_old_outline_do_not_bend_the_new_one() {
+    let mut e = editor();
+    e.apply(&EditOp::OutlineArc {
+        cutout: None,
+        edge: 1,
+        sweep_udeg: Some(90_000_000),
+    })
+    .unwrap();
+    assert_eq!(e.board().outline_arcs.len(), 1);
+    let before = e.board().to_bytes().unwrap();
+    e.apply(&from(&rectangle("EDGE", 35, 25), None)).unwrap();
+    assert!(e.board().outline_arcs.is_empty());
+    // one undo gives the outline and its arcs back together
+    assert!(e.undo());
+    assert_eq!(e.board().to_bytes().unwrap(), before);
+    // the corners the board already has, with an arc: the drawing has none, so the arc goes
+    let outcome = e.apply(&from(&rectangle("EDGE", 60, 40), None)).unwrap();
+    assert!(outcome.changed);
+    assert!(e.board().outline_arcs.is_empty());
+}

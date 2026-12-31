@@ -93,8 +93,18 @@ pub(crate) fn plan_outline(
         .collect::<Result<Vec<Vec<Point>>, _>>()
         .map_err(|e| geometry(e.to_string()))?;
     let mut ops: Vec<Operation> = Vec::new();
+    // the arcs are stored by edge number: those of the old outline would bend the edges of the new one
+    if !board.outline_arcs.is_empty() {
+        notes.push(format!(
+            "outline arcs: {} of the old outline removed",
+            board.outline_arcs.len()
+        ));
+        ops.push(Operation::SetOutlineArcs { arcs: Vec::new() });
+    }
     if outline == board.outline {
-        notes.push("the outline is the one the board has".to_owned());
+        if board.outline_arcs.is_empty() {
+            notes.push("the outline is the one the board has".to_owned());
+        }
     } else {
         notes.push(format!(
             "outline: {} corners, {} (it was {} corners, {})",

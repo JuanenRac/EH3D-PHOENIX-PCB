@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A new outline from a DXF kept the arcs of the old one (fix, changes results):** `outline_from_dxf` now removes the arcs of the old outline with it, so its edges are not bent in the Gerber files; one undo gives both back. Boards made before by taking a new outline on a board with arcs should be looked at
 - **Tied pads were reported as too close (fix):** `phoenix check` no longer raises `PHOENIX-CHECK-005` (nor says it could not judge the pair, `PHOENIX-RULE-009`) between two pads of the same net tie of one placed part. A pad of another part, of another tie or outside the tie is judged as before, and so are tracks and vias against the pads of a tie. Tried with the tests only, on no real board
 
 - **A short-circuited stub was made open (fix, changes results):** `phoenix rfgen` (`stub-short`, `stub-match` and `l-match` with a shorted stub) put the via on the signal net, so the copper of the reference plane was cleared around it in the Gerber files. The stub now ends in a net tie (a part `NT`, copper only; leave it out of the assembly) and the via is on the ground net. A stub too short for its via to stay clear of the line is now refused. The bridge of the net tie is in the Gerber and KiCad files; the `.brd`, DXF, IPC-2581 and ODB++ files do not carry it, so there the stub is still open. Boards made before with a shorted stub should be made again. Tried with the tests only, on no made board
