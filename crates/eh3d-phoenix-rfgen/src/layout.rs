@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::{
     Board, Component, Footprint, Id, LayerKind, Operation, Pad, PadRef, PadShape, Segment, Side,
-    Track, Via, Zone,
+    TieCopper, Track, Via, Zone,
 };
 use eh3d_phoenix_model::{Nm, Point, Udeg, COORD_LIMIT_NM};
 
@@ -142,6 +142,10 @@ pub struct PartSpec {
     pub at: P,
     /// The pads.
     pub pads: Vec<PadSpec>,
+    /// The net ties of the footprint: the numbers of the pads that are joined on purpose.
+    pub ties: Vec<Vec<String>>,
+    /// The width of the bridge of copper drawn through the centres of the pads of each tie.
+    pub bridge_width: i64,
 }
 
 /// A port of the structure, where it joins the rest of the board.
@@ -537,6 +541,31 @@ pub fn to_operation(
                     pads,
                 },
             });
+            if !part.ties.is_empty() {
+                ops.push(Operation::SetNetTies {
+                    footprint: id,
+                    groups: part.ties.clone(),
+                });
+                let mut copper = Vec::with_capacity(part.ties.len());
+                for group in &part.ties {
+                    let mut points = Vec::with_capacity(group.len());
+                    for number in group {
+                        if let Some(pad) = part.pads.iter().find(|p| &p.number == number) {
+                            points.push(Point::from_nm(pad.at.0, pad.at.1).map_err(model_error)?);
+                        }
+                    }
+                    copper.push(TieCopper {
+                        layer: signal_layer,
+                        points,
+                        width: Nm::new(part.bridge_width).map_err(model_error)?,
+                        filled: false,
+                    });
+                }
+                ops.push(Operation::SetNetTieCopper {
+                    footprint: id,
+                    copper,
+                });
+            }
             footprints.insert(part.footprint.clone(), (id, by_number));
         }
         let Some((footprint_id, by_number)) = footprints.get(&part.footprint) else {
@@ -761,6 +790,8 @@ mod tests {
             prefix: "J".into(),
             value: "SMA".into(),
             footprint: "SMA-EDGE".into(),
+            ties: Vec::new(),
+            bridge_width: 0,
             at: (0, 0),
             pads: vec![
                 PadSpec {

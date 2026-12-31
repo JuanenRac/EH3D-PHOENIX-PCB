@@ -48,6 +48,8 @@ pub(super) fn sma(
         prefix: "J".to_owned(),
         value: "SMA edge launch".to_owned(),
         footprint: "SMA-EDGE".to_owned(),
+        ties: Vec::new(),
+        bridge_width: 0,
         at: (0, 0),
         pads: vec![
             PadSpec {

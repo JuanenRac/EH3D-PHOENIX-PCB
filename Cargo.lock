@@ -1364,7 +1364,9 @@ dependencies = [
 name = "eh3d-phoenix-rfgen"
 version = "0.3.7"
 dependencies = [
+ "eh3d-parser-gerber",
  "eh3d-phoenix-board",
+ "eh3d-phoenix-export",
  "eh3d-phoenix-model",
  "eh3d-phoenix-rf",
  "eh3d-phoenix-rules",
