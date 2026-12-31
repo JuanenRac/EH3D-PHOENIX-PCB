@@ -192,7 +192,10 @@ pub(crate) fn load_board(
         Board::from_bytes(text.as_bytes()).map_err(|e| format!("cannot read {path}: {e}"))
     } else {
         read_board_with_limits(&text, new_id, &crate::limits::active().eagle)
-            .map(|read| read.board)
+            .map(|read| {
+                crate::check::note_reading(path, &read.diagnostics);
+                read.board
+            })
             .map_err(|d| format!("cannot read {path}: {}", d.message))
     }
 }
@@ -209,9 +212,19 @@ pub(crate) fn load_schematic(
     if has_extension(path, "json") {
         Schematic::from_bytes(text.as_bytes()).map_err(|e| format!("cannot read {path}: {e}"))
     } else {
-        read_schematic_with_limits(&text, footprints, new_id, &crate::limits::active().eagle)
-            .map(|read| read.schematic)
-            .map_err(|d| format!("cannot read {path}: {}", d.message))
+        let read =
+            read_schematic_with_limits(&text, footprints, new_id, &crate::limits::active().eagle)
+                .map_err(|d| format!("cannot read {path}: {}", d.message))?;
+        // a part that is missing would make every check of the design pass it over
+        if let Some(lost) = read
+            .diagnostics
+            .iter()
+            .find(|d| d.severity == eh3d_phoenix_eagle_board::Severity::Error)
+        {
+            return Err(format!("cannot read {path}: {}", lost.message));
+        }
+        crate::check::note_reading(path, &read.diagnostics);
+        Ok(read.schematic)
     }
 }
 

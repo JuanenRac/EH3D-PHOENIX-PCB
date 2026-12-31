@@ -136,7 +136,10 @@ pub(crate) fn read_board_file(path: &str) -> Result<Board, String> {
     let text = read_text(path)?;
     let mut new_id = id_source()?;
     read_board_with_limits(&text, &mut new_id, &crate::limits::active().eagle)
-        .map(|read| read.board)
+        .map(|read| {
+            crate::check::note_reading(path, &read.diagnostics);
+            read.board
+        })
         .map_err(|diagnostic| diagnostic.message)
 }
 

@@ -20,7 +20,7 @@ use std::io::Write;
 use std::path::Path;
 
 use eh3d_phoenix_board::Board;
-use eh3d_phoenix_bom::{BomInputs, CostSettings, PartsFile, PriceBook};
+use eh3d_phoenix_bom::{BomInputs, CostSettings, PartData, PartsFile, PriceBook};
 use eh3d_phoenix_export::fabcodes::{
     FabError, Finding, Severity, FABPACK_FAILED, FABPACK_INPUT_UNREADABLE, FABPACK_NOTES,
     FABPACK_OPTION_INVALID, FABPACK_PROFILE,
@@ -342,7 +342,40 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     }
     let export_notes = set.diagnostics.len();
 
+    if let Some(unknown) = o
+        .dnp
+        .iter()
+        .find(|r| !board.components.values().any(|c| c.refdes == **r))
+    {
+        return Err(FabError::new(
+            FABPACK_OPTION_INVALID,
+            format!("--dnp {unknown}: the board has no such part"),
+        ));
+    }
     let not_fitted = not_fitted_set(&board, &parts, &o.dnp);
+    // the bills of materials leave out what the placement files leave out
+    let mut bom_parts = parts.clone();
+    for c in board
+        .components
+        .values()
+        .filter(|c| o.dnp.contains(&c.refdes))
+    {
+        let footprint = board
+            .footprints
+            .get(&c.footprint)
+            .map_or("", |f| f.name.as_str());
+        let mut data = parts
+            .find(&c.refdes, &c.value, footprint)
+            .cloned()
+            .unwrap_or_else(|| PartData {
+                manufacturer: String::new(),
+                mpn: String::new(),
+                fitted: false,
+                alternatives: Vec::new(),
+            });
+        data.fitted = false;
+        bom_parts.by_reference.insert(c.refdes.clone(), data);
+    }
     let placement = plan(&board, &pnp_settings, &not_fitted);
     files.extend(pnp_files(&placement, &pnp_settings, "pnp/"));
     findings.extend(placement.findings.iter().cloned());
@@ -356,7 +389,7 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     let inputs = BomInputs {
         board: &board,
         schematic: None,
-        parts: &parts,
+        parts: &bom_parts,
         prices: &prices,
         settings: &costs,
         stackup: None,
@@ -378,6 +411,7 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     ));
 
     let mut notes = standard_notes();
+    notes.extend(crate::check::conversion_notes());
     for f in &findings {
         if f.severity >= Severity::Warning {
             notes.push(f.line(Lang::En));

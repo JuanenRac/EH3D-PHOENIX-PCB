@@ -416,3 +416,16 @@ fn a_file_of_an_older_kicad_format_is_refused_by_its_extension_or_by_its_content
     assert_eq!(code, 0);
     assert!(!text.contains("PHOENIX-KICAD-018"), "{text}");
 }
+
+#[test]
+fn a_schematic_with_a_sheet_that_is_missing_is_not_checked_by_half() {
+    let dir = tempfile::tempdir().unwrap();
+    let sheet = "(sheet (at 150 50) (size 10 10) (uuid \"00000000-0000-0000-0000-0000000000f1\")\
+        (property \"Sheet name\" \"Power\" (id 0) (at 150 49 0))\
+        (property \"Sheet file\" \"power.kicad_sch\" (id 1) (at 150 61 0)))";
+    let text = SCH.trim_end().strip_suffix(')').unwrap();
+    let root = write(&dir, "root.kicad_sch", &format!("{text}{sheet})"));
+    let (code, out, err) = call(&["erc", &root]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("power.kicad_sch"), "{out}{err}");
+}

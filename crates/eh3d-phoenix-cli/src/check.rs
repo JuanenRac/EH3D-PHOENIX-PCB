@@ -271,6 +271,31 @@ pub(crate) fn push_conversion_note(note: String) {
     });
 }
 
+thread_local! {
+    static LOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keeps what a reader of another program's file says it did not read, or read as something
+/// else, for the end of the command; the commands that write fabrication files then end with 3.
+pub(crate) fn note_reading(path: &str, diagnostics: &[eh3d_phoenix_eagle_board::Diagnostic]) {
+    for d in diagnostics {
+        if d.severity != eh3d_phoenix_eagle_board::Severity::Info {
+            push_conversion_note(format!("warning: {path}: {}", d.message));
+            LOST.with(|lost| lost.set(true));
+        }
+    }
+}
+
+/// Whether something was lost in the reading since the last call.
+pub(crate) fn take_lost() -> bool {
+    LOST.with(|lost| lost.replace(false))
+}
+
+/// The notes kept so far, without taking them.
+pub(crate) fn conversion_notes() -> Vec<String> {
+    CONVERTED.with(|c| c.borrow().clone())
+}
+
 /// Takes the notes about converted binary files.
 pub(crate) fn take_conversion_notes() -> Vec<String> {
     CONVERTED.with(|c| std::mem::take(&mut *c.borrow_mut()))

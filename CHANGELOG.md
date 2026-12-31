@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`fabpack --dnp` left the part in the bill of materials as fitted (fix):** it is now listed as not fitted, and a reference that the board does not have is refused
+- **`export`, `fabpack` and the other commands that read an EAGLE or KiCad file did not say what of it was not read (fix, changes behaviour):** hatched pours, areas and items left out of fabrication are now written as warnings, the manifest of `fabpack` lists them, and `export`, `fabpack`, `panel`, `pnp`, `stencil`, `ipc2581` and `dxf-export` end with 3 when the files were written from a design that was not read whole. A schematic with a sheet that cannot be read, or with a part that cannot be read, is now refused by every command (before, the checks passed on the rest)
 - **`phoenix export` refused a round board, one whose outline is made of arcs only (fix):** the check of the written files now takes the ends of the arcs into the box of the outline
 - **Only the first library of an EAGLE schematic was read, and only the first gate of a part (fix, changes results):** every library and every gate is read, the pins of a part are numbered by the pads of its device (`connect`), and a part that cannot be read is an error that names it. The gates of a part with several have no drawing position. Tried on files written by the tests only
 - **A two-layer EAGLE board was read as a board of sixteen layers (fix, changes results):** the copper layers are those of the layer setup of the design rules or, without one, those not switched off; a layer left out of the setup that has copper is kept and reported
