@@ -1340,7 +1340,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-PANEL-006 | Marks overlap | two fiducials or tooling holes whose circles overlap |
 | PHOENIX-PANEL-007 | Command option not valid | an option of `phoenix panel` that the command does not know or needs a value for, an unknown language code, a number of board files other than one (or a board given both as an argument and with `--boards`, or a name missing in the list of `--boards`), an export profile that cannot be found |
 | PHOENIX-PANEL-008 | Output file is not allowed | an output folder that exists (nothing is written then), or a folder or file that cannot be created |
-| PHOENIX-PANEL-009 | Outline is not a rectangle | information: the box around the outline is used for the spacing of the boards |
+| PHOENIX-PANEL-009 | Outline is not a rectangle | an outline with other corners, a cut corner, a notch or arcs: the panel cuts each board along the box around it, so such a board is refused |
 | PHOENIX-PANEL-010 | Gap ignored for V-score | information: with `joint = v_score` the boards touch and `gap_nm` is not used |
 | PHOENIX-PANEL-011 | Marks skipped: the panel has no frame | warning: fiducials or tooling holes were asked for and `frame = none`, so none was put on the panel |
 | PHOENIX-PANEL-012 | Mouse bite holes do not fit the tab | `mouse_bite_holes` holes at `mouse_bite_pitch_nm` that take more than `tab_width_nm` |
