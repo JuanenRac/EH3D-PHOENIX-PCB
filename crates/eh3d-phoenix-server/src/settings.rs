@@ -101,6 +101,36 @@ fn rule_value(value: &str, low: i64, high: i64) -> Option<i64> {
     (v == 0 || (low..=high).contains(&v)).then_some(v)
 }
 
+/// The keychain seen from one server: each address has its own entry.
+struct OfServer<'a> {
+    vault: &'a dyn sc::Vault,
+    address: String,
+}
+
+impl OfServer<'_> {
+    fn account(&self, account: &str) -> String {
+        format!("{account}@{}", self.address)
+    }
+}
+
+impl sc::Vault for OfServer<'_> {
+    fn name(&self) -> &'static str {
+        self.vault.name()
+    }
+
+    fn get(&self, service: &str, account: &str) -> Result<Option<String>, String> {
+        self.vault.get(service, &self.account(account))
+    }
+
+    fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
+        self.vault.set(service, &self.account(account), secret)
+    }
+
+    fn remove(&self, service: &str, account: &str) -> Result<(), String> {
+        self.vault.remove(service, &self.account(account))
+    }
+}
+
 impl ServerSettings {
     /// Parses a settings text. Blank lines and lines starting with `#` are ignored.
     pub fn parse(text: &str) -> Result<ServerSettings, ServerError> {
@@ -171,7 +201,9 @@ impl ServerSettings {
     }
 
     /// The token of the server taken by the switch `server_token_keychain` of the client (on by
-    /// default): a token still written in the settings file at `path` is moved into the keychain
+    /// default). The keychain keeps one token for each server address, so a token kept for one
+    /// server is never sent to another: after the address changes it has to be written again. By
+    /// default: a token still written in the settings file at `path` is moved into the keychain
     /// `vault` and the line `server_token` of the file is left empty; with the file empty, the
     /// token is read from the keychain; with no keychain, or the switch off, the token stays in
     /// the file, which only its owner can read. Gives the warning to show, if any.
@@ -180,6 +212,12 @@ impl ServerSettings {
         path: &std::path::Path,
         vault: Option<&dyn sc::Vault>,
     ) -> (ServerSettings, Option<String>) {
+        let address = self.link.server_address.trim().trim_end_matches('/');
+        let of_server = vault.map(|vault| OfServer {
+            vault,
+            address: address.to_ascii_lowercase(),
+        });
+        let vault = of_server.as_ref().map(|v| v as &dyn sc::Vault);
         let loaded = sc::resolve_settings(vault, crate::session::APP, path, &mut self.link);
         (self, loaded.warning)
     }
@@ -355,6 +393,32 @@ mod tests {
             .with_keychain(&file, None);
         assert_eq!(plain.link.server_token.expose(), "tok-plain");
         assert!(warning.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_token_kept_for_one_server_is_not_given_to_another() {
+        let dir = std::env::temp_dir().join(format!("phoenix-pcb-servers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("server.cfg");
+        let first = "server_address = 10.20.30.40:18200\nserver_token = tok-first\n";
+        std::fs::write(&file, first).unwrap();
+        let vault = sc::MemoryVault::default();
+        let _ = ServerSettings::parse(first)
+            .unwrap()
+            .with_keychain(&file, Some(&vault));
+        let second = "server_address = 10.20.30.99:18200\n";
+        std::fs::write(&file, second).unwrap();
+        let (other, _) = ServerSettings::parse(second)
+            .unwrap()
+            .with_keychain(&file, Some(&vault));
+        assert_eq!(other.link.server_token.expose(), "");
+        let back = "server_address = 10.20.30.40:18200\n";
+        std::fs::write(&file, back).unwrap();
+        let (again, _) = ServerSettings::parse(back)
+            .unwrap()
+            .with_keychain(&file, Some(&vault));
+        assert_eq!(again.link.server_token.expose(), "tok-first");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

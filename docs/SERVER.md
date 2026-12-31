@@ -79,7 +79,7 @@ The job is made with `POST /api/v1/work/jobs` (`{"machine", "request", "name", "
 | `server_plain_any_host` | off | `on` or `off`: plain HTTP also to an address outside the local network |
 | `server_tls_pin` | empty | with an `https://` address: the SHA-256 fingerprint of the certificate that `GET /api/v1/auth/keys` tells, up to four, comma-separated |
 | `server_tls_pinning` | on | `on` or `off`: only a pinned certificate is taken; off takes any, with the warning `PHOENIX-SERVER-019` (a bench only) |
-| `server_token_keychain` | on | `on` or `off`: the token is kept in the keychain of the system (Windows Credential Manager, macOS keychain, Secret Service), not in this file; off, or with no keychain, it stays in the file, which only its owner can read |
+| `server_token_keychain` | on | `on` or `off`: the token is kept in the keychain of the system (Windows Credential Manager, macOS keychain, Secret Service), not in this file; off, or with no keychain, it stays in the file, which only its owner can read. The keychain keeps one entry for each `server_address`: after the address changes the token has to be written again |
 | `allow_network` | false | whether anything may be sent |
 | `start_job` | true | whether the job is started after it is made |
 | `poll_ms`, `max_polls` | 300, 400 | 10 to 60000 and 1 to 100000 |
