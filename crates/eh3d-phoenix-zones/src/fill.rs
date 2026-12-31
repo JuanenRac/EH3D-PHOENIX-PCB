@@ -304,11 +304,15 @@ fn prepare(
         .cutouts
         .iter()
         .map(|c| c.iter().map(|p| (p.x_nm.get(), p.y_nm.get())).collect());
-    let of_file = entry
-        .map_or(&[][..], |e| e.cutouts.as_slice())
-        .iter()
-        .map(|c| c.iter().map(|p| (p[0], p[1])).collect());
-    for mut hole in of_board.chain::<Vec<Vec<P>>>(of_file.collect()) {
+    let mut holes: Vec<Vec<P>> = of_board.collect();
+    for hole in entry.map_or(&[][..], |e| e.cutouts.as_slice()) {
+        let hole: Vec<P> = hole.iter().map(|p| (p[0], p[1])).collect();
+        // the editor keeps its cutouts in the board and in the zone file: once is enough
+        if !holes.contains(&hole) {
+            holes.push(hole);
+        }
+    }
+    for mut hole in holes {
         crate::geom::dedupe(&mut hole);
         if hole.len() < 3 {
             return Err(failure(

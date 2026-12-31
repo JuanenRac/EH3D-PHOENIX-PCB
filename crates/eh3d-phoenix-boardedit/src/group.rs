@@ -440,12 +440,12 @@ fn zone_move(
         .zones
         .get(&id)
         .ok_or_else(|| missing(Item::Zone(id)))?;
-    if !zone.cutouts.is_empty() {
+    let holes = data.props_of(id).cutouts;
+    if zone.cutouts.iter().any(|c| !holes.contains(c)) {
         return Err(refused(format!(
             "zone {id} has cutouts in the model of the board and they cannot be moved with it"
         )));
     }
-    let holes = data.props_of(id).cutouts;
     let mut ops: Vec<EditOp> = Vec::new();
     for _ in &holes {
         ops.push(EditOp::ZoneEdit {

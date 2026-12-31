@@ -15,7 +15,7 @@ The board model holds a zone as a net, a layer, an outline and a clearance. The 
 | `cutouts` | Holes: closed polygons that lie inside the outline and that the fill keeps away from. |
 | the fill | The polygons of copper that the last fill made (`FilledZone` of `eh3d-phoenix-zones`, the format `phoenix-zone-fill/1`). |
 
-The model has no room for any of it, so the fill is kept as data of the editor and not as polygons of the model. A zone that is edited, moved to another priority or cut loses its fill, and the notes of the operation say so (`PHOENIX-BZONE-007`).
+The priority, the connection and thermal relief and the cutouts are written into the board by the operation that sets them, so a saved board has them. The narrowest width, the smallest island and the fill are data of the editor only: the fill is not polygons of the model. A zone that is edited, moved to another priority or cut loses its fill, and the notes of the operation say so (`PHOENIX-BZONE-007`).
 
 ## The operations
 
@@ -78,7 +78,7 @@ The tool *Zone* of the board mode (`board_zone`, `board_zone_text`, `board_zone_
 
 ## Limits
 
-* The properties and fills are data of the editor, not of the model: a board written without the file of zone data has its zones as they are, with the defaults.
+* The narrowest width, the smallest island and the fills are data of the editor, not of the model: a board written without the file of zone data takes the defaults for them.
 * Mirroring is geometric: the layers are not swapped between the top and the bottom side.
 * The check of a fill does not look at the cutouts, which the fill keeps away from by construction.
 * The fill is the one of `docs/ZONES.md`: a set of convex polygons per island, circles as polygons around them, a pad at another angle as the smallest circle around it. The speed of the fill on a large board has not been measured, and the tool makes the preview on demand only.

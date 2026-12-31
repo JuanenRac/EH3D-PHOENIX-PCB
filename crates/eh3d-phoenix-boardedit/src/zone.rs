@@ -17,7 +17,7 @@
 
 use std::collections::BTreeMap;
 
-use eh3d_phoenix_board::{Board, Id, Operation, Zone, ZoneConnection};
+use eh3d_phoenix_board::{Board, Id, Operation, Zone, ZoneConnection, ZoneRelief};
 use eh3d_phoenix_model::{Nm, Point};
 use eh3d_phoenix_route::RuleContext;
 use eh3d_phoenix_rules::Lang;
@@ -672,6 +672,124 @@ pub fn poured_board(
     Ok((out, issues))
 }
 
+/// What the model says of a zone, as the properties of the editor.
+fn model_props(board: &Board, id: Id, zone: &Zone) -> ZoneProps {
+    let relief = board.zone_relief(id);
+    ZoneProps {
+        priority: board.zone_priority(id),
+        connection: relief.connection.map(|c| match c {
+            ZoneConnection::Thermal => Connection::Thermal,
+            ZoneConnection::Solid => Connection::Solid,
+            ZoneConnection::None => Connection::None,
+        }),
+        thermal_gap_nm: relief.thermal_gap.map(Nm::get),
+        thermal_spoke_width_nm: relief.spoke_width.map(Nm::get),
+        thermal_spokes: relief.spokes,
+        cutouts: zone.cutouts.clone(),
+        ..ZoneProps::default()
+    }
+}
+
+/// The relief of the properties laid over `relief`: what they do not say stays.
+fn relief_over(mut relief: ZoneRelief, props: &ZoneProps) -> ZoneRelief {
+    if let Some(connection) = props.connection {
+        relief.connection = Some(match connection {
+            Connection::Thermal => ZoneConnection::Thermal,
+            Connection::Solid => ZoneConnection::Solid,
+            Connection::None => ZoneConnection::None,
+        });
+    }
+    let length = |v: i64| Nm::new(v).ok();
+    relief.thermal_gap = props.thermal_gap_nm.and_then(length).or(relief.thermal_gap);
+    relief.spoke_width = props
+        .thermal_spoke_width_nm
+        .and_then(length)
+        .or(relief.spoke_width);
+    relief.spokes = props.thermal_spokes.or(relief.spokes);
+    relief
+}
+
+/// The zone data completed with what the model of the board says, and the board completed with
+/// what the data says, so that both hold the same priority, relief and cutouts.
+pub(crate) fn join_model(board: &mut Board, data: &mut ZoneData) {
+    let ids: Vec<Id> = board.zones.keys().copied().collect();
+    for id in ids {
+        let model = model_props(board, id, &board.zones[&id]);
+        let Some(props) = data.props.get_mut(&id) else {
+            if !model.is_plain() {
+                data.props.insert(id, model);
+            }
+            continue;
+        };
+        for hole in model.cutouts {
+            if !props.cutouts.contains(&hole) {
+                props.cutouts.push(hole);
+            }
+        }
+        let (priority, relief) = (props.priority, relief_over(board.zone_relief(id), props));
+        let cutouts = props.cutouts.clone();
+        board.set_zone_priority(id, priority);
+        board.set_zone_relief(id, relief);
+        if let Some(zone) = board.zones.get_mut(&id) {
+            zone.cutouts = cutouts;
+        }
+    }
+}
+
+/// The operation of a plan with the changes of priority, relief and cutouts written into the
+/// model of the board too, so that the saved board and the fabrication files carry them.
+pub(crate) fn with_model_changes(
+    board: &Board,
+    data: &ZoneData,
+    plan: &ZonePlan,
+) -> Result<Operation, BoardEditError> {
+    let mut trial = board.clone();
+    trial
+        .apply(&plan.board_op)
+        .map_err(|e| error(OPERATION_REFUSED, e.to_string()))?;
+    let mut ops: Vec<Operation> = Vec::new();
+    // a zone that goes away takes its entries with it
+    for (id, zone) in &board.zones {
+        if !trial.zones.contains_key(id)
+            && (board.zone_priorities.contains_key(id) || board.zone_reliefs.contains_key(id))
+        {
+            ops.push(Operation::SetZoneDetails {
+                id: *id,
+                priority: 0,
+                relief: ZoneRelief::default(),
+                cutouts: zone.cutouts.clone(),
+            });
+        }
+    }
+    let mut after: Vec<Operation> = Vec::new();
+    for (id, zone) in &trial.zones {
+        let Some(props) = plan.data.props.get(id) else {
+            continue;
+        };
+        if board.zones.contains_key(id) && data.props.get(id) == Some(props) {
+            continue;
+        }
+        let relief = relief_over(trial.zone_relief(*id), props);
+        if props.priority != trial.zone_priority(*id)
+            || relief != trial.zone_relief(*id)
+            || props.cutouts != zone.cutouts
+        {
+            after.push(Operation::SetZoneDetails {
+                id: *id,
+                priority: props.priority,
+                relief,
+                cutouts: props.cutouts.clone(),
+            });
+        }
+    }
+    if ops.is_empty() && after.is_empty() {
+        return Ok(plan.board_op.clone());
+    }
+    ops.push(plan.board_op.clone());
+    ops.append(&mut after);
+    Ok(Operation::Batch { ops })
+}
+
 /// The board with the priority and the relief that the editor holds for its zones written into
 /// the model, so that the board file, and the writers that read it, carry them. A zone the data
 /// says nothing of keeps what the board says.
@@ -682,22 +800,7 @@ pub fn with_zone_settings(board: &Board, data: &ZoneData) -> Board {
             continue;
         };
         out.set_zone_priority(*id, props.priority);
-        let mut relief = board.zone_relief(*id);
-        if let Some(connection) = props.connection {
-            relief.connection = Some(match connection {
-                Connection::Thermal => ZoneConnection::Thermal,
-                Connection::Solid => ZoneConnection::Solid,
-                Connection::None => ZoneConnection::None,
-            });
-        }
-        let length = |v: i64| Nm::new(v).ok();
-        relief.thermal_gap = props.thermal_gap_nm.and_then(length).or(relief.thermal_gap);
-        relief.spoke_width = props
-            .thermal_spoke_width_nm
-            .and_then(length)
-            .or(relief.spoke_width);
-        relief.spokes = props.thermal_spokes.or(relief.spokes);
-        out.set_zone_relief(*id, relief);
+        out.set_zone_relief(*id, relief_over(board.zone_relief(*id), props));
     }
     out
 }
