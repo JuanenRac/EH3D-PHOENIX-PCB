@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Panel: a board that is not a rectangle with square corners is refused (`PHOENIX-PANEL-009`); it was cut as the rectangle around it.
+- `sanitize --apply`: a footprint or symbol that bears the same pad names in other places is left out (`names-differ`); it was replaced, which swaps the legs of the part.
 - `sync` and `annotate`: parts and components with no link (a board and a schematic read from another program) are paired by a unique reference designator, so crossed pads are found; before nothing was compared and the design passed.
 - `sync`: a schematic with sheet symbols is refused, since the sheets are not expanded by the transfer and parts and connections would be missing.
 - `kicad-relink`: a footprint on the bottom side is flipped top to bottom as KiCad stores it; it was left turned half a turn, with each pad on the track of another net.
