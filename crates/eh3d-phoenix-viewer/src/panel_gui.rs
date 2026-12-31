@@ -46,6 +46,8 @@ pub struct PanelUi {
     columns: u32,
     rows: u32,
     v_score: bool,
+    /// What the person chose about rounded corners; none while the box was not touched.
+    box_rounded_corners: Option<bool>,
     view: View,
     fit_pending: bool,
     error: Option<ViewError>,
@@ -69,6 +71,7 @@ impl PanelUi {
             columns: 2,
             rows: 2,
             v_score: false,
+            box_rounded_corners: None,
             view: View::default(),
             fit_pending: true,
             error: None,
@@ -86,7 +89,8 @@ impl PanelUi {
         let files = parse_files(&self.files_text);
         let config = self.config_text.trim();
         let config = (!config.is_empty()).then(|| PathBuf::from(config));
-        match PanelSession::open(&files, config.as_deref(), settings) {
+        let chosen = self.box_rounded_corners;
+        match PanelSession::open_with(&files, config.as_deref(), chosen, settings) {
             Ok(session) => {
                 self.columns = session.settings.columns;
                 self.rows = session.settings.rows;
@@ -184,6 +188,19 @@ impl PanelUi {
         ui.add(egui::TextEdit::singleline(&mut self.files_text).desired_width(300.0));
         ui.label(dim(PanelText::SettingsFile.tr(lang)));
         ui.add(egui::TextEdit::singleline(&mut self.config_text).desired_width(300.0));
+        // above the button: a board that is refused has no panel yet
+        let mut boxed = self.box_rounded_corners.unwrap_or_else(|| {
+            self.session
+                .as_ref()
+                .is_some_and(|s| s.settings.box_rounded_corners)
+        });
+        if ui
+            .checkbox(&mut boxed, PanelText::BoxRoundedCorners.tr(lang))
+            .changed()
+        {
+            self.box_rounded_corners = Some(boxed);
+            self.lay_out(settings);
+        }
         if ui.button(PanelText::LayOut.tr(lang)).clicked() {
             self.lay_out(settings);
         }

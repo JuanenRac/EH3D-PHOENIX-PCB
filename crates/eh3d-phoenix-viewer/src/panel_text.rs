@@ -68,11 +68,13 @@ pub enum PanelText {
     Mirrored,
     /// The word for one board.
     Board,
+    /// The box that cuts rounded corners along the rectangle around the board.
+    BoxRoundedCorners,
 }
 
 impl PanelText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [PanelText; 27] = [
+    pub const ALL: [PanelText; 28] = [
         PanelText::Title,
         PanelText::Open,
         PanelText::Hint,
@@ -100,6 +102,7 @@ impl PanelText {
         PanelText::Turned,
         PanelText::Mirrored,
         PanelText::Board,
+        PanelText::BoxRoundedCorners,
     ];
 
     /// The text in a language.
@@ -333,6 +336,16 @@ impl PanelText {
                 "ミラー",
                 "镜像",
                 "espelhada",
+            ],
+            PanelText::BoxRoundedCorners => [
+                "Cut rounded corners as a rectangle (the corners are lost)",
+                "Cortar las esquinas redondeadas como rectángulo (se pierden las esquinas)",
+                "Runde Ecken als Rechteck trennen (die Ecken gehen verloren)",
+                "Découper les coins arrondis en rectangle (les coins sont perdus)",
+                "Taglia gli angoli arrotondati a rettangolo (gli angoli vanno persi)",
+                "角丸を長方形として切断する（角の丸みは失われます）",
+                "按矩形切割圆角（圆角将丢失）",
+                "Cortar os cantos arredondados como retângulo (os cantos perdem-se)",
             ],
             PanelText::Board => [
                 "Board", "Placa", "Platine", "Carte", "Scheda", "基板", "电路板", "Placa",

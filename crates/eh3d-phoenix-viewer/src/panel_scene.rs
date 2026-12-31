@@ -502,7 +502,8 @@ pub fn layout(boards: &[Board], settings: &PanelSettings) -> Result<PanelPlan, V
     let mut shapes = Vec::new();
     let mut notes: Vec<Note> = Vec::new();
     for board in boards {
-        let (shape, mut found) = BoardShape::from_board(board).map_err(refused)?;
+        let (shape, mut found) =
+            BoardShape::from_board_with(board, settings.box_rounded_corners).map_err(refused)?;
         shapes.push(shape);
         notes.append(&mut found);
     }
@@ -525,7 +526,21 @@ impl PanelSession {
         settings_file: Option<&Path>,
         viewer: &ViewerSettings,
     ) -> Result<PanelSession, ViewError> {
-        let settings = read_settings(settings_file)?;
+        PanelSession::open_with(files, settings_file, None, viewer)
+    }
+
+    /// As [`PanelSession::open`]; `box_rounded_corners`, when given, is what the person chose in
+    /// the window and takes the place of the setting of the file.
+    pub fn open_with(
+        files: &[PathBuf],
+        settings_file: Option<&Path>,
+        box_rounded_corners: Option<bool>,
+        viewer: &ViewerSettings,
+    ) -> Result<PanelSession, ViewError> {
+        let mut settings = read_settings(settings_file)?;
+        if let Some(chosen) = box_rounded_corners {
+            settings.box_rounded_corners = chosen;
+        }
         let mut boards = Vec::new();
         for file in files {
             boards.push(load_board(file, viewer)?);
@@ -593,6 +608,26 @@ mod tests {
             layers,
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn a_board_with_a_rounded_corner_is_laid_out_only_when_asked_and_says_so() {
+        let mut rounded = board(30, 20);
+        let pt = |x: i64, y: i64| Point::from_nm(x * 1_000_000, y * 1_000_000).unwrap();
+        rounded.outline = vec![pt(0, 0), pt(30, 0), pt(30, 17), pt(27, 20), pt(0, 20)];
+        rounded.outline_arcs = vec![eh3d_phoenix_board::OutlineArc {
+            edge: 2,
+            sweep: eh3d_phoenix_model::Udeg::new(90_000_000).unwrap(),
+        }];
+        assert!(
+            PanelSession::from_boards(vec![rounded.clone()], PanelSettings::default()).is_err()
+        );
+        let laid = session("box_rounded_corners = true\n", vec![rounded]);
+        let lines = laid.scene.summary(Lang::Es).join("\n");
+        assert!(
+            lines.contains("Las esquinas redondeadas se pierden"),
+            "{lines}"
+        );
     }
 
     fn session(text: &str, boards: Vec<Board>) -> PanelSession {

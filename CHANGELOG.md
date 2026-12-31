@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Panel: boards with rounded corners can be cut along the rectangle around them (new, off by default):** `--box-rounded-corners`, the setting `box_rounded_corners` or the box of the panel window; the corners are lost and `PHOENIX-PANEL-030` says so in the eight languages. Any other outline stays refused. The window has not been seen on a screen, and no panel was made by a manufacturer.
+
 ## [0.3.8] - No silent losses in fabrication, imports and checks
 
 ### Before updating
