@@ -142,6 +142,8 @@ pub struct PartSpec {
     pub at: P,
     /// The pads.
     pub pads: Vec<PadSpec>,
+    /// The net ties of the footprint: the numbers of the pads that are joined on purpose.
+    pub ties: Vec<Vec<String>>,
 }
 
 /// A port of the structure, where it joins the rest of the board.
@@ -537,6 +539,12 @@ pub fn to_operation(
                     pads,
                 },
             });
+            if !part.ties.is_empty() {
+                ops.push(Operation::SetNetTies {
+                    footprint: id,
+                    groups: part.ties.clone(),
+                });
+            }
             footprints.insert(part.footprint.clone(), (id, by_number));
         }
         let Some((footprint_id, by_number)) = footprints.get(&part.footprint) else {
@@ -761,6 +769,7 @@ mod tests {
             prefix: "J".into(),
             value: "SMA".into(),
             footprint: "SMA-EDGE".into(),
+            ties: Vec::new(),
             at: (0, 0),
             pads: vec![
                 PadSpec {

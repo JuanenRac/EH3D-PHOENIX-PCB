@@ -13,7 +13,7 @@ use eh3d_phoenix_rf::Complex;
 use crate::codes::{RfgenError, NOT_REALISABLE, PARAMETER_INVALID, WARN_APPROXIMATE};
 use crate::env::Environment;
 use crate::formulas::{degrees_to_m, open_end_extension_m};
-use crate::layout::{nm_from_m, Layout};
+use crate::layout::{even, nm_from_m, Layout, PadSpec, PartSpec};
 use crate::params::Params;
 use crate::report::Report;
 
@@ -60,36 +60,76 @@ fn stub_length_m(
     Ok(length_m)
 }
 
-/// Draws the stub going up from the centre line of the main line at `x`: a strip, and for a
-/// short-circuited stub a via at its end under a pad that the copper covers.
+/// What the report says of a short-circuited stub.
+const GROUNDED_AT_DC: &str =
+    "the via joins the stub to the reference plane through a net tie (the \
+                              part NT, copper only, not to be fitted): the signal net is grounded \
+                              at DC";
+
+/// Draws the stub going up from the centre line of the main line at `x`: a strip. A
+/// short-circuited stub ends in a net tie, a part of two pads: pad 1 on the net of the stub and
+/// pad 2 on the ground net, with the via to the reference plane in its middle. A via on the net of
+/// the stub would be cleared from the copper of the plane, and the stub would be made open.
+/// `under` is half the width of the widest line that the stub leaves.
+#[allow(clippy::too_many_arguments)]
 fn draw_stub(
     env: &Environment,
     layout: &mut Layout,
+    ground: &str,
     net: usize,
     x: i64,
     length: i64,
     width: i64,
+    under: i64,
     short: bool,
-) {
-    let settings = &env.settings;
-    if short {
-        v_strip(
-            layout,
-            net,
-            x,
-            0,
-            length + settings.via_diameter_nm / 2,
-            width,
-        );
-        layout.via(
-            net,
-            (x, length),
-            settings.via_drill_nm,
-            settings.via_diameter_nm,
-        );
-    } else {
+) -> Result<(), RfgenError> {
+    if !short {
         v_strip(layout, net, x, 0, length, width);
+        return Ok(());
     }
+    let settings = &env.settings;
+    let clearance = settings.zone_clearance_nm.max(0);
+    let half = even(settings.via_diameter_nm) / 2;
+    // pad 1 covers what the clearance around pad 2 takes from the end of the strip
+    let bridge = even(clearance + half);
+    let end = length - half - clearance;
+    if end < under {
+        return Err(not_realisable(
+            "the stub is too short for its via to stay clear of the line it leaves".to_string(),
+        ));
+    }
+    let ground = layout.net(ground);
+    v_strip(layout, net, x, 0, end, width);
+    layout.parts.push(PartSpec {
+        prefix: "NT".to_owned(),
+        value: "net tie".to_owned(),
+        footprint: "NET-TIE-STUB".to_owned(),
+        at: (x, length),
+        pads: vec![
+            PadSpec {
+                number: "1".to_owned(),
+                width,
+                height: bridge,
+                at: (0, -half - bridge / 2),
+                net,
+            },
+            PadSpec {
+                number: "2".to_owned(),
+                width: width.max(2 * half),
+                height: 2 * half,
+                at: (0, 0),
+                net: ground,
+            },
+        ],
+        ties: vec![vec!["1".to_owned(), "2".to_owned()]],
+    });
+    layout.via(
+        ground,
+        (x, length),
+        settings.via_drill_nm,
+        settings.via_diameter_nm,
+    );
+    Ok(())
 }
 
 /// A through line with a shunt stub in the middle.
@@ -129,12 +169,14 @@ pub(super) fn stub(
     draw_stub(
         env,
         layout,
+        &nets.ground,
         net,
         main_len / 2,
         stub_len,
         stub.width_nm,
+        main.width_nm / 2,
         short,
-    );
+    )?;
     layout.port("P1", (0, 0), 180, main.z0_ohm);
     layout.port("P2", (main_len, 0), 0, main.z0_ohm);
     describe_line(report, "main line", &main);
@@ -156,10 +198,7 @@ pub(super) fn stub(
         &[],
     );
     if short {
-        report.warn(
-            WARN_APPROXIMATE,
-            "the via joins the stub to the reference plane: the signal net is grounded at DC",
-        );
+        report.warn(WARN_APPROXIMATE, GROUNDED_AT_DC);
     }
     Ok(())
 }
@@ -214,7 +253,17 @@ pub(super) fn stub_match(
     let x_load = lead + distance;
     let net = layout.net(&nets.signal);
     h_strip(layout, net, 0, x_load, 0, line.width_nm);
-    draw_stub(env, layout, net, lead, stub_len, line.width_nm, short);
+    draw_stub(
+        env,
+        layout,
+        &nets.ground,
+        net,
+        lead,
+        stub_len,
+        line.width_nm,
+        line.width_nm / 2,
+        short,
+    )?;
     layout.port("SOURCE", (0, 0), 180, line.z0_ohm);
     layout.port("LOAD", (x_load, 0), 0, line.z0_ohm);
     describe_line(report, "line", &line);
@@ -231,10 +280,7 @@ pub(super) fn stub_match(
         &[],
     );
     if short {
-        report.warn(
-            WARN_APPROXIMATE,
-            "the via joins the stub to the reference plane: the signal net is grounded at DC",
-        );
+        report.warn(WARN_APPROXIMATE, GROUNDED_AT_DC);
     }
     Ok(())
 }
@@ -372,7 +418,17 @@ pub(super) fn l_match(
             !plan.open,
         )?;
         let stub_len = nm_from_m(length_m)?;
-        draw_stub(env, layout, net, node, stub_len, line.width_nm, !plan.open);
+        draw_stub(
+            env,
+            layout,
+            &nets.ground,
+            net,
+            node,
+            stub_len,
+            line.width_nm,
+            line.width_nm.max(series_line.width_nm) / 2,
+            !plan.open,
+        )?;
         report.dim_mm("stub length", stub_len as f64 * 1.0e-9);
     }
     layout.port("P1", (-lead, 0), 180, line.z0_ohm);
@@ -396,10 +452,7 @@ pub(super) fn l_match(
         &[],
     );
     if !plan.open {
-        report.warn(
-            WARN_APPROXIMATE,
-            "the via joins the stub to the reference plane: the signal net is grounded at DC",
-        );
+        report.warn(WARN_APPROXIMATE, GROUNDED_AT_DC);
     }
     Ok(())
 }
@@ -463,9 +516,18 @@ mod tests {
         let quarter = report.value("stub guided wavelength").unwrap() / 4.0;
         assert!((length - quarter).abs() < 1.0e-5);
         assert!((via.at.1 as f64 / 1.0e6 - length).abs() < 1.0e-5);
-        // the copper covers the pad
-        let top = layout.polys[1].points.iter().map(|p| p.1).max().unwrap();
-        assert!(top >= via.at.1 + via.diameter / 2);
+        // the via is in pad 2 of a net tie, on the ground net, and pad 1 reaches the strip
+        let tie = &layout.parts[0];
+        assert_eq!(tie.at, via.at);
+        assert_eq!(tie.ties, [["1".to_owned(), "2".to_owned()]]);
+        assert_eq!(tie.pads[1].net, via.net);
+        assert_eq!(layout.nets[via.net], "GND");
+        let (strip, pad) = (&layout.polys[1], &tie.pads[0]);
+        assert_eq!(strip.net, pad.net);
+        let top = strip.points.iter().map(|p| p.1).max().unwrap();
+        let middle = tie.at.1 + pad.at.1;
+        assert!(top > middle - pad.height / 2 && top < middle + pad.height / 2);
+        assert_eq!(middle + pad.height / 2, via.at.1 - via.diameter / 2);
         assert!(report
             .warnings
             .iter()
@@ -486,8 +548,14 @@ mod tests {
             run(Kind::StubOpen, &p, 1.0).unwrap_err().code,
             NOT_REALISABLE
         );
-        // the short-circuited one has no fringing field to take off
-        assert!(run(Kind::StubShort, &p, 1.0).is_ok());
+        // the short-circuited one has no fringing field to take off, but its via has to stay clear
+        // of the main line
+        let close = Params::new().with("degrees", "10");
+        assert!(run(Kind::StubShort, &close, 1.0).is_ok());
+        assert_eq!(
+            run(Kind::StubShort, &p, 1.0).unwrap_err().code,
+            NOT_REALISABLE
+        );
         let short_main = Params::new().with("main_degrees", "1");
         assert_eq!(
             run(Kind::StubOpen, &short_main, 1.0).unwrap_err().code,
