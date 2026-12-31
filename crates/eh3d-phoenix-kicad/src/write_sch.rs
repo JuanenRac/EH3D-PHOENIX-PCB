@@ -777,6 +777,7 @@ fn split_nets(env: &Env) -> SplitNets {
             }
         }
     }
+    wires_through_marks(&mut copy);
     for label in copy.labels.values_mut() {
         label.name = format!("{}\u{1f}{}", label.sheet, label.name);
     }
@@ -843,6 +844,42 @@ fn split_nets(env: &Env) -> SplitNets {
         }
     }
     split
+}
+
+/// Puts into each wire the points of the labels and junctions of its sheet that lie inside one of
+/// its pieces: KiCad joins them there, and the drawing of the model joins at the points of the
+/// wires only.
+fn wires_through_marks(schematic: &mut Schematic) {
+    let xy = |p: Point| (i128::from(p.x_nm.get()), i128::from(p.y_nm.get()));
+    let marks: Vec<(Id, Point)> = schematic
+        .labels
+        .values()
+        .map(|label| (label.sheet, label.at))
+        .chain(schematic.junctions.values().map(|j| (j.sheet, j.at)))
+        .collect();
+    for wire in schematic.wires.values_mut() {
+        let mut path: Vec<Point> = wire.path.iter().take(1).copied().collect();
+        for piece in wire.path.windows(2) {
+            let (a, b) = (xy(piece[0]), xy(piece[1]));
+            let along = |p: (i128, i128)| (p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1);
+            let mut inside: Vec<Point> = marks
+                .iter()
+                .filter(|(sheet, at)| {
+                    let p = xy(*at);
+                    *sheet == wire.sheet
+                        && (p.0 - a.0) * (b.1 - a.1) == (p.1 - a.1) * (b.0 - a.0)
+                        && along(p) > 0
+                        && along(p) < along(b)
+                })
+                .map(|(_, at)| *at)
+                .collect();
+            inside.sort_by_key(|at| along(xy(*at)));
+            inside.dedup();
+            path.extend(inside);
+            path.push(piece[1]);
+        }
+        wire.path = path;
+    }
 }
 
 /// A global label with the text, the place and the id given.
