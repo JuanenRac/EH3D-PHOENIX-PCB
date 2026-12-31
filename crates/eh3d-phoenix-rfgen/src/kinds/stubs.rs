@@ -67,9 +67,10 @@ const GROUNDED_AT_DC: &str =
                               at DC";
 
 /// Draws the stub going up from the centre line of the main line at `x`: a strip. A
-/// short-circuited stub ends in a net tie, a part of two pads: pad 1 on the net of the stub and
-/// pad 2 on the ground net, with the via to the reference plane in its middle. A via on the net of
-/// the stub would be cleared from the copper of the plane, and the stub would be made open.
+/// short-circuited stub ends in a net tie, a part of two pads joined by a bridge of copper: pad 1
+/// on the net of the stub and pad 2 on the ground net, with the via to the reference plane in its
+/// middle. A via on the net of the stub would be cleared from the copper of the plane, and the stub
+/// would be made open.
 /// `under` is half the width of the widest line that the stub leaves.
 #[allow(clippy::too_many_arguments)]
 fn draw_stub(
@@ -88,11 +89,13 @@ fn draw_stub(
         return Ok(());
     }
     let settings = &env.settings;
-    let clearance = settings.zone_clearance_nm.max(0);
+    // the two pads are kept apart, as the rules ask of two nets, and only the bridge joins them
+    let gap = settings
+        .zone_clearance_nm
+        .max(settings.rule_min_clearance_nm)
+        .max(0);
     let half = even(settings.via_diameter_nm) / 2;
-    // pad 1 covers what the clearance around pad 2 takes from the end of the strip
-    let bridge = even(clearance + half);
-    let end = length - half - clearance;
+    let end = length - half - gap;
     if end < under {
         return Err(not_realisable(
             "the stub is too short for its via to stay clear of the line it leaves".to_string(),
@@ -109,8 +112,8 @@ fn draw_stub(
             PadSpec {
                 number: "1".to_owned(),
                 width,
-                height: bridge,
-                at: (0, -half - bridge / 2),
+                height: 2 * half,
+                at: (0, -2 * half - gap),
                 net,
             },
             PadSpec {
@@ -122,6 +125,7 @@ fn draw_stub(
             },
         ],
         ties: vec![vec!["1".to_owned(), "2".to_owned()]],
+        bridge_width: width.min(2 * half),
     });
     layout.via(
         ground,
@@ -516,7 +520,7 @@ mod tests {
         let quarter = report.value("stub guided wavelength").unwrap() / 4.0;
         assert!((length - quarter).abs() < 1.0e-5);
         assert!((via.at.1 as f64 / 1.0e6 - length).abs() < 1.0e-5);
-        // the via is in pad 2 of a net tie, on the ground net, and pad 1 reaches the strip
+        // the via is in pad 2 of a net tie, on the ground net, and pad 1 ends the strip
         let tie = &layout.parts[0];
         assert_eq!(tie.at, via.at);
         assert_eq!(tie.ties, [["1".to_owned(), "2".to_owned()]]);
@@ -525,9 +529,9 @@ mod tests {
         let (strip, pad) = (&layout.polys[1], &tie.pads[0]);
         assert_eq!(strip.net, pad.net);
         let top = strip.points.iter().map(|p| p.1).max().unwrap();
-        let middle = tie.at.1 + pad.at.1;
-        assert!(top > middle - pad.height / 2 && top < middle + pad.height / 2);
-        assert_eq!(middle + pad.height / 2, via.at.1 - via.diameter / 2);
+        assert_eq!(top, tie.at.1 + pad.at.1 + pad.height / 2);
+        assert!(top < via.at.1 - via.diameter / 2);
+        assert!(tie.bridge_width > 0);
         assert!(report
             .warnings
             .iter()
