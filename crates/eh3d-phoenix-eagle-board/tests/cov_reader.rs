@@ -295,7 +295,7 @@ fn the_elements_take_their_turn_and_side_from_the_rotation_text() {
     assert_eq!((r1.at.x_nm.get(), r1.at.y_nm.get()), (mm(5.0), mm(5.0)));
     // M means mirrored, which is the bottom side; the angle follows the R
     let r2 = part("R2");
-    assert_eq!(r2.rotation.get(), 45_500_000);
+    assert_eq!(r2.rotation.get(), 314_500_000);
     assert_eq!(r2.side, Side::Bottom);
     // the package of the file has surface pads, which a mirrored part has on the other side
     assert_ne!(r1.footprint, r2.footprint);

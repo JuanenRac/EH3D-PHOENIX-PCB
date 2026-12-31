@@ -39,7 +39,12 @@ pub(crate) fn el(name: &str, attrs: Vec<(&str, String)>, children: Vec<Element>)
     }
 }
 
+/// The `rot` of EAGLE: see `reader::rotation` for the sign of a mirrored one.
 fn rot_text(rotation: Udeg, mirrored: bool) -> String {
+    let rotation = match Udeg::new(-rotation.get()) {
+        Ok(back) if mirrored => back,
+        _ => rotation,
+    };
     format!(
         "{}R{}",
         if mirrored { "M" } else { "" },

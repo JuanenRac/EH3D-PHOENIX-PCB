@@ -683,7 +683,14 @@ impl World<'_> {
                     "package" => Value::Obj(Obj::Package(c.footprint)),
                     "x" => nm(c.at.x_nm.get()),
                     "y" => nm(c.at.y_nm.get()),
-                    "angle" => Value::Real(c.rotation.get() as f64 / 1e6),
+                    // as EAGLE says it: a mirrored part is turned before it is mirrored
+                    "angle" => Value::Real(
+                        match c.side {
+                            Side::Bottom => (-c.rotation.get()).rem_euclid(360_000_000),
+                            Side::Top => c.rotation.get(),
+                        } as f64
+                            / 1e6,
+                    ),
                     "mirror" => Value::Int(i64::from(c.side == Side::Bottom)),
                     _ => return Err(unknown()),
                 }
