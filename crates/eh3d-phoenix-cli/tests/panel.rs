@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use eh3d_phoenix_board::{
-    Board, Component, Footprint, Layer, LayerKind, Net, Pad, PadShape, Side, Via,
+    Board, Component, Footprint, Layer, LayerKind, Net, OutlineArc, Pad, PadShape, Side, Via,
 };
 use eh3d_phoenix_cli::run;
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
@@ -477,4 +477,90 @@ fn the_options_of_the_rules_are_refused_by_name() {
         err.contains("PHOENIX-PANEL-001") && err.contains("unknown key unknown_key"),
         "{err}"
     );
+}
+
+/// The board of `board()` with its four corners rounded at a radius of 2 mm.
+fn rounded_board() -> Board {
+    let mut b = board();
+    b.outline = vec![
+        pt(2_000_000, 0),
+        pt(18_000_000, 0),
+        pt(20_000_000, 2_000_000),
+        pt(20_000_000, 8_000_000),
+        pt(18_000_000, 10_000_000),
+        pt(2_000_000, 10_000_000),
+        pt(0, 8_000_000),
+        pt(0, 2_000_000),
+    ];
+    b.outline_arcs = [1, 3, 5, 7]
+        .map(|edge| OutlineArc {
+            edge,
+            sweep: Udeg::new(90_000_000).unwrap(),
+        })
+        .to_vec();
+    b
+}
+
+#[test]
+fn rounded_corners_are_refused_unless_the_person_asks_for_the_rectangle() {
+    let f = Files::new();
+    let json = f.write("round.json", &rounded_board().to_bytes().unwrap());
+    let (code, out, err) = call(&["panel", json.as_str()]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("PHOENIX-PANEL-009"), "{err}");
+    assert!(err.contains("--box-rounded-corners"), "{err}");
+}
+
+#[test]
+fn rounded_corners_are_cut_along_the_rectangle_when_asked_and_the_loss_is_told() {
+    let f = Files::new();
+    let json = f.write("round.json", &rounded_board().to_bytes().unwrap());
+    let folder = f.path("panel");
+    let (code, out, err) = call(&[
+        "panel",
+        "--box-rounded-corners",
+        "--out",
+        folder.to_str().unwrap(),
+        json.as_str(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.starts_with("panel 62.0 mm by 42.0 mm, 2 x 2 boards\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("note PHOENIX-PANEL-030: Rounded corners are lost"),
+        "{out}"
+    );
+    assert!(folder.join("panel_profile.gbr").is_file());
+
+    // the same from the settings, in another language
+    let settings = f.write("panel.cfg", b"box_rounded_corners = true\n");
+    let (code, out, err) = call(&[
+        "panel",
+        "--config",
+        settings.as_str(),
+        "--lang",
+        "es",
+        json.as_str(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Las esquinas redondeadas se pierden"), "{out}");
+}
+
+#[test]
+fn the_rectangle_option_does_not_take_a_board_of_another_shape() {
+    let f = Files::new();
+    let mut cut = board();
+    cut.outline = vec![
+        pt(0, 0),
+        pt(20_000_000, 0),
+        pt(20_000_000, 8_000_000),
+        pt(18_000_000, 10_000_000),
+        pt(0, 10_000_000),
+    ];
+    let json = f.write("cut.json", &cut.to_bytes().unwrap());
+    let (code, out, err) = call(&["panel", "--box-rounded-corners", json.as_str()]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("PHOENIX-PANEL-009"), "{err}");
 }
