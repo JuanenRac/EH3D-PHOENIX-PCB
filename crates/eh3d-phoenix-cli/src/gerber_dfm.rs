@@ -15,11 +15,14 @@
 use std::io::Write;
 use std::path::Path;
 
+use eh3d_phoenix_gerber::geodfm::{GeoFinding, GeoSeverity};
 use eh3d_phoenix_gerber::geodfm_text::{
     facts_json, facts_text, report_csv, report_json, report_text, summary_json, summary_text,
+    SKIPPED,
 };
 use eh3d_phoenix_gerber::{
-    check_set_with_netlist, import_files, judge, markers, measure_set, GeoSettings, ImportSettings,
+    check_set_with_netlist, import_files, judge, markers, measure_set, Content, GeoSettings,
+    ImportSettings, Role,
 };
 use eh3d_phoenix_ipc2581::d356_read::{read_d356, MAX_BYTES};
 use eh3d_phoenix_ipc2581::zipread::{list, looks_like_zip, unpack, ZipLimits};
@@ -133,6 +136,27 @@ fn load_profile(name: &str) -> Result<DfmProfile, String> {
     DfmProfile::parse(&text).map_err(|e| format!("profile {name}: {e}"))
 }
 
+/// Whether a file of this name is one a maker would use: a layer or a drill file.
+fn fabrication_name(name: &str) -> bool {
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let extension = extension.to_ascii_lowercase();
+    let inner = |prefix: &str| {
+        extension
+            .strip_prefix(prefix)
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    [
+        "gbr", "ger", "gtl", "gbl", "gts", "gbs", "gto", "gbo", "gtp", "gbp", "gko", "gml", "drl",
+        "xln", "exc", "art", "pho",
+    ]
+    .contains(&extension.as_str())
+        || inner("g")
+        || inner("gp")
+        || inner("gm")
+}
+
 /// The files to read, as (name, bytes): the files of a folder, or the entries of a ZIP archive
 /// unpacked in memory (a name with a folder keeps only its last part).
 fn inputs(
@@ -140,30 +164,34 @@ fn inputs(
     limits: &ZipLimits,
     max_file_bytes: u64,
     max_files: usize,
+    unread: &mut Vec<(String, String)>,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let p = Path::new(path);
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     if p.is_dir() {
-        let mut names: Vec<std::path::PathBuf> = std::fs::read_dir(p)
-            .map_err(|e| format!("{path}: {e}"))?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|f| f.is_file())
-            .collect();
+        let mut names: Vec<std::path::PathBuf> = Vec::new();
+        for entry in std::fs::read_dir(p).map_err(|e| format!("{path}: {e}"))? {
+            let file = entry.map_err(|e| format!("{path}: {e}"))?.path();
+            if file.is_file() {
+                names.push(file);
+            }
+        }
         names.sort();
         if names.len() > max_files {
             return Err(format!("{} files, the limit is {max_files}", names.len()));
         }
         for file in names {
-            let length = std::fs::metadata(&file).map_or(0, |m| m.len());
-            if length > max_file_bytes {
-                continue;
-            }
             let name = file
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            if let Ok(bytes) = std::fs::read(&file) {
-                out.push((name, bytes));
+            let length = std::fs::metadata(&file).map_or(0, |m| m.len());
+            if length > max_file_bytes {
+                unread.push((name, format!("larger than {max_file_bytes} bytes")));
+                continue;
+            }
+            match std::fs::read(&file) {
+                Ok(bytes) => out.push((name, bytes)),
+                Err(e) => unread.push((name, e.to_string())),
             }
         }
         return Ok(out);
@@ -216,13 +244,44 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             max_entry_bytes: import.max_file_bytes as u64,
             max_ratio: settings.zip_max_ratio,
         };
+        let mut unread = Vec::new();
         let files = inputs(
             options.path,
             &limits,
             import.max_file_bytes as u64,
             import.max_files,
+            &mut unread,
         )?;
         let set = import_files(&files, &import).map_err(|e| e.to_string())?;
+        // a file that was not checked is told, and a layer or a drill file among them fails
+        for file in &set.files {
+            match (&file.content, file.identified) {
+                (Content::Failed(e), _) => {
+                    unread.push((file.name.clone(), format!("could not be read: {e:?}")));
+                }
+                (_, None) => unread.push((file.name.clone(), "not recognised".to_owned())),
+                _ => {}
+            }
+        }
+        let copper = set.files.iter().any(|f| {
+            matches!(f.content, Content::Gerber(_))
+                && f.identified.is_some_and(|i| {
+                    matches!(
+                        i.role,
+                        Role::CopperTop | Role::CopperBottom | Role::CopperInner(_)
+                    )
+                })
+        });
+        let mut skipped: Vec<(String, String, bool)> = unread
+            .into_iter()
+            .map(|(name, why)| {
+                let fails = fabrication_name(&name);
+                (name, why, fails)
+            })
+            .collect();
+        if !copper {
+            skipped.push((String::new(), "no copper layer was read".to_owned(), true));
+        }
         if options.measure {
             let facts = measure_set(&set, &settings);
             let mut judged = Vec::new();
@@ -233,7 +292,7 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             let passed = judged
                 .iter()
                 .all(|(_, list)| list.iter().all(|j| j.ok != Some(false)));
-            let text = if options.json {
+            let mut text = if options.json {
                 let mut text = serde_json::to_string_pretty(&facts_json(&facts, &judged))
                     .map_err(|e| e.to_string())?;
                 text.push('\n');
@@ -241,7 +300,12 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             } else {
                 facts_text(&facts, &judged, options.lang)
             };
-            return Ok((text, passed));
+            if !options.json {
+                for (name, why, _) in &skipped {
+                    text.push_str(&format!("not checked: {name}: {why}\n"));
+                }
+            }
+            return Ok((text, passed && skipped.iter().all(|(_, _, fails)| !fails)));
         }
         let profile = load_profile(options.profile.unwrap_or_default())?;
         let netlist = match options.d356 {
@@ -257,7 +321,23 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             }
             None => None,
         };
-        let report = check_set_with_netlist(&set, &profile, &settings, netlist.as_ref());
+        let mut report = check_set_with_netlist(&set, &profile, &settings, netlist.as_ref());
+        for (name, why, fails) in skipped {
+            report.findings.push(GeoFinding {
+                code: SKIPPED,
+                severity: if fails {
+                    GeoSeverity::Error
+                } else {
+                    GeoSeverity::Warning
+                },
+                layer: name,
+                x_nm: 0,
+                y_nm: 0,
+                measured_nm: 0,
+                limit_nm: 0,
+                detail: why,
+            });
+        }
         if let Some(csv) = options.csv {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
@@ -365,6 +445,27 @@ mod tests {
         let (code, out, err) = run(&["--gerber-dfm", &folder, "--profile", &profile]);
         assert_eq!(code, 0, "{out}{err}");
         assert!(out.starts_with("PASS"), "{out}");
+    }
+
+    #[test]
+    fn a_layer_that_cannot_be_read_fails_the_check_and_is_named() {
+        let (dir, profile) = folder_with_board();
+        std::fs::write(&profile, "name = test maker\nmin_track_width_nm = 90000\n").unwrap();
+        let folder = dir.path().join("gerbers");
+        let utf16: Vec<u8> = "%FSLAX46Y46*%\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        std::fs::write(folder.join("board.gbl"), utf16).unwrap();
+        let folder = folder.to_string_lossy().into_owned();
+        let (code, out, err) = run(&["--gerber-dfm", &folder, "--profile", &profile]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(out.contains("board.gbl"), "{out}");
+        let empty = dir.path().join("empty");
+        std::fs::create_dir(&empty).unwrap();
+        let empty = empty.to_string_lossy().into_owned();
+        let (code, out, _) = run(&["--gerber-dfm", &empty, "--profile", &profile]);
+        assert_eq!(code, 1, "{out}");
     }
 
     #[test]

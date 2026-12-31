@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`check --gerber-dfm` passed a folder in which a layer could not be read, was too large or was not recognised, and an empty folder (fix, changes results):** each file that was not checked is now a finding with its name (`PHOENIX-GDF-009`), an error when the name is that of a layer or drill file, and a set with no copper layer does not pass
 - **`fabpack --dnp` left the part in the bill of materials as fitted (fix):** it is now listed as not fitted, and a reference that the board does not have is refused
 - **`export`, `fabpack` and the other commands that read an EAGLE or KiCad file did not say what of it was not read (fix, changes behaviour):** hatched pours, areas and items left out of fabrication are now written as warnings, the manifest of `fabpack` lists them, and `export`, `fabpack`, `panel`, `pnp`, `stencil`, `ipc2581` and `dxf-export` end with 3 when the files were written from a design that was not read whole. A schematic with a sheet that cannot be read, or with a part that cannot be read, is now refused by every command (before, the checks passed on the rest)
 - **`phoenix export` refused a round board, one whose outline is made of arcs only (fix):** the check of the written files now takes the ends of the arcs into the box of the outline
