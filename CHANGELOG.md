@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.8] - No silent losses in fabrication, imports and checks
+
+### Before updating
+
+- The panel now refuses boards with rounded corners, and a token saved before has to be typed once more. Not tried on a machine or a real board.
+
 - `ipc generate` to `.lbr`: oval connector pads that are not twice as long as wide were written as long pads that touched each other (XH, PH); they are now written no larger than asked, upright when they are, and the pads written smaller are named.
 - Net ties: the solder mask between two pads of one tie is no longer reported as too thin.
 - Net ties: a track or a via that reaches the pad of its own net may be near the other pads of the tie; it was reported as too close.
