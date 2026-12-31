@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- IPC-2581: a pad with its own form or with its copper to one side is written with that outline, not as a larger rectangle about the hole, and is read back.
 - KiCad schematic: a symbol changed in the schematic (`lib_name`) is read with its own pins.
 - KiCad schematic: a label with an overbar (`~{RESET}`) or an escaped character is one net again, not a bus that joins nothing.
 - **`check --gerber-dfm` passed a folder in which a layer could not be read, was too large or was not recognised, and an empty folder (fix, changes results):** each file that was not checked is now a finding with its name (`PHOENIX-GDF-009`), an error when the name is that of a layer or drill file, and a set with no copper layer does not pass

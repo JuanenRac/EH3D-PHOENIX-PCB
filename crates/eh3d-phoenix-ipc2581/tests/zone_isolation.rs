@@ -11,8 +11,8 @@
 //! y = 1 to 9 mm on the layer Top, with a clearance of 0.2 mm.
 
 use eh3d_phoenix_board::{
-    Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape,
-    Segment, Side, Track, Via, Zone,
+    Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, Pad, PadCopper, PadNet,
+    PadShape, Segment, Side, Track, Via, Zone,
 };
 use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
 use eh3d_phoenix_ipc2581::codes::ZONE_ISOLATION;
@@ -657,4 +657,46 @@ fn the_keep_away_set_is_written_as_the_schema_describes_a_set() {
         }
     }
     assert!(out.xml.contains("polarity=\"NEGATIVE\""));
+}
+
+#[test]
+fn a_pad_with_its_own_outline_is_kept_away_by_that_outline() {
+    let mut b = board();
+    // 1 by 1 mm with its copper 0.5 mm to the right of the position of the pad
+    let pad = Pad {
+        number: "1".into(),
+        shape: rect(1000, 1000),
+        at: p(0.0, 0.0),
+        rotation: Udeg::ZERO,
+        drill: None,
+        layers: vec![id(TOP)],
+        roundness: 0,
+        plated: true,
+        slot: None,
+        margins: Default::default(),
+        copper: Some(PadCopper {
+            form: None,
+            offset: Some(p(0.5, 0.0)),
+        }),
+    };
+    add_part(&mut b, 50, pad, (8.0, 5.0), Some(N2));
+    let (_, root) = go(&b);
+    let sets = top_sets(&root);
+    let holes = negative(&sets);
+    assert_eq!(holes.len(), 1);
+    let contour = holes[0]
+        .children_named("Features")
+        .find_map(|f| f.child("Contour"))
+        .expect("the outline of the pad, not a plain rectangle");
+    let polygon = contour.child("Polygon").unwrap();
+    let xs: Vec<f64> = polygon
+        .children
+        .iter()
+        .map(|c| c.attr("x").unwrap().parse().unwrap())
+        .collect();
+    let low = xs.iter().copied().fold(f64::MAX, f64::min);
+    let high = xs.iter().copied().fold(f64::MIN, f64::max);
+    // from 0 to 1 mm, and the clearance of 0.2 mm on each side
+    assert!((low + 0.2).abs() < 1e-6, "{low}");
+    assert!((high - 1.2).abs() < 1e-6, "{high}");
 }

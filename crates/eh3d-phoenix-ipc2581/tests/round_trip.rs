@@ -420,3 +420,39 @@ fn the_numbers_of_the_bill_are_the_values_unless_two_lines_share_one() {
     let out = export(&b, &settings).unwrap();
     assert!(out.xml.contains("part=\"10k_R_0603\""));
 }
+
+#[test]
+fn a_pad_with_its_copper_to_one_side_is_written_with_its_own_outline() {
+    let mut b = board();
+    let square = PadShape::Rect {
+        width: nm(MM),
+        height: nm(MM),
+    };
+    let mut pad = b.footprints[&id(10)].pads[&id(12)].clone();
+    pad.shape = square;
+    pad.copper = Some(eh3d_phoenix_board::PadCopper {
+        form: None,
+        offset: Some(pt(MM, 0)),
+    });
+    let drawn = pad.copper_ring();
+    b.footprints
+        .get_mut(&id(10))
+        .unwrap()
+        .pads
+        .insert(id(12), pad);
+    let out = export(&b, &Ipc2581Settings::default()).unwrap();
+    // the box about the hole would be three times as wide as the copper
+    assert!(!out.xml.contains("R_3x1"), "{}", out.xml);
+    assert!(out.xml.contains("<Contour>"), "{}", out.xml);
+    let read = back(&out);
+    let found = read
+        .footprints
+        .values()
+        .flat_map(|f| f.pads.values())
+        .find(|p| p.copper.is_some())
+        .expect("the pad keeps its outline");
+    let points = |ring: &[Point]| -> BTreeSet<(i64, i64)> {
+        ring.iter().map(|p| (p.x_nm.get(), p.y_nm.get())).collect()
+    };
+    assert_eq!(points(&found.copper_ring()), points(&drawn));
+}
