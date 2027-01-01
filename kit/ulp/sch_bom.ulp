@@ -17,6 +17,10 @@ schematic(S) {
     counts[k]++;
   }
 }
-sort(lines, keys, values, symbols, counts, refs);
+int order[];
+sort(lines, order, keys);
 printf("value;symbol;quantity;references\n");
-for (int i = 0; i < lines; i++) printf("%s;%s;%d;%s\n", values[i], symbols[i], counts[i], refs[i]);
+for (int i = 0; i < lines; i++) {
+  int k = order[i];
+  printf("%s;%s;%d;%s\n", values[k], symbols[k], counts[k], refs[k]);
+}

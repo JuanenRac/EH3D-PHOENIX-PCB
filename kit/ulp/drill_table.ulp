@@ -14,6 +14,10 @@ board(B) {
   B.elements(E) { E.pads(P) { if (P.drill > 0) add(P.drill); } }
   B.vias(V) { add(V.drill); }
 }
-sort(kinds, sizes, counts);
-for (int i = 0; i < kinds; i++) printf("%5.2f mm  x%d\n", u2mm(sizes[i]), counts[i]);
+int order[];
+sort(kinds, order, sizes);
+for (int i = 0; i < kinds; i++) {
+  int k = order[i];
+  printf("%5.2f mm  x%d\n", u2mm(sizes[k]), counts[k]);
+}
 printf("%d holes\n", holes);

@@ -11,5 +11,9 @@ board(B) {
     counts[k]++;
   }
 }
-sort(kinds, names, counts);
-for (int i = 0; i < kinds; i++) printf("%-18s %d\n", names[i], counts[i]);
+int order[];
+sort(kinds, order, names);
+for (int i = 0; i < kinds; i++) {
+  int k = order[i];
+  printf("%-18s %d\n", names[k], counts[k]);
+}

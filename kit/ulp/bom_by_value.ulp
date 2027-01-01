@@ -17,6 +17,10 @@ board(B) {
     counts[k]++;
   }
 }
-sort(lines, keys, values, packages, counts, refs);
-for (int i = 0; i < lines; i++) printf("%3d  %-12s %-18s %s\n", counts[i], values[i], packages[i], refs[i]);
+int order[];
+sort(lines, order, keys);
+for (int i = 0; i < lines; i++) {
+  int k = order[i];
+  printf("%3d  %-12s %-18s %s\n", counts[k], values[k], packages[k], refs[k]);
+}
 printf("%d lines\n", lines);
