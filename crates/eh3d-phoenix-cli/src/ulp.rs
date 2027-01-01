@@ -704,6 +704,13 @@ fn run_program(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i
         Err(d) => return stop(err, &d),
     };
     let _ = out.write_all(outcome.output.as_bytes());
+    for name in &outcome.unwritten {
+        let _ = writeln!(err, "error: the file {name} could not be written");
+    }
+    // a program that asks `fileerror()` deals with the failure itself
+    if !outcome.unwritten.is_empty() && !outcome.saw_file_error {
+        return not_passed(options);
+    }
     if let Some(script) = outcome.script.as_deref() {
         let code = design_step(
             options,

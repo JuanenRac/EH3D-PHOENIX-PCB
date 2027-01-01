@@ -97,6 +97,11 @@ fn allowed() -> Vec<(String, String, &'static str)> {
             "the number of the process in the name of the part file written beside a saved file before it is renamed over it",
         ),
         (
+            "crates/eh3d-phoenix-ulp/src/eval/io.rs".to_owned(),
+            process.clone(),
+            "the number of the process in the name of the file written beside an output file of a user program before it is renamed over it",
+        ),
+        (
             "crates/eh3d-phoenix-sim/src/schgen.rs".to_owned(),
             process,
             "the number of the process in the name of a temporary folder of a test",

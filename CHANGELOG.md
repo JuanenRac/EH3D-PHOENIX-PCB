@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A ULP program that could not write its file ended as successful (fix, changes results):** the file is named and the run does not pass unless the program asked `fileerror()`; a file is replaced only when the new one is complete
 - **Changing a footprint through `sync` left test point marks on pads that no longer exist (fix):** they move to the pad of the same number, and a lost one is told
 - **Renaming through `sync` or the annotation could leave two parts with one reference when another change was refused (fix, changes results)**
 - **A board with no test point at all passed when uncovered nets are errors (fix, changes results)**

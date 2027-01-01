@@ -343,3 +343,20 @@ fn dialogs_are_a_model_that_answers_as_accepted() {
     // a control outside a dialog is an error
     assert_eq!(code("dlgLabel(\"x\");", &s), RUN_TYPE);
 }
+
+#[test]
+fn a_file_that_cannot_be_written_is_told_with_the_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings_for(dir.path());
+    // a folder stands where the file would go
+    std::fs::create_dir(dir.path().join("taken")).unwrap();
+    let o = run(
+        "output(\"taken\") { printf(\"x\"); }",
+        &s,
+        &RunEnv::default(),
+    )
+    .unwrap();
+    assert!(o.files.is_empty());
+    assert_eq!(o.unwritten, vec!["taken".to_owned()]);
+    assert!(!o.saw_file_error);
+}

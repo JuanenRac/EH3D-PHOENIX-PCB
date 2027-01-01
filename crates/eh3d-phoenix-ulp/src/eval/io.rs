@@ -221,7 +221,10 @@ impl<'a> Machine<'a> {
                     _ => c.weekday,
                 })
             }
-            "fileerror" => Value::Int(self.file_error),
+            "fileerror" => {
+                self.saw_file_error = true;
+                Value::Int(self.file_error)
+            }
             "status" => {
                 for a in args {
                     self.eval(a)?;
@@ -635,7 +638,7 @@ impl<'a> Machine<'a> {
                 .open(&f.path)
                 .and_then(|mut h| h.write_all(f.text.as_bytes()))
         } else {
-            std::fs::write(&f.path, f.text.as_bytes())
+            replace_file(&f.path, f.text.as_bytes())
         };
         if done.is_ok() {
             self.file_error = 0;
@@ -644,6 +647,10 @@ impl<'a> Machine<'a> {
             }
         } else {
             self.file_error = 1;
+            self.saw_file_error = false;
+            if !self.unwritten.contains(&f.name) {
+                self.unwritten.push(f.name);
+            }
         }
         Ok(())
     }
@@ -711,4 +718,26 @@ impl<'a> Machine<'a> {
         });
         Ok(())
     }
+}
+
+/// Writes a whole file through a new file next to it, so that a write that fails (a full disk)
+/// leaves the file that was there as it was.
+fn replace_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temporary = path.with_file_name(name);
+    let done = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .and_then(|mut h| h.write_all(bytes))
+        .and_then(|()| std::fs::rename(&temporary, path));
+    if done.is_err() {
+        // the file just made by this write, never one that was there
+        if temporary.is_file() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+    }
+    done
 }
