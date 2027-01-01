@@ -447,6 +447,20 @@ fn cam_import_reports_what_was_translated_and_writes_the_profile_once() {
     assert_eq!(json["schema"], "phoenix-cam-import/1");
     assert_eq!(json["pending"], 1);
 
+    // with --json and --out the standard output is still only the JSON
+    let second = dir.path().join("second.json");
+    let (code, out, err) = command(&[
+        "cam-import",
+        "--json",
+        "--out",
+        second.to_str().unwrap(),
+        &job,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(json["schema"], "phoenix-cam-import/1");
+    assert!(err.contains("written:"), "{err}");
+
     let empty = write_script(dir.path(), "empty.cam", "[Job]\n");
     let (code, _, err) = command(&["cam-import", &empty]);
     assert_eq!(code, 1);

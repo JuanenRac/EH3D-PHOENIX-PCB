@@ -38,7 +38,7 @@ A job is read from any of three forms: the text of the old versions (`[CAM Proce
 `phoenix eagle-convert cam-to-profile` turns it into a profile file for the export (`config/export_profiles.json`, format `phoenix-export/1`):
 
 * the extension of the Gerber files when all of them have the same, and the decimals of a `Format` such as `2.5`;
-* the style of the drill files from a device such as `EXCELLON_24` (fixed, 2 digits before the point and 4 after).
+* the style of the drill files from a device such as `EXCELLON_24` (fixed, with the digits of the device; at least 3 before the point, since the files are written in millimetres, and a finding says when that changes it).
 
 A profile cannot say more, so the rest is named: the options of each section that are not respected (`PHOENIX-EAGLEX-008`: the names of files, the unit, the wheel, the flags; as a warning the mirror, rotation, scale, offset and tolerance when they are not neutral), the layers that the export does not write as a layer of its own (`009`) and the devices that are not Gerber or Excellon or Gerber without RS-274X (`010`, the section is not converted).
 

@@ -721,7 +721,13 @@ pub fn format_c(format: &str, args: &[Value]) -> Result<String, Fault> {
                 let Value::Int(v) = arg else {
                     return Err(format_error(format!("%{conv} needs a whole number")));
                 };
-                let u = *v as u64;
+                // the integers of the language are 32 bits wide: a negative one is
+                // written as those 32 bits
+                let u = if *v < 0 {
+                    u64::from(*v as u32)
+                } else {
+                    *v as u64
+                };
                 let mut digits = match conv {
                     'u' => u.to_string(),
                     'x' => format!("{u:x}"),
@@ -952,6 +958,14 @@ mod tests {
         assert_eq!(fmt("100%%", &[]), "100%");
         assert_eq!(fmt("%.3d", &[int(5)]), "005");
         assert_eq!(fmt("%f", &[int(2)]), "2.000000");
+    }
+
+    #[test]
+    fn printf_writes_a_negative_number_without_sign_in_32_bits() {
+        assert_eq!(
+            fmt("%x|%X|%u|%o", &[int(-1), int(-2), int(-1), int(-1)]),
+            "ffffffff|FFFFFFFE|4294967295|37777777777"
+        );
     }
 
     #[test]

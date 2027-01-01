@@ -329,11 +329,14 @@ pub fn stub_match(
     };
     let (g, b) = (w.re, w.im);
     if (g - 1.0).abs() <= tol && b.abs() <= tol {
+        // nothing is needed: an open stub in parallel and a shorted one in series are nothing at
+        // length zero, but the other two only disappear as a quarter wave
+        let nothing_at_zero = (kind == StubKind::Shunt) == (termination == Termination::Open);
         return Ok(vec![StubMatch {
             kind,
             termination,
             distance_deg: 0.0,
-            stub_deg: 0.0,
+            stub_deg: if nothing_at_zero { 0.0 } else { 90.0 },
         }]);
     }
     // Re[(w cos + j sin) / (cos + j w sin)] = 1 gives, with t = tan(theta),
@@ -632,6 +635,25 @@ mod tests {
         assert_eq!(matched.len(), 1);
         assert_eq!((matched[0].distance_deg, matched[0].stub_deg), (0.0, 0.0));
         assert!((matched[0].distance_wavelengths()).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_matched_load_is_not_given_a_stub_that_shorts_or_cuts_the_line() {
+        let load = Complex::real(50.0);
+        for (kind, termination, want) in [
+            (StubKind::Shunt, Termination::Open, 0.0),
+            (StubKind::Shunt, Termination::Short, 90.0),
+            (StubKind::Series, Termination::Open, 90.0),
+            (StubKind::Series, Termination::Short, 0.0),
+        ] {
+            let found = stub_match(load, 50.0, kind, termination, &settings()).unwrap();
+            assert_eq!(found[0].stub_deg, want, "{kind:?} {termination:?}");
+            let zin = found[0].input_impedance(load, 50.0).unwrap();
+            assert!(
+                (zin - load).abs() < 1e-6,
+                "{kind:?} {termination:?} {zin:?}"
+            );
+        }
     }
 
     #[test]

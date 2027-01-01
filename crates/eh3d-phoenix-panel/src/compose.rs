@@ -1093,6 +1093,24 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_counts_a_hole_that_is_not_plated_as_such_even_on_copper() {
+        let mut board = sample("one");
+        let (before, _) = crate::layout::BoardShape::from_board(&board).unwrap();
+        for footprint in board.footprints.values_mut() {
+            if footprint.name == "HEADER" {
+                for pad in footprint.pads.values_mut() {
+                    pad.plated = false;
+                }
+            }
+        }
+        let (after, _) = crate::layout::BoardShape::from_board(&board).unwrap();
+        let plated =
+            |holes: &[(bool, crate::layout::Pt, i64)]| holes.iter().filter(|h| h.0).count();
+        assert_eq!(after.holes.len(), before.holes.len());
+        assert!(plated(&after.holes) < plated(&before.holes));
+    }
+
+    #[test]
     fn a_copy_keeps_the_holes_not_plated_the_round_corners_and_the_turn_of_its_pads() {
         let mut board = sample("one");
         for footprint in board.footprints.values_mut() {

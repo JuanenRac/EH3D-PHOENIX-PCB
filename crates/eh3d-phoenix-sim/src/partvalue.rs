@@ -105,7 +105,17 @@ pub fn source_text(text: &str, upper_m_is_mega: bool) -> Option<String> {
     if first.is_ascii_alphabetic() && marking_form(trimmed, upper_m_is_mega).is_none() {
         return Some(trimmed.to_owned());
     }
-    value_text(trimmed, upper_m_is_mega)
+    match volts_marking(trimmed) {
+        Some(volts) => value_text(&volts, upper_m_is_mega),
+        None => value_text(trimmed, upper_m_is_mega),
+    }
+}
+
+/// `3V3` written as `3.3`: the letter of the unit stands for the decimal point.
+fn volts_marking(text: &str) -> Option<String> {
+    let (whole, part) = text.split_once(['V', 'v'])?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(whole) && digits(part)).then(|| format!("{whole}.{part}"))
 }
 
 #[cfg(test)]
@@ -176,6 +186,7 @@ mod tests {
             Some("PULSE(0 5 0 1n 1n 1m 2m)")
         );
         close(source_text("5V", true).and_then(|t| parse_number(&t)), 5.0);
+        close(source_text("3V3", true).and_then(|t| parse_number(&t)), 3.3);
         close(source_text("12", true).and_then(|t| parse_number(&t)), 12.0);
         assert_eq!(source_text("", true), None);
         assert_eq!(source_text("DC 5\nR9 a b 1", true), None);

@@ -125,14 +125,14 @@ fn settings_of(options: &Options) -> Result<CorpusSettings, SuiteError> {
 }
 
 /// Writes a new file. An existing file is never replaced.
-fn write_new(path: &str, text: &str) -> Result<(), SuiteError> {
+fn write_new(path: &str, bytes: &[u8]) -> Result<(), SuiteError> {
     let failed = |e: std::io::Error| SuiteError::new(OUTPUT_FAILED, format!("{path}: {e}"));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
         .map_err(failed)?;
-    file.write_all(text.as_bytes()).map_err(failed)
+    file.write_all(bytes).map_err(failed)
 }
 
 fn run(options: &Options, out: &mut dyn Write) -> Result<i32, SuiteError> {
@@ -145,7 +145,7 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, SuiteError> {
         options.properties,
     );
     if let Some(path) = &options.out {
-        write_new(path, &report.to_json())?;
+        write_new(path, report.to_json().as_bytes())?;
     }
     let text = if options.json {
         report.to_json()
@@ -313,7 +313,7 @@ fn reduce_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
         let _ = out.write_all(eh3d_phoenix_corpus::reduce::not_reproduced(lang).as_bytes());
         return 1;
     };
-    if let Err(error) = write_new(&output, &String::from_utf8_lossy(&reduction.bytes)) {
+    if let Err(error) = write_new(&output, &reduction.bytes) {
         return fail(error);
     }
     let _ = out.write_all(eh3d_phoenix_corpus::reduce::report(&reduction, lang).as_bytes());
@@ -351,5 +351,23 @@ pub(crate) fn corpus_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
             let _ = writeln!(err, "error: {}", error.message(options.lang));
             crate::exit::of_code(error.code)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_new;
+
+    #[test]
+    fn what_is_written_keeps_every_byte() {
+        let folder =
+            std::env::temp_dir().join(format!("eh3d-phoenix-corpus-write-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("reduced.bin");
+        let _ = std::fs::remove_file(&path);
+        let bytes = [0u8, 159, 146, 150, 255, b'\n'];
+        assert!(write_new(path.to_str().unwrap(), &bytes).is_ok());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

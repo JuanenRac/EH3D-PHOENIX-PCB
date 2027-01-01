@@ -311,6 +311,12 @@ impl BoardEditSettings {
                 ));
             }
         }
+        if self.via_drill_nm >= self.via_diameter_nm {
+            return Err(BoardEditError::new(
+                SETTINGS_INVALID,
+                "via_drill_nm must be smaller than via_diameter_nm",
+            ));
+        }
         if self.meander_max_amplitude_nm < self.meander_amplitude_nm {
             return Err(BoardEditError::new(
                 SETTINGS_INVALID,
@@ -361,6 +367,17 @@ impl BoardEditSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_via_whose_drill_is_not_smaller_than_the_via_is_refused() {
+        for text in [
+            "via_drill_nm = 600000\nvia_diameter_nm = 500000\n",
+            "via_drill_nm = 500000\nvia_diameter_nm = 500000\n",
+        ] {
+            let e = BoardEditSettings::default().apply(text).unwrap_err();
+            assert_eq!(e.code, SETTINGS_INVALID, "{text}");
+        }
+    }
 
     #[test]
     fn the_file_of_the_repository_is_the_default_and_is_valid() {

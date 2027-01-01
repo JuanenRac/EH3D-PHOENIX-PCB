@@ -307,15 +307,19 @@ pub fn import_cam(name: &str, text: &str, settings: &ScriptSettings) -> Result<C
             }
             "drill" => {
                 let mut detail = format!("{device} is written as an Excellon drill file");
-                if upper == "EXCELLON_24" {
+                let (status, code) = if upper == "EXCELLON_24" {
+                    // 2.4 is a format in inches: two integer digits end below 100 mm
                     profile.drill.style = DrillStyle::Fixed;
-                    profile.drill.fixed_integer_digits = 2;
+                    profile.drill.fixed_integer_digits = 3;
                     profile.drill.fixed_decimal_digits = 4;
                     detail.push_str(
-                        ", with 2 integer and 4 decimal digits taken from the device name",
+                        ", with 3 integer and 4 decimal digits in millimetres instead of the 2.4 inches of the device",
                     );
-                }
-                add("device", Status::Equivalent, None, detail);
+                    (Status::Adapted, Some(CAM_OPTION))
+                } else {
+                    (Status::Equivalent, None)
+                };
+                add("device", status, code, detail);
                 let wanted = pattern.replace("%N", "board");
                 if !plain_file_name(&wanted) {
                     add(
@@ -666,8 +670,11 @@ Layers=1
             "[Section]\nName=%N.drl\nDevice=EXCELLON_24\nLayers=44\n[Section]\nName=holes-np.drl\nDevice=EXCELLON\nLayers=45\n[Section]\nName=third.drl\nDevice=EXCELLON\nLayers=45\n",
         );
         assert_eq!(job.profile.drill.style, DrillStyle::Fixed);
-        assert_eq!(job.profile.drill.fixed_integer_digits, 2);
+        // a hole at 100 mm or more has to fit, and the change is told
+        assert_eq!(job.profile.drill.fixed_integer_digits, 3);
         assert_eq!(job.profile.drill.fixed_decimal_digits, 4);
+        let device = job.entries.iter().find(|e| e.item == "device").unwrap();
+        assert_eq!(device.status, Status::Adapted);
         assert_eq!(job.profile.drill.plated_file, "board.drl");
         assert_eq!(job.profile.drill.non_plated_file, "holes-np.drl");
         let third = job

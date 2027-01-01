@@ -180,13 +180,17 @@ impl Run<'_> {
             .values()
             .flat_map(|n| n.pins.iter().copied())
             .collect();
-        let mut by_refdes: BTreeMap<&str, usize> = BTreeMap::new();
+        // two references that differ only by case are one on the silk screen and in assembly
+        let mut by_refdes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
         for (part_id, part) in &s.parts {
             let refdes = part.refdes.trim();
             if refdes.is_empty() {
                 self.emit(Rule::EmptyRefdes, format!("part {part_id}"), String::new());
             } else {
-                *by_refdes.entry(refdes).or_default() += 1;
+                by_refdes
+                    .entry(refdes.to_uppercase())
+                    .or_default()
+                    .push(refdes);
             }
             let name = if refdes.is_empty() { "?" } else { refdes };
             if part.value.trim().is_empty() {
@@ -196,6 +200,10 @@ impl Run<'_> {
                 self.emit(Rule::PartWithoutFootprint, name.to_owned(), String::new());
             }
             let Some(symbol) = s.symbols.get(&part.symbol) else {
+                self.not_judged(
+                    name.to_owned(),
+                    "the symbol of the part is missing: its pins were not checked".to_owned(),
+                );
                 continue;
             };
             for (pin_id, pin) in &symbol.pins {
@@ -213,11 +221,14 @@ impl Run<'_> {
                 );
             }
         }
-        for (refdes, count) in by_refdes {
+        for mut forms in by_refdes.into_values() {
+            let count = forms.len();
             if count > 1 {
+                forms.sort_unstable();
+                forms.dedup();
                 self.emit(
                     Rule::DuplicateRefdes,
-                    refdes.to_owned(),
+                    forms.join(" / "),
                     format!("{count} parts"),
                 );
             }
@@ -261,6 +272,21 @@ impl Run<'_> {
     /// What each net holds: one pin, conflicting types, no driver, no source.
     fn nets(&mut self) {
         let s = self.schematic;
+        let mut by_name: BTreeMap<&str, usize> = BTreeMap::new();
+        for net in s.nets.values() {
+            let name = net.name.trim();
+            if !name.is_empty() && !net.pins.is_empty() {
+                *by_name.entry(name).or_default() += 1;
+            }
+        }
+        for (name, count) in by_name {
+            if count > 1 {
+                self.not_judged(
+                    format!("net {name}"),
+                    format!("{count} separate nets have this name; a netlist by name joins them"),
+                );
+            }
+        }
         for (net_id, net) in &s.nets {
             let place = net_place(net_id, net);
             let mut pins: Vec<PinInfo> =

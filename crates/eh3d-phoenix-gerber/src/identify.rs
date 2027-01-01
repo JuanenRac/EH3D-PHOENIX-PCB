@@ -258,15 +258,16 @@ pub fn from_name(file_name: &str) -> Option<Role> {
     }
 }
 
-/// `.g1` to `.g30` (Protel) and `.ly2` to `.ly30` (EAGLE) are inner copper layers.
+/// `.g1` to `.g30` (Protel) and `.ly2` to `.ly30` (EAGLE) are inner copper layers. EAGLE counts
+/// its copper layers from the top, so `.ly2` is the first inner one.
 fn inner_extension(extension: &str) -> Option<Role> {
-    let (first, text) = match extension.strip_prefix("ly") {
-        Some(text) => (2, text),
-        None => (1, extension.strip_prefix('g')?),
+    let (first, above, text) = match extension.strip_prefix("ly") {
+        Some(text) => (2, 1, text),
+        None => (1, 0, extension.strip_prefix('g')?),
     };
     let number = text.parse::<u32>().ok()?;
     if (first..=30).contains(&number) {
-        Some(Role::CopperInner(number))
+        Some(Role::CopperInner(number - above))
     } else {
         None
     }
@@ -347,7 +348,8 @@ mod tests {
             ("board.plc", Role::LegendTop),
             ("board.pls", Role::LegendBottom),
             ("board.crc", Role::PasteTop),
-            ("board.ly3", Role::CopperInner(3)),
+            ("board.ly3", Role::CopperInner(2)),
+            ("board.ly2", Role::CopperInner(1)),
             ("board.drd", Role::Drill),
             ("board.DRL", Role::Drill),
             ("proj-F_Cu.gbr", Role::CopperTop),

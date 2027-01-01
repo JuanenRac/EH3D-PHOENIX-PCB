@@ -561,13 +561,15 @@ impl EditState {
     }
 
     /// Finishes the route in progress: one track through the points that were clicked.
+    ///
+    /// A route that is refused stays in progress, so that it can be put right.
     pub fn finish_route(&mut self) -> bool {
-        let points = std::mem::take(&mut self.route_points);
-        let net = self.route_net.take();
-        if points.len() < 2 {
+        if self.route_points.len() < 2 {
+            self.route_points.clear();
+            self.route_net = None;
             return false;
         }
-        let (Some(net), Some(layer)) = (net, self.active_layer) else {
+        let (Some(net), Some(layer)) = (self.route_net, self.active_layer) else {
             self.fail(BoardEditError::new(
                 OPERATION_REFUSED,
                 "the route has no net or no layer",
@@ -579,14 +581,19 @@ impl EditState {
         } else {
             Shape::Orthogonal
         };
-        self.run(&EditOp::Route {
+        let done = self.run(&EditOp::Route {
             net,
             layer,
-            points,
+            points: self.route_points.clone(),
             shape: Some(shape),
             width_nm: None,
             horizontal_first: Some(self.horizontal_first),
-        })
+        });
+        if done {
+            self.route_points.clear();
+            self.route_net = None;
+        }
+        done
     }
 
     /// The corners of the route in progress as it would be drawn if the next click were at `p`.

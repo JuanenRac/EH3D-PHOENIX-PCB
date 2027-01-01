@@ -81,8 +81,9 @@ pub struct ZoneEntry {
     /// The zone.
     pub zone: Id,
     /// The priority; a zone of a higher one is filled first and the others keep away from it.
+    /// Without one the zone keeps the priority that the board gives it.
     #[serde(default)]
-    pub priority: i32,
+    pub priority: Option<i32>,
     /// A clearance of its own, in nanometres.
     #[serde(default)]
     pub clearance_nm: Option<i64>,
@@ -188,7 +189,15 @@ mod tests {
         );
         let file = ZoneFile::from_json(&text).unwrap();
         assert_eq!(file.zones.len(), 1);
-        assert_eq!(file.zones[0].priority, 2);
+        assert_eq!(file.zones[0].priority, Some(2));
+        let silent = format!(
+            "{{\"format\":\"phoenix-zones/1\",\"zones\":[{{\"zone\":\"{ID_A}\",\"clearance_nm\":1}}]}}"
+        );
+        // no priority in the entry: the one of the board stays
+        assert_eq!(
+            ZoneFile::from_json(&silent).unwrap().zones[0].priority,
+            None
+        );
         assert_eq!(file.zones[0].connection, Some(Connection::Solid));
         assert_eq!(file.zones[0].clearance_nm, None);
         let id = file.zones[0].zone;

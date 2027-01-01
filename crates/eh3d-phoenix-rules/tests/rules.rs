@@ -1362,6 +1362,34 @@ fn a_pin_with_no_pad_and_a_pad_with_no_pin_are_found() {
 }
 
 #[test]
+fn pads_of_one_number_that_are_not_on_one_net_are_told() {
+    let s = schematic(&["R1", "R2"], PAIR_NETS);
+    let mut b = board_for(
+        &["R1", "R2"],
+        &[
+            ("R1.1", "VCC"),
+            ("R2.1", "VCC"),
+            ("R1.2", "GND"),
+            ("R2.2", "GND"),
+        ],
+    );
+    // a second pad numbered 1, on no net
+    let mut twin = b.footprints[&id(40)].pads[&id(41)].clone();
+    twin.at = pt(0, 2_000_000);
+    b.footprints
+        .get_mut(&id(40))
+        .unwrap()
+        .pads
+        .insert(id(43), twin);
+    let report = compare_schematic(&s, &b);
+    assert!(report
+        .inconclusive
+        .iter()
+        .any(|f| f.rule == "pin_unconnected" && f.location == "pin R1.1"));
+    assert!(!report.inconclusive.iter().any(|f| f.location == "pin R1.2"));
+}
+
+#[test]
 fn the_combined_check_merges_both_reports_in_order() {
     let s = schematic(&["R1", "R2"], PAIR_NETS);
     let b = board_for(
@@ -1671,6 +1699,31 @@ fn two_pours_of_different_nets_keep_the_clearance_from_each_other() {
         (9_000_000, 5_000_000),
     );
     assert!(check_board(&b, &only).confirmed.is_empty());
+}
+
+#[test]
+fn a_net_of_a_class_that_the_board_does_not_have_is_told() {
+    let mut b = base();
+    net(&mut b, 10, "VCC5V");
+    let classes = NetClasses::new(vec![NetClass {
+        name: "power".to_owned(),
+        nets: vec!["VCC5V".to_owned(), "VCC_5V".to_owned()],
+        min_track_width: nm(500_000),
+        min_clearance: Nm::ZERO,
+        min_via_diameter: Nm::ZERO,
+        min_via_drill: Nm::ZERO,
+    }])
+    .unwrap();
+    let report = check_classes(&b, &classes, nm(200_000));
+    let told: Vec<&str> = report
+        .inconclusive
+        .iter()
+        .map(|f| f.location.as_str())
+        .collect();
+    assert_eq!(
+        told,
+        ["class power names the net VCC_5V, which is not on the board"]
+    );
 }
 
 #[test]

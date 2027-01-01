@@ -525,6 +525,44 @@ fn removing_and_mirroring_keep_the_nets_of_the_pads() {
 }
 
 #[test]
+fn mirroring_keeps_the_test_points_and_a_pour_goes_only_on_copper() {
+    let fx = fixture();
+    let mut board = fx.board.clone();
+    let component = *board
+        .components
+        .iter()
+        .find(|(_, c)| c.refdes == "R1")
+        .map(|(id, _)| id)
+        .unwrap();
+    let pad = *board
+        .footprints
+        .values()
+        .next()
+        .unwrap()
+        .pads
+        .keys()
+        .next()
+        .unwrap();
+    let marked = eh3d_phoenix_board::PadRef { component, pad };
+    board
+        .apply(&Operation::SetTestPoint {
+            pad: marked,
+            marked: true,
+        })
+        .unwrap();
+    let o = done(&board, "mirror(\"R1\")");
+    assert!(o.board.as_ref().unwrap().test_points.contains(&marked));
+    assert_eq!(
+        failed(
+            &board,
+            "zone(\"GND\", \"tPlace\", [0mm, 0mm, 5mm, 0mm, 5mm, 5mm], 0.2mm)"
+        )
+        .code,
+        c::REFUSED
+    );
+}
+
+#[test]
 fn renumbering_swaps_names_without_a_clash_and_refuses_a_name_in_use() {
     let fx = fixture();
     let o = done(

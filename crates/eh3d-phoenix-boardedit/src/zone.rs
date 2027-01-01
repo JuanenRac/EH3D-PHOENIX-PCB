@@ -86,7 +86,7 @@ impl ZoneProps {
     pub fn entry(&self, zone: Id) -> ZoneEntry {
         ZoneEntry {
             zone,
-            priority: self.priority,
+            priority: Some(self.priority),
             clearance_nm: None,
             min_width_nm: self.min_width_nm,
             min_island_area_nm2: self.min_island_area_nm2,

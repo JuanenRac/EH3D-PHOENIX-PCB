@@ -45,6 +45,16 @@ pub fn format_micro(value: i64, decimals: u32) -> String {
     }
 }
 
+/// An angle of less than a turn, in micro-degrees: one that rounds to a whole turn is zero.
+fn turn_text(value: i64, decimals: u32) -> String {
+    let text = format_micro(value, decimals);
+    if text == format_micro(FULL_TURN, decimals) {
+        format_micro(0, decimals)
+    } else {
+        text
+    }
+}
+
 /// The key of the natural order of a designator: the letters, the number, the rest.
 pub(crate) fn natural_key(text: &str) -> (String, u64, String) {
     let split = text
@@ -201,7 +211,7 @@ pub fn placement_csv(board: &Board, profile: &PlacementProfile) -> (String, Vec<
                 "package" => row.package.clone(),
                 "x" => format_micro(row.x, profile.coordinate_decimals),
                 "y" => format_micro(row.y, profile.coordinate_decimals),
-                "rotation" => format_micro(row.rotation, profile.rotation_decimals),
+                "rotation" => turn_text(row.rotation, profile.rotation_decimals),
                 "side" => match row.side {
                     Side::Top => profile.side_top.clone(),
                     Side::Bottom => profile.side_bottom.clone(),
@@ -274,6 +284,13 @@ mod tests {
         assert_eq!(format_micro(45_000_000, 0), "45");
         assert_eq!(format_micro(999_999, 0), "1");
         assert_eq!(format_micro(1, 9), "0.000001");
+    }
+
+    #[test]
+    fn an_angle_that_rounds_to_a_whole_turn_is_zero() {
+        assert_eq!(turn_text(359_996_000, 2), "0.00");
+        assert_eq!(turn_text(359_990_000, 2), "359.99");
+        assert_eq!(turn_text(90_000_000, 2), "90.00");
     }
 
     #[test]

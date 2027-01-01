@@ -591,8 +591,19 @@ pub fn cam_to_profile(job: &CamJob, name: &str, map: &LayerMap) -> CamConversion
     }
     let mut drill_map = serde_json::Map::new();
     if let Some((a, b)) = drill {
+        // 2.4 is a format in inches; in millimetres two integer digits end below 100 mm
+        if a < 3 {
+            findings.push(Finding::new(
+                CAM_OPTION_IGNORED,
+                Severity::Warning,
+                None,
+                format!(
+                    "the profile writes millimetres with 3 integer digits instead of {a}, so that 100 mm and more fit"
+                ),
+            ));
+        }
         drill_map.insert("style".to_owned(), json!("fixed"));
-        drill_map.insert("fixed_integer_digits".to_owned(), json!(a));
+        drill_map.insert("fixed_integer_digits".to_owned(), json!(a.max(3)));
         drill_map.insert("fixed_decimal_digits".to_owned(), json!(b));
     }
     let description = format!(
@@ -678,7 +689,7 @@ Layers=44 45\n";
         assert_eq!(profile["gerber"]["extension"], json!("cmp"));
         assert_eq!(profile["gerber"]["decimal_digits"], json!(5));
         assert_eq!(profile["drill"]["style"], json!("fixed"));
-        assert_eq!(profile["drill"]["fixed_integer_digits"], json!(2));
+        assert_eq!(profile["drill"]["fixed_integer_digits"], json!(3));
         assert_eq!(profile["drill"]["fixed_decimal_digits"], json!(4));
         let lines: Vec<(&str, &str, String)> = done
             .findings
@@ -702,6 +713,12 @@ Layers=44 45\n";
                     CAM_OPTION_IGNORED,
                     "Drills",
                     "the file name \"%N.drd\" is not kept; the profile names the drill files"
+                        .to_owned()
+                ),
+                (
+                    CAM_OPTION_IGNORED,
+                    "",
+                    "the profile writes millimetres with 3 integer digits instead of 2, so that 100 mm and more fit"
                         .to_owned()
                 ),
             ]

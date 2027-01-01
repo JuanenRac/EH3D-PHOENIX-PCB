@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`thermal` measured a curved track by its chord, and `--net` with a net that is not on the board checked nothing and ended with 0 (fix, changes results):** arcs are measured, and the net is refused.
+- **The start screen refused a dropped `.PcbDoc` or `.kicad_sym` file that can be opened (fix):** both are recognised.
+- **A stencil file gave an opening the component and pin of the one before it, and a placement file could write a turn of 360 (fix, changes results):** the attributes are deleted, and the turn is written as 0.
+- **A temporary file left by a simulation that was cut blocked that output for ever (fix):** each write has a temporary name of its own.
+- **`sanitize`, `script report` and `cam-import` with `--json` and an output file wrote a line of text before the JSON (fix):** the line goes to the standard error.
+- **The comparison of a simulated filter left out a point whose error was not a number (fix, changes results):** it counts as the largest error.
+- **A simulation source with the value `3V3` was refused as unreadable (fix):** it is read as 3.3 V.
+- **`oracle run` and `oracle list` with the name of a suite that does not exist ran nothing and ended with 0 (fix, changes results):** it is a wrong use, with exit code 2.
+- **`corpus reduce` changed the bytes of a reduced file that is not UTF-8 text (fix):** they are written as they are.
+- **`%x`, `%X`, `%u` and `%o` of a ULP `printf` wrote a negative number in 64 bits (fix, changes results):** it is written in the 32 bits of the integers of the language.
+- **A route that the rules refused lost every point that had been marked (fix):** it stays in progress.
+- **A Gerber file that defines one aperture twice with different shapes changed the size of the pads drawn before (fix, changes results):** the file is now refused.
+- **An IPC-2581 hole whose place could not be read was put at zero (fix, changes results):** it is left out and the attribute is named.
+- **EAGLE inner layer files `.ly2` onwards were numbered one too high (fix, changes results):** `.ly2` is the first inner layer.
+- **An entry of the zone file without a priority put the zone at priority 0 (fix, changes results):** it now keeps the priority of the board.
+- **`mirror()` of a script lost the test points of the part, and `zone()` accepted a layer that is not copper (fix):** the marks stay, and the zone is refused.
+- **A drill profile taken from an `EXCELLON_24` device could not write a hole at 100 mm or more (fix, changes results):** the profile now has 3 integer digits in millimetres and says so.
+- **A net name misspelt in a net class was checked by nothing and not said (fix, changes results):** each name of a class that the board does not have is listed as not judged.
+- **Pads of one number with different nets, or one of them with none, were compared with the schematic by the first net only (fix, changes results):** the number is listed as not judged.
+- **The aspect ratio check measured a blind or buried via against the whole board thickness (fix, changes results):** only holes that cross the board are judged, and a note counts the others.
+- **The rule check took `u1` and `U1` for two different references (fix, changes results):** they are now one reference used twice, and both forms are shown.
+- **The rule check passed without a word two separate nets with one name and a part whose symbol is missing (fix, changes results):** both are now listed as not judged.
+- **A matched load was offered a short-circuited stub of length zero, which shorts the line (fix, changes results):** the stubs that only disappear as a quarter wave now have 90 degrees.
+- **A line of a parts CSV with a minimum quantity or a currency and no price was taken without a word (fix, changes results):** it is now an error of that line.
+- **The panel plan counted as plated a hole on copper that the pad says is not plated (fix, changes results):** the summary and the view now follow the pad.
+- **The editor settings took a via whose drill is as large as the via or larger (fix, changes results):** the file is refused when it is read.
 - **The threat model described as not implemented the sandbox of ULP programs and the limits of the 3D model reader, which exist (fix, documentation):** the rows are brought up to date with the code.
 - **The autorouter reported a differential pair as coupled after it had taken its tracks up, or after the final rules had left one of its nets out (fix):** the pair is then routed as two ordinary nets and the report says so.
 - **`check --advanced`, `erc`, `sync` and `check --gerber-dfm` did not read the limits edited in `config/` (fix, changes results):** without `--config` or `--drc-config` the file of `config/` is now read when it is there, as other commands do, and a note says so.

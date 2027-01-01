@@ -83,10 +83,20 @@ fn parse_options(args: &[&str]) -> Result<Options, OracleError> {
 }
 
 fn load(options: &Options) -> Result<Vec<CaseFile>, OracleError> {
-    match &options.dir {
+    let files = match &options.dir {
         Some(dir) => read_dir(Path::new(dir)),
         None => bundled_files(),
+    }?;
+    // a suite that no file has would run nothing and pass
+    if let Some(wanted) = &options.suite {
+        if !files.iter().any(|file| &file.suite == wanted) {
+            return Err(OracleError::new(
+                OPTION_INVALID,
+                format!("there is no suite named {wanted}"),
+            ));
+        }
     }
+    Ok(files)
 }
 
 /// Writes a new file. An existing file is never replaced.

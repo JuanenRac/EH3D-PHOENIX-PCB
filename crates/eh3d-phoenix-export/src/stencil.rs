@@ -760,15 +760,24 @@ fn gerber_of(
     let pin = x2.writes(ObjectAttribute::Pin);
     let mut current: Option<u32> = None;
     let mut attributed = false;
+    let mut pinned = false;
     for (o, marks) in &tagged {
-        if component && !o.refdes.is_empty() {
+        let names_component = component && !o.refdes.is_empty();
+        let names_pin = pin && !o.refdes.is_empty() && !o.pad.is_empty();
+        // an attribute stays until it is deleted: an object without it must not take it
+        if (pinned && !names_pin) || (attributed && !names_component && !names_pin) {
+            text.push_str("%TD*%\n");
+            attributed = false;
+        }
+        pinned = names_pin;
+        if names_component {
             text.push_str(&format!(
                 "%TO.C,{}*%\n",
                 fields.text(&o.refdes).map_err(field_error)?
             ));
             attributed = true;
         }
-        if pin && !o.refdes.is_empty() && !o.pad.is_empty() {
+        if names_pin {
             text.push_str(&format!(
                 "%TO.P,{},{}*%\n",
                 fields.text(&o.refdes).map_err(field_error)?,

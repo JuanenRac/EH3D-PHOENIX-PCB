@@ -883,8 +883,19 @@ impl Reader {
             }
             return None;
         };
-        let x = self.len(node.attr("x"), "Hole@x").unwrap_or(0);
-        let y = self.len(node.attr("y"), "Hole@y").unwrap_or(0);
+        // a hole whose place cannot be read is left out, not put at zero
+        let (x, y) = (
+            self.len(node.attr("x"), "Hole@x"),
+            self.len(node.attr("y"), "Hole@y"),
+        );
+        let (Some(x), Some(y)) = (x, y) else {
+            for (name, subject) in [("x", "Hole@x"), ("y", "Hole@y")] {
+                if node.attr(name).is_none() {
+                    self.bad(subject);
+                }
+            }
+            return None;
+        };
         Some(Hole {
             name: clean(node.attr("name").unwrap_or("")),
             diameter_nm,
