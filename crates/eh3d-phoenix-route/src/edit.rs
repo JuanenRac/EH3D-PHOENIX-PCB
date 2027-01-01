@@ -250,8 +250,8 @@ impl Editor {
         let changes = diff(&before, &after);
         if self.strict {
             if let Some(first) = changes
-                .added
-                .iter()
+                .worsened()
+                .into_iter()
                 .find(|f| f.severity == eh3d_phoenix_rules::Severity::Error)
             {
                 return Err(RouteError::new(
