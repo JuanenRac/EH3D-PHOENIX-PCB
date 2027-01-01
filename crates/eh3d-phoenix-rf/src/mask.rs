@@ -19,8 +19,9 @@
 //! The parameter is `s11`, `s12`, `s21` or `s22`; the limit is on the magnitude in dB; `min`
 //! means the magnitude has to be at least the limit and `max` at most. With two limits the limit
 //! goes in a straight line over the frequency from the first to the second. Frequencies take the
-//! prefixes `k`, `M` (or `meg`) and `G`. A segment with no data point inside it fails: a
-//! response that does not cover the mask has not passed.
+//! prefixes `k`, `M` (or `meg`) and `G`. A segment with no data point inside it fails, and so
+//! does one whose ends the data do not reach (within one step of the data): a response that does
+//! not cover the mask has not passed.
 
 use crate::error::RfError;
 use crate::netdesc::parse_si_text;
@@ -210,8 +211,8 @@ pub struct SegmentResult {
     pub worst_margin_db: f64,
     /// The frequency in Hz of that point.
     pub worst_freq_hz: f64,
-    /// Whether every point is inside the limit (with the tolerance of the settings) and there is
-    /// at least one point.
+    /// Whether every point is inside the limit (with the tolerance of the settings), there is
+    /// at least one point and the data reach both ends of the segment.
     pub passed: bool,
 }
 
@@ -224,9 +225,27 @@ pub struct MaskReport {
     pub passed: bool,
 }
 
+/// Whether the sorted frequencies reach both ends of a segment: a point at or beyond the end, or
+/// the first (last) point of the data no farther from it than the first (last) step.
+fn reaches(freqs: &[f64], segment: &Segment) -> bool {
+    let (Some(&first), Some(&last)) = (freqs.first(), freqs.last()) else {
+        return false;
+    };
+    let first_step = freqs.get(1).map_or(0.0, |next| next - first);
+    let last_step = freqs
+        .len()
+        .checked_sub(2)
+        .map_or(0.0, |before| last - freqs[before]);
+    // room for the rounding of the frequencies of a sweep
+    let slack = 1.0 + 1e-9;
+    first - segment.start_hz <= first_step * slack && segment.stop_hz - last <= last_step * slack
+}
+
 /// Check a response against a mask. `data` is the S matrix at each frequency in Hz.
 pub fn check_mask(mask: &Mask, data: &[(f64, Mat2)], settings: &RfSettings) -> MaskReport {
     let tolerance = settings.mask_margin_tolerance_db;
+    let mut freqs: Vec<f64> = data.iter().map(|(freq, _)| *freq).collect();
+    freqs.sort_by(f64::total_cmp);
     let results: Vec<SegmentResult> = mask
         .segments
         .iter()
@@ -260,7 +279,7 @@ pub fn check_mask(mask: &Mask, data: &[(f64, Mat2)], settings: &RfSettings) -> M
                 points,
                 worst_margin_db: worst,
                 worst_freq_hz: worst_freq,
-                passed: points > 0 && worst >= -tolerance,
+                passed: points > 0 && worst >= -tolerance && reaches(&freqs, segment),
             }
         })
         .collect();
@@ -397,14 +416,14 @@ mod tests {
     #[test]
     fn a_response_on_the_limit_passes() {
         let mask = Mask::parse("s21 min 0 1G -3", &settings()).unwrap();
-        let data = vec![(1e8, s(-20.0, -3.0))];
+        let data = vec![(0.0, s(-20.0, -3.0)), (1e9, s(-20.0, -3.0))];
         assert!(check_mask(&mask, &data, &settings()).passed);
     }
 
     #[test]
     fn a_segment_with_no_data_fails() {
         let mask = Mask::parse("s21 min 0 100M -3\ns21 max 2G 3G -40", &settings()).unwrap();
-        let data = vec![(50e6, s(-30.0, -1.0))];
+        let data = vec![(50e6, s(-30.0, -1.0)), (100e6, s(-30.0, -1.0))];
         let report = check_mask(&mask, &data, &settings());
         assert!(!report.passed);
         assert!(report.results[0].passed);
@@ -416,9 +435,23 @@ mod tests {
     }
 
     #[test]
+    fn data_that_stop_short_of_the_end_of_a_segment_do_not_pass_it() {
+        let mask = Mask::parse("s21 max 300M 1G -40", &settings()).unwrap();
+        let sweep = |to: u32| -> Vec<(f64, Mat2)> {
+            (30..=to)
+                .map(|i| (f64::from(i) * 1e7, s(-10.0, -60.0)))
+                .collect()
+        };
+        let short = check_mask(&mask, &sweep(35), &settings());
+        assert_eq!(short.results[0].points, 6);
+        assert!(!short.passed);
+        assert!(check_mask(&mask, &sweep(100), &settings()).passed);
+    }
+
+    #[test]
     fn a_zero_response_has_an_infinite_margin_for_a_ceiling() {
         let mask = Mask::parse("s12 max 0 1G -40", &settings()).unwrap();
-        let data = vec![(1e8, s(-10.0, -1.0))];
+        let data = vec![(0.0, s(-10.0, -1.0)), (1e9, s(-10.0, -1.0))];
         let report = check_mask(&mask, &data, &settings());
         assert!(report.passed);
         assert!(report.results[0].worst_margin_db.is_infinite());
