@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Two CI jobs had no time limit, macOS packages were announced and not built, and the dependency table and some comments were out of date (fix):** the jobs have a limit, the texts name Windows and Linux, and the `outline2d` contract is described.
+- **`panel` with one board ignored the `place` lines of the settings without saying so (fix):** the report now says they apply only with `--boards`.
+- **`script` and `zones` went on without the rules of the board and did not say so (fix):** they now print a note when no rule file was given and the board has none that can be read.
+- **The help of `schedit` and `ulp` promised exit statuses and limits that the commands do not have (fix):** the texts now say what the commands do.
+- **`corpus run` with a filter that matched no piece ended as a success (fix):** it now says so and ends with status 1.
+- **A pin joined to several pads (`pad="1 2"`) was reported as a broken connection in an EAGLE library (fix, changes results):** each pad of the list is now looked for on its own.
+- **The paste stencil drew rounded pads with sharp corners, outside the copper (fix, changes results):** an opening now keeps the corner radius of its pad, or `corner_radius_mm` where that is larger.
+- **A board with no outline gave placement positions from the drawing origin without saying so (fix):** the new warning `PHOENIX-PCBPNP-012` says it when the origin is the lower left corner or the panel.
+- **A server token that could not go to the system keychain stayed in clear without a word (fix):** the server commands now print the reason as a note.
+- **`rfgen` counted what a generated EAGLE board loses but did not say what it was (fix):** each lost item is now listed with its code under the count.
+- **Several options that write a file did not refuse reserved or remote paths (fix):** they are checked like `--out`.
+- **The confirmation code of `ai ask` stayed the same when the arguments of the provider program changed (fix, changes results):** they are part of the code, and `preview` shows the program and its arguments.
+- **Tidying tracks with only a part or a via selected tidied the whole board (fix, changes results):** it takes the nets of what is selected, and does nothing when there are none.
+- **The comparison of two boards missed pin changes of a reference with a point in it, and kept one net of pads that share a number (fix, changes results):** both are compared.
+- **A part not fitted that is only in the schematic had no value and no footprint in the assembly list (fix):** they are taken from the schematic.
+- **A GLB file was refused when two references read the same once cleaned, and a part whose name starts like a board layer took its colour (fix, changes results):** the second name gets a number, and only the exact layer names give a layer colour.
+- **The import of an Altium schematic dropped records of kinds it does not read, and the parts of a package that are not on the sheet, without counting them (fix):** both are counted.
+- **The rule check of a board called two crossing zones of different priority an error, missed a curved track near the edge and confirmed false clearance errors on pads with a form of their own (fix, changes results):** crossing by priority is allowed, arcs are measured against the edge, and a pad with its own form is only inconclusive.
+- **A net could be given to a pad that the footprint does not have, and changing a footprint left test points on pads that were gone (fix, changes results):** the first is refused, the test points go with the change and come back on undo.
+- **Zone outlines and keep-out areas with more points than the limit were not named among the polygons not tested for crossing (fix):** they are listed.
 - **Old CAM jobs of EAGLE were refused (fix):** values in quotes and texts kept by language (Name[en]) are now understood; the JSON jobs of newer versions are still not read.
 - **The editors refused an edit that improved an existing error (fix, changes results):** an error is now new only when no removed one of the same rule and elements was at least as far from the limit, so a board with errors can be mended step by step.
 - **The window let you edit settings files that it never loaded (fix, changes results):** it now reads route.cfg, erc.cfg, sync.cfg and libedit.cfg of the config folder, and tells which one it cannot use.

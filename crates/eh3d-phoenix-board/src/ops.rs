@@ -252,8 +252,17 @@ pub enum OpError {
 }
 
 fn set_pad_net(board: &mut Board, pad: PadRef, net: Option<Id>) -> Result<Operation, OpError> {
-    if !board.components.contains_key(&pad.component) {
-        return Err(OpError::Missing(pad.component));
+    let component = board
+        .components
+        .get(&pad.component)
+        .ok_or(OpError::Missing(pad.component))?;
+    // a net cannot be given to a pad that the footprint does not have; taking one away is allowed
+    let has = board
+        .footprints
+        .get(&component.footprint)
+        .is_some_and(|f| f.pads.contains_key(&pad.pad));
+    if net.is_some() && !has {
+        return Err(OpError::Missing(pad.pad));
     }
     let found = board.pad_nets.binary_search_by(|p| p.pad_ref().cmp(&pad));
     let before = found.ok().map(|i| board.pad_nets[i].net);
@@ -377,12 +386,32 @@ impl Board {
                 if c.footprint != *footprint && has_nets {
                     return Err(OpError::InUse(*id));
                 }
-                Ok(Operation::SetComponentFields {
+                let before = Operation::SetComponentFields {
                     id: *id,
                     refdes: std::mem::replace(&mut c.refdes, refdes.clone()),
                     value: std::mem::replace(&mut c.value, value.clone()),
                     footprint: std::mem::replace(&mut c.footprint, *footprint),
-                })
+                };
+                // the test points of pads that the new footprint does not have go with the change,
+                // and come back when it is undone
+                let pads = self.footprints.get(footprint);
+                let gone: Vec<PadRef> = self
+                    .test_points
+                    .iter()
+                    .filter(|p| p.component == *id)
+                    .filter(|p| !pads.is_some_and(|f| f.pads.contains_key(&p.pad)))
+                    .copied()
+                    .collect();
+                if gone.is_empty() {
+                    return Ok(before);
+                }
+                self.test_points.retain(|p| !gone.contains(p));
+                let mut undo = vec![before];
+                undo.extend(
+                    gone.into_iter()
+                        .map(|pad| Operation::SetTestPoint { pad, marked: true }),
+                );
+                Ok(Operation::Batch { ops: undo })
             }
             Operation::SetPadNet { pad, net } => set_pad_net(self, *pad, *net),
             Operation::SetTestPoint { pad, marked } => {

@@ -9,11 +9,11 @@
 //! with the largest radius that fits, never below the smallest radius of the settings).
 //!
 //! The arc is stored in the board as the native arc piece (end points and signed sweep) that the
-//! model has, tangent to both straight pieces. The design rules see an arc by its end points only,
-//! so the arc is also checked here: cut into short chords, widened by their sagitta, and kept the
-//! clearance of the rules away from the copper of other nets, the pads, the vias and the edge of
-//! the board (`PHOENIX-ARC-003`). The numbers are floating point for planning only; the points that
-//! are kept are whole nanometres.
+//! model has, tangent to both straight pieces. The arc is checked here before it is kept: cut into
+//! short chords, widened by their sagitta, and kept the general clearance of the rules (not the one
+//! of a net class, which the design rules check) away from the copper of other nets, the pads, the
+//! vias and the edge of the board (`PHOENIX-ARC-003`). The numbers are floating point for planning
+//! only; the points that are kept are whole nanometres.
 
 use std::f64::consts::PI;
 

@@ -324,6 +324,10 @@ pub(crate) fn rfgen_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
                         "note: {} items were simplified or left out in the EAGLE file",
                         written.diagnostics.len()
                     );
+                    for d in &written.diagnostics {
+                        let code = d.code.as_deref().unwrap_or("");
+                        let _ = writeln!(err, "note {code}: {}", d.message);
+                    }
                 }
                 Ok(written.text.into_bytes())
             };

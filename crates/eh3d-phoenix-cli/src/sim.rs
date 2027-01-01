@@ -17,7 +17,7 @@
 //! to a parameter), and on an AC sweep `--noise`, `--poles` and `--figures`.
 //!
 //! Exit codes: 0 done, 1 the simulation disagrees with the RF filter (`--check-filter`), 1 too
-//! when the settings or the input could not be used, 2 wrong use or the circuit cannot be solved.
+//! when the settings or the input could not be used or the circuit cannot be solved, 2 wrong use.
 
 use std::collections::BTreeMap;
 use std::io::Write;

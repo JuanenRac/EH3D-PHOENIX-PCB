@@ -243,7 +243,11 @@ fn load_document(path: &str) -> Result<Document, Diag> {
         .map_err(unreadable)
 }
 
-fn load_rules(options: &Options, document_path: &str) -> Result<RuleValues, Diag> {
+fn load_rules(
+    options: &Options,
+    document_path: &str,
+    err: &mut dyn Write,
+) -> Result<RuleValues, Diag> {
     if let Some(path) = &options.rules {
         let text = read_text(path).map_err(|m| Diag::plain(INPUT_UNREADABLE, m))?;
         let file = RuleFile::from_json(&text)
@@ -256,6 +260,12 @@ fn load_rules(options: &Options, document_path: &str) -> Result<RuleValues, Diag
                 return Ok(rules);
             }
         }
+    }
+    if !document_path.is_empty() {
+        let _ = writeln!(
+            err,
+            "note: no rules were given (--rules FILE): a DRC of a board checks no limit of yours"
+        );
     }
     Ok(RuleValues::default())
 }
@@ -382,7 +392,7 @@ fn run_second(
         .map(String::as_str)
         .or(options.board.as_deref())
         .unwrap_or("");
-    let rules = match load_rules(options, rules_path) {
+    let rules = match load_rules(options, rules_path, err) {
         Ok(r) => r,
         Err(d) => return fail(err, &d, lang),
     };
@@ -717,7 +727,7 @@ fn run_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(d) => d,
         Err(d) => return fail(err, &d, lang),
     };
-    let rules = match load_rules(&options, document_path) {
+    let rules = match load_rules(&options, document_path, err) {
         Ok(r) => r,
         Err(d) => return fail(err, &d, lang),
     };

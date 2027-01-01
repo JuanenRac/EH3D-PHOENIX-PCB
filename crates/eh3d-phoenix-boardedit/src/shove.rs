@@ -783,8 +783,8 @@ fn cut_net(before: &ConnectivityReport, after: &ConnectivityReport) -> Option<Id
 }
 
 /// True when copper that the push placed is nearer to copper of another net than the clearance of
-/// the net classes of the two asks. The design rules do not check the clearance of a class, so the
-/// push does.
+/// the net classes of the two asks. The design rules check it too; the push looks first so that it
+/// can refuse the move.
 fn crowds_a_class(board: &Board, env: &Env, trial: &Board) -> bool {
     let gaps = Gaps::new(board, env);
     if gaps.classes.values().all(|c| *c <= gaps.clearance) {

@@ -124,17 +124,24 @@ fn face_of(
             continue;
         };
         let component = board.components.values().find(|c| c.refdes == reference);
+        let footprint_of = |id: &eh3d_phoenix_board::Id| {
+            board
+                .footprints
+                .get(id)
+                .map_or_else(String::new, |f| f.name.clone())
+        };
+        // a part that is only in the schematic takes its value and footprint from there
         let (value, footprint) = component.map_or_else(
-            || (String::new(), String::new()),
-            |c| {
-                (
-                    c.value.clone(),
-                    board
-                        .footprints
-                        .get(&c.footprint)
-                        .map_or_else(String::new, |f| f.name.clone()),
-                )
+            || {
+                schematic
+                    .and_then(|s| s.parts.values().find(|p| p.refdes == reference))
+                    .map(|p| {
+                        let footprint = p.footprint.as_ref().map_or_else(String::new, footprint_of);
+                        (p.value.clone(), footprint)
+                    })
+                    .unwrap_or_default()
             },
+            |c| (c.value.clone(), footprint_of(&c.footprint)),
         );
         let (manufacturer, mpn) = inputs
             .parts
@@ -426,6 +433,32 @@ mod tests {
         let whole = &bom.faces[2];
         assert_eq!(whole.parts(), 4);
         assert_eq!(bom.boards_per_panel, 4);
+    }
+
+    #[test]
+    fn a_part_not_fitted_that_is_only_in_the_schematic_keeps_its_value_and_footprint() {
+        let b = board();
+        let mut schematic = eh3d_phoenix_schematic::Schematic::default();
+        schematic.parts.insert(
+            id(30),
+            eh3d_phoenix_schematic::Part {
+                refdes: "R9".to_owned(),
+                value: "10k".to_owned(),
+                symbol: id(31),
+                footprint: Some(id(10)),
+                placement: None,
+            },
+        );
+        let parts = PartsFile::parse("match,fitted\nR9,no\n", 10).unwrap();
+        let prices = PriceBook::default();
+        let settings = CostSettings::default();
+        let mut given = inputs(&b, &parts, &prices, &settings);
+        given.schematic = Some(&schematic);
+        let bom = build_assembly(&given, 1).unwrap();
+        let whole = &bom.faces[2];
+        assert_eq!(whole.not_fitted.len(), 1);
+        assert_eq!(whole.not_fitted[0].value, "10k");
+        assert_eq!(whole.not_fitted[0].footprint, "R0603");
     }
 
     #[test]

@@ -228,6 +228,16 @@ fn a_schematic_takes_erc_and_is_never_written() {
 }
 
 #[test]
+fn a_script_over_a_board_without_rules_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let board_path = write_board(dir.path());
+    let script = write_script(dir.path(), "s.scr", WIRE);
+    let (code, _, err) = command(&["script", "run", &script, &board_path]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("no rules were given"), "{err}");
+}
+
+#[test]
 fn unusable_arguments_and_inputs_exit_2() {
     let dir = tempfile::tempdir().unwrap();
     let board_path = write_board(dir.path());

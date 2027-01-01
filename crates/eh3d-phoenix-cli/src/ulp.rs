@@ -14,10 +14,10 @@
 //! Exit codes of `check`: 0 every program was read without a problem, 1 some program has a
 //! problem, 1 too when the a file could not be used, 2 wrong use. Exit codes of `report`: 0 every
 //! program is covered, 1 some program is partly or not covered, 2 as above. Exit codes of `run`: 0
-//! the program ran and, when `--expect` is given, its output is the expected one; 2 the
+//! the program ran and, when `--expect` is given, its output is the expected one; 1 the
 //! verification did not pass (the output differs, or the program ended with `exit` and a number
-//! other than zero); 1 the program could not be run (bad arguments, an unreadable file, problems
-//! of reading, an error of the run or a limit).
+//! other than zero) or the program could not be run (an unreadable file, problems of reading, an
+//! error of the run or a limit); 2 wrong use.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -57,8 +57,8 @@ phoenix ulp undo --board FILE --undo FILE --design-out FILE [--lang CODE]
   ulp report    what each program uses (directives, kinds of statement, types, functions,
                 members and named values) and what the list of allowed names says about each,
                 with a verdict: covered, partly covered or not covered; exit code 1 unless every
-                program is covered. Nothing is run: the evaluator is not written yet, so the
-                verdict says what the list would let through
+                program is covered. The report runs nothing: the verdict says what the list
+                would let through
   ulp run       run one program with the evaluator: pure computation (numbers, texts, arrays,
                 functions of the program) and read-only walks over the design (board(B),
                 B.elements(E), ...), within the limits of steps, memory, nesting and output of
@@ -72,8 +72,8 @@ phoenix ulp undo --board FILE --undo FILE --design-out FILE [--lang CODE]
                 accepted, without a window. The design is given with --board (a .json of the model, an
                 EAGLE .brd or a KiCad .kicad_pcb) and --schematic. --expect FILE compares the
                 output with a file (line ends normalised). Exit code 0 ran and, with --expect,
-                the output is the expected one; 2 the verification did not pass (other output,
-                or exit with a number other than 0); 1 it could not be run
+                the output is the expected one; 1 the verification did not pass (other output,
+                or exit with a number other than 0) or it could not be run; 2 wrong use
   --sandbox     run in a child process with an empty environment and a private folder (the files
                 of --dir are copied in, and the files that are new or changed are copied back
                 after a run that ends, passed or not), stopped when it goes over
@@ -102,7 +102,8 @@ phoenix ulp undo --board FILE --undo FILE --design-out FILE [--lang CODE]
                 config/ulp_support.cfg)
   --json        print the result as JSON, the same every time
   --lang CODE   the words in en, es, de, fr, it, ja, zh or pt
-  A prototype; it reads files and writes none.
+  A prototype; `check` and `report` write nothing, `run` writes only with --dir, --design-out,
+  --undo-out and --sandbox-log.
 ";
 
 #[derive(Clone, Copy, PartialEq, Eq)]

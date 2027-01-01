@@ -158,7 +158,7 @@ fn parse_options(args: &[&str]) -> Result<Options, ServerError> {
     Ok(options)
 }
 
-fn load_settings(path: Option<&str>) -> Result<ServerSettings, ServerError> {
+fn load_settings(path: Option<&str>, err: &mut dyn Write) -> Result<ServerSettings, ServerError> {
     let path = path.or_else(|| {
         Path::new(DEFAULT_CONFIG)
             .is_file()
@@ -172,8 +172,12 @@ fn load_settings(path: Option<&str>) -> Result<ServerSettings, ServerError> {
             // the token of the server lives in the keychain of the system (switch
             // server_token_keychain); only the program itself opens it, never a test
             let vault = eh3d_phoenix_server::program_vault();
-            let (settings, _warning) =
+            let (settings, warning) =
                 ServerSettings::parse(&text)?.with_keychain(Path::new(path), vault.as_deref());
+            // such as a token that stays in clear in the file: it is never kept quiet
+            if let Some(warning) = warning {
+                let _ = writeln!(err, "note: {warning}");
+            }
             Ok(settings)
         }
     }
@@ -250,14 +254,18 @@ fn read_upload(path: &str, limit: usize) -> Result<Vec<u8>, ServerError> {
 
 /// `--save-project` and `--load-project`: a file of a board to the project store of the server
 /// and back, from the version it was made from.
-fn use_store(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError> {
+fn use_store(
+    options: &Options,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<i32, ServerError> {
     let bad = |what: &str| ServerError::new(OPTION_INVALID, what.to_owned());
     if options.health || options.job.is_some() || options.send {
         return Err(bad(
             "--save-project and --load-project are not given with --health, --job or --send",
         ));
     }
-    let settings = load_settings(options.config.as_deref())?;
+    let settings = load_settings(options.config.as_deref(), err)?;
     let mut client = connect(&settings);
     // the safety of the link is said for the store as for a job; a refusal comes from the
     // call that follows
@@ -341,7 +349,11 @@ fn use_store(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError>
 }
 
 /// `--health` and `--job`: what the server says of itself or of a job, with no file.
-fn ask_server(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError> {
+fn ask_server(
+    options: &Options,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<i32, ServerError> {
     if (options.health && options.job.is_some())
         || options.send
         || !options.files.is_empty()
@@ -352,7 +364,7 @@ fn ask_server(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError
             "--health and --job take no file, no --send, no option of the store and are not given together",
         ));
     }
-    let settings = load_settings(options.config.as_deref())?;
+    let settings = load_settings(options.config.as_deref(), err)?;
     let mut client = connect(&settings);
     if let Some(id) = &options.job {
         let report = read_report(&mut client, &settings, id, options.lang)?;
@@ -369,12 +381,12 @@ fn ask_server(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError
     Ok(i32::from(found.status != "ok"))
 }
 
-fn server(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError> {
+fn server(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, ServerError> {
     if options.save_project.is_some() || options.load_project.is_some() {
-        return use_store(options, out);
+        return use_store(options, out, err);
     }
     if options.health || options.job.is_some() {
-        return ask_server(options, out);
+        return ask_server(options, out, err);
     }
     if options.store_used() {
         return Err(ServerError::new(
@@ -388,7 +400,7 @@ fn server(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError> {
             "give exactly one board or measurements file",
         ));
     };
-    let settings = load_settings(options.config.as_deref())?;
+    let settings = load_settings(options.config.as_deref(), err)?;
     let prepared = if options.kind == Kind::Inspect {
         let text = crate::bounded::read_config_text(path)
             .map_err(|e| ServerError::new(INPUT_UNREADABLE, format!("{path}: {e}")))?;
@@ -431,7 +443,7 @@ pub(crate) fn server_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
             return fail(err, &error, Lang::En);
         }
     };
-    match server(&options, out) {
+    match server(&options, out, err) {
         Ok(code) => code,
         Err(error) => fail(err, &error, options.lang),
     }

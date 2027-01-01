@@ -156,7 +156,17 @@ fn the_output_options_are_the_ones_the_commands_use() {
             "--parts-out",
             "--assembler-file",
             "--to-board",
-            "--stackup-out"
+            "--stackup-out",
+            "--to-schematic",
+            "--to-lbr",
+            "--board-out",
+            "--zones-out",
+            "--poured-out",
+            "--ses-out",
+            "--json-file",
+            "--glb",
+            "--obj",
+            "--eh3dproj"
         ]
     );
 }

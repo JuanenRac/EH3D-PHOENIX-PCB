@@ -378,6 +378,16 @@ fn entry_result(loaded: &Loaded, corpus: &Corpus, settings: &CorpusSettings) -> 
     }
 }
 
+/// True when `filter` is given and no entry of the corpus has it in its id or kind.
+pub fn matches_nothing(corpus: &Corpus, filter: Option<&str>) -> bool {
+    filter.is_some_and(|f| {
+        !corpus
+            .entries
+            .iter()
+            .any(|l| l.entry.id.contains(f) || l.entry.kind.contains(f))
+    })
+}
+
 /// Runs the entries (all, or the ones whose id or kind contains `filter`) and, when
 /// `properties` is true, the properties on generated boards. An expectation file that could not
 /// be read is a failed result.

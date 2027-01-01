@@ -41,7 +41,7 @@ phoenix schedit [--erc-config FILE] [--json] [--lang CODE] --apply OPERATIONS.js
   --erc-config  the settings of the rule check (config/erc.cfg shows every key)
   --json        print the report as JSON. --lang CODE writes the rule check in en, es, de, fr, it,
                 ja, zh or pt. Exit code: 0 no error proven, 1 an error is proven by the rule check,
-                2 unusable input
+                1 too when the input, an operation or the output could not be used, 2 wrong use
 ";
 
 struct Options {

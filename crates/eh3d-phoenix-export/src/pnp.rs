@@ -31,8 +31,8 @@ use eh3d_phoenix_board::{Board, Component, Footprint, Id, Pad, PadRef, PadShape,
 use crate::assembly::{csv_line, format_micro, natural_key, written_rotation, FULL_TURN};
 use crate::fabcodes::{
     FabError, Finding, Severity, PNP_DUPLICATE, PNP_NOT_FITTED, PNP_NO_COMPONENTS,
-    PNP_NO_FOOTPRINT, PNP_NO_PADS, PNP_NO_REFDES, PNP_OUTSIDE, PNP_ROTATION_CORRECTED,
-    PNP_SETTINGS_INVALID,
+    PNP_NO_FOOTPRINT, PNP_NO_OUTLINE, PNP_NO_PADS, PNP_NO_REFDES, PNP_OUTSIDE,
+    PNP_ROTATION_CORRECTED, PNP_SETTINGS_INVALID,
 };
 use crate::fabutil::{glob_match, json_string, parse_micro, settings_line, split_pair};
 use crate::profile::BottomRotation;
@@ -463,6 +463,9 @@ pub fn plan(board: &Board, settings: &PnpSettings, not_fitted: &BTreeSet<String>
         findings.push(Finding::new(PNP_NO_COMPONENTS, Severity::Warning, "", ""));
     }
     let outline = outline_box(board);
+    if outline.is_none() && !board.components.is_empty() && settings.origin != PnpOrigin::Aux {
+        findings.push(Finding::new(PNP_NO_OUTLINE, Severity::Warning, "", ""));
+    }
     let (min_x, min_y) = outline.map_or((0, 0), |b| (b.0, b.1));
     let (origin_x, origin_y) = match settings.origin {
         PnpOrigin::LowerLeft => (min_x, min_y),
@@ -1018,6 +1021,28 @@ mod tests {
         assert_eq!(codes.iter().filter(|c| **c == PNP_DUPLICATE).count(), 1);
         let empty_board = plan(&Board::default(), &PnpSettings::default(), &none());
         assert_eq!(empty_board.findings[0].code, PNP_NO_COMPONENTS);
+    }
+
+    #[test]
+    fn a_board_with_no_outline_says_where_positions_start() {
+        let mut b = board();
+        b.outline.clear();
+        let mut s = PnpSettings::default();
+        let found = |s: &PnpSettings| {
+            plan(&b, s, &none())
+                .findings
+                .iter()
+                .any(|f| f.code == PNP_NO_OUTLINE)
+        };
+        assert!(found(&s));
+        s.origin = PnpOrigin::Panel;
+        assert!(found(&s));
+        s.origin = PnpOrigin::Aux;
+        assert!(!found(&s));
+        assert!(plan(&board(), &PnpSettings::default(), &none())
+            .findings
+            .iter()
+            .all(|f| f.code != PNP_NO_OUTLINE));
     }
 
     #[test]

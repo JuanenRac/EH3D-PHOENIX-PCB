@@ -157,7 +157,12 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, SuiteError> {
         text
     };
     let _ = out.write_all(text.as_bytes());
-    Ok(i32::from(report.has_problems()))
+    // a run that looked at no piece has proved nothing
+    let nothing = suite::run::matches_nothing(&corpus, options.filter.as_deref());
+    if nothing && !options.json {
+        let _ = out.write_all(b"no piece matches the filter\n");
+    }
+    Ok(i32::from(report.has_problems() || nothing))
 }
 
 fn list(options: &Options, out: &mut dyn Write) -> Result<i32, SuiteError> {

@@ -108,11 +108,15 @@ pub fn parse_profile(text: &str) -> Result<BTreeMap<String, [f64; 4]>, GlbError>
     Ok(out)
 }
 
-/// The role of a prism, told by the start of its name.
+/// The role of a prism, told by its name: the name of the role, alone or followed by `-`, `_` or
+/// a space and more. A part called `MASK1` stays a part.
 pub fn role_of(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
     for role in ["copper", "mask", "silk", "dielectric", "board"] {
-        if lower.starts_with(role) {
+        if lower
+            .strip_prefix(role)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '_', ' ']))
+        {
             return role;
         }
     }
@@ -430,15 +434,26 @@ pub fn prisms_and_shapes_glb(
     profile: &BTreeMap<String, [f64; 4]>,
     metadata: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>, GlbError> {
+    // the same name twice is refused; two names that only read the same once cleaned get a number
     let mut seen = std::collections::BTreeSet::new();
+    let mut used = std::collections::BTreeSet::new();
+    let mut unique = Vec::new();
     let names = prisms
         .iter()
         .map(|p| &p.name)
         .chain(shapes.iter().map(|s| &s.name));
     for name in names {
-        if !seen.insert(crate::prism::safe_name(name)) {
+        if !seen.insert(name) {
             return Err(GlbError::DuplicateName(name.clone()));
         }
+        let base = crate::prism::safe_name(name);
+        let mut candidate = base.clone();
+        let mut number = 2_u32;
+        while !used.insert(candidate.clone()) {
+            candidate = format!("{base}_{number}");
+            number += 1;
+        }
+        unique.push(candidate);
     }
     let mut roles: Vec<&'static str> = prisms.iter().map(|p| role_of(&p.name)).collect();
     if shapes
@@ -470,11 +485,10 @@ pub fn prisms_and_shapes_glb(
     let mut meshes = Vec::new();
     let mut nodes = Vec::new();
     let mut node_ids = Vec::new();
-    for prism in prisms {
+    for (prism, name) in prisms.iter().zip(&unique) {
         let mesh = mesh_of(prism)?;
         let role = role_of(&prism.name);
         let material = roles.iter().position(|r| *r == role).unwrap_or(0);
-        let name = crate::prism::safe_name(&prism.name);
         let primitive = buffer.primitive(&mesh, material);
         let i = meshes.len();
         meshes.push(json!({"name": name, "primitives": [primitive]}));
@@ -485,7 +499,7 @@ pub fn prisms_and_shapes_glb(
         }));
         node_ids.push(i);
     }
-    for shape in shapes {
+    for (shape, name) in shapes.iter().zip(unique.iter().skip(prisms.len())) {
         let mut primitives = Vec::new();
         for (colour, triangles) in shape.parts.iter().filter(|p| !p.1.is_empty()) {
             let material = match colour {
@@ -494,9 +508,8 @@ pub fn prisms_and_shapes_glb(
             };
             primitives.push(buffer.primitive(&mesh_of_triangles(triangles)?, material));
         }
-        let name = crate::prism::safe_name(&shape.name);
         if primitives.is_empty() {
-            return Err(GlbError::Degenerate(name));
+            return Err(GlbError::Degenerate(name.clone()));
         }
         let i = meshes.len();
         meshes.push(json!({"name": name, "primitives": primitives}));
@@ -740,6 +753,22 @@ mod tests {
         assert_eq!(json["nodes"][2]["extras"]["role"], "part");
         assert_eq!(role_of("Mask-Bottom"), "mask");
         assert_eq!(role_of("dielectric-2"), "dielectric");
+    }
+
+    #[test]
+    fn names_that_read_the_same_once_cleaned_get_a_number() {
+        let prisms = vec![
+            square("\u{d1}1", 10, 0, 10),
+            square("\u{c7}1", 10, 0, 10),
+            square("MASK1", 10, 0, 10),
+        ];
+        let bytes = prisms_glb(&prisms, &profile(), &BTreeMap::new()).unwrap();
+        let (json, _) = split(&bytes);
+        assert_eq!(json["nodes"][0]["name"], "_1");
+        assert_eq!(json["nodes"][1]["name"], "_1_2");
+        assert_eq!(json["nodes"][2]["extras"]["role"], "part");
+        assert_eq!(role_of("MASK1"), "part");
+        assert_eq!(role_of("mask"), "mask");
     }
 
     #[test]

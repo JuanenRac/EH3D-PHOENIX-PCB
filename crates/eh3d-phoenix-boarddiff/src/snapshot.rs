@@ -255,7 +255,17 @@ pub fn snapshot(board: &Board, settings: &DiffSettings) -> Result<Snapshot, Diff
             .and_then(|f| f.pads.get(&pn.pad))
             .map(|p| p.number.clone());
         if let Some(number) = number {
-            snap.pins.insert(format!("{refdes}.{number}"), net);
+            // pads that share a number may be on different nets: all of them are kept, in order
+            snap.pins
+                .entry(format!("{refdes}.{number}"))
+                .and_modify(|nets: &mut String| {
+                    if !nets.split(", ").any(|n| n == net) {
+                        let mut all: Vec<&str> = nets.split(", ").chain([net.as_str()]).collect();
+                        all.sort_unstable();
+                        *nets = all.join(", ");
+                    }
+                })
+                .or_insert_with(|| net.clone());
         }
     }
     for track in board.tracks.values() {

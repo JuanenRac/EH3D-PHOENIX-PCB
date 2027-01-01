@@ -11,12 +11,13 @@
 //! list, and the report keeps two lists apart:
 //!
 //! * `confirmed`: a rule that is broken, proven with exact integer arithmetic;
-//! * `inconclusive`: what this check cannot judge (the clearance of a track with an arc, or numbers
-//!   too large for the exact test). Nothing in this list is a failure and nothing is hidden in it.
+//! * `inconclusive`: what this check cannot judge (an arc or the shape of a pad that leaves the
+//!   answer open, or numbers too large for the exact test). Nothing in this list is a failure and
+//!   nothing is hidden in it.
 //!
-//! Clearances are checked between straight track pieces of different nets on one layer, and
-//! between those pieces and the vias of other nets that reach the layer. Pads, zones and arcs are
-//! not part of the clearance check yet.
+//! Clearances are checked between the tracks, vias and pads of different nets that share a layer,
+//! arcs being cut into chords; pads, the edge of the board, the mask, the silkscreen and zones
+//! have their checks in the module of the other rules.
 
 use eh3d_diagnostic::{Category, Diagnostic, Recoverability, Severity};
 use eh3d_phoenix_model::{segments_intersect, ModelError, Nm};
