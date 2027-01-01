@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`field2d` on a board left out the nets beyond `max_cases` without saying so, measured arcs by their chord and could not read a board that is not a text (fix, changes results):** the report says how many nets are missing and the exit code is 1, arcs count with their length, and every board format that the other commands read is read.
 - **`rf match` took options that the kind of network does not read and answered with another value (fix):** an option that would not be used, such as `--z0` with an L network or `--source` with a quarter-wave, is a wrong use (exit code 2), and so are `--z0` and `--eps-eff` together with a stack-up file.
 - **An Altium import lost the openings cut in the copper pours and the keep-out areas, and refilled them with copper (fix, changes results):** openings are cutouts of the pour that holds them, and keep-out regions, rectangles and pours are keep-out areas for tracks and pours; an opening that crosses the edge of a pour is a keep-out area too.
 - **The enclosure check did not see the leads that come out of the other side of the board (fix, changes results):** every component is measured against the lid and against the floor, and its reach is the larger of what it stands above or below the board.

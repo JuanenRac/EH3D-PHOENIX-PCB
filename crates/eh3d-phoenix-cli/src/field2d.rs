@@ -185,7 +185,15 @@ fn net_runs(board: &Board, only: Option<&str>) -> Result<Vec<NetRun>, FieldError
         let mut sum = 0.0;
         for segment in &track.path {
             let (a, b) = (segment.start(), segment.end());
-            sum += chord((a.x_nm.get(), a.y_nm.get()), (b.x_nm.get(), b.y_nm.get()));
+            let mut length = chord((a.x_nm.get(), a.y_nm.get()), (b.x_nm.get(), b.y_nm.get()));
+            // an arc is longer than its chord by half its angle over the sine of it
+            if let eh3d_phoenix_board::Segment::Arc { sweep, .. } = segment {
+                let half = (sweep.get() as f64 / 1_000_000.0).to_radians().abs() / 2.0;
+                if half.sin() > 1e-9 {
+                    length *= half / half.sin();
+                }
+            }
+            sum += length;
         }
         *lengths
             .entry((track.net, track.layer, track.width.get()))
@@ -283,6 +291,21 @@ fn board_outcomes(
             result,
         });
     }
+    let left = runs.len().saturating_sub(settings.max_cases);
+    if left > 0 {
+        // a report without them would read as complete
+        outcomes.push(CaseOutcome {
+            name: format!("{left} more nets"),
+            result: Err(FieldError::new(
+                LINE_UNAVAILABLE,
+                format!(
+                    "{left} of the {} nets were not worked out: max_cases is {}",
+                    runs.len(),
+                    settings.max_cases
+                ),
+            )),
+        });
+    }
     Ok(outcomes)
 }
 
@@ -292,11 +315,15 @@ fn run_field(options: &Options, out: &mut dyn Write) -> Result<i32, FieldError> 
     };
     let settings = load_settings(options)?;
     let freq_ghz = settings.freq_ghz;
-    let text = read_text(path).map_err(unreadable)?;
-    let is_job = serde_json::from_str::<Value>(&text)
+    // a board in a binary form is not a text: it is read as a board further down
+    let text = read_text(path);
+    let is_job = text
+        .as_deref()
         .ok()
+        .and_then(|t| serde_json::from_str::<Value>(t).ok())
         .is_some_and(|v| v.get("stackup").is_some() && v.get("lines").is_some());
     let (name, outcomes) = if is_job {
+        let text = text.map_err(unreadable)?;
         if options.stackup.is_some() || options.net.is_some() {
             return Err(bad(
                 "--stackup and --net are for a board, not for a job file",
