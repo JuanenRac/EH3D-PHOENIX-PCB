@@ -366,10 +366,12 @@ pub fn plan_backward(
         };
         wanted.insert(*part_id, refdes);
     }
-    let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
-    for refdes in wanted.values() {
-        *uses.entry(refdes.as_str()).or_default() += 1;
-    }
+    let current: BTreeMap<Id, String> = schematic
+        .parts
+        .iter()
+        .map(|(id, part)| (*id, part.refdes.clone()))
+        .collect();
+    let refused = crate::forward::refused_renames(&current, &wanted);
 
     let mut edits: Vec<SchematicEdit> = Vec::new();
     for (part_id, cid) in &component_of {
@@ -379,9 +381,7 @@ pub fn plan_backward(
             continue;
         };
         if component.refdes != part.refdes {
-            let clash = component.refdes.trim().is_empty()
-                || uses.get(component.refdes.as_str()).copied().unwrap_or(0) > 1;
-            if clash {
+            if refused.contains(part_id) {
                 skipped.push(Skipped::new(
                     REFDES_CLASH,
                     &part.refdes,

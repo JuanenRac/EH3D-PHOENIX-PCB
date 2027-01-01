@@ -649,14 +649,17 @@ fn finish(
     };
     let area_m2 = width_nm as f64 * 1.0e-9 * (thickness_nm as f64 * 1.0e-9);
     let resistance_per_m = settings.resistivity_ohm_m / area_m2;
+    // a via has no convection estimate: it is judged by the fit whatever the basis says
     let judged = match settings.limit_basis {
+        _ if !with_convection => Some(ipc),
         LimitBasis::Ipc2221 => Some(ipc),
         LimitBasis::Convection => convection,
         LimitBasis::Larger => convection.map(|c| c.max(ipc)),
     };
+    // a track that the model cannot work out counts as above the limit
     let over_limit = match judged {
         Some(rise) => rise > settings.max_rise_k,
-        None => with_convection,
+        None => true,
     };
     TraceHeating {
         placement,
@@ -860,6 +863,23 @@ mod tests {
             via_heating(0, 1.0, &s).unwrap_err().code,
             HEAT_INPUT_INVALID
         );
+    }
+
+    #[test]
+    fn an_overloaded_via_is_over_the_limit_whatever_the_basis() {
+        for basis in [
+            LimitBasis::Ipc2221,
+            LimitBasis::Convection,
+            LimitBasis::Larger,
+        ] {
+            let s = HeatSettings {
+                limit_basis: basis,
+                ..settings()
+            };
+            let out = via_heating(300_000, 10.0, &s).unwrap();
+            assert!(out.over_limit, "{basis:?}");
+            assert_eq!(out.judged_rise_k, Some(out.ipc2221_rise_k));
+        }
     }
 
     #[test]

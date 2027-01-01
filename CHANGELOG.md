@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- - **The READMEs and the status page stated fewer tests than the code has (fix):** the count includes the new tests
+- **`ipc2581 --json` said nothing of the warnings of the export, such as a board without outline (fix):** they are written to the error output
+- **The comparison of board makers did not say that the profiles check different limits (fix):** the text says it above the profiles with the fewest errors
+- **The library cleaner proposed as equal two device sets that pair the pads on other gates (fix):** the connections are compared gate by gate
+- **The fabrication check measured a board with curved edges by its corners only (fix, changes results):** the size takes in the arcs
+- **The crosstalk of a close stretch vanished when the tracks went on farther apart (fix, changes results):** the closest stretches are judged by themselves too
+- **`ulp run --sandbox` took `--support` and ran with the list that ships with the program (fix):** the two options together are a wrong use
+- **`fabpack` did not read its Gerber and drill files back against the board and left the notes of the export out of the manifest (fix):** a mismatch stops the package and the notes are in it
+- **Choosing a symbol of the second library placed the one of the first (fix):** the schematic editor keeps the library with the name
+- **One loose line or a side drawn twice on the EAGLE dimension layer lost the whole board outline (fix):** such pieces are left out, and counted, before the rings are closed
+- **A mitred bend of a narrow line was cut through (fix):** when the miter reaches the inner corner the bend is refused as not realisable
+- **A V-score panel of different boards could leave material on a board without a word (fix, changes results):** a side that cannot get its line refuses the panel, and a side that faces empty space gets one
+- **An RF mask passed with data that covered only part of a segment (fix, changes results):** the data must reach both ends of every segment, within one step
+- **A length group or pair with unrouted nets passed as matched (fix, changes results):** a net with no copper or pads left apart is the new error `PHOENIX-LEN-024`
+- **The Gerber check gave an annular ring error on blind and buried vias (fix, changes results):** a hole is checked only on the outer layers its span reaches
+- **A ULP program that could not write its file ended as successful (fix, changes results):** the file is named and the run does not pass unless the program asked `fileerror()`; a file is replaced only when the new one is complete
+- **Changing a footprint through `sync` left test point marks on pads that no longer exist (fix):** they move to the pad of the same number, and a lost one is told
+- **Renaming through `sync` or the annotation could leave two parts with one reference when another change was refused (fix, changes results)**
+- **A board with no test point at all passed when uncovered nets are errors (fix, changes results)**
+- **A via with far too much current passed the thermal check when `limit_basis` was `larger` or `convection` (fix, changes results):** vias are judged by the IPC-2221 fit with every basis
+- **Saving and loading a project on the server (fix):** the same notes of an unsafe link are shown as when a job is sent, and an `https` address with no certificate fingerprint is refused
+- **A job of the server that failed, was cancelled or had not ended could end as passed (fix, changes results):** only a finished job passes
+- **`boarddiff` said two boards were the same when track widths, via drills or layers, pads, the order of the copper layers, zone rules or an arc of the outline differed (fix, changes results)**
 - **Connections lost reading an EAGLE board (fix):** a pad of a net, a via, a pour or a part that is not read is a warning, and a lost connection names its net, part and pad
 - **STEP models in inches (fix, changes results):** the unit is the one the model names, no longer the millimetre the inch is made of; spaced `SI_UNIT` is accepted
 - **Simulator nets such as `D+` and `D-` (fix, changes results):** names that differ only in a sign are two nodes, no longer one

@@ -442,13 +442,21 @@ fn signature(
             Some(p) => pick(packages.get(&(lib, p.clone())), p),
             None => "none".to_owned(),
         };
-        let mut connects: Vec<String> = d
-            .connects
-            .iter()
-            .map(|(gate, pin, pad)| {
+        // gate by gate: which pads go together on one gate is part of what the set is
+        let mut by_gate: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (gate, pin, pad) in &d.connects {
+            by_gate
+                .entry(gate.as_str())
+                .or_default()
+                .push(format!("{pin}>{pad}"));
+        }
+        let mut connects: Vec<String> = by_gate
+            .into_iter()
+            .map(|(gate, mut pins)| {
+                pins.sort();
                 let symbol = symbol_of_gate(gate);
                 let class = pick(symbols.get(&(lib, symbol.clone())), &symbol);
-                format!("{class}.{pin}>{pad}")
+                format!("{class}({})", pins.join(","))
             })
             .collect();
         connects.sort();
@@ -852,6 +860,41 @@ mod tests {
         assert!(g.exact && g.names_agree);
         // the prefix tells the capacitor apart
         assert!(g.members.iter().all(|m| m.name != "CAP"));
+    }
+
+    #[test]
+    fn the_same_pads_paired_on_other_gates_are_not_the_same_device_set() {
+        let s = SanitizerSettings::default();
+        let set = |second: &str, third: &str| {
+            format!(
+                "<deviceset name=\"RN\" prefix=\"RN\"><gates>\
+                 <gate name=\"A\" symbol=\"R\" x=\"0\" y=\"0\"/>\
+                 <gate name=\"B\" symbol=\"R\" x=\"0\" y=\"5.08\"/></gates><devices>\
+                 <device name=\"\" package=\"P\"><connects>\
+                 <connect gate=\"A\" pin=\"1\" pad=\"1\"/><connect gate=\"A\" pin=\"2\" pad=\"{second}\"/>\
+                 <connect gate=\"B\" pin=\"1\" pad=\"2\"/><connect gate=\"B\" pin=\"2\" pad=\"{third}\"/>\
+                 </connects></device></devices></deviceset>"
+            )
+        };
+        let library = |path: &str, deviceset: String| {
+            let text = library_xml(
+                &[package_xml(
+                    "P",
+                    &[(-2.7, 0.0), (-0.9, 0.0), (0.9, 0.0), (2.7, 0.0)],
+                    1.2,
+                    1.4,
+                )],
+                &[symbol_xml("R", &[("1", 0.0, 0.0), ("2", 5.08, 0.0)], 1.0)],
+                &[deviceset],
+            );
+            lib(path, &text, &s)
+        };
+        let libs = [
+            library("a.lbr", set("4", "3")),
+            library("b.lbr", set("3", "4")),
+        ];
+        let sets = group_device_sets(&libs, &[], &[], &s);
+        assert!(sets.groups.is_empty(), "{:?}", sets.groups);
     }
 
     #[test]

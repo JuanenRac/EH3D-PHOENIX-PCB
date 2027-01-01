@@ -191,6 +191,26 @@ fn a_symbol_with_the_name_of_another_one_is_kept_apart() {
 }
 
 #[test]
+fn the_symbol_of_the_second_library_is_the_one_that_is_placed() {
+    let f = fixture();
+    let mut se = edit(&f);
+    let mut other = resistor();
+    other.pins[1].at = pt(5_080_000, 0);
+    se.palette = Palette::new();
+    se.palette.add("First", resistor());
+    se.palette.add("Second", other);
+    assert!(!se.choose_entry("Third", "R"));
+    assert!(se.choose_entry("Second", "R"));
+    assert_eq!(se.chosen_entry().unwrap().library, "Second");
+    se.pointer_pressed(pt(60_000_000, 30_000_000), false);
+    assert!(se
+        .schematic()
+        .symbols
+        .values()
+        .any(|symbol| symbol.name == "Second:R"));
+}
+
+#[test]
 fn turn_mirror_copy_paste_cut_and_delete_work_on_the_selection() {
     let f = fixture();
     let mut se = edit(&f);

@@ -9,7 +9,7 @@
 //! order of their codes, and inside a kind the names in order), so the same two boards always give
 //! the same report.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::codes::{
     Difference, COPPER_DIFF, DUPLICATE_REF, FOOTPRINT_DIFF, LAYER_DIFF, LIST_CUT, MOVE_DIFF,
@@ -132,6 +132,14 @@ fn parts(old: &Snapshot, new: &Snapshot, s: &DiffSettings, out: &mut Vec<Differe
                         format!("{} -> {}", o.footprint, n.footprint),
                     ));
                 }
+                if o.footprint == n.footprint && old.part_pads.get(name) != new.part_pads.get(name)
+                {
+                    footprint.push(Difference::new(
+                        FOOTPRINT_DIFF,
+                        name.as_str(),
+                        format!("pads of {} changed", n.footprint),
+                    ));
+                }
                 if let Some(detail) = movement(o, n, s) {
                     moved.push(Difference::new(MOVE_DIFF, name.as_str(), detail));
                 }
@@ -199,20 +207,60 @@ fn copper(old: &Snapshot, new: &Snapshot, s: &DiffSettings, out: &mut Vec<Differ
     for key in keys {
         let a = old.copper.get(key).copied().unwrap_or_default();
         let b = new.copper.get(key).copied().unwrap_or_default();
+        let mut what = Vec::new();
         if copper_differs(&a, &b, s) {
+            what.push(format!(
+                "tracks {} -> {}, length {} mm -> {} mm",
+                a.tracks,
+                b.tracks,
+                mm_text(a.length_nm),
+                mm_text(b.length_nm)
+            ));
+        }
+        // a net that gets or loses all its copper is told by the count above
+        if a.tracks > 0 && b.tracks > 0 {
+            if let Some(detail) =
+                width_change(old.track_widths.get(key), new.track_widths.get(key), s)
+            {
+                what.push(detail);
+            }
+        }
+        if !what.is_empty() {
             out.push(Difference::new(
                 COPPER_DIFF,
                 format!("{} on {}", key.0, key.1),
-                format!(
-                    "tracks {} -> {}, length {} mm -> {} mm",
-                    a.tracks,
-                    b.tracks,
-                    mm_text(a.length_nm),
-                    mm_text(b.length_nm)
-                ),
+                what.join(", "),
             ));
         }
     }
+}
+
+/// What changed in the track widths: another set of widths, or more length than the tolerance
+/// moved from one width to another. With one width in both, a change of length is only a change
+/// of length, which the count of the tracks already tells.
+fn width_change(
+    old: Option<&BTreeMap<i64, i64>>,
+    new: Option<&BTreeMap<i64, i64>>,
+    s: &DiffSettings,
+) -> Option<String> {
+    let empty = BTreeMap::new();
+    let (old, new) = (old.unwrap_or(&empty), new.unwrap_or(&empty));
+    let same = old.keys().eq(new.keys())
+        && (old.len() < 2
+            || old
+                .iter()
+                .all(|(w, length)| (length - new[w]).abs() <= s.length_tolerance_nm));
+    if same {
+        return None;
+    }
+    let text = |widths: &BTreeMap<i64, i64>| {
+        widths
+            .iter()
+            .map(|(w, length)| format!("{} mm ({} mm long)", mm_text(*w), mm_text(*length)))
+            .collect::<Vec<_>>()
+            .join(" + ")
+    };
+    Some(format!("widths {} -> {}", text(old), text(new)))
 }
 
 fn copper_differs(a: &CopperFact, b: &CopperFact, s: &DiffSettings) -> bool {
@@ -224,7 +272,16 @@ fn vias(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
     for key in keys {
         let a = old.vias.get(key).copied().unwrap_or(0);
         let b = new.vias.get(key).copied().unwrap_or(0);
+        let place = format!("{} at {}, {} mm", key.0, mm_text(key.1), mm_text(key.2));
         if a == b {
+            let (x, y) = (old.via_shapes.get(key), new.via_shapes.get(key));
+            if x != y {
+                out.push(Difference::new(
+                    VIA_DIFF,
+                    place,
+                    format!("changed from {} to {}", via_text(x), via_text(y)),
+                ));
+            }
             continue;
         }
         let (word, count) = if b > a {
@@ -234,7 +291,7 @@ fn vias(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
         };
         out.push(Difference::new(
             VIA_DIFF,
-            format!("{} at {}, {} mm", key.0, mm_text(key.1), mm_text(key.2)),
+            place,
             if count == 1 {
                 word.to_owned()
             } else {
@@ -242,6 +299,21 @@ fn vias(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
             },
         ));
     }
+}
+
+fn via_text(shapes: Option<&Vec<(i64, i64, String, String)>>) -> String {
+    shapes
+        .into_iter()
+        .flatten()
+        .map(|(drill, diameter, from, to)| {
+            format!(
+                "drill {} mm, diameter {} mm, {from} to {to}",
+                mm_text(*drill),
+                mm_text(*diameter)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 fn zones(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
@@ -254,9 +326,29 @@ fn zones(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
             (Some(a), Some(b)) if a != b => {
                 out.push(Difference::new(ZONE_DIFF, subject, zone_detail(a, b)))
             }
-            _ => {}
+            _ => {
+                let (a, b) = (old.zone_rules.get(key), new.zone_rules.get(key));
+                if a != b {
+                    out.push(Difference::new(
+                        ZONE_DIFF,
+                        subject,
+                        format!("{} -> {}", rules_text(a), rules_text(b)),
+                    ));
+                }
+            }
         }
     }
+}
+
+fn rules_text(rules: Option<&Vec<(i64, i32)>>) -> String {
+    rules
+        .into_iter()
+        .flatten()
+        .map(|(clearance, priority)| {
+            format!("clearance {} mm, priority {priority}", mm_text(*clearance))
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 fn zone_detail(a: &ZoneFact, b: &ZoneFact) -> String {
@@ -307,6 +399,15 @@ pub fn compare(old: &Snapshot, new: &Snapshot, s: &DiffSettings) -> DiffReport {
             LAYER_DIFF,
             name.as_str(),
             if added { "added" } else { "removed" },
+        ));
+    }
+    // the same copper layers in another order are another board to the maker
+    let sorted = |stack: &[String]| stack.iter().cloned().collect::<BTreeSet<String>>();
+    if old.stack != new.stack && sorted(&old.stack) == sorted(&new.stack) {
+        found.push(Difference::new(
+            LAYER_DIFF,
+            "copper stack",
+            format!("{} -> {}", old.stack.join(", "), new.stack.join(", ")),
         ));
     }
     for (name, added) in only_in_one(&old.nets, &new.nets) {

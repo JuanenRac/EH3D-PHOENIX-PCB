@@ -20,11 +20,12 @@ use eh3d_serverclient as sc;
 use eh3d_serverclient::json::quote;
 use eh3d_serverclient::StoreError;
 
+use crate::codes::Note;
 use crate::codes::{
     ServerError, LIMIT_EXCEEDED, NETWORK_NOT_ALLOWED, NOTHING_TO_SEND, NOT_CONFIGURED,
     OPTION_INVALID, PROJECT_CHANGED, PROJECT_NAME_INVALID, PROJECT_NEEDS_TAG, SERVER_FAILED,
 };
-use crate::session::{client_lang, APP};
+use crate::session::{client_lang, link_notes, APP};
 use crate::settings::ServerSettings;
 
 /// The format name of the JSON that describes what the store did.
@@ -72,9 +73,9 @@ pub fn store_path(project: &str, name: &str) -> Result<String, ServerError> {
         .map_err(|why| ServerError::new(PROJECT_NAME_INVALID, why))
 }
 
-/// Whether the settings allow to use the store: the switch, an address and a token. The machine
-/// of the jobs is not needed.
-pub fn check_store_ready(settings: &ServerSettings) -> Result<(), ServerError> {
+/// Whether the settings allow to use the store: the switch, an address and a token, and the
+/// notes of the safety of the link that go with it. The machine of the jobs is not needed.
+pub fn check_store_ready(settings: &ServerSettings) -> Result<Vec<Note>, ServerError> {
     if !settings.allow_network {
         return Err(ServerError::new(
             NETWORK_NOT_ALLOWED,
@@ -90,7 +91,19 @@ pub fn check_store_ready(settings: &ServerSettings) -> Result<(), ServerError> {
             "server_token is empty: make a token for this program on the server",
         ));
     }
-    Ok(())
+    link_notes(settings)
+}
+
+/// The JSON of what the store did with the notes of the link added; unchanged when there is none.
+pub fn json_with_notes(json: String, notes: &[Note], lang: Lang) -> String {
+    let Some(head) = json.strip_suffix("}\n") else {
+        return json;
+    };
+    if notes.is_empty() {
+        return json;
+    }
+    let lines: Vec<String> = notes.iter().map(|n| quote(&n.line(lang))).collect();
+    format!("{head},\"notes\":[{}]}}\n", lines.join(","))
 }
 
 fn store_failed(error: StoreError, lang: Lang) -> ServerError {
@@ -765,5 +778,33 @@ mod tests {
             }
         }
         assert!(safe > 20 && unsafe_ > 20, "{safe} {unsafe_}");
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+    use crate::codes::PLAIN_TOKEN;
+
+    #[test]
+    fn the_store_says_that_the_token_travels_in_clear_and_wants_a_pin_for_https() {
+        let mut s = ServerSettings {
+            allow_network: true,
+            ..ServerSettings::default()
+        };
+        s.link.set("server_token", "program-token").unwrap();
+        s.link
+            .set("server_address", "http://192.0.2.7:8200")
+            .unwrap();
+        let notes = check_store_ready(&s).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].code, PLAIN_TOKEN);
+        let json = json_with_notes("{\"a\":1}\n".to_owned(), &notes, Lang::En);
+        assert!(json.contains(",\"notes\":[\"") && json.contains(PLAIN_TOKEN));
+
+        s.link
+            .set("server_address", "https://192.0.2.7:8200")
+            .unwrap();
+        assert_eq!(check_store_ready(&s).unwrap_err().code, NOT_CONFIGURED);
     }
 }

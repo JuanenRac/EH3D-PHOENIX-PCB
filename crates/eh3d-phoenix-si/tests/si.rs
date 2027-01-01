@@ -131,6 +131,29 @@ fn two_parallel_tracks_couple_by_the_numbers_of_the_formulas() {
 }
 
 #[test]
+fn a_long_loose_stretch_does_not_hide_a_short_close_one() {
+    let mut board = base_board();
+    add_track(&mut board, 10, NET_A, TOP, (0, 0), (100 * MM, 0));
+    add_track(&mut board, 11, NET_B, TOP, (0, 400_000), (20 * MM, 400_000));
+    add_track(
+        &mut board,
+        12,
+        NET_B,
+        TOP,
+        (20 * MM, 1_600_000),
+        (100 * MM, 1_600_000),
+    );
+    let settings = SiSettings {
+        coupling_range_nm: 2 * MM,
+        ..SiSettings::default()
+    };
+    let report = run(&board, &settings, Analysis::Crosstalk, None);
+    let row = &report.crosstalk.as_ref().unwrap().rows[0];
+    // the 20 mm at 0.4 mm alone give 4.707 %
+    assert!(row.next_pct >= 4.69, "{}", row.next_pct);
+}
+
+#[test]
 fn a_faster_edge_crosses_the_limits() {
     let mut settings = SiSettings::default();
     settings.net_rise_ps.insert("A".to_owned(), 300.0);

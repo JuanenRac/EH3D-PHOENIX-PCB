@@ -33,7 +33,7 @@ The simple placement and bill files of the export profile are left out: the file
 }
 ```
 
-The files are listed in the order of their paths (bytewise), with their size and SHA-256; the manifest is not in its own list. `units` is the unit of the pick and place files. The notes say what the files cannot say: the package is a prototype that no manufacturer has accepted, a copper zone is written as its outline, the origin and the rotation rule of the pick and place files, and that the stencil settings are not the rules of a stencil maker; the warnings of the run (a part without a footprint, an opening below a ratio) are added to them.
+The files are listed in the order of their paths (bytewise), with their size and SHA-256; the manifest is not in its own list. `units` is the unit of the pick and place files. The notes say what the files cannot say: the package is a prototype that no manufacturer has accepted, a copper zone is written as its outline, the origin and the rotation rule of the pick and place files, and that the stencil settings are not the rules of a stencil maker; the warnings of the run (a part without a footprint, an opening below a ratio) and the notes of the export of the layers are added to them. The layers and the drills are read back against the board before the package is made; if they do not match, nothing is written.
 
 ## The zip file
 

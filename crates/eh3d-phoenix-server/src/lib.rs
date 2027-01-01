@@ -46,7 +46,8 @@ pub use session::{
 };
 pub use settings::ServerSettings;
 pub use store::{
-    fetched_json, fetched_text, load_project, save_project, saved_json, saved_text, Fetched, Saved,
+    check_store_ready, fetched_json, fetched_text, json_with_notes, load_project, save_project,
+    saved_json, saved_text, Fetched, Saved,
 };
 
 /// A request that is ready to be shown or sent.

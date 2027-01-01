@@ -97,6 +97,13 @@ impl Palette {
         self.entries.iter().find(|e| e.def.name == name)
     }
 
+    /// The entry of that library with the name.
+    pub fn find_in(&self, library: &str, name: &str) -> Option<&PaletteEntry> {
+        self.entries
+            .iter()
+            .find(|e| e.library == library && e.def.name == name)
+    }
+
     /// Adds a symbol; one with the same library and name is not added twice. Returns whether it
     /// was added.
     pub fn add(&mut self, library: &str, def: SymbolDef) -> bool {

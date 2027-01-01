@@ -102,6 +102,18 @@ impl Scene {
     }
 }
 
+#[test]
+fn a_list_of_names_that_the_sandbox_would_not_use_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let run = run_in(
+        root.path(),
+        root.path(),
+        &["ulp", "run", "--sandbox", "--support", "list.cfg", "a.ulp"],
+    );
+    assert_eq!(run.code, 2, "{}{}", run.out, run.err);
+    assert!(run.err.contains("--support"), "{}", run.err);
+}
+
 fn example(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/ulp")

@@ -144,6 +144,17 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 #[test]
+fn with_json_the_warnings_of_the_export_are_still_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut bare = board();
+    bare.outline.clear();
+    let path = dir.path().join("bare.json");
+    fs::write(&path, bare.to_bytes().unwrap()).unwrap();
+    let (_, _, err) = command(&["ipc2581", "--json", path.to_str().unwrap()]);
+    assert!(err.contains("warning: PHOENIX-IPC2581-"), "{err}");
+}
+
+#[test]
 fn without_out_the_command_is_a_dry_run_that_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = write_board(dir.path());

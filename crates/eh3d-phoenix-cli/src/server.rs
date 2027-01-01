@@ -20,10 +20,10 @@ use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_server::codes::{INPUT_UNREADABLE, LIMIT_EXCEEDED, OPTION_INVALID, OUTPUT_EXISTS};
 use eh3d_phoenix_server::request::clean_name;
 use eh3d_phoenix_server::{
-    check_reachable, connect, dry_run, fetched_json, fetched_text, load_project, prepare_board,
-    prepare_measurements, probe, probe_json, probe_text, read_report, report_json, report_text,
-    save_project, saved_json, saved_text, send, Kind, ServerError, ServerReport, ServerSettings,
-    SleepPause,
+    check_reachable, check_store_ready, connect, dry_run, fetched_json, fetched_text,
+    json_with_notes, load_project, prepare_board, prepare_measurements, probe, probe_json,
+    probe_text, read_report, report_json, report_text, save_project, saved_json, saved_text, send,
+    Kind, ServerError, ServerReport, ServerSettings, SleepPause,
 };
 
 use crate::export::read_board_file;
@@ -259,6 +259,13 @@ fn use_store(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError>
     }
     let settings = load_settings(options.config.as_deref())?;
     let mut client = connect(&settings);
+    // the safety of the link is said for the store as for a job; a refusal comes from the
+    // call that follows
+    let notes = check_store_ready(&settings).unwrap_or_default();
+    let said: String = notes
+        .iter()
+        .map(|n| format!("{}\n", n.line(options.lang)))
+        .collect();
     let text = match (&options.save_project, &options.load_project) {
         (Some(project), None) => {
             let [path] = options.files.as_slice() else {
@@ -285,9 +292,9 @@ fn use_store(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError>
                 options.lang,
             )?;
             if options.json {
-                saved_json(&saved)
+                json_with_notes(saved_json(&saved), &notes, options.lang)
             } else {
-                saved_text(&saved, options.lang)
+                format!("{said}{}", saved_text(&saved, options.lang))
             }
         }
         (None, Some(project)) => {
@@ -315,9 +322,12 @@ fn use_store(options: &Options, out: &mut dyn Write) -> Result<i32, ServerError>
             )?;
             write_new(path, &fetched.bytes)?;
             if options.json {
-                fetched_json(&fetched)
+                json_with_notes(fetched_json(&fetched), &notes, options.lang)
             } else {
-                format!("{}written: {path}\n", fetched_text(&fetched, options.lang))
+                format!(
+                    "{said}{}written: {path}\n",
+                    fetched_text(&fetched, options.lang)
+                )
             }
         }
         _ => {

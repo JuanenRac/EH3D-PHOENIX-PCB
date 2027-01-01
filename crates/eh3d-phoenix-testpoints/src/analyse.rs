@@ -533,6 +533,12 @@ pub fn analyse(
             covered,
         });
     }
+    // a board with no test point at all covers nothing: it is as grave as a net with none
+    if nets.iter().any(|n| !n.covered) && settings.uncovered_severity == Severity::Error {
+        for finding in findings.iter_mut().filter(|f| f.code == NONE_RECOGNISED) {
+            finding.severity = Severity::Error;
+        }
+    }
     nets.sort_by(|a, b| a.net.cmp(&b.net));
     let nets_asked = nets.len();
     let nets_covered = nets.iter().filter(|n| n.covered).count();

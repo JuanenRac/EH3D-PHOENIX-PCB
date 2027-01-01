@@ -194,6 +194,9 @@ impl DfmComparison {
                 );
             }
         }
+        if self.profiles.len() > 1 {
+            let _ = writeln!(out, "{}", word("limits_differ", lang));
+        }
         let _ = writeln!(
             out,
             "{}: {}",
@@ -384,6 +387,19 @@ const WORDS: &[(&str, [&str; 8])] = &[
         ],
     ),
     (
+        "limits_differ",
+        [
+            "The profiles do not check the same limits: one with fewer limits finds fewer errors",
+            "Los perfiles no comprueban los mismos límites: el que tiene menos límites encuentra menos errores",
+            "Die Profile prüfen nicht dieselben Grenzwerte: eines mit weniger Grenzwerten findet weniger Fehler",
+            "Les profils ne vérifient pas les mêmes limites : celui qui en a moins trouve moins d'erreurs",
+            "I profili non controllano gli stessi limiti: quello con meno limiti trova meno errori",
+            "プロファイルごとに確認する制限値が異なります。制限値が少ないほどエラーも少なくなります",
+            "各配置文件检查的限值并不相同：限值较少的配置文件发现的错误也较少",
+            "Os perfis não verificam os mesmos limites: o que tem menos limites encontra menos erros",
+        ],
+    ),
+    (
         "fewest",
         [
             "Fewest errors",
@@ -544,6 +560,7 @@ mod tests {
         );
         assert!(en.contains("Only on some of the profiles:\n"), "{en}");
         assert!(en.ends_with("Fewest errors: gamma\n"), "{en}");
+        assert!(en.contains("do not check the same limits"), "{en}");
         let pt = c.to_text(Lang::Pt);
         assert!(pt.contains("Perfis comparados: 3"), "{pt}");
         assert!(pt.contains("Menos erros: gamma"), "{pt}");

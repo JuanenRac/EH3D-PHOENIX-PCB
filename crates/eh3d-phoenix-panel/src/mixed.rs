@@ -179,37 +179,17 @@ fn v_score_lines(rects: &[Rect], f: &Frame) -> Result<Vec<Line>, PanelError> {
     xs.dedup();
     ys.sort_unstable();
     ys.dedup();
+    // every side of a board needs its line, also one that faces empty space: without it the
+    // board comes out with that material still on it
     let vertical: Vec<i64> = xs
         .into_iter()
         .filter(|c| *c > 0 && *c < f.width)
         .filter(|c| !rects.iter().any(|r| r.x < *c && *c < r.right()))
-        .filter(|c| {
-            let rail = f.left_right && (*c == f.rail_x || *c == f.width - f.rail_x);
-            let touches = rects.iter().any(|r| r.x == *c || r.right() == *c);
-            let meets = rects.iter().any(|a| {
-                a.right() == *c
-                    && rects
-                        .iter()
-                        .any(|b| b.x == *c && overlap(a.y, a.top(), b.y, b.top()))
-            });
-            meets || (rail && touches)
-        })
         .collect();
     let horizontal: Vec<i64> = ys
         .into_iter()
         .filter(|c| *c > 0 && *c < f.height)
         .filter(|c| !rects.iter().any(|r| r.y < *c && *c < r.top()))
-        .filter(|c| {
-            let rail = f.top_bottom && (*c == f.rail_y || *c == f.height - f.rail_y);
-            let touches = rects.iter().any(|r| r.y == *c || r.top() == *c);
-            let meets = rects.iter().any(|a| {
-                a.top() == *c
-                    && rects
-                        .iter()
-                        .any(|b| b.y == *c && overlap(a.x, a.right(), b.x, b.right()))
-            });
-            meets || (rail && touches)
-        })
         .collect();
     for (i, a) in rects.iter().enumerate() {
         for (j, b) in rects.iter().enumerate().skip(i + 1) {
@@ -223,6 +203,25 @@ fn v_score_lines(rects: &[Rect], f: &Frame) -> Result<Vec<Line>, PanelError> {
                 return Err(PanelError::new(
                     VSCORE_CANNOT_SEPARATE,
                     format!("no line runs between boards {} and {}", i + 1, j + 1),
+                ));
+            }
+        }
+    }
+    for (i, a) in rects.iter().enumerate() {
+        let sides = [
+            ("left", a.x, f.width, &vertical),
+            ("right", a.right(), f.width, &vertical),
+            ("bottom", a.y, f.height, &horizontal),
+            ("top", a.top(), f.height, &horizontal),
+        ];
+        for (side, at, far, lines) in sides {
+            if at != 0 && at != far && !lines.contains(&at) {
+                return Err(PanelError::new(
+                    VSCORE_CANNOT_SEPARATE,
+                    format!(
+                        "the {side} side of board {} stays joined: its line would cross another board",
+                        i + 1
+                    ),
                 ));
             }
         }
@@ -781,6 +780,18 @@ mod tests {
         let shapes = [board(30, 40), board(20, 20)];
         let e = plan_items(&shapes, &items, &s).unwrap_err();
         assert_eq!(e.code, VSCORE_CANNOT_SEPARATE);
+    }
+
+    #[test]
+    fn v_score_refuses_a_board_that_would_keep_material_on_one_side() {
+        let s = settings("joint = v_score\ngap_nm = 0\nframe = none\n");
+        // a low board beside a tall one: the line along the top of the low one would cross the
+        // tall one, and the low one would come out as tall as its neighbour
+        let shapes = [board(20, 10), board(30, 20)];
+        let items = items_from_settings(2, &s);
+        let e = plan_items(&shapes, &items, &s).unwrap_err();
+        assert_eq!(e.code, VSCORE_CANNOT_SEPARATE);
+        assert!(e.to_string().contains("top side of board 1"), "{e}");
     }
 
     #[test]

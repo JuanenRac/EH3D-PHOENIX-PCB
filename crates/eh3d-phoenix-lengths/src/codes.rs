@@ -58,6 +58,8 @@ pub const GROUP_DELAY_SPREAD: &str = "PHOENIX-LEN-021";
 pub const NET_TOO_LONG: &str = "PHOENIX-LEN-022";
 /// A net of a group is not the length of the reference net of the group plus its offset.
 pub const GROUP_OFFSET: &str = "PHOENIX-LEN-023";
+/// A net of a group or pair has no copper or does not join all its pads.
+pub const NET_NOT_ROUTED: &str = "PHOENIX-LEN-024";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -359,6 +361,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "ネットの長さが基準ネットの長さにオフセットを加えた値と一致しません",
             "网络长度不等于参考网络的长度加上其偏移量",
             "A rede não tem o comprimento da rede de referência mais o seu desvio",
+        ],
+    ),
+    (
+        NET_NOT_ROUTED,
+        [
+            "Net is not completely routed",
+            "La red no está trazada por completo",
+            "Das Netz ist nicht vollständig verlegt",
+            "Le réseau n'est pas entièrement routé",
+            "La rete non è completamente sbrogliata",
+            "ネットの配線が完了していません",
+            "网络尚未完全布线",
+            "A rede não está completamente traçada",
         ],
     ),
 ];

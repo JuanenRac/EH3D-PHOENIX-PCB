@@ -86,6 +86,8 @@ struct Acc {
     centre_weighted: f64,
     width_weighted: f64,
     gap_min: f64,
+    /// Each stretch: the distance between centres and the length.
+    runs: Vec<(f64, f64)>,
 }
 
 /// The parallel run of two pieces: its length, the distance between centres averaged over it and
@@ -165,7 +167,9 @@ pub(crate) fn analyse(
                     centre_weighted: 0.0,
                     width_weighted: 0.0,
                     gap_min: f64::MAX,
+                    runs: Vec::new(),
                 });
+                acc.runs.push((mid, length));
                 acc.length += length;
                 acc.centre_weighted += mid * length;
                 acc.width_weighted += half_widths * length;
@@ -184,20 +188,46 @@ pub(crate) fn analyse(
         let half_widths = acc.width_weighted / acc.length;
         let width_nm = (half_widths.round() as i64).max(1);
         let line = env.line(&layer_label, width_nm, 1.0);
-        let c = coupling(
-            line.h_m,
-            centre.max(half_widths) * 1.0e-9,
-            line.z0,
-            line.eps_eff,
-            line.er,
-            line.microstrip,
-            settings.weak_coupling_limit,
-        );
-        let td_ps = acc.length / 1.0e6 * line.delay_ps_per_mm;
+        // The mean distance alone would let a long loose stretch hide a short close one, so the
+        // closest stretches are also judged by themselves: all prefixes of the stretches from the
+        // closest on, the last of which is the whole run. Adding length never lowers the result.
+        let mut runs = acc.runs.clone();
+        runs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let (mut length, mut weighted) = (0.0_f64, 0.0_f64);
+        let prefixes: Vec<_> = runs
+            .iter()
+            .map(|&(mid, run)| {
+                length += run;
+                weighted += mid * run;
+                let c = coupling(
+                    line.h_m,
+                    (weighted / length).max(half_widths) * 1.0e-9,
+                    line.z0,
+                    line.eps_eff,
+                    line.er,
+                    line.microstrip,
+                    settings.weak_coupling_limit,
+                );
+                (c, length / 1.0e6 * line.delay_ps_per_mm)
+            })
+            .collect();
         let names = [net_name(board, *first), net_name(board, *second)];
         for (aggressor, victim) in [(0, 1), (1, 0)] {
             let rise_ps = settings.rise_for(&names[aggressor]);
-            let x = crosstalk(&c, td_ps, rise_ps);
+            let mut worst = None;
+            let mut fext_pct = 0.0_f64;
+            for (c, td_ps) in &prefixes {
+                let x = crosstalk(c, *td_ps, rise_ps);
+                if x.fext_pct.abs() >= fext_pct.abs() {
+                    fext_pct = x.fext_pct;
+                }
+                if worst.is_none_or(|(next, _)| x.next_pct >= next) {
+                    worst = Some((x.next_pct, c));
+                }
+            }
+            let Some((next_pct, c)) = worst else {
+                continue;
+            };
             rows.push(CoupledRow {
                 aggressor: names[aggressor].clone(),
                 victim: names[victim].clone(),
@@ -208,8 +238,8 @@ pub(crate) fn analyse(
                 lm_over_l: round_to(c.lm_over_l, 4),
                 cm_over_c: round_to(c.cm_over_c, 4),
                 rise_ps,
-                next_pct: round_to(x.next_pct, 3),
-                fext_pct: round_to(x.fext_pct, 3),
+                next_pct: round_to(next_pct, 3),
+                fext_pct: round_to(fext_pct, 3),
                 strong: c.limited,
             });
         }

@@ -30,7 +30,9 @@ use eh3d_phoenix_export::fabpack::{
 };
 use eh3d_phoenix_export::pnp::{plan, PnpSettings};
 use eh3d_phoenix_export::stencil::{build_stencil, StencilSettings};
-use eh3d_phoenix_export::{build, maker_profile, ExportError, FileRole, Lang, Profile, ProfileSet};
+use eh3d_phoenix_export::{
+    build, maker_profile, verify, ExportError, FileRole, Lang, Profile, ProfileSet,
+};
 
 use crate::export::read_board_file;
 use crate::pnp::pnp_files;
@@ -326,6 +328,13 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
 
     let set = build(&board, &profile).map_err(|e| FabError::new(FABPACK_FAILED, e.to_string()))?;
+    // the package goes to the maker: its files are read back against the board, as for `export`
+    if let Some(first) = verify(&board, &profile, &set).first() {
+        return Err(FabError::new(
+            FABPACK_FAILED,
+            format!("the files do not match the board: {}", first.message),
+        ));
+    }
     for file in &set.files {
         let folder = match file.role {
             FileRole::Layer { .. } => "gerber",
@@ -412,6 +421,12 @@ fn fabpack(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
 
     let mut notes = standard_notes();
     notes.extend(crate::check::conversion_notes());
+    for d in &set.diagnostics {
+        notes.push(match &d.code {
+            Some(code) => format!("{code}: {}", d.message),
+            None => d.message.clone(),
+        });
+    }
     for f in &findings {
         if f.severity >= Severity::Warning {
             notes.push(f.line(Lang::En));

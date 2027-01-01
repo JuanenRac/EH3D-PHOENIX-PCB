@@ -60,6 +60,10 @@ pub struct Outcome {
     pub steps: usize,
     /// The names of the files the run wrote, in the order it first wrote them.
     pub files: Vec<String>,
+    /// The names of the files whose write failed.
+    pub unwritten: Vec<String>,
+    /// Whether the program asked `fileerror()` after the last write that failed.
+    pub saw_file_error: bool,
     /// The dialogs and message boxes the program built, as a model: nothing was shown.
     pub dialogs: Vec<Dialog>,
     /// The commands that the program asked the editor to carry out with `exit("<commands>")`,
@@ -112,6 +116,8 @@ struct Machine<'a> {
     env: &'a RunEnv,
     outfile: Option<io::OutFile>,
     file_error: i64,
+    unwritten: Vec<String>,
+    saw_file_error: bool,
     files_opened: usize,
     written: Vec<String>,
     dialogs: Vec<Dialog>,
@@ -1470,6 +1476,8 @@ fn run_here(
         file_error: 0,
         files_opened: 0,
         written: Vec::new(),
+        unwritten: Vec::new(),
+        saw_file_error: false,
         dialogs: Vec::new(),
         dialog: None,
         dialog_depth: 0,
@@ -1487,6 +1495,8 @@ fn run_here(
         exit_code,
         steps: machine.steps,
         files: machine.written,
+        unwritten: machine.unwritten,
+        saw_file_error: machine.saw_file_error,
         dialogs: machine.dialogs,
         script: machine.script,
     })

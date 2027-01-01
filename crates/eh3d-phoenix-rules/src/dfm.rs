@@ -465,10 +465,9 @@ pub fn builtin_names() -> String {
 
 /// The box of the outline as its short and its long side, in nanometres.
 pub(crate) fn sides(board: &Board) -> Option<(i64, i64)> {
-    let xs = board.outline.iter().map(|p| p.x_nm.get());
-    let ys = board.outline.iter().map(|p| p.y_nm.get());
-    let width = xs.clone().max()? - xs.min()?;
-    let height = ys.clone().max()? - ys.min()?;
+    // an edge that is an arc reaches further than its corners
+    let [x0, y0, x1, y1] = board.outline_bounds()?;
+    let (width, height) = (x1 - x0, y1 - y0);
     Some((width.min(height), width.max(height)))
 }
 

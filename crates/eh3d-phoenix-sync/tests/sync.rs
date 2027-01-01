@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use eh3d_phoenix_board::{
     Board, Component, Footprint, History, Id, Layer, LayerKind, Net, Operation, Pad, PadNet,
-    PadShape, Segment, Side, Track, Via,
+    PadRef, PadShape, Segment, Side, Track, Via,
 };
 use eh3d_phoenix_model::{Nm, Point, Udeg};
 use eh3d_phoenix_rules::Lang;
@@ -1009,4 +1009,49 @@ fn once_links_are_held_a_name_pairs_only_with_the_same_value() {
     assert_eq!(eh3d_phoenix_sync::paired_by_name(&s, &b), ["R2"]);
     b.components.get_mut(&id(CB)).unwrap().value = "another".into();
     assert!(eh3d_phoenix_sync::paired_by_name(&s, &b).is_empty());
+}
+
+#[test]
+fn a_refused_rename_keeps_its_name_so_no_two_components_end_with_one() {
+    let (mut s, mut b) = (schematic_fixture(), board_fixture());
+    // the board has R1, R2 and an unlinked R3; the schematic asks R2 and R3 for the first two
+    b.components.get_mut(&id(CD)).unwrap().symbol = None;
+    s.parts.get_mut(&id(PART_A)).unwrap().refdes = "R2".into();
+    s.parts.get_mut(&id(PART_B)).unwrap().refdes = "R3".into();
+    s.parts.remove(&id(PART_D));
+    for net in s.nets.values_mut() {
+        net.pins.retain(|p| p.part != id(PART_D));
+    }
+    let package = plan_forward(&s, &b, &SyncSettings::default(), &mut id_source());
+    let mut after = b.clone();
+    package.apply(&mut after, &mut History::new()).unwrap();
+    let names: Vec<&str> = after
+        .components
+        .values()
+        .map(|c| c.refdes.as_str())
+        .collect();
+    let mut unique = names.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), names.len(), "{names:?}");
+}
+
+#[test]
+fn a_change_of_footprint_moves_the_test_point_marks_to_the_pads_of_the_new_one() {
+    let (mut s, mut b) = (schematic_fixture(), board_fixture());
+    b.test_points.push(PadRef {
+        component: id(CA),
+        pad: id(R_PAD1),
+    });
+    s.parts.get_mut(&id(PART_A)).unwrap().footprint = Some(id(FP_C));
+    let package = plan_forward(&s, &b, &SyncSettings::default(), &mut id_source());
+    let mut after = b.clone();
+    package.apply(&mut after, &mut History::new()).unwrap();
+    assert_eq!(
+        after.test_points,
+        vec![PadRef {
+            component: id(CA),
+            pad: id(C_PAD1),
+        }]
+    );
 }

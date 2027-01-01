@@ -83,9 +83,10 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// True when the job ended and its verdict is `pass`.
+    /// True when the job ended well and its verdict is `pass`. A job that failed, was cancelled
+    /// or has not ended may carry the view the station made when it was created.
     pub fn passes(&self) -> bool {
-        self.verdict == "pass" && self.errors == 0
+        self.state == "done" && self.verdict == "pass" && self.errors == 0
     }
 }
 
@@ -117,6 +118,14 @@ pub fn check_ready(settings: &ServerSettings) -> Result<Vec<Note>, ServerError> 
             "server_token is empty: make a token for this program on the server",
         ));
     }
+    link_notes(settings)
+}
+
+/// What the settings say of the safety of the link, for whatever travels over it: an `https`
+/// address with no certificate to expect is refused, and a link that does not check the
+/// certificate or sends the token in clear text is said.
+pub(crate) fn link_notes(settings: &ServerSettings) -> Result<Vec<Note>, ServerError> {
+    let link = &settings.link;
     let https = link
         .server_address
         .trim()
@@ -509,6 +518,19 @@ mod tests {
         let c = sc::Client::new(s.link.clone(), Box::new(double.clone()))
             .with_sleeper(Box::new(sim.sleeper()));
         (c, sim)
+    }
+
+    #[test]
+    fn only_a_job_that_is_done_passes() {
+        let outcome = |state: &str| Outcome {
+            state: state.to_owned(),
+            verdict: "pass".to_owned(),
+            ..Outcome::default()
+        };
+        assert!(outcome("done").passes());
+        for state in ["failed", "cancelled", "running", "queued", ""] {
+            assert!(!outcome(state).passes(), "{state}");
+        }
     }
 
     #[derive(Default)]

@@ -366,6 +366,31 @@ fn a_net_without_copper_has_length_zero_and_a_warning() {
     assert!(report.findings.iter().any(|f| f.code == GROUP_MISMATCH));
 }
 
+#[test]
+fn a_group_of_nets_that_are_not_routed_does_not_pass() {
+    let text = r#"{"format":"phoenix-lengths/1","groups":[{"name":"g","nets":["D0","D1"],"tolerance_nm":100}]}"#;
+    // neither net has copper: both lengths are zero and they do not differ
+    let report = run(&base_board(), Some(text));
+    assert!(!report.groups[0].ok);
+    assert!(report.has_errors(), "{:?}", report.findings);
+    // two pieces of D1 that do not touch
+    let mut split = data_board(10 * MM);
+    add_track(
+        &mut split,
+        12,
+        NET_B,
+        150_000,
+        vec![line((0, 5 * MM), (MM, 5 * MM))],
+    );
+    let wide = text.replace("100", "5000000");
+    let report = run(&split, Some(&wide));
+    assert!(!report.groups[0].ok);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.code == "PHOENIX-LEN-024" && f.detail.starts_with("D1 ")));
+}
+
 fn pair_board(gap_centre: i64, negative_width: i64, negative_end: i64) -> Board {
     let mut board = base_board();
     add_track(

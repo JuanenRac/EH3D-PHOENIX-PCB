@@ -58,6 +58,13 @@ pub fn mitered_bend(
             "the arms of the bend are shorter than its miter",
         ));
     }
+    // a cut of twice the width reaches the inner corner: the two arms would be left apart
+    if leg_nm >= w_nm.saturating_mul(2) {
+        return Err(RfgenError::new(
+            NOT_REALISABLE,
+            "the miter cuts the whole bend: the line is too narrow for its substrate",
+        ));
+    }
     // incoming along +x, outer corner at the lower right, outgoing along +y (a left turn)
     let mut points: Vec<P> = vec![
         (-a_in, -half),
@@ -191,6 +198,11 @@ mod tests {
     #[test]
     fn a_bad_bend_is_refused() {
         assert!(mitered_bend((0, 0), (1, 1), true, 2_000_000, 5, 5, 1).is_err());
+        // W/h = 0.2 gives a miter that reaches past the inner corner
+        let narrow = 300_000;
+        let leg = miter_leg_nm(narrow, crate::formulas::miter_fraction(0.2)).unwrap();
+        assert!(leg >= 2 * narrow);
+        assert!(mitered_bend((0, 0), (1, 0), true, narrow, 5_000_000, 5_000_000, leg).is_err());
         assert!(mitered_bend((0, 0), (1, 0), true, 2_000_001, 5_000_000, 5_000_000, 1).is_err());
         assert!(mitered_bend((0, 0), (1, 0), true, 0, 5, 5, 1).is_err());
         // arms shorter than the miter
