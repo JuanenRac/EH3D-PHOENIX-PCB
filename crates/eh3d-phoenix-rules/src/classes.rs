@@ -432,6 +432,24 @@ fn check_zone_clearances(board: &Board, classes: &NetClasses, general: Nm, repor
 /// fixed order as the general check and can be merged with it.
 pub fn check_classes(board: &Board, classes: &NetClasses, general: Nm) -> Report {
     let mut report = Report::new("check");
+    // a name that no net of the board has is judged by nothing: say so, it may be misspelt
+    let names: BTreeSet<&str> = board.nets.values().map(|n| n.name.as_str()).collect();
+    for class in classes.classes() {
+        for net in &class.nets {
+            if !names.contains(net.as_str()) {
+                report.inconclusive.push(Finding::new(
+                    RANK_NOT_JUDGED,
+                    "not_judged",
+                    NOT_JUDGED,
+                    Severity::Info,
+                    format!(
+                        "class {} names the net {net}, which is not on the board",
+                        class.name
+                    ),
+                ));
+            }
+        }
+    }
     for (id, track) in &board.tracks {
         let Some(net) = board.nets.get(&track.net) else {
             continue;

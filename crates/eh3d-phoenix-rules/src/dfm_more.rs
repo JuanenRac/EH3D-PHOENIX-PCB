@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use eh3d_phoenix_board::{Board, PadShape, SilkItem};
+use eh3d_phoenix_board::{Board, PadShape, SilkItem, Via};
 use eh3d_phoenix_model::Point;
 
 use crate::codes::Lang;
@@ -450,7 +450,41 @@ fn hole_aspect(board: &Board, profile: &DfmProfile, out: &mut Vec<Finding>) {
     if profile.board_thickness_nm <= 0 || profile.max_hole_aspect_x10 == 0 {
         return;
     }
-    let Some(smallest) = drills(board).into_iter().filter(|d| *d > 0).min() else {
+    // a blind or buried hole does not cross the whole thickness, which is all the profile gives
+    let partial = |via: &Via| {
+        board
+            .via_span(via)
+            .is_some_and(|(a, b)| a > 0 || b + 1 < board.copper_stack.len())
+    };
+    let skipped = board.vias.values().filter(|via| partial(via)).count();
+    if skipped > 0 {
+        out.push(
+            Finding::new(
+                47,
+                "dfm_hole_aspect",
+                HOLE_ASPECT,
+                Severity::Info,
+                "holes".to_owned(),
+            )
+            .why(&format!(
+                "{skipped} blind or buried vias are not judged by the aspect ratio"
+            )),
+        );
+    }
+    let through: Vec<i64> = board
+        .vias
+        .values()
+        .filter(|via| !partial(via))
+        .map(|via| via.drill.get())
+        .collect();
+    let pads = board
+        .components
+        .values()
+        .filter_map(|c| board.footprints.get(&c.footprint))
+        .flat_map(|f| f.pads.values())
+        .filter_map(|pad| pad.drill)
+        .map(|drill| drill.get());
+    let Some(smallest) = through.into_iter().chain(pads).filter(|d| *d > 0).min() else {
         return;
     };
     let needed = least_drill_nm(profile.board_thickness_nm, profile.max_hole_aspect_x10);
@@ -1075,6 +1109,18 @@ mod tests {
         ] {
             assert_eq!(codes(&board, off), Vec::<&str>::new(), "{off}");
         }
+    }
+
+    #[test]
+    fn a_blind_via_is_not_judged_against_the_whole_thickness() {
+        // of four layers the vias of the board reach only the first two
+        let board = with_layers(4);
+        let text = "board_thickness_nm = 1600000\nmax_hole_aspect_x10 = 50\n";
+        let profile = DfmProfile::parse(&format!("verified = true\n{text}")).unwrap();
+        let found = dfm_findings(&board, &profile).confirmed;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].severity, Severity::Info);
+        assert!(found[0].detail.starts_with("2 blind or buried vias"));
     }
 
     #[test]

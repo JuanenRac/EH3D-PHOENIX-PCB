@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A net name misspelt in a net class was checked by nothing and not said (fix, changes results):** each name of a class that the board does not have is listed as not judged.
+- **Pads of one number with different nets, or one of them with none, were compared with the schematic by the first net only (fix, changes results):** the number is listed as not judged.
+- **The aspect ratio check measured a blind or buried via against the whole board thickness (fix, changes results):** only holes that cross the board are judged, and a note counts the others.
 - **The rule check took `u1` and `U1` for two different references (fix, changes results):** they are now one reference used twice, and both forms are shown.
 - **The rule check passed without a word two separate nets with one name and a part whose symbol is missing (fix, changes results):** both are now listed as not judged.
 - **A matched load was offered a short-circuited stub of length zero, which shorts the line (fix, changes results):** the stubs that only disappear as a quarter wave now have 90 degrees.

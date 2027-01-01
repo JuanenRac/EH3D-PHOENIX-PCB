@@ -1674,6 +1674,28 @@ fn two_pours_of_different_nets_keep_the_clearance_from_each_other() {
 }
 
 #[test]
+fn a_net_of_a_class_that_the_board_does_not_have_is_told() {
+    let mut b = base();
+    net(&mut b, 10, "VCC5V");
+    let classes = NetClasses::new(vec![NetClass {
+        name: "power".to_owned(),
+        nets: vec!["VCC5V".to_owned(), "VCC_5V".to_owned()],
+        min_track_width: nm(500_000),
+        min_clearance: Nm::ZERO,
+        min_via_diameter: Nm::ZERO,
+        min_via_drill: Nm::ZERO,
+    }])
+    .unwrap();
+    let report = check_classes(&b, &classes, nm(200_000));
+    let told: Vec<&str> = report
+        .inconclusive
+        .iter()
+        .map(|f| f.location.as_str())
+        .collect();
+    assert_eq!(told, ["class power names the net VCC_5V, which is not on the board"]);
+}
+
+#[test]
 fn the_clearance_of_a_class_is_judged_against_pours() {
     let mut b = base();
     let (na, hv) = (net(&mut b, 10, "A"), net(&mut b, 11, "HV"));

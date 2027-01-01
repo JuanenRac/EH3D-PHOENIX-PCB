@@ -570,7 +570,13 @@ pub fn compare_schematic(schematic: &Schematic, board: &Board) -> Report {
     let mut net_of_label: BTreeMap<String, Id> = BTreeMap::new();
     let mut board_labels: BTreeMap<Id, BTreeSet<String>> = BTreeMap::new();
     let mut refdes_of_label: BTreeMap<String, String> = BTreeMap::new();
+    // every net, or none, of the pads that share one number
+    let mut nets_of_label: BTreeMap<String, BTreeSet<Option<Id>>> = BTreeMap::new();
     for pad in placed_pads(board) {
+        nets_of_label
+            .entry(pad.pin_label.clone())
+            .or_default()
+            .insert(pad.net);
         pad_labels.insert(pad.pin_label.clone());
         refdes_of_label.insert(pad.pin_label.clone(), pad.refdes.clone());
         if let Some(net) = pad.net {
@@ -579,6 +585,19 @@ pub fn compare_schematic(schematic: &Schematic, board: &Board) -> Report {
                 .entry(net)
                 .or_default()
                 .insert(pad.pin_label.clone());
+        }
+    }
+    for (label, nets) in &nets_of_label {
+        if nets.len() > 1 && sch_of_label.contains_key(label) {
+            report.inconclusive.push(
+                make(
+                    codes::PIN_UNCONNECTED,
+                    "pin_unconnected",
+                    Severity::Info,
+                    format!("pin {label}"),
+                )
+                .why("the pads with this number are not all on one net"),
+            );
         }
     }
     let mut board_by_name: BTreeMap<String, Id> = BTreeMap::new();
