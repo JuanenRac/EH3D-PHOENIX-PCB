@@ -8,11 +8,13 @@
 //! instance of every sheet, with references such as `U1/R1` and nets such as `/U1/VOUT`), and the
 //! checks run on that flat schematic. A schematic without sheet symbols is checked as it is.
 
+use eh3d_phoenix_rules::Severity;
 use eh3d_phoenix_schematic::{EditError, HierConfig, Schematic};
 
 use crate::checks::{check, check_with_designators};
+use crate::codes::HIERARCHY_INCOMPLETE;
 use crate::config::ErcConfig;
-use crate::report::Report;
+use crate::report::{Finding, Report};
 
 /// Checks a schematic, drawing out its hierarchy first when it has sheet symbols. The error is a
 /// refusal to expand (the supply of ids ran out).
@@ -25,11 +27,28 @@ pub fn check_hier(
         return Ok(check(schematic, config));
     }
     let expanded = schematic.expand(hier)?;
-    Ok(check_with_designators(
+    let mut report = check_with_designators(
         &expanded.schematic,
         config,
         Some(&expanded.designators),
-    ))
+    );
+    // a sheet loop, the limit of instances or a repeated reference leaves a design that was not
+    // looked at as it is: it must not pass
+    for problem in &expanded.problems {
+        if format!("{:?}", problem.severity) != "Error" {
+            continue;
+        }
+        report.confirmed.push(Finding {
+            rank: 0,
+            rule: "hierarchy",
+            code: HIERARCHY_INCOMPLETE,
+            severity: Severity::Error,
+            location: problem.code.as_deref().unwrap_or("").to_owned(),
+            detail: problem.message.clone(),
+        });
+    }
+    report.finish();
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -197,6 +216,21 @@ mod tests {
         }
         // the two pins of each spare resistor
         assert_eq!(loose.iter().filter(|l| l.contains("/R2")).count(), 4);
+    }
+
+    #[test]
+    fn sheets_that_could_not_all_be_drawn_out_do_not_pass() {
+        let s = design(false);
+        let small = HierConfig {
+            max_instances: 1,
+            ..HierConfig::default()
+        };
+        let report = check_hier(&s, &small, &ErcConfig::default()).unwrap();
+        assert!(!report.passes());
+        assert!(report
+            .confirmed
+            .iter()
+            .any(|f| f.code == HIERARCHY_INCOMPLETE && f.location == "PHOENIX-HIER-008"));
     }
 
     #[test]

@@ -49,6 +49,8 @@ pub const MISSING_DECOUPLING: &str = "PHOENIX-ERC-018";
 pub const NET_NAME_TYPO: &str = "PHOENIX-ERC-019";
 /// A net label or power port that touches no wire and no pin.
 pub const ORPHAN_LABEL: &str = "PHOENIX-ERC-020";
+/// The sheets could not be drawn out whole, so part of the design was not checked as it is.
+pub const HIERARCHY_INCOMPLETE: &str = "PHOENIX-ERC-021";
 
 /// The rules that can be set in the settings, in the fixed order of the report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -209,6 +211,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (NET_NAME_TYPO, "Net names may be a typing mistake"),
     (ORPHAN_LABEL, "Label touches no wire or pin"),
+    (
+        HIERARCHY_INCOMPLETE,
+        "Sheets could not be drawn out whole",
+    ),
 ];
 
 /// The titles in the eight languages, in the order of [`Lang::ALL`].
@@ -471,6 +477,19 @@ const TITLES: &[(&str, [&str; 8])] = &[
             "配線にもピンにも触れていないラベル",
             "标签未接触任何导线或引脚",
             "Etiqueta que não toca em nenhum fio nem pino",
+        ],
+    ),
+    (
+        HIERARCHY_INCOMPLETE,
+        [
+            "Sheets could not be drawn out whole",
+            "No se pudieron desplegar todas las hojas",
+            "Die Blätter konnten nicht vollständig aufgelöst werden",
+            "Les feuilles n'ont pas pu être toutes déployées",
+            "Non è stato possibile espandere tutti i fogli",
+            "シートをすべて展開できなかった",
+            "无法完整展开所有图纸页",
+            "Não foi possível desdobrar todas as folhas",
         ],
     ),
 ];
