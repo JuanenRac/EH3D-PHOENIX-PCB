@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The Gerber viewer and its comparison erased the copper under the hole of an aperture, and under the cut of a macro in the comparison (fix, changes results):** a hole takes only from its own flash.
 - **A settings file of the window with a mistake was swapped for the built-in values without a word (fix):** the window now says which file could not be used and why.
 - **A differential pair that opened counted as coupled along the whole piece, with the gap of its closest point (fix, changes results):** only the part inside the coupling range is coupled, and the largest gap is measured along it.
 - **`thermal` measured a curved track by its chord, and `--net` with a net that is not on the board checked nothing and ended with 0 (fix, changes results):** arcs are measured, and the net is refused.
