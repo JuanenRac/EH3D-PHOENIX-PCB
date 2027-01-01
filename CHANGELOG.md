@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Tidying tracks with only a part or a via selected tidied the whole board (fix, changes results):** it takes the nets of what is selected, and does nothing when there are none.
+- **The comparison of two boards missed pin changes of a reference with a point in it, and kept one net of pads that share a number (fix, changes results):** both are compared.
+- **A part not fitted that is only in the schematic had no value and no footprint in the assembly list (fix):** they are taken from the schematic.
 - **A GLB file was refused when two references read the same once cleaned, and a part whose name starts like a board layer took its colour (fix, changes results):** the second name gets a number, and only the exact layer names give a layer colour.
 - **The import of an Altium schematic dropped records of kinds it does not read, and the parts of a package that are not on the sheet, without counting them (fix):** both are counted.
 - **The rule check of a board called two crossing zones of different priority an error, missed a curved track near the edge and confirmed false clearance errors on pads with a form of their own (fix, changes results):** crossing by priority is allowed, arcs are measured against the edge, and a pad with its own form is only inconclusive.

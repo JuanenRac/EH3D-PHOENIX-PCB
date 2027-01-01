@@ -183,7 +183,8 @@ fn pins(old: &Snapshot, new: &Snapshot, out: &mut Vec<Difference>) {
     for key in keys {
         // only the pins of the parts that both boards have: a part that was added or removed is
         // already one difference
-        let part = key.split('.').next().unwrap_or("");
+        // the key is the reference and the number: a reference may hold a point itself
+        let part = key.rsplit_once('.').map_or(key.as_str(), |(part, _)| part);
         if !(old.parts.contains_key(part) && new.parts.contains_key(part)) {
             continue;
         }
@@ -510,6 +511,19 @@ mod tests {
             rotation_udeg: 0,
             bottom: false,
         }
+    }
+
+    #[test]
+    fn a_reference_with_a_point_keeps_its_pin_differences() {
+        let mut old = Snapshot::default();
+        old.parts
+            .insert("U1.A".into(), part("U1.A", "x", "F", (0, 0)));
+        old.pins.insert("U1.A.1".into(), "GND".into());
+        let mut new = old.clone();
+        new.pins.insert("U1.A.1".into(), "VCC".into());
+        let mut out = Vec::new();
+        pins(&old, &new, &mut out);
+        assert_eq!(out.len(), 1);
     }
 
     fn base() -> Snapshot {

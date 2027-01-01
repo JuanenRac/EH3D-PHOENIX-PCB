@@ -117,6 +117,34 @@ impl EditState {
             .collect()
     }
 
+    /// The nets that tidying acts on with a selection: those of the selected tracks, or else those
+    /// of the selected vias and of the pads of the selected components.
+    fn selected_nets(&self) -> BTreeSet<Id> {
+        let board = self.board();
+        let mut nets: BTreeSet<Id> = self
+            .selected_tracks()
+            .iter()
+            .filter_map(|t| board.tracks.get(t).map(|t| t.net))
+            .collect();
+        if !nets.is_empty() {
+            return nets;
+        }
+        for picked in &self.selection {
+            match picked {
+                Picked::Via(id) => nets.extend(board.vias.get(id).map(|v| v.net)),
+                Picked::Component(id) => nets.extend(
+                    board
+                        .pad_nets
+                        .iter()
+                        .filter(|p| p.component == *id)
+                        .map(|p| p.net),
+                ),
+                Picked::Track(_) => {}
+            }
+        }
+        nets
+    }
+
     /// The actions that can be chosen now.
     pub fn available_actions(&self) -> Vec<EditAction> {
         let tracks = self.selected_tracks();
@@ -124,7 +152,11 @@ impl EditState {
         EditAction::ALL
             .into_iter()
             .filter(|a| match a {
-                EditAction::TidyTracks => !board.tracks.is_empty(),
+                // a selection with no net tidies nothing: it never stands for the whole board
+                EditAction::TidyTracks => {
+                    !board.tracks.is_empty()
+                        && (self.selection.is_empty() || !self.selected_nets().is_empty())
+                }
                 EditAction::JoinTracks => tracks.len() == 2,
                 EditAction::SnapToGrid => !self.selected_components().is_empty(),
                 EditAction::WidenTracks | EditAction::NarrowTracks => !tracks.is_empty(),
@@ -141,11 +173,7 @@ impl EditState {
         }
         match action {
             EditAction::TidyTracks => {
-                let nets: BTreeSet<Id> = self
-                    .selected_tracks()
-                    .iter()
-                    .filter_map(|t| self.board().tracks.get(t).map(|t| t.net))
-                    .collect();
+                let nets = self.selected_nets();
                 if nets.is_empty() {
                     return self.run(&EditOp::TidyTracks { net: None });
                 }

@@ -82,6 +82,20 @@ fn the_actions_that_can_be_chosen_follow_the_selection() {
 }
 
 #[test]
+fn a_selection_with_no_net_never_tidies_the_whole_board() {
+    let mut f = fixture();
+    let r1 = f.r1;
+    f.board.pad_nets.retain(|p| p.component != r1);
+    let mut s = state(&f);
+    s.selection.insert(Picked::Component(r1));
+    assert!(!s.available_actions().contains(&EditAction::TidyTracks));
+    assert!(!s.run_action(EditAction::TidyTracks));
+    s.selection.clear();
+    s.selection.insert(Picked::Component(f.r2));
+    assert!(s.available_actions().contains(&EditAction::TidyTracks));
+}
+
+#[test]
 fn join_and_widen_and_narrow_act_on_the_selected_tracks() {
     let mut f = fixture();
     let a = extra_track(
