@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`ulp run --sandbox` took `--support` and ran with the list that ships with the program (fix):** the two options together are a wrong use
 - **`fabpack` did not read its Gerber and drill files back against the board and left the notes of the export out of the manifest (fix):** a mismatch stops the package and the notes are in it
 - **Choosing a symbol of the second library placed the one of the first (fix):** the schematic editor keeps the library with the name
 - **One loose line or a side drawn twice on the EAGLE dimension layer lost the whole board outline (fix):** such pieces are left out, and counted, before the rings are closed

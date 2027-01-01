@@ -244,6 +244,10 @@ fn parse_options(args: &[&str]) -> Result<Options, Diag> {
     if runlike && options.files.len() != 1 {
         return Err(bad("`run` takes one program"));
     }
+    // the child of the sandbox reads the list that ships with the program, not the one given
+    if options.sandbox && options.support.is_some() {
+        return Err(bad("--support cannot be used with --sandbox"));
+    }
     if options.design_out.is_some() && (options.board.is_none() || options.sandbox) {
         return Err(bad(
             "--design-out needs --board and cannot be used with --sandbox",
