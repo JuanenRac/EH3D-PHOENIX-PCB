@@ -163,6 +163,23 @@ fn the_route_tool_draws_a_track_from_a_pad_through_the_clicks() {
 }
 
 #[test]
+fn a_route_that_is_refused_keeps_the_points_that_were_marked() {
+    let f = fixture();
+    let mut s = state(&f);
+    let marked = vec![
+        nm(20_000_000, 20_000_000),
+        nm(24_000_000, 20_000_000),
+        nm(24_000_000, 24_000_000),
+    ];
+    s.route_net = Some(id(99));
+    s.route_points = marked.clone();
+    assert!(!s.finish_route());
+    assert_eq!(s.error.as_ref().unwrap().code, OPERATION_REFUSED);
+    assert_eq!(s.route_points, marked);
+    assert_eq!(s.route_net, Some(id(99)));
+}
+
+#[test]
 fn the_preview_of_a_route_follows_the_shape_and_the_order_of_the_corner() {
     let f = fixture();
     let mut s = state(&f);
