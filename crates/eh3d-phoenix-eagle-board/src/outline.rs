@@ -7,7 +7,7 @@
 //! The rings of the outline layer: wires drawn in any order and in either direction, curved wires
 //! and circles.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use eh3d_phoenix_board::{arc_chords, join_ends, ArcSettings, OutlineArc, Segment};
 use eh3d_phoenix_model::{Nm, Point, Udeg};
@@ -60,6 +60,52 @@ pub(crate) fn joined(pieces: &[Segment], tolerance_nm: i64) -> (Vec<Segment>, us
     (out, moved)
 }
 
+/// The pieces that cannot be part of a ring: one drawn a second time and one with an end that no
+/// other piece shares, taken off one after another until none is left.
+fn left_over(pieces: &[Segment]) -> Vec<bool> {
+    let mut out = vec![false; pieces.len()];
+    let mut seen = BTreeSet::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        let one_way = if place(piece.start()) > place(piece.end()) {
+            reversed(*piece)
+        } else {
+            *piece
+        };
+        let sweep = match one_way {
+            Segment::Arc { sweep, .. } => sweep.get(),
+            Segment::Line { .. } => 0,
+        };
+        out[i] = !seen.insert((place(one_way.start()), place(one_way.end()), sweep));
+    }
+    let mut at: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+    for (i, piece) in pieces.iter().enumerate().filter(|(i, _)| !out[*i]) {
+        at.entry(place(piece.start())).or_default().push(i);
+        at.entry(place(piece.end())).or_default().push(i);
+    }
+    let mut degree: BTreeMap<(i64, i64), usize> =
+        at.iter().map(|(p, list)| (*p, list.len())).collect();
+    let mut loose: Vec<(i64, i64)> = degree
+        .iter()
+        .filter(|(_, n)| **n == 1)
+        .map(|(p, _)| *p)
+        .collect();
+    while let Some(end) = loose.pop() {
+        let Some(&i) = at[&end].iter().find(|&&i| !out[i]) else {
+            continue;
+        };
+        out[i] = true;
+        for point in [place(pieces[i].start()), place(pieces[i].end())] {
+            if let Some(n) = degree.get_mut(&point) {
+                *n = n.saturating_sub(1);
+                if *n == 1 {
+                    loose.push(point);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Joins the pieces that share their ends into closed rings; the second value is how many pieces
 /// belong to no closed ring. The time grows with the count of pieces and not with its square.
 pub(crate) fn rings(pieces: &[Segment]) -> (Vec<Ring>, usize) {
@@ -68,9 +114,9 @@ pub(crate) fn rings(pieces: &[Segment]) -> (Vec<Ring>, usize) {
         ends.entry(place(piece.start())).or_default().push_back(i);
         ends.entry(place(piece.end())).or_default().push_back(i);
     }
-    let mut used = vec![false; pieces.len()];
+    let mut used = left_over(pieces);
     let mut out = Vec::new();
-    let mut open = 0;
+    let mut open = used.iter().filter(|u| **u).count();
     for first in 0..pieces.len() {
         if used[first] {
             continue;
@@ -243,6 +289,22 @@ mod tests {
         let (corners, arcs) = outline_of(&found[0]).unwrap();
         assert_eq!(corners, vec![a, b, c, d]);
         assert!(arcs.is_empty());
+    }
+
+    #[test]
+    fn a_loose_line_and_a_side_drawn_twice_do_not_lose_the_outline() {
+        let (a, b, c, d) = (p(0, 0), p(10, 0), p(10, 5), p(0, 5));
+        let square = [line(a, b), line(b, c), line(c, d), line(d, a)];
+        // a loose line at a corner, listed before the side it would lead away from
+        let mut loose = vec![line(a, b), line(b, p(12, -2))];
+        loose.extend_from_slice(&square[1..]);
+        let mut twice = vec![line(a, b), line(b, a)];
+        twice.extend_from_slice(&square[1..]);
+        for pieces in [loose, twice] {
+            let (found, open) = rings(&pieces);
+            assert_eq!((found.len(), open), (1, 1));
+            assert_eq!(outline_of(&found[0]).unwrap().0.len(), 4);
+        }
     }
 
     #[test]

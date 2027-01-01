@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **One loose line or a side drawn twice on the EAGLE dimension layer lost the whole board outline (fix):** such pieces are left out, and counted, before the rings are closed
 - **A mitred bend of a narrow line was cut through (fix):** when the miter reaches the inner corner the bend is refused as not realisable
 - **A V-score panel of different boards could leave material on a board without a word (fix, changes results):** a side that cannot get its line refuses the panel, and a side that faces empty space gets one
 - **An RF mask passed with data that covered only part of a segment (fix, changes results):** the data must reach both ends of every segment, within one step
