@@ -228,3 +228,40 @@ fn a_footprint_with_a_zone_or_a_group_is_replaced_and_what_is_left_is_said() {
     assert!(text.contains("the group h was left out"), "{text}");
     assert!(flat.contains("(net 1 \"A\")"), "{flat}");
 }
+
+#[test]
+fn the_net_classes_of_the_rule_file_are_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = write(&dir, "b.kicad_pcb", BOARD);
+    write(&dir, "R.kicad_mod", MASTER_R);
+    write(&dir, "J.kicad_mod", MASTER_J);
+    let library = dir.path().to_str().unwrap();
+    let before = |rules: &str| -> usize {
+        let (_, text, err) = call(&[
+            "kicad-relink",
+            "--library",
+            library,
+            "--rules",
+            rules,
+            &board,
+        ]);
+        text.split("rule errors: ")
+            .nth(1)
+            .and_then(|rest| rest.split(" before").next())
+            .and_then(|count| count.parse().ok())
+            .unwrap_or_else(|| panic!("{text}{err}"))
+    };
+    let plain = write(
+        &dir,
+        "plain.json",
+        r#"{"format":"phoenix-rules/1","rules":{}}"#,
+    );
+    // the pads of the resistor are 1 mm apart before the change, under the 1.5 mm of the class
+    let classes = write(
+        &dir,
+        "classes.json",
+        r#"{"format":"phoenix-rules/2","rules":{},
+            "classes":[{"name":"a","nets":["A"],"min_clearance_nm":1500000}]}"#,
+    );
+    assert!(before(&classes) > before(&plain));
+}
