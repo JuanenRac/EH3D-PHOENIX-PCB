@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Simulator nets such as `D+` and `D-` (fix, changes results):** names that differ only in a sign are two nodes, no longer one
+- **Polarised parts with numbered pins (fix):** the netlist report now warns which pin number took each role
 - **Parts base with a repeated id (fix):** `phoenix bom` refuses it, instead of writing the number and price of the other part
 - **Fiducials of the boards of a panel (fix):** a panel whose board mark would lie over a pad, a track or a via is refused, instead of shorting them
 - **Back drill (fix, changes results):** pads of any shape, arcs and zone edges are measured where their copper is, and a track or pad through which the via passes counts as a used layer, so the drill no longer cuts them

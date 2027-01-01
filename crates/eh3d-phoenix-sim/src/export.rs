@@ -83,6 +83,35 @@ pub(crate) fn clean(raw: &str) -> String {
         .collect()
 }
 
+/// The node name of each net name that is not ground. Names that differ only in signs (`D+` and
+/// `D-`, `+5V` and `-5V`) would give one node and join the two nets, so those are told apart.
+pub(crate) fn node_names<'a>(names: impl Iterator<Item = &'a str>) -> BTreeMap<String, String> {
+    let names: BTreeSet<&str> = names.map(str::trim).filter(|n| !n.is_empty()).collect();
+    let mut by_node: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for name in &names {
+        by_node.entry(clean(name)).or_default().push(name);
+    }
+    let mut taken: BTreeSet<String> = by_node.keys().cloned().collect();
+    let mut out = BTreeMap::new();
+    for (node, same) in &by_node {
+        for (i, name) in same.iter().enumerate() {
+            let mut own = node.clone();
+            if same.len() > 1 {
+                own = clean(&name.replace('+', "p").replace('-', "n"));
+                // the first one keeps the plain node when the signs do not tell them apart
+                if i > 0 || own != *node {
+                    while taken.contains(&own) {
+                        own.push('_');
+                    }
+                    taken.insert(own.clone());
+                }
+            }
+            out.insert((*name).to_owned(), own);
+        }
+    }
+    out
+}
+
 /// The sort key of a pin number: whole numbers first, in numeric order, then the others.
 pub(crate) fn pin_key(number: &str) -> (u8, u64, String) {
     match number.trim().parse::<u64>() {
@@ -124,12 +153,22 @@ pub fn netlist_from_schematic(
     // the node of each pin that is on a net
     let mut pin_nodes: BTreeMap<NetPin, String> = BTreeMap::new();
     let mut grounds: BTreeSet<String> = BTreeSet::new();
+    let named = node_names(
+        schematic
+            .nets
+            .values()
+            .map(|n| n.name.as_str())
+            .filter(|n| !settings.is_schematic_ground(n)),
+    );
     for (index, net) in schematic.nets.values().enumerate() {
         let node = if settings.is_schematic_ground(&net.name) {
             grounds.insert(net.name.trim().to_string());
             "0".to_string()
         } else {
-            let cleaned = clean(&net.name);
+            let cleaned = named
+                .get(net.name.trim())
+                .cloned()
+                .unwrap_or_else(|| clean(&net.name));
             if cleaned.is_empty() {
                 format!("net_{}", index + 1)
             } else {

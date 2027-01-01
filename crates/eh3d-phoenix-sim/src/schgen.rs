@@ -35,7 +35,7 @@ use eh3d_phoenix_schematic::{
 use crate::circuit::Circuit;
 use crate::codes::SimError;
 use crate::dc::operating_point;
-use crate::export::{clean, pin_key};
+use crate::export::{clean, node_names, pin_key};
 use crate::include::read_netlist_text;
 use crate::modeltable::{is_plain_file, is_plain_name, Device, ModelTable, PartProps, Rule};
 use crate::montecarlo::parse_fraction;
@@ -184,6 +184,14 @@ fn wire(schematic: &Schematic, settings: &SimSettings) -> Wiring {
             }
         }
     }
+    let named = node_names(
+        schematic
+            .nets
+            .values()
+            .map(|n| n.name.as_str())
+            .filter(|n| !settings.is_schematic_ground(n.trim())),
+    );
+    taken.extend(named.values().cloned());
     let mut pin_node: BTreeMap<NetPin, String> = BTreeMap::new();
     let mut shown: BTreeMap<String, String> = BTreeMap::new();
     let mut grounds: BTreeSet<String> = BTreeSet::new();
@@ -193,7 +201,7 @@ fn wire(schematic: &Schematic, settings: &SimSettings) -> Wiring {
             grounds.insert(name.to_owned());
             ("0".to_owned(), name.to_owned())
         } else {
-            let cleaned = clean(name);
+            let cleaned = named.get(name).cloned().unwrap_or_else(|| clean(name));
             if cleaned.is_empty() {
                 let mut generated = stable_name(schematic, net);
                 while taken.contains(&generated) {
@@ -287,6 +295,42 @@ fn assign_pins(
         required,
         roles.len()
     ))
+}
+
+/// For a device with a polarity whose pins are only numbered: which number took which role, as
+/// the order of the numbers says nothing of it.
+fn order_taken(device: Device, numbers: &[String], explicit: &[String]) -> Option<String> {
+    let polarised = matches!(
+        device,
+        Device::Diode
+            | Device::Led
+            | Device::Zener
+            | Device::Npn
+            | Device::Pnp
+            | Device::Nmos
+            | Device::Pmos
+            | Device::OpAmp
+            | Device::Comparator
+    );
+    let roles = device.roles();
+    let named = roles.iter().take(device.required()).all(|aliases| {
+        aliases
+            .iter()
+            .any(|a| numbers.iter().any(|n| n.eq_ignore_ascii_case(a)))
+    });
+    // a role whose alias is a number is matched by that number and says nothing either
+    let only_numbers = numbers.iter().all(|n| n.parse::<u32>().is_ok());
+    if !polarised || !explicit.is_empty() || (named && !only_numbers) {
+        return None;
+    }
+    Some(
+        roles
+            .iter()
+            .zip(numbers)
+            .map(|(aliases, n)| format!("{}={n}", aliases.first().map_or("?", |a| *a)))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 /// The name of an element: the letter of its kind and the designator.
@@ -676,6 +720,16 @@ impl Builder<'_> {
                 return;
             }
         };
+        if let Some(order) = order_taken(rule.device, &numbers, &rule.pins) {
+            self.issue(
+                PINS_MISMATCH,
+                Severity::Warning,
+                format!(
+                    "{refdes}: the pins are not named for the roles of a {}, they are taken in the order of their numbers ({order}); check them or give the order with pins=",
+                    rule.device.name()
+                ),
+            );
+        }
         let used_places: BTreeSet<usize> = picked.iter().flatten().copied().collect();
         let mut nodes: Vec<String> = Vec::new();
         for (place, (pin_id, pin)) in pins.iter().enumerate() {
@@ -1530,6 +1584,29 @@ mod tests {
         assert!(assign_pins(Device::Npn, &n(&["1", "2", "3"]), &n(&["1", "1", "2"])).is_err());
         assert!(assign_pins(Device::Npn, &n(&["1", "2", "3"]), &n(&["1", "9", "2"])).is_err());
         assert!(assign_pins(Device::Npn, &n(&["1", "2", "3"]), &n(&["1"])).is_err());
+    }
+
+    #[test]
+    fn nets_that_differ_only_in_a_sign_are_two_nodes_and_numbered_pins_are_told() {
+        let mut b = Builder2::new(0);
+        let two = b.symbol("two-pin", &["1", "2"]);
+        let r1 = b.part(two, "R1", "1k");
+        let r2 = b.part(two, "R2", "1k");
+        let d1 = b.part(two, "D1", "1N4148");
+        b.net("USB_D+", &[(r1, two, "1"), (d1, two, "1")]);
+        b.net("USB_D-", &[(r2, two, "1"), (d1, two, "2")]);
+        b.net("GND", &[(r1, two, "2"), (r2, two, "2")]);
+        let g = built_in(&b.s);
+        assert!(
+            g.text.contains("usb_dp") && g.text.contains("usb_dn"),
+            "{}",
+            g.text
+        );
+        assert!(
+            g.report.issues.iter().any(|i| i.code == PINS_MISMATCH),
+            "{:?}",
+            g.report.issues
+        );
     }
 
     #[test]
