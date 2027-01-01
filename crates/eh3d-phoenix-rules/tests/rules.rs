@@ -1386,10 +1386,7 @@ fn pads_of_one_number_that_are_not_on_one_net_are_told() {
         .inconclusive
         .iter()
         .any(|f| f.rule == "pin_unconnected" && f.location == "pin R1.1"));
-    assert!(!report
-        .inconclusive
-        .iter()
-        .any(|f| f.location == "pin R1.2"));
+    assert!(!report.inconclusive.iter().any(|f| f.location == "pin R1.2"));
 }
 
 #[test]
@@ -1723,7 +1720,10 @@ fn a_net_of_a_class_that_the_board_does_not_have_is_told() {
         .iter()
         .map(|f| f.location.as_str())
         .collect();
-    assert_eq!(told, ["class power names the net VCC_5V, which is not on the board"]);
+    assert_eq!(
+        told,
+        ["class power names the net VCC_5V, which is not on the board"]
+    );
 }
 
 #[test]

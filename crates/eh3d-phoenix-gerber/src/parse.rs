@@ -1093,7 +1093,11 @@ impl<'a> Reader<'a> {
             }
         };
         // what is already drawn keeps only the number, so another shape would change it
-        if self.apertures.get(&number).is_some_and(|old| *old != aperture) {
+        if self
+            .apertures
+            .get(&number)
+            .is_some_and(|old| *old != aperture)
+        {
             return Err(GbrError::at(
                 APERTURE_INVALID,
                 line,

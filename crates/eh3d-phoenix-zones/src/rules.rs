@@ -194,7 +194,10 @@ mod tests {
             "{{\"format\":\"phoenix-zones/1\",\"zones\":[{{\"zone\":\"{ID_A}\",\"clearance_nm\":1}}]}}"
         );
         // no priority in the entry: the one of the board stays
-        assert_eq!(ZoneFile::from_json(&silent).unwrap().zones[0].priority, None);
+        assert_eq!(
+            ZoneFile::from_json(&silent).unwrap().zones[0].priority,
+            None
+        );
         assert_eq!(file.zones[0].connection, Some(Connection::Solid));
         assert_eq!(file.zones[0].clearance_nm, None);
         let id = file.zones[0].zone;

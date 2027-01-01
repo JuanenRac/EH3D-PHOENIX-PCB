@@ -534,7 +534,15 @@ fn mirroring_keeps_the_test_points_and_a_pour_goes_only_on_copper() {
         .find(|(_, c)| c.refdes == "R1")
         .map(|(id, _)| id)
         .unwrap();
-    let pad = *board.footprints.values().next().unwrap().pads.keys().next().unwrap();
+    let pad = *board
+        .footprints
+        .values()
+        .next()
+        .unwrap()
+        .pads
+        .keys()
+        .next()
+        .unwrap();
     let marked = eh3d_phoenix_board::PadRef { component, pad };
     board
         .apply(&Operation::SetTestPoint {

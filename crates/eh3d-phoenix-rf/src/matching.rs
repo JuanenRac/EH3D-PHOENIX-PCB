@@ -649,7 +649,10 @@ mod tests {
             let found = stub_match(load, 50.0, kind, termination, &settings()).unwrap();
             assert_eq!(found[0].stub_deg, want, "{kind:?} {termination:?}");
             let zin = found[0].input_impedance(load, 50.0).unwrap();
-            assert!((zin - load).abs() < 1e-6, "{kind:?} {termination:?} {zin:?}");
+            assert!(
+                (zin - load).abs() < 1e-6,
+                "{kind:?} {termination:?} {zin:?}"
+            );
         }
     }
 

@@ -1104,7 +1104,8 @@ mod tests {
             }
         }
         let (after, _) = crate::layout::BoardShape::from_board(&board).unwrap();
-        let plated = |holes: &[(bool, crate::layout::Pt, i64)]| holes.iter().filter(|h| h.0).count();
+        let plated =
+            |holes: &[(bool, crate::layout::Pt, i64)]| holes.iter().filter(|h| h.0).count();
         assert_eq!(after.holes.len(), before.holes.len());
         assert!(plated(&after.holes) < plated(&before.holes));
     }

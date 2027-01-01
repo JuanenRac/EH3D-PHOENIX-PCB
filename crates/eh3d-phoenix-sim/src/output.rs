@@ -240,9 +240,7 @@ fn write_atomic(path: &Path, text: &str, settings: &SimSettings) -> Result<(), S
             .write(true)
             .create_new(true)
             .open(&temporary)
-            .map_err(|e| {
-                SimError::new(OUTPUT_FAILED, format!("{}: {e}", temporary.display()))
-            })?;
+            .map_err(|e| SimError::new(OUTPUT_FAILED, format!("{}: {e}", temporary.display())))?;
         if let Err(e) = file.write_all(text.as_bytes()) {
             drop(file);
             let _ = std::fs::remove_file(&temporary);
