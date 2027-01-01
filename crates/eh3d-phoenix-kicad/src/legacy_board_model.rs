@@ -1067,6 +1067,19 @@ impl Reader {
             .filter(|c| *c >= 0)
             .and_then(|c| Nm::new(c).ok())
             .unwrap_or(Nm::ZERO);
+        // the second word says how the pads are joined; `I` is the thermal default
+        if field(block, "ZClearance").is_some_and(|(_, w)| w.get(1).is_some_and(|o| o != "I")) {
+            ctx.warn(
+                "pad connection of a legacy zone",
+                "it is read with the default pad connection",
+            );
+        }
+        if field(block, "ZSmoothing").is_some_and(|(_, w)| w.first().is_some_and(|s| s != "0")) {
+            ctx.warn(
+                "smoothed corners of a legacy zone",
+                "the corners are read as drawn",
+            );
+        }
         let priority = field(block, "ZPriority")
             .and_then(|(_, w)| integer(w.first()))
             .and_then(|p| i32::try_from(p).ok())

@@ -577,6 +577,39 @@ fn name_and_values(body: &str) -> (&str, Vec<&str>) {
     (name, parts.collect())
 }
 
+/// Checks one attribute command (`TF`, `TA`, `TO` or `TD`) and keeps what it puts in force.
+fn attribute_command(
+    out: &mut Vec<Finding>,
+    line: usize,
+    command: &str,
+    attributes: &mut FileAttributes,
+    in_force: &mut InForce,
+    drill: bool,
+) {
+    match command.get(..2) {
+        Some(kind @ ("TF" | "TA" | "TO")) => {
+            let (name, values) = name_and_values(&command[2..]);
+            check_attribute(out, line, kind, name, &values, drill);
+            match kind {
+                "TF" => {
+                    attributes.insert(
+                        name.to_owned(),
+                        values.iter().map(|v| (*v).to_owned()).collect(),
+                    );
+                }
+                "TA" => {
+                    in_force.aperture.insert(name.to_owned());
+                }
+                _ => {
+                    in_force.object.insert(name.to_owned());
+                }
+            }
+        }
+        Some("TD") => in_force.delete(out, line, &command[2..]),
+        _ => {}
+    }
+}
+
 fn check_gerber(text: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut attributes = FileAttributes::new();
@@ -604,25 +637,14 @@ fn check_gerber(text: &str) -> Vec<Finding> {
         if block.extended {
             for command in block.text.split('*').filter(|c| !c.is_empty()) {
                 match command.get(..2) {
-                    Some(kind @ ("TF" | "TA" | "TO")) => {
-                        let (name, values) = name_and_values(&command[2..]);
-                        check_attribute(&mut out, block.line, kind, name, &values, false);
-                        match kind {
-                            "TF" => {
-                                attributes.insert(
-                                    name.to_owned(),
-                                    values.iter().map(|v| (*v).to_owned()).collect(),
-                                );
-                            }
-                            "TA" => {
-                                in_force.aperture.insert(name.to_owned());
-                            }
-                            _ => {
-                                in_force.object.insert(name.to_owned());
-                            }
-                        }
-                    }
-                    Some("TD") => in_force.delete(&mut out, block.line, &command[2..]),
+                    Some("TF" | "TA" | "TO" | "TD") => attribute_command(
+                        &mut out,
+                        block.line,
+                        command,
+                        &mut attributes,
+                        &mut in_force,
+                        false,
+                    ),
                     Some("FS") => format_seen = true,
                     Some("MO") => units_seen = true,
                     Some("AD") => {
@@ -643,7 +665,18 @@ fn check_gerber(text: &str) -> Vec<Finding> {
             continue;
         }
         let word = block.text.as_str();
-        if word.starts_with("G04") {
+        if let Some(comment) = crate::parse::comment_of(word) {
+            // an attribute written as a comment, the form that older readers pass over
+            if let Some(command) = comment.trim().strip_prefix("#@!") {
+                attribute_command(
+                    &mut out,
+                    block.line,
+                    command.trim(),
+                    &mut attributes,
+                    &mut in_force,
+                    false,
+                );
+            }
             continue;
         }
         if word == "M02" {
@@ -757,28 +790,14 @@ fn check_drill(text: &str) -> Vec<Finding> {
                 continue;
             };
             let command = command.trim();
-            match command.get(..2) {
-                Some(kind @ ("TF" | "TA" | "TO")) => {
-                    let (name, values) = name_and_values(&command[2..]);
-                    check_attribute(&mut out, line, kind, name, &values, true);
-                    match kind {
-                        "TF" => {
-                            attributes.insert(
-                                name.to_owned(),
-                                values.iter().map(|v| (*v).to_owned()).collect(),
-                            );
-                        }
-                        "TA" => {
-                            in_force.aperture.insert(name.to_owned());
-                        }
-                        _ => {
-                            in_force.object.insert(name.to_owned());
-                        }
-                    }
-                }
-                Some("TD") => in_force.delete(&mut out, line, &command[2..]),
-                _ => {}
-            }
+            attribute_command(
+                &mut out,
+                line,
+                command,
+                &mut attributes,
+                &mut in_force,
+                true,
+            );
             continue;
         }
         if trimmed == "M30" {
@@ -982,5 +1001,19 @@ mod tests {
         let found = check_text(&bad);
         assert_eq!(codes(&found), vec![ATTRIBUTE_INVALID]);
         assert!(!has_errors(&found));
+    }
+
+    #[test]
+    fn a_gerber_attribute_written_as_a_comment_counts() {
+        let plain = "%FSLAX46Y46*%\n%MOMM*%\nM02*\n";
+        let commented =
+            format!("G04 #@! TF.FileFunction,Copper,L1,Top*\nG4 #@! TF.Part,Single*\n{plain}");
+        let missing = |text: &str| {
+            check_text(text)
+                .iter()
+                .filter(|f| f.code == REQUIRED_MISSING)
+                .count()
+        };
+        assert!(missing(&commented) < missing(plain));
     }
 }

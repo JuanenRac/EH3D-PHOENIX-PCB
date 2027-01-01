@@ -73,7 +73,7 @@ impl Lang {
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
-pub const TITLES: [(&str, [&str; 8]); 34] = [
+pub const TITLES: [(&str, [&str; 8]); 35] = [
     (
         "PHOENIX-EXPORT-001",
         [
@@ -514,6 +514,19 @@ pub const TITLES: [(&str, [&str; 8]); 34] = [
             "ビアがつなぐレイヤーを特定できない",
             "无法确定过孔连接的层",
             "Não se sabe que camadas uma via liga",
+        ],
+    ),
+    (
+        "PHOENIX-EXPORT-035",
+        [
+            "Pad left without an opening",
+            "Pad sin abertura",
+            "Pad ohne Öffnung",
+            "Pastille sans ouverture",
+            "Pad senza apertura",
+            "開口のないパッド",
+            "焊盘没有开口",
+            "Pad sem abertura",
         ],
     ),
 ];

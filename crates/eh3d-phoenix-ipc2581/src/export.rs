@@ -1306,17 +1306,16 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         left.push(format!("{silk_left} silkscreen items"));
     }
 
-    let slots = board
-        .components
-        .values()
-        .filter_map(|c| board.footprints.get(&c.footprint))
-        .flat_map(|f| f.pads.values())
-        .filter(|p| p.long_slot().is_some())
-        .count();
-    if slots > 0 {
-        left.push(format!(
-            "the length of {slots} slots (written as round holes)"
-        ));
+    let mut slots = 0usize;
+    let mut slotted = Vec::new();
+    for component in board.components.values() {
+        let here = board.footprints.get(&component.footprint).map_or(0, |f| {
+            f.pads.values().filter(|p| p.long_slot().is_some()).count()
+        });
+        if here > 0 {
+            slots += here;
+            slotted.push(component.refdes.as_str());
+        }
     }
     if !settings.include_zones && !board.zones.is_empty() {
         left.push("the zones".to_owned());
@@ -1352,6 +1351,19 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         0,
         Finding::new(LEFT_OUT, Severity::Info, None, left.join(", ")),
     );
+    // a slot written round changes what is made: a part with flat leads does not fit
+    if slots > 0 {
+        slotted.sort_unstable();
+        findings.push(Finding::new(
+            LEFT_OUT,
+            Severity::Warning,
+            None,
+            format!(
+                "the length of {slots} slots (written as round holes): {}",
+                slotted.join(", ")
+            ),
+        ));
+    }
     if board
         .layers
         .values()

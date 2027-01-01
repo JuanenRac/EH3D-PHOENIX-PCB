@@ -631,6 +631,12 @@ impl Reader {
                 "the corners are read as drawn, with more copper",
             );
         }
+        if node.child("connect_pads").and_then(|c| c.arg_text(0)) == Some("thru_hole_only") {
+            ctx.warn(
+                "zone that joins surface pads solid and only drilled pads with spokes",
+                "it is read with the default pad connection",
+            );
+        }
         let relief = ZoneRelief {
             connection: match node.child("connect_pads").and_then(|c| c.arg_text(0)) {
                 Some("yes") => Some(ZoneConnection::Solid),
@@ -1137,10 +1143,10 @@ impl Reader {
             return;
         };
         if layer_name == "Edge.Cuts" {
-            if self.edge.len() < ctx.settings.max_items {
-                if let Some(shape) = self.shape(node, head, ctx) {
-                    self.edge.push(shape);
-                }
+            if self.edge.len() >= ctx.settings.max_items {
+                ctx.ignore("outline piece (over max_items)");
+            } else if let Some(shape) = self.shape(node, head, ctx) {
+                self.edge.push(shape);
             }
             return;
         }

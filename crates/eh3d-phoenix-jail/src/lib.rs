@@ -20,8 +20,8 @@
 //!   address space, no core file, a largest file it may write, a largest number of open files and
 //!   a ceiling of processor time; on Linux it also forbids itself, for good, to gain rights
 //!   (`no_new_privs`) and installs a filter of system calls that refuses `execve`, `execveat`,
-//!   `ptrace`, `socket` and `socketpair` (the child cannot start a program or open a socket, and
-//!   cannot lift the filter). On macOS the system has no filter that a program can put on itself
+//!   `ptrace`, `socket`, `socketpair` and `io_uring_setup` (the child cannot start a program or
+//!   open a socket, and cannot lift the filter). On macOS the system has no filter that a program can put on itself
 //!   without a deprecated interface, so only the ceilings apply, and the ceiling on the address
 //!   space is not enforced by the system: that is said in `docs/ULP.md`.
 //! * Other systems: nothing can be applied, [`supported`] says so and the caller refuses to run
@@ -357,6 +357,13 @@ mod unix {
         /// Calls made with this bit are those of the 32-bit interface of an x86-64 kernel.
         pub(crate) const X32_BIT: u32 = 0x4000_0000;
 
+        /// `execve`, `execveat`, `ptrace`, `socket`, `socketpair` and `io_uring_setup` on x86-64.
+        #[allow(dead_code)]
+        pub(crate) const DENIED_X86_64: &[u32] = &[59, 322, 101, 41, 53, 425];
+        /// The same calls on the architectures of the generic table (ARM64 and RISC-V).
+        #[allow(dead_code)]
+        pub(crate) const DENIED_GENERIC: &[u32] = &[221, 281, 117, 198, 199, 425];
+
         /// The filter that lets every call through but those in `denied`, which fail with
         /// `EPERM`; a call made for another architecture than `arch` ends the process, and on
         /// x86-64 so does a call of the 32-bit interface (the numbers of `denied` would not match
@@ -517,11 +524,11 @@ mod unix {
 
         /// The calls that the child may not make: starting a program, tracing, sockets.
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        const ARCH: (u32, bool, &[u32]) = (0xC000_003E, true, &[59, 322, 101, 41, 53]);
+        const ARCH: (u32, bool, &[u32]) = (0xC000_003E, true, super::data::DENIED_X86_64);
         #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-        const ARCH: (u32, bool, &[u32]) = (0xC000_00B7, false, &[221, 281, 117, 198, 199]);
+        const ARCH: (u32, bool, &[u32]) = (0xC000_00B7, false, super::data::DENIED_GENERIC);
         #[cfg(all(target_os = "linux", target_arch = "riscv64"))]
-        const ARCH: (u32, bool, &[u32]) = (0xC000_00F3, false, &[221, 281, 117, 198, 199]);
+        const ARCH: (u32, bool, &[u32]) = (0xC000_00F3, false, super::data::DENIED_GENERIC);
 
         #[cfg(target_os = "linux")]
         #[allow(unsafe_code)]
@@ -738,6 +745,13 @@ mod tests {
             }
             assert_eq!(run(&f, ARCH, 139), RET_ERRNO_PERM);
             assert_eq!(run(&f, ARCH, 140), RET_ALLOW);
+        }
+
+        #[test]
+        fn the_lists_of_the_child_deny_the_setting_up_of_io_uring() {
+            for list in [DENIED_X86_64, DENIED_GENERIC] {
+                assert_eq!(run(&filter(ARCH, false, list), ARCH, 425), RET_ERRNO_PERM);
+            }
         }
     }
 

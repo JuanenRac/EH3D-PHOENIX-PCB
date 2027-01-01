@@ -367,9 +367,34 @@ fn walk(root: &Path, dir: &Path, rel: &str, depth: usize, s: &BulkSettings, w: &
         }
     };
     let mut list: Vec<(String, PathBuf, std::fs::FileType)> = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
+    for entry in entries {
+        // an entry that cannot be read is listed, not left out of the index in silence
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                w.skipped.push(Skipped {
+                    path: rel.to_owned(),
+                    code: IDX_FILE_UNREADABLE,
+                    detail: format!("an entry of this folder cannot be read: {e}"),
+                });
+                continue;
+            }
+        };
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(e) => {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                w.skipped.push(Skipped {
+                    path: if rel.is_empty() {
+                        name
+                    } else {
+                        format!("{rel}/{name}")
+                    },
+                    code: IDX_FILE_UNREADABLE,
+                    detail: e.to_string(),
+                });
+                continue;
+            }
         };
         list.push((
             entry.file_name().to_string_lossy().into_owned(),
@@ -479,12 +504,24 @@ fn read_file(rel: &str, kind: &'static str, bytes: &[u8], s: &BulkSettings) -> R
                 Err(d) => unreadable(d.message),
                 Ok(read) => {
                     let pads = from_kicad(&read.footprint);
+                    // `from_kicad` gives the pads in the order of the footprint; the shape, the
+                    // turn and the roundness of the corners tell apart what the box cannot
                     let mut lines: Vec<String> = pads
                         .iter()
-                        .map(|p| {
+                        .zip(read.footprint.pads.values())
+                        .map(|(p, k)| {
                             format!(
-                                "{} {} {} {} {} {} {}",
-                                p.name, p.x, p.y, p.w, p.h, p.drill, p.copper
+                                "{} {} {} {} {} {} {} {:?} {} {}",
+                                p.name,
+                                p.x,
+                                p.y,
+                                p.w,
+                                p.h,
+                                p.drill,
+                                p.copper,
+                                k.shape,
+                                k.rotation.normalised().get(),
+                                k.roundness
                             )
                         })
                         .collect();
@@ -564,8 +601,9 @@ fn find_duplicates(index: &mut Index) {
     let mut by_geometry: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, item) in index.items.iter().enumerate() {
         if !item.name.is_empty() {
+            // without regard to case, as the checker of the library does
             by_name
-                .entry((item.kind, item.name.clone()))
+                .entry((item.kind, item.name.to_ascii_uppercase()))
                 .or_default()
                 .push(i);
         }
@@ -592,7 +630,10 @@ fn find_duplicates(index: &mut Index) {
         }
         same_name.push(Group {
             kind,
-            key: name.clone(),
+            // the key groups by capitals; the name shown is the one of the first item
+            key: members
+                .first()
+                .map_or_else(|| name.clone(), |i| index.items[*i].name.clone()),
             members: names,
         });
     }
@@ -1109,6 +1150,17 @@ mod tests {
             .skipped
             .iter()
             .any(|s| s.code == IDX_TOO_MANY_ITEMS && s.detail.contains("max_index_mb = 1 MiB")));
+    }
+
+    #[test]
+    fn names_that_differ_only_in_capitals_are_one_name() {
+        let dir = tempfile::tempdir().unwrap();
+        save_lbr(&[chip("RES_C")], &dir.path().join("a.lbr")).unwrap();
+        save_lbr(&[chip("res_c")], &dir.path().join("b.lbr")).unwrap();
+        let index = index_folder(dir.path(), &BulkSettings::default()).unwrap();
+        assert_eq!(index.same_name.len(), 1, "{:?}", index.same_name);
+        assert_eq!(index.same_name[0].members.len(), 2);
+        assert_eq!(index.same_name[0].key, "RES_C");
     }
 
     #[test]

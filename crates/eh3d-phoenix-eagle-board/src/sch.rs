@@ -127,14 +127,25 @@ fn write_bus(
 pub fn write_schematic(board: &Board, schematic: &Schematic) -> Written {
     let library = write_library(board, schematic);
     let mut diagnostics = library.diagnostics;
-    let mut library_element = parse(&library.text, &Limits::default())
-        .ok()
+    let read_back = parse(&library.text, &Limits::default())
+        .map_err(|e| e.to_string())
         .and_then(|root| {
             root.child("drawing")
                 .and_then(|d| d.child("library"))
                 .cloned()
-        })
-        .unwrap_or_default();
+                .ok_or_else(|| "it has no library element".to_owned())
+        });
+    // without the library the parts would point to one that is not in the file: an error
+    let mut library_element = read_back.unwrap_or_else(|why| {
+        diagnostics.push(codes::diagnostic(
+            codes::UNREADABLE,
+            Severity::Error,
+            &format!(
+                "the library of the schematic cannot be read back, and it is left empty: {why}"
+            ),
+        ));
+        Element::default()
+    });
     library_element
         .attrs
         .push(("name".to_owned(), LIBRARY.to_owned()));

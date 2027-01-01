@@ -137,6 +137,18 @@ pub fn read_project(bytes: &[u8], settings: &KicadSettings) -> Result<ReadProjec
             });
         }
     }
+    // nets given to a class by name or by pattern (KiCad 7 and later) are not applied: they are
+    // counted, so that it is known that those nets are checked with the default class
+    for key in ["netclass_patterns", "netclass_assignments"] {
+        let given = match object.get("net_settings").and_then(|n| n.get(key)) {
+            Some(Value::Array(list)) => list.len(),
+            Some(Value::Object(map)) => map.len(),
+            _ => 0,
+        };
+        for _ in 0..given.min(settings.max_items) {
+            ctx.ignore(&format!("net class given by {key}"));
+        }
+    }
     let mut design_rules = BTreeMap::new();
     if let Some(rules) = object
         .get("board")
@@ -270,6 +282,25 @@ pub(crate) mod tests {
             .diagnostics
             .iter()
             .any(|d| d.code.as_deref() == Some("PHOENIX-KICAD-006")));
+    }
+
+    #[test]
+    fn nets_given_to_a_class_by_pattern_or_name_are_counted() {
+        let p = read(
+            r#"{"net_settings":{"classes":[],
+                "netclass_patterns":[{"netclass":"Power","pattern":"VCC*"}],
+                "netclass_assignments":{"GND":"Power","VBUS":"Power"}}}"#,
+        )
+        .unwrap();
+        let count = |name: &str| {
+            p.quality
+                .dropped
+                .iter()
+                .find(|i| i.category.contains(name))
+                .map(|i| i.count)
+        };
+        assert_eq!(count("netclass_patterns"), Some(1));
+        assert_eq!(count("netclass_assignments"), Some(2));
     }
 
     #[test]

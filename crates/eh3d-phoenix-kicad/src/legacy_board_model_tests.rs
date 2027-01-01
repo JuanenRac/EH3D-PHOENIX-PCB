@@ -328,3 +328,19 @@ fn the_net_classes_of_a_board_are_read_with_their_limits_and_nets() {
     assert_eq!(r.net_class_nets[1], ["VCC"]);
     assert!(read(BRD).net_classes.is_empty());
 }
+
+#[test]
+fn a_zone_pad_connection_that_is_not_the_default_is_told() {
+    let told = |text: &str| {
+        read(text)
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("pad connection of a legacy zone"))
+    };
+    assert!(told(BRD));
+    assert!(!told(&BRD.replacen(
+        "ZClearance 0.3 X",
+        "ZClearance 0.3 I",
+        1
+    )));
+}

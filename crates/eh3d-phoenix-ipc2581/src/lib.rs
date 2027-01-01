@@ -4,7 +4,7 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Writer of IPC-2581 files, write only.
+//! Writer and reader of IPC-2581 files, and the IPC-D-356 netlist.
 //!
 //! * [`export`]: the file of a board, a subset of revision C: the layers, the outline and its
 //!   cutouts, the standard shapes and padstacks, the packages and the placed parts, the nets, the

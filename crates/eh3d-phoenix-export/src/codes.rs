@@ -92,6 +92,9 @@ pub const BACKDRILL_CUTS: &str = "PHOENIX-EXPORT-033";
 /// stops.
 pub const VIA_LAYERS_UNKNOWN: &str = "PHOENIX-EXPORT-034";
 
+/// The shrink of a layer takes the whole of a pad of its own shape: the pad has no opening.
+pub const PAD_NO_OPENING: &str = "PHOENIX-EXPORT-035";
+
 /// The codes of this crate with their titles.
 pub const REGISTRY: &[(&str, &str)] = &[
     (PAD_ROTATION, "Pad rotation is not a right angle"),
@@ -143,6 +146,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (BACKDRILL_CUTS, "Back drill would cut copper of another net"),
     (VIA_LAYERS_UNKNOWN, "Layers of a via cannot be told"),
+    (PAD_NO_OPENING, "Pad left without an opening"),
 ];
 
 /// Builds the diagnostic of `code` (which must be in [`REGISTRY`]) with a detail.

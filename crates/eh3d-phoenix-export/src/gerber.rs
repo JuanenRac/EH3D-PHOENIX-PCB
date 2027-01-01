@@ -1283,6 +1283,7 @@ fn collect(
         let line = ap(ApKey::Circle(outline_width), ApFunction::Profile);
         draws.extend(outline_draws(board, line));
     }
+    let mut no_opening = 0usize;
     for (cid, component) in &board.components {
         let Some(footprint) = board.footprints.get(&component.footprint) else {
             continue;
@@ -1332,12 +1333,25 @@ fn collect(
                     draws.push((Draw::Region(ring, named.then_some(function)), set));
                     continue;
                 }
+                if pad.copper.is_some() && delta < 0 {
+                    // the shrink takes the whole of a pad of its own shape: no opening, and
+                    // not a flash of the plain shape where there should be none
+                    no_opening += 1;
+                    continue;
+                }
             }
             draws.push((
                 Draw::Flash(ap(adjust(pad_key(pad.shape, swapped), delta), function), at),
                 set,
             ));
         }
+    }
+    if no_opening > 0 {
+        diagnostics.push(codes::diagnostic(
+            codes::PAD_NO_OPENING,
+            Severity::Warning,
+            &format!("{no_opening} pad(s) on one layer"),
+        ));
     }
     draws
 }

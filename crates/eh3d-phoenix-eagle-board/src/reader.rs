@@ -76,6 +76,29 @@ pub(crate) fn rotation(e: &Element) -> (Udeg, bool) {
     }
 }
 
+/// Looks at every turn and curve under `e`. A turn that cannot be read is returned: the part
+/// or the pad would be placed as if it had none. A curve that cannot be read is counted: its
+/// wire is read as a straight line.
+fn unreadable_turn(e: &Element, tally: &mut Tally) -> Option<String> {
+    if let Some(text) = e.attr("rot") {
+        let rest = text.trim();
+        let rest = rest.strip_prefix('S').unwrap_or(rest);
+        let rest = rest.strip_prefix('M').unwrap_or(rest);
+        if parse_udeg(rest.strip_prefix('R').unwrap_or(rest)).is_none() {
+            let turn: String = text.chars().take(20).collect();
+            let owner: String = e.attr("name").unwrap_or("").chars().take(40).collect();
+            return Some(format!(
+                "the turn `{turn}` of the {} `{owner}` cannot be read",
+                e.name
+            ));
+        }
+    }
+    if e.attr("curve").is_some_and(|c| parse_udeg(c).is_none()) {
+        warn(tally, CURVE_UNREAD);
+    }
+    e.children.iter().find_map(|c| unreadable_turn(c, tally))
+}
+
 /// The copper layers of the board: those of the layer setup of the design rules or, without one,
 /// those that are not switched off; plus, with a warning, any other that signals draw on.
 fn copper_in_use(
@@ -172,6 +195,9 @@ fn inform(tally: &mut Tally, message: &'static str) {
     tally.entry(message).or_insert((false, 0)).1 += 1;
 }
 
+const CURVE_UNREAD: &str = "curve(s) that cannot be read: the wire is read as a straight line";
+const SMD_NO_LAYER: &str = "surface pad(s) on a layer that is not one of the layers read: the pad \
+     is left without copper";
 const SIDES_DIFFER: &str = "pad(s) whose shape differs between the top and the bottom side by the \
      design rules (psTop, psBottom): the smaller shape is read on both sides";
 const RING_DIFFERS: &str = "pad(s) whose ring differs between the top and the bottom side by the \
@@ -460,6 +486,9 @@ impl PadContext<'_> {
             .and_then(|n| self.layer_ids.get(&n))
             .map(|id| vec![*id])
             .unwrap_or_default();
+        if layers.is_empty() {
+            warn(tally, SMD_NO_LAYER);
+        }
         let (mask, paste) = match number {
             Some(1) => (Some(29), Some(31)),
             Some(16) => (Some(30), Some(32)),
@@ -651,6 +680,9 @@ pub fn read_board_with_limits(
         )
     });
     let mut tally = Tally::new();
+    if let Some(why) = unreadable_turn(board_element, &mut tally) {
+        return Err(unreadable(&why));
+    }
     let via_ring = Restring::of(
         board_element,
         ["rvViaOuter", "rlMinViaOuter", "rlMaxViaOuter"],

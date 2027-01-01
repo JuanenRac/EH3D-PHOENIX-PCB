@@ -1051,3 +1051,24 @@ fn the_openings_of_mask_and_paste_that_are_not_written_are_warned_about() {
         .iter()
         .any(|f| f.code == LEFT_OUT && f.detail.contains("openings of the solder mask")));
 }
+
+#[test]
+fn slots_written_as_round_holes_are_a_warning_that_names_the_parts() {
+    let mut board = board();
+    let mut first = None;
+    for footprint in board.footprints.values_mut() {
+        for pad in footprint.pads.values_mut() {
+            if first.is_none() && pad.drill.is_some() {
+                pad.slot = Some(eh3d_phoenix_board::DrillSlot {
+                    length: nm(4_000_000),
+                    upright: false,
+                });
+                first = Some(());
+            }
+        }
+    }
+    let out = export(&board, &Ipc2581Settings::default()).unwrap();
+    assert!(out.findings.iter().any(|f| f.code == LEFT_OUT
+        && f.detail.contains("slots (written as round holes): ")
+        && f.line(eh3d_phoenix_rules::Lang::En).starts_with("warning:")));
+}

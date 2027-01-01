@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Writer of IPC-2581 files (prototype, write only): the layers, the outline and cutouts, the pads with their padstacks, the vias, the tracks, the outlines of the zones, the nets and a basic bill of materials of a board, as an XML document that is the same every time"
+description = "Writer and reader of IPC-2581 files (prototype). Written: the layers, the outline and cutouts, the pads with their padstacks, the vias, the tracks, the outlines of the zones, the nets and a basic bill of materials of a board, as an XML document that is the same every time"
 
 [dependencies]
 eh3d-diagnostic.workspace = true

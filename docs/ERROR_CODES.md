@@ -168,6 +168,7 @@ The same titles in the eight languages of the suite (English, Spanish, German, F
 | PHOENIX-EXPORT-032 | Back drill leaves a longer stub than allowed | the stub left by a back drill (`residual_nm` plus `depth_tolerance_nm`) is longer than `max_stub_after_nm`; the hole is still planned (warning) |
 | PHOENIX-EXPORT-033 | Back drill would cut copper of another net | copper of another net on a layer the back drill passes is closer to the drill than its radius plus `clearance_nm`; no hole is planned for that side of that via (error) |
 | PHOENIX-EXPORT-034 | Layers of a via cannot be told | a board with more than two copper layers has vias and its stack-up does not list every copper layer, or a via does not join two different layers of it: nothing is written, because a hole drilled through the board would cross inner copper that was not cleared (a short) |
+| PHOENIX-EXPORT-035 | Pad left without an opening | the shrink of a mask or paste layer is larger than a pad of its own shape can take: no opening is written for it (warning) |
 
 ## Schematic and its link to the board (`eh3d-phoenix-schematic`)
 
@@ -525,6 +526,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-IPC-008 | Courtyard does not follow the density level | a courtyard that is not the box of the pads and the body grown by the excess of the density level, or an excess smaller than the one the density level of the family asks for (error) |
 | PHOENIX-IPC-009 | Name does not follow the naming of IPC-7351B | a name with characters other than upper case letters, digits, `_` and `-`, that does not start with the prefix of the family or does not end with the letter of the density level (M, N or L) (error) |
 | PHOENIX-IPC-010 | Pad without a size, or a hole larger than the pad | a pad with no width or height, or a hole that is not smaller than the pad (error) |
+| PHOENIX-IPC-011 | Footprint with no pads, or a pad number used twice | a footprint of the library with no pad, or with two pads of the same number (error) |
 | PHOENIX-IPC-020 | Family does not exist | a family that the folder of families does not have; the detail lists the ones it has |
 | PHOENIX-IPC-021 | Variant does not exist | a variant that the family does not have; the detail lists the ones it has |
 | PHOENIX-IPC-022 | Parameter of the generator is not valid | a parameter that the family does not have, a number of pins out of range, odd where it must be even or not a whole number, rows that the family cannot have, or a prefix that is not one of the family |

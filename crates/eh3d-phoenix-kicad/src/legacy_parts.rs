@@ -132,6 +132,23 @@ pub fn legacy_parts_to_board(
 /// The name of a net and its pins as (reference, number).
 type WantedNet<'a> = (&'a str, Vec<(&'a str, &'a str)>);
 
+/// The pads of a footprint without their ids, to compare two footprints.
+fn pad_shapes(read: &ReadFootprint) -> Vec<String> {
+    let mut out: Vec<String> = read
+        .footprint
+        .pads
+        .values()
+        .map(|p| {
+            format!(
+                "{} {:?} {:?} {:?} {:?}",
+                p.number, p.at, p.shape, p.rotation, p.drill
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
 fn make(
     parts: Vec<Part>,
     wanted_nets: Option<Vec<WantedNet>>,
@@ -156,10 +173,15 @@ fn make(
         _ => BTreeMap::new(),
     };
     let mut by_name: BTreeMap<&str, &ReadFootprint> = BTreeMap::new();
+    // names that a later library has again with other pads
+    let mut differ: BTreeSet<&str> = BTreeSet::new();
     for found in libraries {
-        by_name
+        let first = by_name
             .entry(found.footprint.name.as_str())
             .or_insert(found);
+        if pad_shapes(first) != pad_shapes(found) {
+            differ.insert(found.footprint.name.as_str());
+        }
     }
     // the footprint of the board for each name, and the pads of each component by number
     let mut made: BTreeMap<String, Id> = BTreeMap::new();
@@ -188,6 +210,12 @@ fn make(
         let footprint = match made.get(name) {
             Some(id) => *id,
             None => {
+                if differ.contains(name) {
+                    ctx.warn(
+                        "footprint name found in more than one library with other pads",
+                        "the one of the first library is used",
+                    );
+                }
                 let pads = match by_name.get(name) {
                     Some(found) => {
                         // the layers of the library become those of the board of the same name
@@ -346,4 +374,46 @@ fn make(
         quality,
         diagnostics,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(x: &str) -> Vec<ReadFootprint> {
+        let text = format!(
+            "PCBNEW-LibModule-V1\n$MODULE SOT23\nLi SOT23\n$PAD\nSh \"1\" R 500 600 0 0 0\n\
+             Dr 0 0 0\nAt SMD N 00888000\nPo {x} 0\n$EndPAD\n$EndMODULE SOT23\n$EndLIBRARY\n"
+        );
+        let settings = KicadSettings {
+            legacy_formats: true,
+            ..KicadSettings::default()
+        };
+        let mut ids = crate::sequential_ids().unwrap();
+        crate::legacy_mod::read_legacy_footprints(text.as_bytes(), &settings, &mut ids)
+            .unwrap()
+            .footprints
+    }
+
+    #[test]
+    fn one_name_with_other_pads_in_two_libraries_is_told() {
+        let told = |second: &str| {
+            let mut libraries = library("-300");
+            libraries.extend(library(second));
+            let parts = vec![Part {
+                reference: "Q1".to_owned(),
+                value: "x".to_owned(),
+                footprint: "SOT23".to_owned(),
+            }];
+            let mut ids = crate::sequential_ids().unwrap();
+            let settings = KicadSettings::default();
+            make(parts, None, None, &libraries, &settings, &mut ids)
+                .unwrap()
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("more than one library"))
+        };
+        assert!(told("300"));
+        assert!(!told("-300"));
+    }
 }

@@ -346,8 +346,9 @@ fn thermal(name: &str, unit_nm: i64) -> Option<PadSymbol> {
         ("o_ths", false, false, true),
         ("s_ths", false, false, false),
         ("sr_ths", false, false, false),
-        ("s_thr", true, false, false),
-        ("ths", false, false, false),
+        // `ths` is a round thermal with squared gaps; `s_thr` has a square outer side
+        ("s_thr", false, false, false),
+        ("ths", true, false, false),
         ("thr", true, false, false),
     ];
     let (round, rect, oval, rest) = FAMILIES.iter().find_map(|(prefix, round, rect, oval)| {

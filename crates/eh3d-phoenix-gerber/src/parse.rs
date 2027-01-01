@@ -1475,6 +1475,19 @@ fn parse_number(text: &str) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
+/// The text of a comment block: `G04` or `G4`, with or without a block number (`N10`) in front.
+pub(crate) fn comment_of(block: &str) -> Option<&str> {
+    let word = match block.strip_prefix('N') {
+        Some(rest) => rest.trim_start_matches(|c: char| c.is_ascii_digit()),
+        None => block,
+    };
+    if let Some(text) = word.strip_prefix("G04") {
+        return Some(text);
+    }
+    word.strip_prefix("G4")
+        .filter(|text| !text.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Reads a Gerber file. An error is a file that cannot be read at all; what is read but doubtful
 /// is a finding of the result.
 pub fn parse_gerber(text: &str, settings: &ImportSettings) -> Result<GerberLayer, GbrError> {
@@ -1499,8 +1512,16 @@ pub fn parse_gerber(text: &str, settings: &ImportSettings) -> Result<GerberLayer
         }
         if block.extended {
             reader.extended(&block.text, block.line)?;
-        } else if block.text.starts_with("G04") {
-            continue;
+        } else if let Some(comment) = comment_of(&block.text) {
+            // an attribute written as a comment, the form that older readers pass over
+            if let Some(command) = comment.trim().strip_prefix("#@!").map(str::trim) {
+                if ["TF", "TA", "TO", "TD"]
+                    .iter()
+                    .any(|kind| command.starts_with(kind))
+                {
+                    reader.extended(command, block.line)?;
+                }
+            }
         } else {
             reader.graphic(&block.text, block.line)?;
         }
@@ -1558,6 +1579,21 @@ mod tests {
     }
 
     const HEAD: &str = "%FSLAX46Y46*%\n%MOMM*%\n";
+
+    #[test]
+    fn a_comment_is_read_in_its_short_and_numbered_forms() {
+        assert_eq!(comment_of("G4 text"), Some(" text"));
+        assert_eq!(comment_of("N10G04 text"), Some(" text"));
+        assert_eq!(comment_of("G41"), None);
+        let layer = read(&format!(
+            "{HEAD}G4 one*\nN10G04 two*\nG04 #@! TF.FileFunction,Copper,L1,Top*\nM02*\n"
+        ));
+        assert!(
+            format!("{:?}", layer.attributes).contains("FileFunction"),
+            "{:?}",
+            layer.attributes
+        );
+    }
 
     #[test]
     fn aperture_and_object_attributes_are_kept_for_what_they_describe() {

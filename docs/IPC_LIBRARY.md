@@ -86,6 +86,8 @@ The codes are in `docs/ERROR_CODES.md`, each with its title in the eight languag
 | `PHOENIX-IPC-008` | A courtyard that is not the box of the pads and the body grown by the excess of the density level, or an excess smaller than the level asks for. |
 | `PHOENIX-IPC-009` | A name with characters other than upper case letters, digits, `_` and `-`, or that does not start with its prefix or end with the letter of its density level. |
 | `PHOENIX-IPC-010` | A pad without size, or a hole that is not smaller than the pad. |
+| `PHOENIX-IPC-011` | A footprint with no pads, or a pad number used twice. |
+| `PHOENIX-IPC-020`, `021` | A family or variant that the set does not have: the courtyard margin cannot be judged. |
 
 The library that comes with the program passes its own check; that proves that the rules and the generators agree, not that a footprint is right for a part.
 

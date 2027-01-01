@@ -536,12 +536,19 @@ fn job_of(
     tar: &[u8],
     entries: &[(ArchiveEntry, std::ops::Range<usize>)],
 ) -> Result<OdbJob, GbrError> {
-    let matrix_at = entries
+    let mut matrices = entries
         .iter()
-        .position(|(e, _)| {
-            !e.folder && (e.path == "matrix/matrix" || e.path.ends_with("/matrix/matrix"))
-        })
+        .enumerate()
+        .filter(|(_, (e, _))| is_matrix(e));
+    let (matrix_at, (first, _)) = matrices
+        .next()
         .ok_or_else(|| refuse("there is no matrix/matrix in the archive"))?;
+    if let Some((_, (second, _))) = matrices.next() {
+        return Err(refuse(format!(
+            "the archive holds more than one job ({} and {}): give it one job at a time",
+            first.path, second.path
+        )));
+    }
     let (matrix_entry, range) = &entries[matrix_at];
     let root = matrix_entry
         .path
@@ -1121,5 +1128,16 @@ mod tests {
             }
             let _ = read_odb_archive(&copy, &ArchiveLimits::default());
         }
+    }
+
+    #[test]
+    fn an_archive_with_two_jobs_is_refused_with_both_names() {
+        let bytes = tar(&[
+            ("a/matrix/matrix", MATRIX.as_bytes(), b'0'),
+            ("b/matrix/matrix", MATRIX.as_bytes(), b'0'),
+        ]);
+        let error = read_odb_archive(&bytes, &ArchiveLimits::default()).unwrap_err();
+        assert!(error.detail.contains("a/matrix/matrix"), "{error}");
+        assert!(error.detail.contains("b/matrix/matrix"), "{error}");
     }
 }
