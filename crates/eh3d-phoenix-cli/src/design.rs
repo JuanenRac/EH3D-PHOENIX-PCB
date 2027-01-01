@@ -13,7 +13,7 @@
 //! Exit codes of `erc`: 0 no error is proven, 1 at least one error is proven, 1 too when the input
 //! could not be used, 2 wrong use. Exit codes of `sync`: 0 the documents agree or the package was
 //! applied, 3 it was applied and an EAGLE file could not hold something, 1 a dry run found changes
-//! to make, 1 too when the input could not be used, 2 wrong use.
+//! to make or something that could not be judged, 1 too when the input could not be used, 2 wrong use.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -67,13 +67,13 @@ phoenix sync --diff [--json] [--lang CODE] <schematic> <board>
                 settings come from FILE (config/sync.cfg). --diff compares the two documents in
                 both directions at once and lists the differences (parts, values, footprints,
                 references, nets, pins on no net, nets with other pins) and the conflicts, in a
-                fixed order; exit 1 when they differ
+                fixed order; exit 1 when they differ or something could not be compared
 
   --json        print the report as JSON. --lang CODE writes the text in en, es, de, fr, it, ja,
                 zh or pt. Exit code of erc: 0 no error proven, 1 an error is proven, 2 unusable
                 input. Exit code of sync: 0 in agreement or applied, 3 applied and an
-                EAGLE file could not hold something (each one is told), 1 changes to make (dry
-                run), 2 unusable input
+                EAGLE file could not hold something (each one is told), 1 changes to make or
+                something that could not be judged (dry run), 2 unusable input
 ";
 
 struct Options {
@@ -494,8 +494,10 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
 
     let mut lost = false;
+    let unjudged;
     let (pending, text, written) = if options.backward {
         let package = plan_backward(&schematic, &board, &settings);
+        unjudged = !package.skipped.is_empty();
         let text = if options.package {
             package.to_json()
         } else if options.json {
@@ -533,6 +535,7 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             }
         };
         let package = plan_forward(&schematic, &board, &settings, &mut fresh);
+        unjudged = !package.skipped.is_empty();
         let text = if options.package {
             package.to_json()
         } else if options.json {
@@ -576,11 +579,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         let _ = writeln!(err, "note: wrote {path}");
         return if lost { 3 } else { 0 };
     }
-    if pending {
-        1
-    } else {
-        0
-    }
+    // what could not be judged is not agreement
+    i32::from(pending || unjudged)
 }
 
 #[cfg(test)]

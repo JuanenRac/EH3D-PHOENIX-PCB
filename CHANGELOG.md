@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`sync` and `sync --diff` said that the documents agree while something could not be compared (fix, changes results):** a pin whose footprint has no pad of its number, or another case listed as inconclusive, now gives exit code 1; `--diff` lists them (`not_judged` in the JSON).
 - **`ERC` and `erc_count()` of the scripts checked a schematic with sheet symbols without drawing out its sheets (fix, changes results):** they now check every instance, as the command `erc` does. They still use the built-in settings.
 - **A hierarchy that could not be drawn out whole passed the electrical rule check without a word (fix, changes results):** a loop of sheets, the limit of instances or a repeated reference is now an error `PHOENIX-ERC-021` in `erc`, the netlist check and the schematic editor.
 - **The checks by voltage said nothing about copper zones, nor about a voltage given to a net that the board does not have (fix, changes results):** both are now listed as not judged.

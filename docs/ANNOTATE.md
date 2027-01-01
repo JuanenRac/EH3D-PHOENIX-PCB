@@ -60,7 +60,7 @@ The swap changes the net list and not the drawing, so it is a conflict ("swap th
 | part made into two components | PHOENIX-ANNOT-022 | conflict |
 | reference taken by another item | PHOENIX-ANNOT-023 | conflict: copying a reference would give it to an item that keeps its own |
 
-Differences are warnings and conflicts are errors in the report. Exit code: 0 the documents agree, 1 they differ or clash or an input could not be used, 2 wrong use. `--diff` only compares: it does not go with `--apply`, `--package` or `--backward`. The text is in en, es, de, fr, it, ja, zh and pt (the Portuguese of Portugal); the JSON (`phoenix-diff/1`) carries the code and the English detail.
+Differences are warnings and conflicts are errors in the report. Exit code: 0 the documents agree, 1 they differ or clash, or something could not be compared (a pin whose footprint has no pad of its number, a part without its symbol or footprint; listed as inconclusive, `not_judged` in the JSON), or an input could not be used, 2 wrong use. `--diff` only compares: it does not go with `--apply`, `--package` or `--backward`. The text is in en, es, de, fr, it, ja, zh and pt (the Portuguese of Portugal); the JSON (`phoenix-diff/1`) carries the code and the English detail.
 
 ## In the schematic editor
 
