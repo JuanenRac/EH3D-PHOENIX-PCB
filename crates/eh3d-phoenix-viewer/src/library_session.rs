@@ -564,6 +564,8 @@ pub struct LibrarySession {
     pub note: Option<LibNote>,
     /// The result of the last check.
     pub report: CheckReport,
+    /// True when the library changed after the check that `report` comes from.
+    pub stale: bool,
     /// The steps of a plan of the sanitizer for this library.
     pub plan: Option<ReplacePlan>,
     /// What was not read as it is, for a library that came from a binary file.
@@ -575,6 +577,7 @@ impl LibrarySession {
     pub fn new(library: Library, path: Option<PathBuf>, settings: LibSettings) -> LibrarySession {
         let report = check_library(&library, &settings);
         LibrarySession {
+            stale: false,
             path,
             history: History::new(library, settings.history_limit),
             kind: Kind::Package,
@@ -771,7 +774,8 @@ impl LibrarySession {
 
     fn after_edit(&mut self) {
         self.fix_selection();
-        if self.total_items() <= self.settings.auto_check_max_items {
+        self.stale = self.total_items() > self.settings.auto_check_max_items;
+        if !self.stale {
             self.report = check_library(self.history.library(), &self.settings);
         }
     }
@@ -779,6 +783,7 @@ impl LibrarySession {
     /// Checks the library and keeps the report.
     pub fn check(&mut self) {
         self.report = check_library(self.history.library(), &self.settings);
+        self.stale = false;
         self.note = Some(LibNote::Checked);
     }
 
@@ -2303,6 +2308,10 @@ mod tests {
             dy: 500_000,
             ..Smd::default()
         })));
+        // the report that is kept is marked as older than the library until it is checked
+        assert!(big.stale);
+        big.check();
+        assert!(!big.stale);
         big.check();
         assert_eq!(big.note, Some(LibNote::Checked));
     }
