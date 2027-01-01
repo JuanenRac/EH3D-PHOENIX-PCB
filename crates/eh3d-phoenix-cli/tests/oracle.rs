@@ -84,6 +84,15 @@ fn the_report_file_is_new_and_an_existing_file_is_never_replaced() {
 }
 
 #[test]
+fn a_suite_that_does_not_exist_is_a_wrong_use() {
+    for action in ["run", "list"] {
+        let (code, _, err) = command(&["oracle", action, "--suite", "stakup"]);
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains("PHOENIX-ORACLE-009"), "{err}");
+    }
+}
+
+#[test]
 fn bad_arguments_and_unreadable_folders_give_exit_two() {
     assert_eq!(command(&["oracle"]).0, 2);
     assert_eq!(command(&["oracle", "fly"]).0, 2);

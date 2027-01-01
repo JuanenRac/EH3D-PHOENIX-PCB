@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`oracle run` and `oracle list` with the name of a suite that does not exist ran nothing and ended with 0 (fix, changes results):** it is a wrong use, with exit code 2.
 - **`corpus reduce` changed the bytes of a reduced file that is not UTF-8 text (fix):** they are written as they are.
 - **`%x`, `%X`, `%u` and `%o` of a ULP `printf` wrote a negative number in 64 bits (fix, changes results):** it is written in the 32 bits of the integers of the language.
 - **A route that the rules refused lost every point that had been marked (fix):** it stays in progress.
