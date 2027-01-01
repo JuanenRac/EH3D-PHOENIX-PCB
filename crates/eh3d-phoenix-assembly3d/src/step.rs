@@ -275,8 +275,47 @@ fn tuple_numbers(args: &str) -> Vec<String> {
 
 /// The length unit in nanometres per unit, from the entities of the file.
 fn length_unit(entities: &BTreeMap<u64, Entity>) -> Result<i128, StepError> {
-    for entity in entities.values() {
-        let upper = entity.args.to_ascii_uppercase();
+    // upper case and without spaces: `SI_UNIT ( .MILLI., .METRE. )` is the same as written tight
+    let tight = |e: &Entity| -> String {
+        e.args
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_uppercase()
+    };
+    // The unit of the model is the one its representation context names. A file in inches also
+    // defines the millimetre the inch is made of, often before it, which is not the unit.
+    let assigned: Vec<u64> = entities
+        .values()
+        .filter_map(|e| {
+            let text = tight(e);
+            let list = if e.name == "GLOBAL_UNIT_ASSIGNED_CONTEXT" {
+                text.as_str()
+            } else {
+                let at = text.find("GLOBAL_UNIT_ASSIGNED_CONTEXT(")?;
+                &text[at + "GLOBAL_UNIT_ASSIGNED_CONTEXT(".len()..]
+            };
+            let list = list.split(')').next()?;
+            Some(
+                list.split(['(', ','])
+                    .filter_map(|r| r.strip_prefix('#')?.parse::<u64>().ok())
+                    .collect::<Vec<u64>>(),
+            )
+        })
+        .flatten()
+        .collect();
+    let candidates = assigned
+        .iter()
+        .filter_map(|n| entities.get(n))
+        // without a usable context, a unit based on a conversion before the plain ones
+        .chain(
+            entities
+                .values()
+                .filter(|e| tight(e).contains("CONVERSION_BASED_UNIT")),
+        )
+        .chain(entities.values());
+    for entity in candidates {
+        let upper = tight(entity);
         let is_length = entity.name == "LENGTH_UNIT" || upper.contains("LENGTH_UNIT");
         if !is_length {
             continue;
@@ -525,6 +564,35 @@ fn is_box(vertices: &[[i64; 3]], entities: &BTreeMap<u64, Entity>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_unit_of_a_file_in_inches_is_not_the_millimetre_the_inch_is_made_of() {
+        let entity = |name: &str, args: &str| Entity {
+            name: name.to_owned(),
+            args: args.to_owned(),
+        };
+        let mut all = BTreeMap::new();
+        all.insert(
+            10,
+            entity("", "LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT ( .MILLI., .METRE. )"),
+        );
+        all.insert(
+            14,
+            entity(
+                "",
+                "CONVERSION_BASED_UNIT('INCH',#13)LENGTH_UNIT()NAMED_UNIT(#12)",
+            ),
+        );
+        assert_eq!(length_unit(&all).ok(), Some(25_400_000));
+        all.insert(
+            20,
+            entity(
+                "",
+                "GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#10))",
+            ),
+        );
+        assert_eq!(length_unit(&all).ok(), Some(1_000_000));
+    }
+
     use super::*;
 
     /// A box 4 by 2 by 1 millimetres with its least corner at (1, 1, 0), written like the files

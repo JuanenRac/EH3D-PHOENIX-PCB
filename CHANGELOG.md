@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **STEP models in inches (fix, changes results):** the unit is the one the model names, no longer the millimetre the inch is made of; spaced `SI_UNIT` is accepted
 - **Simulator nets such as `D+` and `D-` (fix, changes results):** names that differ only in a sign are two nodes, no longer one
 - **Polarised parts with numbered pins (fix):** the netlist report now warns which pin number took each role
 - **Parts base with a repeated id (fix):** `phoenix bom` refuses it, instead of writing the number and price of the other part
