@@ -1,3 +1,9 @@
+// =============================================================================
+// EH3D-PHOENIX-PCB - crates/eh3d-phoenix-viewer/src/measure_field.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The decimals of a field with a measure. A field reads back the text that it shows when it is
 //! left, so a field that shows fewer decimals than its value has rounds it without being changed.
 
