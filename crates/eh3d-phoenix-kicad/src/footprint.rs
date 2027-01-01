@@ -509,6 +509,13 @@ pub(crate) fn on_fabrication_layer(node: &Node) -> bool {
         .is_some_and(|l| l.ends_with(".Cu") || l.ends_with(".Mask") || l.ends_with(".Paste"))
 }
 
+/// Whether a shape is filled: `(fill solid)`, `(fill yes)` or `(fill (type solid))`.
+pub(crate) fn is_filled(node: &Node) -> bool {
+    node.child("fill")
+        .and_then(|f| f.arg_text(0).or_else(|| f.child("type")?.arg_text(0)))
+        .is_some_and(|f| f != "none" && f != "no")
+}
+
 /// Reads a `footprint` (or the `module` of older files).
 pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef> {
     let Some(name) = node.arg_text(0) else {
@@ -594,6 +601,15 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
                     ctx.warn(
                         "drawing or zone of a footprint on copper, mask or paste",
                         "it is not in the fabrication files",
+                    );
+                }
+                if child.child("layer").and_then(|l| l.arg_text(0)) == Some("Edge.Cuts") {
+                    ctx.warn(
+                        "drawing of a footprint on the edge of the board",
+                        &format!(
+                            "the board is not cut there, the first footprint is {}",
+                            def.name
+                        ),
                     );
                 }
                 def.extras += 1;

@@ -228,6 +228,13 @@ fn inside_or_on(ring: &[Point], p: Point) -> bool {
     inside
 }
 
+fn warn_filled_silk(ctx: &mut Ctx) {
+    ctx.warn(
+        "filled shape on the silkscreen",
+        "only its border is drawn, the inside stays empty",
+    );
+}
+
 /// A rule area that cannot be kept: counted, and said, as the copper may now go into it.
 fn lose_keepout(ctx: &mut Ctx) {
     ctx.lose("keep-out zones", 1);
@@ -802,7 +809,14 @@ impl Reader {
                     let width = stroke_width(child)
                         .and_then(|w| Nm::new(w).ok())
                         .filter(|w| w.get() > 0);
+                    if crate::footprint::is_filled(child) {
+                        warn_filled_silk(ctx);
+                    }
                     let (Some(shape), Some(width)) = (self.shape(child, gr, ctx), width) else {
+                        ctx.warn(
+                            "silkscreen shape of a footprint without a usable line",
+                            "it is not drawn",
+                        );
                         continue;
                     };
                     let path: Option<Vec<Segment>> = shape_path(shape)
@@ -1100,6 +1114,9 @@ impl Reader {
         let Some(shape) = self.shape(node, head, ctx) else {
             return;
         };
+        if crate::footprint::is_filled(node) {
+            warn_filled_silk(ctx);
+        }
         let Some(width) = stroke_width(node)
             .and_then(|w| Nm::new(w).ok())
             .filter(|w| w.get() > 0)
@@ -2356,6 +2373,23 @@ pub(crate) mod tests {
 )"#;
         let r = read(text);
         assert_eq!(count(&r.quality.kept, "outline cutouts"), Some(1));
+    }
+
+    #[test]
+    fn a_filled_silk_shape_and_a_cut_out_of_a_footprint_are_warnings() {
+        let text = r#"(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers (0 "F.Cu" signal) (37 "F.SilkS" user) (44 "Edge.Cuts" user))
+  (gr_rect (start 0 0) (end 2 2) (layer "F.SilkS") (width 0.1) (fill solid))
+  (footprint "USB" (layer "F.Cu") (at 10 10)
+    (fp_line (start 0 0) (end 2 0) (layer "Edge.Cuts") (width 0.1)))
+)"#;
+        let r = read(text);
+        for what in ["filled shape on the silkscreen", "edge of the board"] {
+            assert!(
+                r.diagnostics.iter().any(|d| d.message.contains(what)),
+                "{what}"
+            );
+        }
     }
 
     #[test]

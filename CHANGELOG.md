@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Filled silkscreen shapes and edge cuts inside footprints (fix):** reading a KiCad board now warns that only the border is drawn, and that the board is not cut where a footprint asks for it
 - **Holes in the round parts of a KiCad outline (fix, changes results):** they are cut out of the board, and a closed ring outside the outline is a warning
 - **KiCad keep-out zones (fix):** one that cannot be kept is now a warning, not only a count
 - **Custom pads with arcs (fix, changes results):** the arcs of the polygon are part of the shape of the pad
