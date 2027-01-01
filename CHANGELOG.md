@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`%x`, `%X`, `%u` and `%o` of a ULP `printf` wrote a negative number in 64 bits (fix, changes results):** it is written in the 32 bits of the integers of the language.
 - **A route that the rules refused lost every point that had been marked (fix):** it stays in progress.
 - **A Gerber file that defines one aperture twice with different shapes changed the size of the pads drawn before (fix, changes results):** the file is now refused.
 - **An IPC-2581 hole whose place could not be read was put at zero (fix, changes results):** it is left out and the attribute is named.
