@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The comparison of a simulated filter left out a point whose error was not a number (fix, changes results):** it counts as the largest error.
 - **A simulation source with the value `3V3` was refused as unreadable (fix):** it is read as 3.3 V.
 - **`oracle run` and `oracle list` with the name of a suite that does not exist ran nothing and ended with 0 (fix, changes results):** it is a wrong use, with exit code 2.
 - **`corpus reduce` changed the bytes of a reduced file that is not UTF-8 text (fix):** they are written as they are.

@@ -226,14 +226,24 @@ pub fn compare_filter(f: &Filter, freqs: &[f64], s: &SimSettings) -> Result<Cohe
         let phase_error = (got * expected.conj()).arg_deg().abs();
         let expected_delay = f.group_delay_s(freq, &rf).map_err(rf_error)?;
         let delay_error = (delays[k] - expected_delay).abs() * freq;
+        let db_error = bounded(db_error);
         if db_error > result.max_db_error {
             result.max_db_error = db_error;
             result.worst_freq_hz = freq;
         }
-        result.max_phase_error_deg = result.max_phase_error_deg.max(phase_error);
-        result.max_delay_error_periods = result.max_delay_error_periods.max(delay_error);
+        result.max_phase_error_deg = result.max_phase_error_deg.max(bounded(phase_error));
+        result.max_delay_error_periods = result.max_delay_error_periods.max(bounded(delay_error));
     }
     Ok(result)
+}
+
+/// An error that is not a number counts as the largest one: `max` would leave it out.
+fn bounded(error: f64) -> f64 {
+    if error.is_nan() {
+        f64::INFINITY
+    } else {
+        error
+    }
 }
 
 /// One point of the simulated response of a filter.
@@ -294,6 +304,12 @@ pub fn filter_spice(f: &Filter) -> String {
 mod tests {
     use super::*;
     use eh3d_phoenix_rf::filter::{design, prototype, Approximation};
+
+    #[test]
+    fn an_error_that_is_not_a_number_is_not_left_out_of_the_largest() {
+        assert!(0.0_f64.max(bounded(f64::NAN)).is_infinite());
+        assert!((bounded(0.25) - 0.25).abs() < 1e-15);
+    }
 
     fn built(approx: Approximation, order: usize, ripple: Option<f64>, band: Band) -> Filter {
         let rf = RfSettings::default();
