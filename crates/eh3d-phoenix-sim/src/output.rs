@@ -9,6 +9,8 @@
 //! in the shortest form that reads back as the same number (`1.5e-3`).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
@@ -219,8 +221,17 @@ pub fn tran_json(r: &TranResult, selected: &[usize]) -> String {
 fn write_atomic(path: &Path, text: &str, settings: &SimSettings) -> Result<(), SimError> {
     let failed =
         |why: std::io::Error| SimError::new(OUTPUT_FAILED, format!("{}: {why}", path.display()));
+    // a name of its own, so that a side file left by a run that was cut does not block the next
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let mut name = path.as_os_str().to_owned();
-    name.push(".tmp");
+    name.push(format!(
+        ".{}-{}-{stamp}.tmp",
+        std::process::id(),
+        WRITES.fetch_add(1, Ordering::Relaxed)
+    ));
     let temporary = PathBuf::from(name);
     {
         use std::io::Write;
@@ -229,7 +240,9 @@ fn write_atomic(path: &Path, text: &str, settings: &SimSettings) -> Result<(), S
             .write(true)
             .create_new(true)
             .open(&temporary)
-            .map_err(failed)?;
+            .map_err(|e| {
+                SimError::new(OUTPUT_FAILED, format!("{}: {e}", temporary.display()))
+            })?;
         if let Err(e) = file.write_all(text.as_bytes()) {
             drop(file);
             let _ = std::fs::remove_file(&temporary);
@@ -386,13 +399,13 @@ mod tests {
     }
 
     #[test]
-    fn a_side_file_that_is_already_there_is_not_written_over() {
+    fn a_side_file_left_behind_is_not_written_over_and_does_not_block() {
         let dir = std::env::temp_dir().join(format!("phoenix-sim-side-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let side = dir.join("r.csv.tmp");
         std::fs::write(&side, "not mine").unwrap();
-        let e = write_atomic(&dir.join("r.csv"), "x", &SimSettings::default()).unwrap_err();
-        assert_eq!(e.code, OUTPUT_FAILED);
+        write_atomic(&dir.join("r.csv"), "x", &SimSettings::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("r.csv")).unwrap(), "x");
         assert_eq!(std::fs::read_to_string(&side).unwrap(), "not mine");
         let _ = std::fs::remove_dir_all(&dir);
     }

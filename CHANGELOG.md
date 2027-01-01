@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A temporary file left by a simulation that was cut blocked that output for ever (fix):** each write has a temporary name of its own.
 - **`sanitize`, `script report` and `cam-import` with `--json` and an output file wrote a line of text before the JSON (fix):** the line goes to the standard error.
 - **The comparison of a simulated filter left out a point whose error was not a number (fix, changes results):** it counts as the largest error.
 - **A simulation source with the value `3V3` was refused as unreadable (fix):** it is read as 3.3 V.
