@@ -76,6 +76,7 @@ pub enum BoardMsg {
     LockedCount,
     /// What follows the number of rule errors.
     RuleErrors,
+    RulesNotChecked,
     /// What follows the number of connections still to be routed.
     Unrouted,
     /// The label of the length of the lit net.
@@ -480,6 +481,19 @@ const TABLE: [(BoardMsg, [&str; 8]); BoardMsg::COUNT] = [
             "件の規則エラー",
             "个规则错误",
             "erros de regras",
+        ],
+    ),
+    (
+        BoardMsg::RulesNotChecked,
+        [
+            "rules not checked",
+            "reglas sin comprobar",
+            "Regeln nicht geprüft",
+            "règles non vérifiées",
+            "regole non controllate",
+            "ルール未確認",
+            "规则未检查",
+            "regras por verificar",
         ],
     ),
     (

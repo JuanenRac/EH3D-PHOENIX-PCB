@@ -762,6 +762,23 @@ fn findings_kept_without_the_advanced_checks_are_not_shown_when_they_are_asked_f
 }
 
 #[test]
+fn a_step_done_with_the_live_check_off_is_told_as_not_checked() {
+    let f = fixture();
+    let mut e = editor(&f);
+    e.settings.live_drc = false;
+    e.apply(&EditOp::Move {
+        id: f.r1,
+        at: f.pt(10, 13),
+        rotation_udeg: None,
+        follow: Some(false),
+    })
+    .unwrap();
+    assert!(!e.rules_checked());
+    e.check_now();
+    assert!(e.rules_checked());
+}
+
+#[test]
 fn changing_the_side_of_a_part_keeps_its_test_points() {
     let mut f = fixture();
     let r3 = add_part(&mut f, 60, "R3", 40, 30);
