@@ -812,6 +812,23 @@ fn the_difference_of_two_boards_names_what_an_edit_added() {
 }
 
 #[test]
+fn an_error_that_gets_better_is_not_a_new_one_and_one_that_gets_worse_is() {
+    let mut b = board_with_two_piece_track();
+    let at = |b: &mut Board, width: i64| {
+        let op = set_track_width(b, id(20), nm(width)).unwrap();
+        b.apply(&op).unwrap();
+        findings(b, &ctx())
+    };
+    let narrow = at(&mut b, 100_000);
+    let better = at(&mut b, 120_000);
+    let improved = diff(&narrow, &better);
+    assert!(improved.added.iter().any(|f| f.code == codes::TRACK_NARROW));
+    assert!(!improved.adds_error(), "{:?}", improved.worsened());
+    let worse = at(&mut b, 80_000);
+    assert!(diff(&better, &worse).adds_error());
+}
+
+#[test]
 fn openings_and_keep_outs_are_written_to_the_dsn_file() {
     let mut b = base(true);
     b.outline_cutouts.push(vec![

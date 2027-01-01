@@ -41,6 +41,7 @@ use crate::suite_text::SuiteMsg;
 use crate::view3d_text::View3dText;
 use crate::viewer::Tool;
 use crate::window_text::WinText;
+use crate::workspace::Note;
 
 /// A text of the ribbon or of the window of the tools in the eight languages, in the order of the
 /// languages of the program: English, Spanish, German, French, Italian, Japanese, Chinese and
@@ -879,12 +880,12 @@ impl App {
         command: &mut Option<&'static str>,
     ) {
         let lang = self.lang;
-        let layout_of = self
-            .workspace
-            .as_ref()
-            .filter(|w| w.is_board())
-            .and_then(|w| w.input.as_ref())
+        // the panel window reads the board from disk: it must be the board on the screen
+        let board = self.workspace.as_ref().filter(|w| w.is_board());
+        let layout_of = board
+            .and_then(|w| w.file_of_the_screen())
             .map(|p| p.display().to_string());
+        let can_lay_out = layout_of.is_some() || board.is_some_and(|w| w.dirty());
         let (panel, checks, calc) = (PANEL_W.get(words), CHECKS_W.get(words), CALC_W.get(words));
         let mut lay_out = false;
         let mut library = false;
@@ -892,7 +893,7 @@ impl App {
         let width = width_of(ui, &[panel, checks, calc, new], 0);
         controls::tall_group(ui, FAB.get(words), width, |ui| {
             let mut button = Big::new(Icon::Grid, panel, Tint::Amber);
-            button.enabled = layout_of.is_some();
+            button.enabled = can_lay_out;
             if big(ui, button, PanelText::Title.tr(lang)) {
                 lay_out = true;
             }
@@ -914,6 +915,8 @@ impl App {
         if lay_out {
             if let Some(path) = layout_of {
                 self.launch(Launch::OpenPanel(path));
+            } else if let Some(w) = self.workspace.as_mut() {
+                w.note = Some(Note::Info(EditMsg::NotePanelNeedsSave, String::new()));
             }
         }
         if library {

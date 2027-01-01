@@ -67,10 +67,57 @@ pub struct LiveDiff {
 }
 
 impl LiveDiff {
-    /// True when something was added that is an error.
-    pub fn adds_error(&self) -> bool {
-        self.added.iter().any(|f| f.severity == Severity::Error)
+    /// The added findings that are new problems or worse ones (see [`worsened`]).
+    pub fn worsened(&self) -> Vec<&Finding> {
+        worsened(&self.added, &self.removed)
     }
+
+    /// True when a problem that is an error appeared or got worse.
+    pub fn adds_error(&self) -> bool {
+        self.worsened()
+            .iter()
+            .any(|f| f.severity == Severity::Error)
+    }
+}
+
+/// How far a finding is from its limit; zero for one that measures nothing.
+fn excess(f: &Finding) -> u64 {
+    match (f.measured_nm, f.limit_nm) {
+        (Some(measured), Some(limit)) => measured.abs_diff(limit),
+        _ => 0,
+    }
+}
+
+/// The findings of `added` that are not the same problem as one of `removed`, or a worse form of
+/// it. Two findings are the same problem when rule, severity and the elements are the same; each
+/// removed one stands for one added one at most. Without this, an edit that moves an error a
+/// little towards its limit would count as a new error.
+pub fn worsened<'a>(added: &'a [Finding], removed: &[Finding]) -> Vec<&'a Finding> {
+    let mut left: Vec<&Finding> = removed.iter().collect();
+    added
+        .iter()
+        .filter(|f| {
+            let same = left
+                .iter()
+                .enumerate()
+                .filter(|(_, old)| {
+                    old.code == f.code
+                        && old.rule == f.rule
+                        && old.severity == f.severity
+                        && old.location == f.location
+                        && excess(old) >= excess(f)
+                })
+                .min_by_key(|(_, old)| excess(old))
+                .map(|(i, _)| i);
+            match same {
+                Some(i) => {
+                    left.swap_remove(i);
+                    false
+                }
+                None => true,
+            }
+        })
+        .collect()
 }
 
 /// The findings of `list` that `other` does not have, in the order of `list`.

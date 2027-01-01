@@ -124,15 +124,11 @@ fn dim(text: impl Into<String>) -> egui::RichText {
 /// The settings of the editor: `config/schedit.cfg` when it is there and good, else the built-in
 /// ones.
 fn load_settings() -> SchEditSettings {
-    let path = "config/schedit.cfg";
-    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= 1 << 20);
-    if !small {
-        return SchEditSettings::default();
-    }
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| SchEditSettings::parse(&text).ok())
-        .unwrap_or_default()
+    crate::settings_file::read_settings(
+        "config/schedit.cfg",
+        crate::settings_file::MAX_SETTINGS_BYTES,
+        |text| SchEditSettings::parse(text).map_err(|e| e.to_string()),
+    )
 }
 
 /// Starts editing the schematic that is open; `None` when the open document is a board.
@@ -383,7 +379,10 @@ pub fn canvas(
         scroll: i.smooth_scroll_delta.y,
         pinch: i.zoom_delta(),
     });
-    let inside = frame.latest.filter(|p| rect.contains(*p));
+    // a press or a turn of the wheel over a window or a menu on top of the drawing is theirs
+    let inside = frame
+        .latest
+        .filter(|p| crate::board_gui::on_drawing(ui, rect, *p));
     if let Some(cursor) = inside {
         if frame.scroll.abs() > f32::EPSILON || (frame.pinch - 1.0).abs() > 1e-6 {
             st.zoom_at(rect, cursor, frame.scroll, frame.pinch);

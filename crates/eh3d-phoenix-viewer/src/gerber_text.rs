@@ -106,6 +106,10 @@ pub enum GerberText {
     RoleDrillNonPlated,
     /// The role: holes.
     RoleDrill,
+    /// A layer of the board that no file of the set has.
+    MissingFile,
+    /// A file that was not compared.
+    NotCompared,
 }
 
 /// The text of the role of a layer.
@@ -139,7 +143,7 @@ pub fn role_title(role: Option<Role>, lang: Lang) -> String {
 
 impl GerberText {
     /// Every text, for the tests that check the table.
-    pub const ALL: [GerberText; 45] = [
+    pub const ALL: [GerberText; 47] = [
         GerberText::Title,
         GerberText::ReadOnly,
         GerberText::Close,
@@ -185,6 +189,8 @@ impl GerberText {
         GerberText::RoleDrillPlated,
         GerberText::RoleDrillNonPlated,
         GerberText::RoleDrill,
+        GerberText::MissingFile,
+        GerberText::NotCompared,
     ];
 
     /// The text in a language.
@@ -194,6 +200,26 @@ impl GerberText {
 
     fn row(self) -> [&'static str; 8] {
         match self {
+            GerberText::MissingFile => [
+                "no file has this layer of the board",
+                "ningún archivo tiene esta capa de la placa",
+                "keine Datei enthält diese Lage der Platine",
+                "aucun fichier n'a cette couche de la carte",
+                "nessun file ha questo strato della scheda",
+                "基板のこの層を持つファイルがありません",
+                "没有文件包含电路板的这一层",
+                "nenhum ficheiro tem esta camada da placa",
+            ],
+            GerberText::NotCompared => [
+                "not compared: unknown layer or unreadable file",
+                "sin comparar: capa desconocida o archivo ilegible",
+                "nicht verglichen: unbekannte Lage oder unlesbare Datei",
+                "non comparé : couche inconnue ou fichier illisible",
+                "non confrontato: strato sconosciuto o file illeggibile",
+                "比較していません：層が不明か、読めないファイルです",
+                "未比较：层未知或文件无法读取",
+                "não comparado: camada desconhecida ou ficheiro ilegível",
+            ],
             GerberText::Title => [
                 "Gerber and Excellon files",
                 "Archivos Gerber y Excellon",

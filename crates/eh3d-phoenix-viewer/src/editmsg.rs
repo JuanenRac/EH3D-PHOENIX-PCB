@@ -129,6 +129,8 @@ pub enum EditMsg {
     NoteBackup,
     /// The warning that a project was saved without the outline for enclosures.
     NoteSavedWithoutOutline,
+    /// The panel was asked for a board with changes that are not saved.
+    NotePanelNeedsSave,
     /// The note that a package was applied.
     NotePackageApplied,
     /// The note that a dry run is ready and nothing has changed yet.
@@ -877,6 +879,19 @@ const TABLE: [(EditMsg, [&str; 8]); EditMsg::COUNT] = [
             "筐体用の外形なしで保存しました",
             "已保存，但不含外壳用轮廓",
             "Guardado sem o contorno para as caixas",
+        ],
+    ),
+    (
+        EditMsg::NotePanelNeedsSave,
+        [
+            "Save the board first: the panel is laid out from the saved file",
+            "Guarda primero la placa: el panel se compone a partir del archivo guardado",
+            "Zuerst die Platine speichern: Das Nutzen wird aus der gespeicherten Datei aufgebaut",
+            "Enregistrez d'abord la carte : le panneau est composé à partir du fichier enregistré",
+            "Salva prima la scheda: il pannello viene composto dal file salvato",
+            "先に基板を保存してください。面付けは保存されたファイルから作成されます",
+            "请先保存电路板：拼板是根据已保存的文件生成的",
+            "Guarde primeiro a placa: o painel é composto a partir do ficheiro guardado",
         ],
     ),
     (

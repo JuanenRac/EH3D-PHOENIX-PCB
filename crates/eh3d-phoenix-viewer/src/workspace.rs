@@ -31,9 +31,6 @@ use crate::settings::ViewerSettings;
 use crate::suite_text::SuiteMsg;
 use crate::viewer::{Tool, Viewer};
 
-use eh3d_phoenix_erc::ErcConfig;
-use eh3d_phoenix_sync::SyncSettings;
-
 /// A key that the editing answers to. The window turns the keys of the toolkit into these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -341,8 +338,14 @@ pub struct Workspace {
     pub doc: Doc,
     /// The file the document was read from; it is never written over.
     pub input: Option<PathBuf>,
+    /// The last file the document was written to, when that was done.
+    saved_to: Option<PathBuf>,
+    /// True when the file that was opened also holds a schematic that is not open.
+    pub schematic_left_closed: bool,
     /// How much of an EAGLE file the reader could not use.
     pub unread: usize,
+    /// The warnings of the reader, one line for each.
+    pub notes: Vec<String>,
     /// The report of the conversion, for a design that came from a binary file.
     pub binary: Option<Box<eh3d_phoenix_eaglebin::Report>>,
     /// The width given to a track by the width tool, in millimetres.
@@ -384,17 +387,21 @@ impl Workspace {
             )?)),
             Document::Schematic(schematic) => Doc::Schematic(Box::new(SchematicSession::new(
                 *schematic,
-                ErcConfig::default(),
-                SyncSettings::default(),
+                crate::settings_file::erc_of(Path::new(crate::settings_file::CONFIG_DIR)),
+                crate::settings_file::sync_of(Path::new(crate::settings_file::CONFIG_DIR)),
             )?)),
         };
         let active_width_mm = route.default_width_nm as f64 / 1_000_000.0;
         let drc = DrcPanel::from_settings(&settings);
+        let schematic_left_closed = input.as_deref().is_some_and(load::schematic_left_closed);
         Ok(Workspace {
+            schematic_left_closed,
             viewer: Viewer::new(scene, settings),
             doc,
             input,
+            saved_to: None,
             unread: loaded.unread,
+            notes: loaded.notes,
             binary: loaded.binary,
             active_width_mm,
             route_mode: Mode::Around,
@@ -426,6 +433,12 @@ impl Workspace {
     /// True when the document is a board.
     pub fn is_board(&self) -> bool {
         matches!(self.doc, Doc::Board(_))
+    }
+
+    /// True when the board that is open has copper pours.
+    pub fn has_pours(&self) -> bool {
+        self.board_session()
+            .is_some_and(|s| !s.board.zones.is_empty())
     }
 
     /// The session of the board, when the document is one.
@@ -1227,7 +1240,21 @@ impl Workspace {
             Doc::Board(s) => s.save_as(target, input.as_deref(), &suffix),
             Doc::Schematic(s) => s.save_schematic_as(target, input.as_deref(), &suffix),
         };
-        self.after_save(result)
+        let saved = self.after_save(result);
+        if saved {
+            self.saved_to = Some(target.to_path_buf());
+        }
+        saved
+    }
+
+    /// The file that holds the document as it is on the screen, for what reads it again from disk
+    /// (the panel window). None while there are changes that are not saved, and for a document
+    /// that has no file yet.
+    pub fn file_of_the_screen(&self) -> Option<&Path> {
+        if self.dirty() {
+            return None;
+        }
+        self.saved_to.as_deref().or(self.input.as_deref())
     }
 
     /// Saves the board that the schematic is compared with under another name.
@@ -1261,6 +1288,7 @@ impl Workspace {
 
     /// The document was written into a project of the suite at `path`.
     pub fn mark_saved(&mut self, path: &Path) {
+        self.saved_to = Some(path.to_path_buf());
         match &mut self.doc {
             Doc::Board(s) => s.mark_saved(path),
             Doc::Schematic(s) => s.mark_saved(path),
@@ -1290,9 +1318,35 @@ mod tests {
         let loaded = Loaded {
             document: Document::Board(Box::new(sample::board())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         Workspace::new(loaded, None, ViewerSettings::default(), relaxed()).unwrap()
+    }
+
+    #[test]
+    fn the_file_of_the_screen_is_the_saved_one_and_none_while_there_are_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let outline = dir.path().join("o.json");
+        std::fs::write(
+            &outline,
+            concat!(
+                r#"{"artifact":"outline2d","version":2,"units":"nm","#,
+                r#""outline":[[0,0],[50000000,0],[50000000,40000000],[0,40000000]],"#,
+                r#""cutouts":[],"keepouts":[]}"#,
+            ),
+        )
+        .unwrap();
+        let mut w = board_workspace();
+        assert_eq!(w.file_of_the_screen(), None);
+        let first = dir.path().join("first.kicad_pcb");
+        assert!(w.save_as(&first));
+        assert_eq!(w.file_of_the_screen(), Some(first.as_path()));
+        assert!(w.take_outline(&outline));
+        assert_eq!(w.file_of_the_screen(), None);
+        let second = dir.path().join("second.kicad_pcb");
+        assert!(w.save_as(&second));
+        assert_eq!(w.file_of_the_screen(), Some(second.as_path()));
     }
 
     #[test]
@@ -1333,6 +1387,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Schematic(Box::new(sample::schematic())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         Workspace::new(loaded, None, ViewerSettings::default(), relaxed()).unwrap()
@@ -1384,6 +1439,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Board(Box::default()),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         let error = Workspace::new(loaded, None, ViewerSettings::default(), relaxed())

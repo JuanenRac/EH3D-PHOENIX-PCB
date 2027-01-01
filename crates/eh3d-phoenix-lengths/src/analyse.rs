@@ -331,28 +331,88 @@ fn pieces_of(board: &Board, net: Id) -> Vec<Piece> {
     out
 }
 
+/// How far apart, along a piece, the points are that the gap to the other net is measured at.
+const SAMPLE_NM: i64 = 50_000;
+
+/// The most parts one piece is cut into.
+const MAX_SAMPLES: i64 = 4_000;
+
+/// The sine of the widest angle at which two pieces still run side by side (about 15 degrees).
+const PARALLEL_SINE: f64 = 0.26;
+
+/// The gap from the point at `t` of `pp` to the nearest of `others`, and whether the point lies
+/// beside that piece (not past one of its ends) while the two run side by side.
+fn gap_at(pp: &Piece, others: &[&Piece], t: f64) -> (f64, bool) {
+    let (dx, dy) = ((pp.b.0 - pp.a.0) as f64, (pp.b.1 - pp.a.1) as f64);
+    let (x, y) = (pp.a.0 as f64 + dx * t, pp.a.1 as f64 + dy * t);
+    let mut best = (f64::INFINITY, false);
+    for nn in others {
+        let (ex, ey) = ((nn.b.0 - nn.a.0) as f64, (nn.b.1 - nn.a.1) as f64);
+        let (px, py) = (x - nn.a.0 as f64, y - nn.a.1 as f64);
+        let len2 = ex * ex + ey * ey;
+        let along = if len2 > 0.0 {
+            (px * ex + py * ey) / len2
+        } else {
+            0.0
+        };
+        let s = along.clamp(0.0, 1.0);
+        let away = (px - ex * s).hypot(py - ey * s);
+        let gap = away - (pp.width + nn.width) as f64 / 2.0;
+        if gap < best.0 {
+            let lengths = dx.hypot(dy) * len2.sqrt();
+            let parallel = lengths > 0.0 && (dx * ey - dy * ex).abs() <= PARALLEL_SINE * lengths;
+            best = (gap, parallel && (0.0..=1.0).contains(&along));
+        }
+    }
+    best
+}
+
 /// The coupled length of the pieces of `p` against the pieces of `n`, and the smallest and the
-/// largest gap between the edges of the pieces that are coupled.
+/// largest gap between the edges where they are coupled.
+///
+/// Each piece is cut in short parts, so that only the parts inside the coupling range count, and
+/// the largest gap is looked for along the whole stretch where the two run side by side.
 fn coupling(p: &[Piece], n: &[Piece], range_nm: i64) -> (i64, Option<i64>, Option<i64>) {
+    let range = range_nm as f64;
     let mut coupled: i64 = 0;
     let mut min_gap: Option<i64> = None;
     let mut max_gap: Option<i64> = None;
     for pp in p.iter().filter(|x| !x.arc) {
-        let mut best: Option<f64> = None;
-        for nn in n.iter().filter(|x| !x.arc && x.layer == pp.layer) {
-            let gap = seg_dist(pp.a, pp.b, nn.a, nn.b) - (pp.width + nn.width) as f64 / 2.0;
-            best = Some(best.map_or(gap, |b| b.min(gap)));
-        }
-        let Some(gap) = best else {
+        let others: Vec<&Piece> = n.iter().filter(|x| !x.arc && x.layer == pp.layer).collect();
+        let closest = others
+            .iter()
+            .map(|nn| seg_dist(pp.a, pp.b, nn.a, nn.b) - (pp.width + nn.width) as f64 / 2.0)
+            .fold(f64::INFINITY, f64::min)
+            .max(0.0);
+        if closest > range {
             continue;
-        };
-        let gap = gap.max(0.0);
-        if gap <= range_nm as f64 {
-            coupled = coupled.saturating_add(seg_len(pp.a, pp.b));
-            let g = gap.round() as i64;
-            min_gap = Some(min_gap.map_or(g, |m| m.min(g)));
-            max_gap = Some(max_gap.map_or(g, |m| m.max(g)));
         }
+        let len = seg_len(pp.a, pp.b);
+        let parts = (len / SAMPLE_NM + 1).min(MAX_SAMPLES);
+        let mut inside: i64 = 0;
+        let mut widest = closest;
+        // the odd points are the middles of the parts, the even ones their ends
+        for k in 0..=2 * parts {
+            let (gap, beside) = gap_at(pp, &others, k as f64 / (2 * parts) as f64);
+            let gap = gap.max(0.0);
+            if gap > range {
+                continue;
+            }
+            if k % 2 == 1 {
+                inside += 1;
+            }
+            if beside {
+                widest = widest.max(gap);
+            }
+        }
+        if inside == 0 {
+            continue;
+        }
+        let share = i128::from(len) * i128::from(inside) / i128::from(parts);
+        coupled = coupled.saturating_add(i64::try_from(share).unwrap_or(i64::MAX));
+        let (low, high) = (closest.round() as i64, widest.round() as i64);
+        min_gap = Some(min_gap.map_or(low, |m| m.min(low)));
+        max_gap = Some(max_gap.map_or(high, |m| m.max(high)));
     }
     (coupled, min_gap, max_gap)
 }
@@ -828,5 +888,31 @@ mod tests {
             ..piece(300_000)
         };
         assert_eq!(coupling(&[piece(0)], &[elsewhere], 1_000_000).0, 0);
+    }
+
+    #[test]
+    fn a_pair_that_opens_is_coupled_only_while_it_is_close_and_its_widest_gap_is_told() {
+        let layer: Id = "01890a5d-ac96-7ab2-80e2-4536629c1301".parse().unwrap();
+        let straight = Piece {
+            layer,
+            width: 100_000,
+            a: (0, 0),
+            b: (50_000_000, 0),
+            arc: false,
+        };
+        // 200 000 nm between the edges at the start, 9 850 000 nm at the end
+        let opening = Piece {
+            layer,
+            width: 100_000,
+            a: (0, 300_000),
+            b: (50_000_000, 9_950_000),
+            arc: false,
+        };
+        let (coupled, lo, hi) = coupling(&[straight], &[opening], 1_000_000);
+        // the edges are 1 000 000 nm apart a bit over 4 mm from the start
+        assert!((3_500_000..5_000_000).contains(&coupled), "{coupled}");
+        assert_eq!(lo, Some(200_000));
+        let hi = hi.unwrap();
+        assert!((900_000..=1_000_000).contains(&hi), "{hi}");
     }
 }

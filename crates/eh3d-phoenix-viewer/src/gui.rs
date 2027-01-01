@@ -281,7 +281,9 @@ impl App {
             may_close: false,
             lang,
             settings: settings.clone(),
-            route_settings: RouteSettings::default(),
+            route_settings: crate::settings_file::route_of(Path::new(
+                crate::settings_file::CONFIG_DIR,
+            )),
             workspace: None,
             path_text: String::new(),
             save_text: String::new(),
@@ -294,7 +296,9 @@ impl App {
             focus_save: false,
             sch: None,
             brd: None,
-            lib: LibraryUi::new(eh3d_phoenix_libedit::LibSettings::default()),
+            lib: LibraryUi::new(crate::settings_file::library_of(Path::new(
+                crate::settings_file::CONFIG_DIR,
+            ))),
             altium: crate::altium_lib::AltiumForm::default(),
             launcher,
             launch_note: None,
@@ -691,6 +695,9 @@ impl App {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| self.print.show(ui, w, lang));
             }
+            for line in crate::settings_file::problems(lang) {
+                ui.colored_label(ui_danger(), line);
+            }
             ui.separator();
             ui.label(heading(DockMsg::SectionTools.tr(lang)));
             ui.horizontal_wrapped(|ui| {
@@ -779,9 +786,26 @@ impl App {
                 viewer.scene.nets.len(),
                 Msg::Nets.tr(lang)
             )));
-            let not_drawn = viewer.scene.skipped + workspace.unread;
+            let not_drawn = viewer.scene.skipped;
             if not_drawn > 0 {
                 ui.label(dim(format!("{} {}", not_drawn, Msg::Skipped.tr(lang))));
+            }
+            if workspace.schematic_left_closed {
+                ui.label(dim(crate::load::second_design_note(lang)));
+            }
+            if workspace.has_pours() {
+                ui.label(dim(crate::load::pour_note(lang)));
+            }
+            if workspace.unread > 0 {
+                let title = format!("{}: {}", crate::load::unread_title(lang), workspace.unread);
+                egui::CollapsingHeader::new(egui::RichText::new(title).color(ui_danger()))
+                    .id_salt("unread")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for line in &workspace.notes {
+                            ui.label(dim(format!("- {line}")));
+                        }
+                    });
             }
             if let Some((title, lines)) =
                 crate::load::altium_notice(workspace.input.as_deref(), lang)
@@ -1033,10 +1057,11 @@ impl App {
         let convert = egui::Button::new(LibText::AltiumConvert.tr(lang));
         if ui.add_enabled(self.altium.ready(), convert).clicked() {
             // the same settings file as the reader of boards, when it is there
-            let limits = std::fs::read_to_string("config/altium.cfg")
-                .ok()
-                .and_then(|t| eh3d_phoenix_altium::Limits::parse(&t).ok())
-                .unwrap_or_default();
+            let limits = crate::settings_file::read_settings(
+                "config/altium.cfg",
+                crate::settings_file::MAX_SETTINGS_BYTES,
+                |t| eh3d_phoenix_altium::Limits::parse(t).map_err(|e| e.to_string()),
+            );
             if let Some((library, target)) = self.altium.convert(&limits) {
                 if self.lib.dirty() {
                     // the library on the screen is not given up: the person saves or closes it
@@ -2364,6 +2389,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Board(Box::new(sample::board())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         app.workspace = Workspace::new(
@@ -2381,6 +2407,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Schematic(Box::new(sample::schematic())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         app.workspace = Workspace::new(

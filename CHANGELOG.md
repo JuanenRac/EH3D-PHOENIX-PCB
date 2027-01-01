@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Old CAM jobs of EAGLE were refused (fix):** values in quotes and texts kept by language (Name[en]) are now understood; the JSON jobs of newer versions are still not read.
+- **The editors refused an edit that improved an existing error (fix, changes results):** an error is now new only when no removed one of the same rule and elements was at least as far from the limit, so a board with errors can be mended step by step.
+- **The window let you edit settings files that it never loaded (fix, changes results):** it now reads route.cfg, erc.cfg, sync.cfg and libedit.cfg of the config folder, and tells which one it cannot use.
+- **A project with a board and a schematic opened the board without a word (fix):** the window now says that the project also holds a schematic that is not open.
+- **The schematic view left out the marks of the drawing (fix):** net labels, power ports, sheet ports, sheet symbols with their pins, junctions, buses and bus entries are now drawn, and one that cannot be placed is counted with what was not drawn.
+- **The panel of a board could be laid out from a file older than the screen (fix):** with changes that are not saved the window now asks to save first, and after "save as" it reads the new file instead of the one that was opened.
+- **A click or the wheel over a window on top of the board or schematic editor also acted on the drawing below (fix):** only what is on the drawing itself is taken.
+- **The viewer drew a copper pour solid over its holes and clearances (fix, changes results):** a pour is drawn as its border and the borders of its holes, and the window says so.
+- **The window only counted what the reader could not read, added to what is not drawn (fix):** it lists each warning of the reader apart.
+- **The comparison of Gerber files with a board called a set identical with a layer missing or half read, and kept an old result after a failure (fix, changes results):** the layers of the board without a file and the files not compared are listed.
+- **The Gerber viewer and its comparison erased the copper under the hole of an aperture, and under the cut of a macro in the comparison (fix, changes results):** a hole takes only from its own flash.
+- **A settings file of the window with a mistake was swapped for the built-in values without a word (fix):** the window now says which file could not be used and why.
+- **A differential pair that opened counted as coupled along the whole piece, with the gap of its closest point (fix, changes results):** only the part inside the coupling range is coupled, and the largest gap is measured along it.
 - **`thermal` measured a curved track by its chord, and `--net` with a net that is not on the board checked nothing and ended with 0 (fix, changes results):** arcs are measured, and the net is refused.
 - **The start screen refused a dropped `.PcbDoc` or `.kicad_sym` file that can be opened (fix):** both are recognised.
 - **A stencil file gave an opening the component and pin of the one before it, and a placement file could write a turn of 360 (fix, changes results):** the attributes are deleted, and the turn is written as 0.

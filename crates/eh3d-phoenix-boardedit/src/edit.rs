@@ -107,9 +107,16 @@ impl DrcReport {
         }
     }
 
-    /// True when the operation added a finding that is an error.
+    /// The added findings that are new problems or worse ones than the ones removed.
+    pub fn worsened(&self) -> Vec<&Finding> {
+        eh3d_phoenix_route::live::worsened(&self.added, &self.removed)
+    }
+
+    /// True when the operation made an error appear or get worse.
     pub fn adds_error(&self) -> bool {
-        self.added.iter().any(|f| f.severity == Severity::Error)
+        self.worsened()
+            .iter()
+            .any(|f| f.severity == Severity::Error)
     }
 
     /// The report as text, with the titles of the rules in `lang`.
@@ -762,7 +769,11 @@ impl BoardEdit {
         };
         let drc = DrcReport::new(&before, &after);
         if !force && (self.settings.reject_new_errors || plan.strict) {
-            if let Some(first) = drc.added.iter().find(|f| f.severity == Severity::Error) {
+            if let Some(first) = drc
+                .worsened()
+                .into_iter()
+                .find(|f| f.severity == Severity::Error)
+            {
                 let code = if plan.strict {
                     PASTE_REFUSED
                 } else {
@@ -904,7 +915,11 @@ impl BoardEdit {
             };
             let drc = DrcReport::new(&self.findings, &after);
             if !force && self.settings.reject_new_errors {
-                if let Some(first) = drc.added.iter().find(|f| f.severity == Severity::Error) {
+                if let Some(first) = drc
+                    .worsened()
+                    .into_iter()
+                    .find(|f| f.severity == Severity::Error)
+                {
                     first_error.get_or_insert(BoardEditError::new(
                         REJECTED_BY_DRC,
                         format!("the operation adds {} at {}", first.code, first.location),

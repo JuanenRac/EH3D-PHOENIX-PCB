@@ -138,6 +138,9 @@ pub struct GPoly {
     pub region: bool,
     /// The box around the corners.
     pub bounds: Bounds,
+    /// The same number, not zero, on the polygons of one flash of which some take away: they
+    /// take away from that flash only, and not from what was drawn before it.
+    pub flash: u32,
 }
 
 fn is_convex(points: &[P]) -> bool {
@@ -190,8 +193,74 @@ impl GPoly {
             anchors,
             region,
             bounds,
+            flash: 0,
         }
     }
+}
+
+/// How far from `centre` the border of `outline` is in the direction `angle`; the outline is one
+/// that every ray from the centre leaves once (the standard apertures).
+fn reach(outline: &[P], centre: P, angle: f64) -> f64 {
+    let (dx, dy) = (angle.cos(), angle.sin());
+    let mut far: f64 = 0.0;
+    for (a, b) in outline.iter().zip(outline.iter().cycle().skip(1)) {
+        let (ex, ey) = (b.x - a.x, b.y - a.y);
+        let det = ex * dy - ey * dx;
+        if det.abs() < 1e-15 {
+            continue;
+        }
+        let (px, py) = (a.x - centre.x, a.y - centre.y);
+        let along = (ex * py - ey * px) / det;
+        let on_edge = (dx * py - dy * px) / det;
+        if (-1e-9..=1.0 + 1e-9).contains(&on_edge) {
+            far = far.max(along);
+        }
+    }
+    far
+}
+
+/// The two halves of the ring between a round hole and the outline of an aperture, so that the
+/// hole takes nothing from what lies under the flash. Empty when the hole leaves nothing.
+fn ring_halves(outline: &[P], centre: P, radius: f64, sides: usize) -> Vec<Vec<P>> {
+    use std::f64::consts::{PI, TAU};
+    let n = sides.max(8);
+    let mut angles: Vec<f64> = (0..n).map(|k| TAU * k as f64 / n as f64).collect();
+    angles.extend(
+        outline
+            .iter()
+            .map(|p| (p.y - centre.y).atan2(p.x - centre.x).rem_euclid(TAU)),
+    );
+    angles.extend([PI, TAU]);
+    angles.sort_by(f64::total_cmp);
+    angles.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    if angles
+        .iter()
+        .all(|a| reach(outline, centre, *a) <= radius + 1e-9)
+    {
+        return Vec::new();
+    }
+    let at =
+        |angle: f64, far: f64| P::new(centre.x + far * angle.cos(), centre.y + far * angle.sin());
+    [(0.0, PI), (PI, TAU)]
+        .iter()
+        .map(|(from, to)| {
+            let half: Vec<f64> = angles
+                .iter()
+                .copied()
+                .filter(|a| *a >= from - 1e-9 && *a <= to + 1e-9)
+                .collect();
+            let mut points: Vec<P> = half
+                .iter()
+                .map(|a| at(*a, reach(outline, centre, *a)))
+                .collect();
+            points.extend(
+                half.iter()
+                    .rev()
+                    .map(|a| at(*a, radius.min(reach(outline, centre, *a)))),
+            );
+            points
+        })
+        .collect()
 }
 
 /// The corners of a circle, counter-clockwise.
@@ -369,6 +438,8 @@ struct Builder<'a> {
     limit: usize,
     truncated: bool,
     polys: Vec<GPoly>,
+    /// The number given to the last flash that takes away from itself.
+    flashes: u32,
 }
 
 impl Builder<'_> {
@@ -401,25 +472,35 @@ impl Builder<'_> {
         self.settings.gerber_circle_segments
     }
 
+    /// The body of a standard aperture: the outline, or the ring round its hole.
+    fn body(&mut self, outline: Vec<P>, hole: Option<f64>, at: P, dark: bool) {
+        let anchors = [Some(at), None];
+        let Some(radius) = hole else {
+            self.push(outline, dark, anchors, false);
+            return;
+        };
+        let halves = ring_halves(&outline, at, radius, self.sides());
+        for (index, half) in halves.into_iter().enumerate() {
+            let anchors = if index == 0 { anchors } else { [None, None] };
+            self.push(half, dark, anchors, false);
+        }
+    }
+
     fn flash(&mut self, aperture: &Aperture, at: P, dark: bool) {
         let sides = self.sides();
-        let anchors = [Some(at), None];
+        let first = self.polys.len();
+        let hole = aperture
+            .hole
+            .filter(|h| dark && *h > 0)
+            .map(|h| mm(h) / 2.0);
         match &aperture.shape {
             ApertureShape::Circle { diameter } => {
-                self.push(
-                    circle_polygon(at, mm(*diameter) / 2.0, sides),
-                    dark,
-                    anchors,
-                    false,
-                );
+                let outline = circle_polygon(at, mm(*diameter) / 2.0, sides);
+                self.body(outline, hole, at, dark);
             }
             ApertureShape::Rect { width, height } => {
-                self.push(
-                    rect_polygon(at, mm(*width), mm(*height)),
-                    dark,
-                    anchors,
-                    false,
-                );
+                let outline = rect_polygon(at, mm(*width), mm(*height));
+                self.body(outline, hole, at, dark);
             }
             ApertureShape::Obround { width, height } => {
                 let (w, h) = (mm(*width), mm(*height));
@@ -440,19 +521,16 @@ impl Builder<'_> {
                         sides,
                     )
                 };
-                self.push(points, dark, anchors, false);
+                self.body(points, hole, at, dark);
             }
             ApertureShape::Polygon {
                 diameter,
                 vertices,
                 rotation,
             } => {
-                self.push(
-                    regular_polygon(at, mm(*diameter), *vertices, micro_degrees(*rotation)),
-                    dark,
-                    anchors,
-                    false,
-                );
+                let outline =
+                    regular_polygon(at, mm(*diameter), *vertices, micro_degrees(*rotation));
+                self.body(outline, hole, at, dark);
             }
             ApertureShape::Macro { shapes, .. } => {
                 for shape in shapes {
@@ -460,14 +538,10 @@ impl Builder<'_> {
                 }
             }
         }
-        if dark {
-            if let Some(hole) = aperture.hole.filter(|h| *h > 0) {
-                self.push(
-                    circle_polygon(at, mm(hole) / 2.0, sides),
-                    false,
-                    [None, None],
-                    false,
-                );
+        if dark && self.polys.iter().skip(first).any(|p| !p.dark) {
+            self.flashes += 1;
+            for poly in self.polys.iter_mut().skip(first) {
+                poly.flash = self.flashes;
             }
         }
     }
@@ -678,6 +752,7 @@ fn layer_of(file: &ImportedFile, settings: &ViewerSettings, remaining: &mut usiz
         limit: *remaining,
         truncated: false,
         polys: Vec::new(),
+        flashes: 0,
     };
     match &file.content {
         Content::Gerber(gerber) => {
@@ -1043,8 +1118,55 @@ impl Raster {
     /// Draws the polygons of a layer in the order of the file: a dark one covers cells, a clear
     /// one uncovers them. The layer is moved by `shift`.
     pub fn paint(&mut self, layer: &GLayer, shift: P) {
-        for poly in &layer.polys {
+        let mut rest = layer.polys.as_slice();
+        while let Some(first) = rest.first() {
+            let flash = first.flash;
+            let count = match flash {
+                0 => 1,
+                _ => rest.iter().take_while(|p| p.flash == flash).count(),
+            };
+            let (group, after) = rest.split_at(count);
+            rest = after;
+            if flash == 0 {
+                self.fill(&first.points, shift, first.dark);
+            } else {
+                self.paint_flash(group, shift);
+            }
+        }
+    }
+
+    /// Draws one flash whose clear parts take away from it only: what was covered under its box
+    /// is covered again afterwards.
+    fn paint_flash(&mut self, group: &[GPoly], shift: P) {
+        if self.width == 0 || self.height == 0 {
+            return;
+        }
+        let mut bounds = Bounds::EMPTY;
+        for poly in group {
+            bounds = bounds.union(poly.bounds);
+        }
+        let cell = |value: f64, origin: f64, last: usize| {
+            (((value - origin) / self.cell).floor().max(0.0) as usize).min(last)
+        };
+        let from = cell(bounds.min.x + shift.x, self.origin.x, self.width - 1);
+        let to = cell(bounds.max.x + shift.x, self.origin.x, self.width - 1);
+        let low = cell(bounds.min.y + shift.y, self.origin.y, self.height - 1);
+        let high = cell(bounds.max.y + shift.y, self.origin.y, self.height - 1);
+        let mut under = Vec::with_capacity((to - from + 1) * (high - low + 1));
+        for row in low..=high {
+            let base = row * self.width;
+            under.extend_from_slice(&self.cells[base + from..=base + to]);
+            self.cells[base + from..=base + to].fill(false);
+        }
+        for poly in group {
             self.fill(&poly.points, shift, poly.dark);
+        }
+        let mut before = under.into_iter();
+        for row in low..=high {
+            let base = row * self.width;
+            for covered in &mut self.cells[base + from..=base + to] {
+                *covered |= before.next().unwrap_or(false);
+            }
         }
     }
 }
@@ -1086,12 +1208,15 @@ pub struct LayerDiff {
     pub only_board_cells: usize,
     /// The cells that differ, as runs.
     pub runs: Vec<DiffRun>,
+    /// True when one of the two layers is not all there: something of it was not read, or it was
+    /// cut at the limit of polygons.
+    pub incomplete: bool,
 }
 
 impl LayerDiff {
-    /// True when no cell differs.
+    /// True when no cell differs and both layers are all there.
     pub fn identical(&self) -> bool {
-        self.only_files_cells == 0 && self.only_board_cells == 0
+        !self.incomplete && self.only_files_cells == 0 && self.only_board_cells == 0
     }
 
     /// The area that only the files cover, in square millimetres.
@@ -1114,6 +1239,11 @@ pub struct Comparison {
     pub layers: Vec<LayerDiff>,
     /// The names of the files with a role that no layer of the board has.
     pub unmatched: Vec<String>,
+    /// The roles of the layers of the board that no file of the set has.
+    pub missing: Vec<Role>,
+    /// The names of the files that were not compared: their layer is not known or they could not
+    /// be read.
+    pub unread: Vec<String>,
 }
 
 impl Comparison {
@@ -1122,9 +1252,9 @@ impl Comparison {
         self.layers.iter().find(|d| d.name == name)
     }
 
-    /// True when every compared layer is identical.
+    /// True when every compared layer is identical and no layer of the board is without its file.
     pub fn identical(&self) -> bool {
-        self.layers.iter().all(LayerDiff::identical)
+        self.missing.is_empty() && self.layers.iter().all(LayerDiff::identical)
     }
 }
 
@@ -1171,6 +1301,7 @@ pub fn compare_layer(
         only_files_cells: 0,
         only_board_cells: 0,
         runs: Vec::new(),
+        incomplete: files.incomplete || files.truncated || board.incomplete || board.truncated,
     };
     for row in 0..a.height {
         let mut open: Option<(DiffKind, usize)> = None;
@@ -1237,8 +1368,10 @@ pub fn compare_scenes(
     };
     let mut layers = Vec::new();
     let mut unmatched = Vec::new();
-    for layer in files.layers.iter().filter(|l| l.error.is_none()) {
-        let Some(role) = layer.role else {
+    let mut unread = Vec::new();
+    for layer in &files.layers {
+        let Some(role) = layer.role.filter(|_| layer.error.is_none()) else {
+            unread.push(layer.name.clone());
             continue;
         };
         match board.layer_by_role(role).filter(|b| b.error.is_none()) {
@@ -1253,10 +1386,19 @@ pub fn compare_scenes(
             None => unmatched.push(layer.name.clone()),
         }
     }
+    let missing = board
+        .layers
+        .iter()
+        .filter(|l| l.is_drawable())
+        .filter_map(|l| l.role)
+        .filter(|role| files.layers.iter().all(|f| f.role != Some(*role)))
+        .collect();
     Comparison {
         shift,
         layers,
         unmatched,
+        missing,
+        unread,
     }
 }
 
@@ -1424,15 +1566,44 @@ mod tests {
         );
         let scene = scene_of(&[("m.gbr", text)]);
         let polys = &scene.layers[0].polys;
+        // the macro and its cut, then the two halves of the ring of the aperture with a hole
         assert_eq!(polys.len(), 4);
         assert_eq!(
             polys.iter().map(|p| p.dark).collect::<Vec<_>>(),
-            vec![true, false, true, false]
+            vec![true, false, true, true]
         );
         assert!(near(polys[0].bounds.width(), 2.0));
         assert!(near(polys[1].bounds.width(), 0.4));
-        assert!(near(polys[3].bounds.width(), 0.4));
+        assert!(near(polys[3].bounds.width(), 1.0));
         assert_eq!(polys[3].anchors, [None, None]);
+        assert_eq!((polys[0].flash, polys[1].flash, polys[2].flash), (1, 1, 0));
+    }
+
+    /// Whether the cell of the point is covered.
+    fn covered_at(raster: &Raster, x: f64, y: f64) -> bool {
+        raster.get(
+            ((x - raster.origin.x) / raster.cell) as usize,
+            ((y - raster.origin.y) / raster.cell) as usize,
+        )
+    }
+
+    #[test]
+    fn the_hole_of_an_aperture_and_the_cut_of_a_macro_leave_the_copper_under_them() {
+        let text = format!(
+            "{HEAD}%AMBOX*\n21,1,$1,$1,0,0,0*\n1,0,$2,0,0*%\n%ADD10C,1.0*%\n%ADD11C,2.0X0.8*%\n%ADD12BOX,2.0X0.8*%\nD10*\nX-3.0Y0D02*\nX3.0Y0D01*\nD11*\nX0Y0D03*\nD12*\nX2.0Y0D03*\nX0Y5.0D03*\nD11*\nX5.0Y5.0D03*\nM02*\n"
+        );
+        let scene = scene_of(&[("h.gbr", text)]);
+        let layer = &scene.layers[0];
+        let mut raster = Raster::new(layer.bounds.expanded(0.1), 0.05, 4_000_000);
+        raster.paint(layer, P::new(0.0, 0.0));
+        // the track runs under the hole of the aperture and under the cut of the macro
+        assert!(covered_at(&raster, 0.01, 0.01));
+        assert!(covered_at(&raster, 2.01, 0.01));
+        // with nothing under them both are holes, with copper around
+        for x in [0.01, 5.01] {
+            assert!(!covered_at(&raster, x, 5.01), "{x}");
+            assert!(covered_at(&raster, x + 0.7, 5.01), "{x}");
+        }
     }
 
     #[test]
@@ -1610,6 +1781,32 @@ mod tests {
         assert!(diff.runs.iter().all(|r| r.kind == DiffKind::OnlyFiles));
         assert!(diff.runs.iter().all(|r| r.min.x >= 13.9 && r.max.x <= 16.1));
         assert!(diff.only_board_mm2() == 0.0);
+    }
+
+    #[test]
+    fn a_layer_without_its_file_or_not_all_read_is_not_called_identical() {
+        let layer = |side: &str| {
+            format!(
+                "%TF.FileFunction,Copper,{side}*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,2X2*%\nD10*\nX5.0Y5.0D03*\nM02*\n"
+            )
+        };
+        let board = scene_of(&[("t.gbr", layer("L1,Top")), ("u.gbr", layer("L2,Bot"))]);
+        let files = scene_of(&[("t.gbr", layer("L1,Top"))]);
+        let s = settings();
+        let found = compare_scenes(&files, &board, &s, false);
+        assert!(found.layers[0].identical());
+        assert_eq!(found.missing, vec![Role::CopperBottom]);
+        assert!(!found.identical());
+        let mut cut = files.clone();
+        cut.layers[0].truncated = true;
+        let found = compare_scenes(&cut, &board, &s, false);
+        assert!(found.layers[0].incomplete && !found.layers[0].identical());
+        let mut unknown = files.clone();
+        unknown.layers[0].role = None;
+        let found = compare_scenes(&unknown, &board, &s, false);
+        assert_eq!(found.unread, vec!["t.gbr".to_owned()]);
+        assert_eq!(found.missing.len(), 2);
+        assert!(found.missing.contains(&Role::CopperTop));
     }
 
     #[test]

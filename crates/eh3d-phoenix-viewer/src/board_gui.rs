@@ -41,6 +41,7 @@ use crate::gui::glyphs::{self, Glyph};
 use crate::gui::ribbon::{big, labelled, rows_width, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::measure_set::Unit;
+use crate::settings_file::{read_settings, MAX_SETTINGS_BYTES};
 use crate::workspace::Workspace;
 use eh3d_phoenix_boardedit::actions::EditAction;
 
@@ -155,6 +156,16 @@ fn mm(nm: i64) -> f64 {
     nm as f64 / 1_000_000.0
 }
 
+/// True when `at` is on the drawing that `ui` painted in `rect`: inside it and with no window,
+/// menu or floating panel on top.
+pub(crate) fn on_drawing(ui: &egui::Ui, rect: Rect, at: Pos2) -> bool {
+    rect.contains(at)
+        && ui
+            .ctx()
+            .layer_id_at(at)
+            .is_none_or(|top| top == ui.layer_id())
+}
+
 fn point_at(x_mm: f64, y_mm: f64) -> Option<Point> {
     if !x_mm.is_finite() || !y_mm.is_finite() {
         return None;
@@ -177,15 +188,9 @@ fn dim(text: impl Into<String>) -> egui::RichText {
 /// The settings of the editor: `config/boardedit.cfg` when it is there and good, else the built-in
 /// ones.
 fn load_settings() -> BoardEditSettings {
-    let path = "config/boardedit.cfg";
-    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= 1 << 20);
-    if !small {
-        return BoardEditSettings::default();
-    }
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| BoardEditSettings::parse(&text).ok())
-        .unwrap_or_default()
+    read_settings("config/boardedit.cfg", MAX_SETTINGS_BYTES, |text| {
+        BoardEditSettings::parse(text).map_err(|e| e.to_string())
+    })
 }
 
 /// Starts editing the board that is open; `None` when the open document is a schematic.
@@ -811,7 +816,8 @@ pub fn canvas(
         scroll: i.smooth_scroll_delta.y,
         pinch: i.zoom_delta(),
     });
-    let inside = frame.latest.filter(|p| rect.contains(*p));
+    // a press or a turn of the wheel over a window or a menu on top of the drawing is theirs
+    let inside = frame.latest.filter(|p| on_drawing(ui, rect, *p));
     if let Some(cursor) = inside {
         if frame.scroll.abs() > f32::EPSILON || (frame.pinch - 1.0).abs() > 1e-6 {
             st.zoom_at(rect, cursor, frame.scroll, frame.pinch);
@@ -1695,4 +1701,34 @@ pub fn tools_panel(
     crate::board_analysis_gui::panel(ui, &mut st.analysis, st.state.edit.board(), lang);
 
     leave
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_over_a_floating_window_is_not_on_the_drawing() {
+        let ctx = egui::Context::default();
+        let mut seen = (false, true);
+        // the place of a window is known from the frame after the one that first shows it
+        for _ in 0..3 {
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let drawing = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+                let ctx = ui.ctx().clone();
+                egui::Window::new("over")
+                    .fixed_pos(Pos2::new(100.0, 100.0))
+                    .show(&ctx, |ui| {
+                        ui.allocate_space(egui::vec2(200.0, 100.0));
+                    });
+                seen = (
+                    on_drawing(ui, drawing, Pos2::new(600.0, 500.0)),
+                    on_drawing(ui, drawing, Pos2::new(160.0, 160.0)),
+                );
+            });
+            // nothing paints here: the texture changes of the frame are dropped on purpose
+            output.drop_without_applying_deltas();
+        }
+        assert_eq!(seen, (true, false));
+    }
 }

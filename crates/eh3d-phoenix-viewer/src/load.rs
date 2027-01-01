@@ -42,6 +42,8 @@ pub struct Loaded {
     pub document: Document,
     /// The parts of an EAGLE file that were not read or were read in a simpler form.
     pub unread: usize,
+    /// What those parts are, one line for each warning of the reader.
+    pub notes: Vec<String>,
     /// What was not read as it is, for a design that came from a binary file of EAGLE.
     pub binary: Option<Box<BinaryReport>>,
 }
@@ -70,6 +72,7 @@ fn eagle_board(text: &str) -> Result<Loaded, ViewError> {
     Ok(Loaded {
         document: Document::Board(Box::new(read.board)),
         unread: read.diagnostics.len(),
+        notes: read.diagnostics.iter().map(|d| d.message.clone()).collect(),
         binary: None,
     })
 }
@@ -81,6 +84,7 @@ fn eagle_schematic(text: &str) -> Result<Loaded, ViewError> {
     Ok(Loaded {
         document: Document::Schematic(Box::new(read.schematic)),
         unread: read.diagnostics.len(),
+        notes: read.diagnostics.iter().map(|d| d.message.clone()).collect(),
         binary: None,
     })
 }
@@ -107,6 +111,7 @@ pub fn parse_document(extension: &str, text: &str) -> Result<Loaded, ViewError> 
         return Ok(Loaded {
             document: Document::Board(Box::new(board)),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         });
     }
@@ -114,6 +119,7 @@ pub fn parse_document(extension: &str, text: &str) -> Result<Loaded, ViewError> 
         return Ok(Loaded {
             document: Document::Schematic(Box::new(schematic)),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         });
     }
@@ -164,9 +170,80 @@ fn altium_board(path: &Path) -> Result<Loaded, ViewError> {
         .map_err(|e| ViewError::new(FILE_UNUSABLE, e.to_string()))?;
     Ok(Loaded {
         unread: import.finding_count(),
+        notes: import
+            .findings
+            .iter()
+            .map(|f| format!("{} x{}: {}", f.code, f.count, f.what))
+            .collect(),
         document: Document::Board(Box::new(import.board)),
         binary: None,
     })
+}
+
+/// The title of the list of what the reader could not read as it is.
+pub fn unread_title(lang: Lang) -> &'static str {
+    const TITLES: [&str; 8] = [
+        "Not read as it is in the file",
+        "No leído tal como está en el archivo",
+        "Nicht so gelesen, wie es in der Datei steht",
+        "Non lu tel quel dans le fichier",
+        "Non letto così com'è nel file",
+        "ファイルのとおりに読めなかったもの",
+        "未按文件原样读取",
+        "Não lido tal como está no ficheiro",
+    ];
+    let column = Lang::ALL
+        .iter()
+        .position(|l| l.tag() == lang.tag())
+        .unwrap_or(0);
+    TITLES.get(column).copied().unwrap_or(TITLES[0])
+}
+
+/// What is said of a board with copper pours.
+pub fn pour_note(lang: Lang) -> &'static str {
+    const NOTES: [&str; 8] = [
+        "Copper pours are drawn as their borders only: the fill is not worked out here",
+        "Las zonas de cobre se dibujan solo con su borde: aquí no se calcula el relleno",
+        "Kupferflächen werden nur als Umriss gezeichnet: die Füllung wird hier nicht berechnet",
+        "Les plans de cuivre sont dessinés par leur contour : le remplissage n'est pas calculé ici",
+        "Le aree di rame sono disegnate solo col bordo: qui il riempimento non è calcolato",
+        "銅箔ベタは輪郭だけを描きます。ここでは塗りつぶしを計算しません",
+        "覆铜区只画边界：这里不计算填充",
+        "As zonas de cobre são desenhadas só pelo contorno: o preenchimento não é calculado aqui",
+    ];
+    let column = Lang::ALL
+        .iter()
+        .position(|l| l.tag() == lang.tag())
+        .unwrap_or(0);
+    NOTES.get(column).copied().unwrap_or(NOTES[0])
+}
+
+/// True for a project whose branch `pcb/` holds a board and a schematic: only the board is
+/// opened, and the window says so.
+pub fn schematic_left_closed(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("eh3d"))
+        && read_pcb(path).is_ok_and(|parts| parts.board.is_some() && parts.schematic.is_some())
+}
+
+/// What is said of a project that holds a schematic beside the board that was opened.
+pub fn second_design_note(lang: Lang) -> &'static str {
+    const NOTES: [&str; 8] = [
+        "This project also holds a schematic: only the board is open here",
+        "Este proyecto contiene además un esquema: aquí solo está abierta la placa",
+        "Dieses Projekt enthält auch einen Schaltplan: hier ist nur die Platine geöffnet",
+        "Ce projet contient aussi un schéma : seule la carte est ouverte ici",
+        "Questo progetto contiene anche uno schema: qui è aperta solo la scheda",
+        "このプロジェクトには回路図も含まれています。ここで開いているのは基板だけです",
+        "该工程还包含原理图：这里只打开了电路板",
+        "Este projeto contém também um esquema: aqui só está aberta a placa",
+    ];
+    let column = Lang::ALL
+        .iter()
+        .position(|l| l.tag() == lang.tag())
+        .unwrap_or(0);
+    NOTES.get(column).copied().unwrap_or(NOTES[0])
 }
 
 /// What the reader of Altium boards never reads, as a title and a list in the language `lang`,
@@ -271,6 +348,41 @@ mod tests {
         let path = dir.path().join(name);
         std::fs::write(&path, content).unwrap();
         (dir, path)
+    }
+
+    #[test]
+    fn a_project_with_a_board_and_a_schematic_says_that_one_is_not_open() {
+        use eh3d_phoenix_project::pcb_branch::{write_pcb, NewPcbProject, PcbParts};
+
+        let dir = tempfile::tempdir().unwrap();
+        let alone = dir.path().join("alone.eh3d");
+        let mut parts = PcbParts {
+            board: Some(sample::board().to_bytes().unwrap()),
+            ..PcbParts::default()
+        };
+        write_pcb(&alone, None, &parts, &NewPcbProject::default(), "0.0.0").unwrap();
+        assert!(!schematic_left_closed(&alone));
+        let both = dir.path().join("both.eh3d");
+        parts.schematic = Some(sample::schematic().to_bytes().unwrap());
+        write_pcb(&both, None, &parts, &NewPcbProject::default(), "0.0.0").unwrap();
+        assert!(schematic_left_closed(&both));
+        let loaded = read_document(&both, &ViewerSettings::default()).unwrap();
+        assert!(matches!(loaded.document, Document::Board(_)));
+        assert!(!schematic_left_closed(&dir.path().join("missing.eh3d")));
+    }
+
+    #[test]
+    fn what_the_reader_could_not_read_is_kept_line_by_line() {
+        let text = write_board(&sample::board()).text;
+        let holed = text.replacen("<plain>", "<plain><hole x=\"1\" y=\"1\" drill=\"0\"/>", 1);
+        assert_ne!(holed, text);
+        let loaded = parse_document("brd", &holed).unwrap();
+        assert!(
+            loaded.notes.iter().any(|n| n.contains("1 hole element(s)")),
+            "{:?}",
+            loaded.notes
+        );
+        assert_eq!(loaded.notes.len(), loaded.unread);
     }
 
     #[test]

@@ -140,6 +140,15 @@ impl CamJob {
     }
 }
 
+/// A value of an INI file without the pair of quotes that EAGLE writes around it.
+fn unquoted(value: &str) -> &str {
+    let value = value.trim();
+    value
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .map_or(value, str::trim)
+}
+
 fn parse_ini(text: &str) -> Result<CamJob, DeepError> {
     let mut job = CamJob {
         description: String::new(),
@@ -171,9 +180,15 @@ fn parse_ini(text: &str) -> Result<CamJob, DeepError> {
         }
         let (key, value) = line.split_once('=').ok_or_else(|| at("there is no '='"))?;
         let key = key.trim().to_ascii_lowercase();
-        let value = value.trim();
+        let value = unquoted(value);
+        // a text kept in several languages: `Name[de]="..."`
+        let (key, language) = match key.split_once('[') {
+            Some((base, rest)) => (base.to_owned(), Some(rest.trim_end_matches(']').to_owned())),
+            None => (key, None),
+        };
+        let english = language.as_deref().is_none_or(|l| l == "en");
         if in_header {
-            if key == "description" {
+            if key == "description" && (english || job.description.is_empty()) {
                 job.description = value.to_owned();
             }
             continue;
@@ -181,7 +196,9 @@ fn parse_ini(text: &str) -> Result<CamJob, DeepError> {
         let Some(section) = job.sections.last_mut() else {
             return Err(at("a key outside of a section"));
         };
-        section.set(&key, value).map_err(|why| at(&why))?;
+        if english {
+            section.set(&key, value).map_err(|why| at(&why))?;
+        }
     }
     Ok(job)
 }
@@ -845,5 +862,24 @@ Layers=44 45\n";
         assert_eq!(extension_of("%N.a-b"), None);
         assert!(neutral("offset", "(0 0)") && neutral("mirror", "No") && !neutral("rotate", "90"));
         assert!(neutral("scale", "1.0") && !neutral("scale", "2") && !neutral("mirror", "1"));
+    }
+
+    #[test]
+    fn a_job_with_quoted_values_and_names_by_language_is_read() {
+        let text = concat!(
+            "[CAM Processor Job]\n",
+            "Description[de]=\"Auftrag\"\n",
+            "Description[en]=\"Two layers\"\n",
+            "[Sec_1]\n",
+            "Name[de]=\"Oberseite\"\n",
+            "Name[en]=\"Component side\"\n",
+            "Device=\"GERBER_RS274X\"\n",
+            "Layers=\" 1 17 18\"\n",
+        );
+        let job = CamJob::parse(text).unwrap();
+        assert_eq!(job.description, "Two layers");
+        assert_eq!(job.sections[0].name, "Component side");
+        assert_eq!(job.sections[0].device, "GERBER_RS274X");
+        assert_eq!(job.sections[0].layers, vec![1, 17, 18]);
     }
 }

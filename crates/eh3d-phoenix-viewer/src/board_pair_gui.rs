@@ -17,6 +17,7 @@ use eh3d_phoenix_rules::Lang;
 use crate::board_pair::PairTool;
 use crate::board_pair_text::PairMsg;
 use crate::gui::{ui_accent, ui_danger, ui_dim};
+use crate::settings_file::{read_settings, MAX_SETTINGS_BYTES};
 
 /// The most findings that the panel lists.
 const LISTED: usize = 6;
@@ -24,15 +25,9 @@ const LISTED: usize = 6;
 /// The settings and the pairs of the pair tool: `config/diffpairs.cfg` when it is there and good,
 /// else the built-in ones.
 pub fn load_config() -> PairConfig {
-    let path = "config/diffpairs.cfg";
-    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= 1 << 20);
-    if !small {
-        return PairConfig::default();
-    }
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| PairConfig::parse(&text).ok())
-        .unwrap_or_default()
+    read_settings("config/diffpairs.cfg", MAX_SETTINGS_BYTES, |text| {
+        PairConfig::parse(text).map_err(|e| e.to_string())
+    })
 }
 
 /// Draws the points of the centre line that were clicked and the line through them.

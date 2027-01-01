@@ -163,7 +163,11 @@ impl GerberUi {
                 self.comparison = Some(comparison);
                 self.error = None;
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => {
+                // what was found before belongs to another board
+                self.comparison = None;
+                self.error = Some(error);
+            }
         }
     }
 
@@ -302,7 +306,10 @@ impl GerberUi {
     fn compare_panel(&mut self, ui: &mut egui::Ui, lang: Lang, settings: &ViewerSettings) {
         ui.label(heading(GerberText::Compare.tr(lang)));
         ui.label(dim(GerberText::BoardFile.tr(lang)));
-        ui.add(egui::TextEdit::singleline(&mut self.board_text).desired_width(260.0));
+        let typed = egui::TextEdit::singleline(&mut self.board_text).desired_width(260.0);
+        if ui.add(typed).changed() {
+            self.comparison = None;
+        }
         if ui.button(GerberText::CompareNow.tr(lang)).clicked() {
             self.compare(settings);
         }
@@ -322,13 +329,18 @@ impl GerberUi {
             if diff.identical() {
                 ui.label(
                     egui::RichText::new(format!(
-                        "{title} ({}): {}",
+                        "{title} ({}): {} · {} {:.3}",
                         diff.name,
-                        GerberText::Identical.tr(lang)
+                        GerberText::Identical.tr(lang),
+                        GerberText::CellSize.tr(lang),
+                        diff.cell_mm
                     ))
                     .color(ui_ok()),
                 );
             } else {
+                if diff.incomplete {
+                    ui.colored_label(ui_danger(), GerberText::Incomplete.tr(lang));
+                }
                 ui.label(
                     egui::RichText::new(format!("{title} ({})", diff.name)).color(ui_danger()),
                 );
@@ -345,6 +357,15 @@ impl GerberUi {
         }
         for name in &comparison.unmatched {
             ui.label(dim(format!("{name}: {}", GerberText::NoMatch.tr(lang))));
+        }
+        for role in &comparison.missing {
+            let title = role_title(Some(*role), lang);
+            let text = format!("{title}: {}", GerberText::MissingFile.tr(lang));
+            ui.colored_label(ui_danger(), text);
+        }
+        for name in &comparison.unread {
+            let text = format!("{name}: {}", GerberText::NotCompared.tr(lang));
+            ui.colored_label(ui_danger(), text);
         }
     }
 

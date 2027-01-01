@@ -14,20 +14,17 @@
 use eh3d_phoenix_autoroute::{autoroute, AutorouteConfig, AutorouteError, AutoroutePlan, Request};
 use eh3d_phoenix_boardedit::EditState;
 
+use crate::settings_file::read_settings;
+
 /// The settings file of the autorouter.
 const CONFIG_PATH: &str = "config/autoroute_native.cfg";
 
 /// The settings of the autorouter: `config/autoroute_native.cfg` when it is there and good, else
 /// the built-in ones.
 pub fn load_config() -> AutorouteConfig {
-    let small = std::fs::metadata(CONFIG_PATH).is_ok_and(|m| m.len() <= 1 << 16);
-    if !small {
-        return AutorouteConfig::default();
-    }
-    std::fs::read_to_string(CONFIG_PATH)
-        .ok()
-        .and_then(|text| AutorouteConfig::parse(&text).ok())
-        .unwrap_or_default()
+    read_settings(CONFIG_PATH, 1 << 16, |text| {
+        AutorouteConfig::parse(text).map_err(|e| e.to_string())
+    })
 }
 
 /// The state of the autorouter in the editor.
