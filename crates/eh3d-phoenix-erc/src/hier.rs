@@ -27,11 +27,8 @@ pub fn check_hier(
         return Ok(check(schematic, config));
     }
     let expanded = schematic.expand(hier)?;
-    let mut report = check_with_designators(
-        &expanded.schematic,
-        config,
-        Some(&expanded.designators),
-    );
+    let mut report =
+        check_with_designators(&expanded.schematic, config, Some(&expanded.designators));
     // a sheet loop, the limit of instances or a repeated reference leaves a design that was not
     // looked at as it is: it must not pass
     for problem in &expanded.problems {

@@ -336,7 +336,10 @@ fn line_from_args(
 ) -> Result<(Line, Option<String>), String> {
     if let Some(path) = args.get("--stackup") {
         if args.get("--z0").is_some() || args.get("--eps-eff").is_some() {
-            return Err("with --stackup the line comes from the file: leave out --z0 and --eps-eff".to_string());
+            return Err(
+                "with --stackup the line comes from the file: leave out --z0 and --eps-eff"
+                    .to_string(),
+            );
         }
         let name = args
             .get("--line")

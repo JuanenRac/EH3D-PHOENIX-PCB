@@ -643,10 +643,11 @@ fn follow(
         .bus_entries
         .values()
         .filter_map(|e| s.buses.get(&e.bus).map(|bus| (bus.sheet, e.at)));
-    let pins = s
-        .hier_pins
-        .values()
-        .filter_map(|p| s.sheet_blocks.get(&p.block).map(|block| (block.sheet, p.at)));
+    let pins = s.hier_pins.values().filter_map(|p| {
+        s.sheet_blocks
+            .get(&p.block)
+            .map(|block| (block.sheet, p.at))
+    });
     let ports = s.sheet_ports.values().map(|p| (p.sheet, p.at));
     let mut kept: BTreeMap<(Id, (i64, i64)), Point> = BTreeMap::new();
     for (sheet, at) in entries.chain(pins).chain(ports) {

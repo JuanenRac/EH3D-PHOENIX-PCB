@@ -818,7 +818,12 @@ mod tests {
             eh3d_phoenix_board::Zone {
                 net: id(11),
                 layer: id(3),
-                outline: vec![pt(0, 0), pt(10 * MM, 0), pt(10 * MM, 10 * MM), pt(0, 10 * MM)],
+                outline: vec![
+                    pt(0, 0),
+                    pt(10 * MM, 0),
+                    pt(10 * MM, 10 * MM),
+                    pt(0, 10 * MM),
+                ],
                 clearance: nm(250_000),
                 cutouts: Vec::new(),
             },

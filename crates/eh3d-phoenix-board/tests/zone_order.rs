@@ -152,9 +152,8 @@ fn a_pour_too_close_to_the_edge_of_a_cutout_of_one_of_another_priority_is_listed
     board.set_zone_priority(id(10), 1);
     // 0.05 mm inside a cutout of the winning pour, which asks for 0.2 mm
     let at = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
-    let ring = |x0: i64, y0: i64, x1: i64, y1: i64| {
-        vec![at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]
-    };
+    let ring =
+        |x0: i64, y0: i64, x1: i64, y1: i64| vec![at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
     let mut outer = zone(2, 0, 200_000);
     outer.outline = ring(0, 0, 10_000_000, 10_000_000);
     outer.cutouts = vec![ring(2_000_000, 2_000_000, 8_000_000, 8_000_000)];

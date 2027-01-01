@@ -211,10 +211,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (NET_NAME_TYPO, "Net names may be a typing mistake"),
     (ORPHAN_LABEL, "Label touches no wire or pin"),
-    (
-        HIERARCHY_INCOMPLETE,
-        "Sheets could not be drawn out whole",
-    ),
+    (HIERARCHY_INCOMPLETE, "Sheets could not be drawn out whole"),
 ];
 
 /// The titles in the eight languages, in the order of [`Lang::ALL`].

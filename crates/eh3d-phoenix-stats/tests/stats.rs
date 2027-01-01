@@ -672,7 +672,12 @@ fn a_board_with_no_area_has_no_regions() {
 #[test]
 fn a_round_board_is_measured_along_its_arcs() {
     let mut b = board();
-    b.outline = vec![pt(25 * MM, 0), pt(0, 25 * MM), pt(-25 * MM, 0), pt(0, -25 * MM)];
+    b.outline = vec![
+        pt(25 * MM, 0),
+        pt(0, 25 * MM),
+        pt(-25 * MM, 0),
+        pt(0, -25 * MM),
+    ];
     b.outline_cutouts.clear();
     b.outline_arcs = (0..4)
         .map(|edge| eh3d_phoenix_board::OutlineArc {

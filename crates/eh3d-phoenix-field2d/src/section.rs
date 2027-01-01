@@ -224,11 +224,7 @@ pub fn section_from_stackup(
             // the resin of the thinner of the two dielectrics beside the track (the prepreg, as
             // a rule) fills the height of the copper: there is no air inside a board
             if let (Some(above), Some(below)) = (up.slabs.first(), down.slabs.first()) {
-                let resin = if above.h_m <= below.h_m {
-                    above
-                } else {
-                    below
-                };
+                let resin = if above.h_m <= below.h_m { above } else { below };
                 blocks.push(Block {
                     rect: Rect::new(-half, half, y_below, y_below + t_m),
                     eps_r: resin.eps_r,

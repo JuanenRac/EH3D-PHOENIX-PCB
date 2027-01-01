@@ -281,5 +281,8 @@ fn the_nets_beyond_the_limit_are_told_and_the_run_does_not_pass() {
         text_of(&limits),
     ]);
     assert_eq!(code, 1, "{text}{err}");
-    assert!(text.contains("1 of the 2 nets were not worked out"), "{text}");
+    assert!(
+        text.contains("1 of the 2 nets were not worked out"),
+        "{text}"
+    );
 }

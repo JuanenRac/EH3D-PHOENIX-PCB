@@ -6,9 +6,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The areas of a board document that take copper away: openings of a pour and keep-outs.
 
-use eh3d_phoenix_altium::pcb::{
-    Common, PcbDoc, PcbPolygon, PcbRegion, Vertex, BOTTOM, TOP,
-};
+use eh3d_phoenix_altium::pcb::{Common, PcbDoc, PcbPolygon, PcbRegion, Vertex, BOTTOM, TOP};
 use eh3d_phoenix_altium::to_board::to_board;
 use eh3d_phoenix_altium::Limits;
 

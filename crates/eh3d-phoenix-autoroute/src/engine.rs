@@ -1587,7 +1587,9 @@ fn route_once(
             .iter()
             .any(|u| u.code == REJECTED_BY_RULES && couple.nets.contains(&u.net));
         if left_out {
-            plan.report.pairs_coupled.retain(|name| *name != couple.name);
+            plan.report
+                .pairs_coupled
+                .retain(|name| *name != couple.name);
         }
     }
     Ok(plan)
