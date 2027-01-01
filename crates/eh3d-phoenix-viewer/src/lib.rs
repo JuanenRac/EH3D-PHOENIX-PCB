@@ -262,6 +262,7 @@ pub mod schematic_text;
 pub mod search_index;
 pub mod session;
 pub mod settings;
+pub mod settings_file;
 pub mod shot;
 pub mod snapshot;
 pub mod suite_menu;

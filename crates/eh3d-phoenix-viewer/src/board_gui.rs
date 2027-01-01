@@ -41,6 +41,7 @@ use crate::gui::glyphs::{self, Glyph};
 use crate::gui::ribbon::{big, labelled, rows_width, width_of, SELECTION};
 use crate::gui::{ui_accent, ui_danger, ui_dim, ui_text};
 use crate::measure_set::Unit;
+use crate::settings_file::{read_settings, MAX_SETTINGS_BYTES};
 use crate::workspace::Workspace;
 use eh3d_phoenix_boardedit::actions::EditAction;
 
@@ -177,15 +178,9 @@ fn dim(text: impl Into<String>) -> egui::RichText {
 /// The settings of the editor: `config/boardedit.cfg` when it is there and good, else the built-in
 /// ones.
 fn load_settings() -> BoardEditSettings {
-    let path = "config/boardedit.cfg";
-    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= 1 << 20);
-    if !small {
-        return BoardEditSettings::default();
-    }
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| BoardEditSettings::parse(&text).ok())
-        .unwrap_or_default()
+    read_settings("config/boardedit.cfg", MAX_SETTINGS_BYTES, |text| {
+        BoardEditSettings::parse(text).map_err(|e| e.to_string())
+    })
 }
 
 /// Starts editing the board that is open; `None` when the open document is a schematic.

@@ -691,6 +691,9 @@ impl App {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| self.print.show(ui, w, lang));
             }
+            for line in crate::settings_file::problems(lang) {
+                ui.colored_label(ui_danger(), line);
+            }
             ui.separator();
             ui.label(heading(DockMsg::SectionTools.tr(lang)));
             ui.horizontal_wrapped(|ui| {
@@ -1033,10 +1036,11 @@ impl App {
         let convert = egui::Button::new(LibText::AltiumConvert.tr(lang));
         if ui.add_enabled(self.altium.ready(), convert).clicked() {
             // the same settings file as the reader of boards, when it is there
-            let limits = std::fs::read_to_string("config/altium.cfg")
-                .ok()
-                .and_then(|t| eh3d_phoenix_altium::Limits::parse(&t).ok())
-                .unwrap_or_default();
+            let limits = crate::settings_file::read_settings(
+                "config/altium.cfg",
+                crate::settings_file::MAX_SETTINGS_BYTES,
+                |t| eh3d_phoenix_altium::Limits::parse(t).map_err(|e| e.to_string()),
+            );
             if let Some((library, target)) = self.altium.convert(&limits) {
                 if self.lib.dirty() {
                     // the library on the screen is not given up: the person saves or closes it

@@ -31,6 +31,7 @@ use eh3d_phoenix_testpoints::{analyse, report_text as testpoints_report_text, Te
 
 use crate::board_analysis_text::AnalysisMsg;
 use crate::codes::column;
+use crate::settings_file::read_settings;
 
 /// The settings file of the statistics.
 const STATS_CONFIG: &str = "config/stats.cfg";
@@ -111,37 +112,30 @@ pub struct AnalysisTool {
     pub baseline: Option<Board>,
 }
 
-fn read_config(path: &str) -> Option<String> {
-    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_CONFIG_BYTES);
-    if !small {
-        return None;
-    }
-    std::fs::read_to_string(path).ok()
-}
-
 impl AnalysisSettings {
     /// The settings files of the config folder when they are there and good, else the built-in
     /// settings, one report at a time.
     pub fn load() -> AnalysisSettings {
         AnalysisSettings {
-            stats: read_config(STATS_CONFIG)
-                .and_then(|text| StatsSettings::parse(&text).ok())
-                .unwrap_or_default(),
-            testpoints: read_config(TESTPOINTS_CONFIG)
-                .and_then(|text| TestPointSettings::parse(&text).ok())
-                .unwrap_or_default(),
-            lengths: read_config(LENGTHS_CONFIG)
-                .and_then(|text| LengthSettings::parse(&text).ok())
-                .unwrap_or_default(),
-            costs: read_config(COSTS_CONFIG)
-                .and_then(|text| CostSettings::parse(&text).ok())
-                .unwrap_or_default(),
-            nets: read_config(NETS_CONFIG)
-                .and_then(|text| NetsSettings::parse(&text).ok())
-                .unwrap_or_default(),
-            diff: read_config(DIFF_CONFIG)
-                .and_then(|text| DiffSettings::parse(&text).ok())
-                .unwrap_or_default(),
+            stats: read_settings(STATS_CONFIG, MAX_CONFIG_BYTES, |text| {
+                StatsSettings::parse(text).map_err(|e| e.to_string())
+            }),
+            testpoints: read_settings(TESTPOINTS_CONFIG, MAX_CONFIG_BYTES, |text| {
+                TestPointSettings::parse(text).map_err(|e| e.to_string())
+            }),
+            lengths: read_settings(LENGTHS_CONFIG, MAX_CONFIG_BYTES, |text| {
+                LengthSettings::parse(text).map_err(|e| e.to_string())
+            }),
+            costs: read_settings(COSTS_CONFIG, MAX_CONFIG_BYTES, |text| {
+                CostSettings::parse(text).map_err(|e| e.to_string())
+            }),
+            nets: read_settings(NETS_CONFIG, MAX_CONFIG_BYTES, |text| {
+                NetsSettings::parse(text)
+                    .map_err(|e| format!("{} line {}: {}", e.code, e.line, e.detail))
+            }),
+            diff: read_settings(DIFF_CONFIG, MAX_CONFIG_BYTES, |text| {
+                DiffSettings::parse(text).map_err(|e| e.to_string())
+            }),
             prices_file: String::new(),
         }
     }
