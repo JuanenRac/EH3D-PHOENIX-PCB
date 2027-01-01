@@ -774,7 +774,12 @@ fn prim_of(grow: Grow, width_nm: Option<i64>) -> Prim {
 
 /// The dark things of a layer, one by one, and whether the layer also has clear polarity (then the
 /// things alone do not tell what copper is left).
-fn layer_prims(ctx: &Ctx, layer: &GerberLayer) -> Result<(Vec<Prim>, bool), String> {
+fn layer_prims(
+    ctx: &Ctx,
+    layer: &GerberLayer,
+    // an outline may be drawn with an aperture of no width: the line is still the edge
+    thin_lines: bool,
+) -> Result<(Vec<Prim>, bool), String> {
     let mut out = Vec::new();
     let mut has_clear = false;
     for item in &layer.items {
@@ -813,7 +818,7 @@ fn layer_prims(ctx: &Ctx, layer: &GerberLayer) -> Result<(Vec<Prim>, bool), Stri
             } => {
                 if !*dark {
                     has_clear = true;
-                } else if *width > 0 {
+                } else if *width > 0 || thin_lines {
                     out.push(prim_of(
                         Grow::Stroke(vec![point(*from), point(*to)], mm(*width)),
                         Some(*width),
@@ -830,7 +835,7 @@ fn layer_prims(ctx: &Ctx, layer: &GerberLayer) -> Result<(Vec<Prim>, bool), Stri
             } => {
                 if !*dark {
                     has_clear = true;
-                } else if *width > 0 {
+                } else if *width > 0 || thin_lines {
                     let path = arc_points(*from, *to, *centre, *clockwise, ctx.s.arc_chord_nm);
                     out.push(prim_of(Grow::Stroke(path, mm(*width)), Some(*width)));
                 }
@@ -1141,7 +1146,7 @@ fn load(ctx: &Ctx, col: &mut Collector, set: &ImportedSet) -> Loaded {
                         continue;
                     }
                 };
-                let (prims, has_clear) = match layer_prims(ctx, layer) {
+                let (prims, has_clear) = match layer_prims(ctx, layer, role == Role::Outline) {
                     Ok(v) => v,
                     Err(why) => {
                         col.skipped(&file.name, "read", &why);
@@ -1576,6 +1581,10 @@ fn worst_ring(ctx: &Ctx, side: &Side, hole: &Hole, reach: f64) -> i64 {
 }
 
 fn edge_check(ctx: &Ctx, col: &mut Collector, side: &Side, name: &str, layer: &Layer, limit: i64) {
+    if layer.prims.is_empty() {
+        col.skipped(name, "copper at the edge", "the outline layer holds no line");
+        return;
+    }
     let mut pieces = Vec::new();
     for prim in &layer.prims {
         match grown(ctx, prim, mm(limit)) {
@@ -1772,6 +1781,23 @@ mod tests {
         assert_eq!(r.count(text::UNVERIFIED), 1);
         assert!(r.passed());
         assert!(!r.profile_verified);
+    }
+
+    #[test]
+    fn copper_at_an_edge_drawn_with_no_width_is_found() {
+        let outline = "%ADD10C,0.000000*%\nD10*\nX0Y0D02*\nX20000000Y0D01*\nX20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\n";
+        let r = run(
+            vec![
+                file("edge.gko", Role::Outline, outline),
+                file(
+                    "top.gtl",
+                    Role::CopperTop,
+                    &track(5_000_000, 200_000, 15_000_000, 300),
+                ),
+            ],
+            "min_edge_clearance_nm = 300000\nverified = true\n",
+        );
+        assert_eq!(r.count(text::EDGE), 1, "{:?}", r.findings);
     }
 
     #[test]
