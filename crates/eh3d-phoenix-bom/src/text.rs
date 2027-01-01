@@ -105,7 +105,9 @@ pub fn parse_table_with(text: &str, delimiter: char) -> Result<Table, String> {
     }
     let mut kept = records.into_iter().filter(|(_, r)| {
         let blank = r.iter().all(|c| c.trim().is_empty());
-        let comment = r.first().is_some_and(|c| c.trim_start().starts_with('#'));
+        // a first column named `#` (`#,Reference,...`) is a header, not a comment
+        let numbering = r.len() > 1 && r.first().is_some_and(|c| c.trim() == "#");
+        let comment = !numbering && r.first().is_some_and(|c| c.trim_start().starts_with('#'));
         !blank && !comment
     });
     let Some((_, header)) = kept.next() else {
@@ -175,6 +177,13 @@ pub fn html_escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_header_that_starts_with_a_numbering_column_is_not_a_comment() {
+        let t = parse_table("# exported\n#,Reference\n1,R1\n").unwrap();
+        assert_eq!(t.header, vec!["#", "reference"]);
+        assert_eq!(t.rows.len(), 1);
+    }
 
     #[test]
     fn a_table_is_read_with_quotes_comments_and_blank_lines() {
