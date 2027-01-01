@@ -431,6 +431,12 @@ impl Workspace {
         matches!(self.doc, Doc::Board(_))
     }
 
+    /// True when the board that is open has copper pours.
+    pub fn has_pours(&self) -> bool {
+        self.board_session()
+            .is_some_and(|s| !s.board.zones.is_empty())
+    }
+
     /// The session of the board, when the document is one.
     pub fn board_session(&self) -> Option<&BoardSession> {
         match &self.doc {

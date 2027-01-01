@@ -786,6 +786,9 @@ impl App {
             if not_drawn > 0 {
                 ui.label(dim(format!("{} {}", not_drawn, Msg::Skipped.tr(lang))));
             }
+            if workspace.has_pours() {
+                ui.label(dim(crate::load::pour_note(lang)));
+            }
             if workspace.unread > 0 {
                 let title = format!("{}: {}", crate::load::unread_title(lang), workspace.unread);
                 egui::CollapsingHeader::new(egui::RichText::new(title).color(ui_danger()))

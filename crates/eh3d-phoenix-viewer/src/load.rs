@@ -199,6 +199,25 @@ pub fn unread_title(lang: Lang) -> &'static str {
     TITLES.get(column).copied().unwrap_or(TITLES[0])
 }
 
+/// What is said of a board with copper pours.
+pub fn pour_note(lang: Lang) -> &'static str {
+    const NOTES: [&str; 8] = [
+        "Copper pours are drawn as their borders only: the fill is not worked out here",
+        "Las zonas de cobre se dibujan solo con su borde: aquí no se calcula el relleno",
+        "Kupferflächen werden nur als Umriss gezeichnet: die Füllung wird hier nicht berechnet",
+        "Les plans de cuivre sont dessinés par leur contour : le remplissage n'est pas calculé ici",
+        "Le aree di rame sono disegnate solo col bordo: qui il riempimento non è calcolato",
+        "銅箔ベタは輪郭だけを描きます。ここでは塗りつぶしを計算しません",
+        "覆铜区只画边界：这里不计算填充",
+        "As zonas de cobre são desenhadas só pelo contorno: o preenchimento não é calculado aqui",
+    ];
+    let column = Lang::ALL
+        .iter()
+        .position(|l| l.tag() == lang.tag())
+        .unwrap_or(0);
+    NOTES.get(column).copied().unwrap_or(NOTES[0])
+}
+
 /// What the reader of Altium boards never reads, as a title and a list in the language `lang`,
 /// when the file of the document is an Altium board (`.PcbDoc`); nothing for any other file.
 pub fn altium_notice(

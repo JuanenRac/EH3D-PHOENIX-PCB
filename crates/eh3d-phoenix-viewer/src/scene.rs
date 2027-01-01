@@ -542,18 +542,24 @@ impl Scene {
             };
             let net = net_of(&zone.net);
             let item = b.item_of(ItemKind::Zone, "zone", net, DocRef::Zone(*zone_id));
-            b.push(
-                Shape::Polygon {
-                    points: zone.outline.iter().map(|p| pt(*p)).collect(),
-                },
-                Paint {
-                    width: 0.0,
-                    filled: true,
-                    layer,
-                    net,
-                    item,
-                },
-            );
+            // the fill is not worked out here: the border of the pour and of its holes, so
+            // that nothing looks like copper where the files may leave none
+            for ring in
+                std::iter::once(&zone.outline).chain(zone.cutouts.iter().filter(|c| c.len() >= 3))
+            {
+                b.push(
+                    Shape::Polygon {
+                        points: ring.iter().map(|p| pt(*p)).collect(),
+                    },
+                    Paint {
+                        width: settings.outline_width_mm,
+                        filled: false,
+                        layer,
+                        net,
+                        item,
+                    },
+                );
+            }
         }
 
         // tracks
@@ -1228,6 +1234,22 @@ mod tests {
             settings.colour("bottom_copper")
         );
         assert!(scene.layers.iter().all(|l| l.visible));
+    }
+
+    #[test]
+    fn a_pour_is_drawn_as_its_border_and_the_borders_of_its_holes() {
+        let mut board = crate::sample::board();
+        let zone = board.zones.values_mut().next().unwrap();
+        let hole = zone.outline.clone();
+        zone.cutouts.push(hole);
+        let scene = Scene::from_board(&board, &ViewerSettings::default()).unwrap();
+        let pours: Vec<_> = scene
+            .prims
+            .iter()
+            .filter(|p| matches!(scene.items[p.item as usize].doc, DocRef::Zone(_)))
+            .collect();
+        assert_eq!(pours.len(), 2);
+        assert!(pours.iter().all(|p| !p.filled));
     }
 
     #[test]
