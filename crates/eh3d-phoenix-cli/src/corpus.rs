@@ -135,24 +135,6 @@ fn write_new(path: &str, bytes: &[u8]) -> Result<(), SuiteError> {
     file.write_all(bytes).map_err(failed)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::write_new;
-
-    #[test]
-    fn what_is_written_keeps_every_byte() {
-        let folder =
-            std::env::temp_dir().join(format!("eh3d-phoenix-corpus-write-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("reduced.bin");
-        let _ = std::fs::remove_file(&path);
-        let bytes = [0u8, 159, 146, 150, 255, b'\n'];
-        assert!(write_new(path.to_str().unwrap(), &bytes).is_ok());
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-}
-
 fn run(options: &Options, out: &mut dyn Write) -> Result<i32, SuiteError> {
     let settings = settings_of(options)?;
     let corpus = suite::load(Path::new(&options.dir), &settings)?;
@@ -369,5 +351,23 @@ pub(crate) fn corpus_command(args: &[&str], out: &mut dyn Write, err: &mut dyn W
             let _ = writeln!(err, "error: {}", error.message(options.lang));
             crate::exit::of_code(error.code)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_new;
+
+    #[test]
+    fn what_is_written_keeps_every_byte() {
+        let folder =
+            std::env::temp_dir().join(format!("eh3d-phoenix-corpus-write-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("reduced.bin");
+        let _ = std::fs::remove_file(&path);
+        let bytes = [0u8, 159, 146, 150, 255, b'\n'];
+        assert!(write_new(path.to_str().unwrap(), &bytes).is_ok());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
