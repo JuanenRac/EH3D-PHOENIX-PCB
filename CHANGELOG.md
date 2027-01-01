@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`sort()` of a ULP program with an index array did not order anything and did not say so (fix, changes results):** with more than one array the first one gets the order and the others stay as they are, as the language does it; a count beyond the end of an array is an error instead of being cut short.
+- **A ULP program that splits or joins texts at one character stopped with a type error (fix):** `strsplit`, `strjoin` and `lookup` take a character or a text as separator, `strchr`, `strrchr`, `strstr` and `strrstr` take the place where the search starts, and a text is a condition that is false only when it is empty.
 - **Moving, turning or mirroring a part let go of the bus entries, sheet pins and sheet ports on its pins (fix):** a wire keeps each of them joined to the pin
 - **The library cleaner took for exact duplicates footprints that differ in the mask, paste, thermal, pour or text settings (fix):** those settings, the mirroring and the elements not compared are part of the signature
 - **The field solver put air beside a track between two planes and gave impedances that were too high (fix, changes results):** the height of the copper is filled with the thinner dielectric next to it

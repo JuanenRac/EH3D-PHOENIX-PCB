@@ -163,7 +163,58 @@ fn char_index(s: &str, byte: usize) -> i64 {
     s[..byte].chars().count() as i64
 }
 
-fn find_char(s: &str, c: &Value, last: bool) -> Result<Value, Fault> {
+/// A separator is a text or one character.
+pub(crate) fn separator(v: &Value) -> Result<String, Fault> {
+    match v {
+        Value::Str(s) => Ok(s.clone()),
+        Value::Int(code) => u32::try_from(*code)
+            .ok()
+            .and_then(char::from_u32)
+            .map(String::from)
+            .ok_or_else(|| (RUN_RANGE, format!("{code} is not a character"))),
+        other => Err((
+            RUN_TYPE,
+            format!("a character is needed, not a {}", other.type_name()),
+        )),
+    }
+}
+
+/// Where `wanted` is first, or last, as a count of characters; -1 when it is not there. A place
+/// where the search starts is counted from the end when it is negative; the search for the last
+/// one goes from there towards the beginning.
+fn search(s: &str, wanted: &str, last: bool, place: Option<i64>) -> i64 {
+    let Some(place) = place else {
+        let found = if last {
+            s.rfind(wanted)
+        } else {
+            s.find(wanted)
+        };
+        return found.map_or(-1, |b| char_index(s, b));
+    };
+    let length = s.chars().count() as i64;
+    let place = if place < 0 {
+        length.saturating_add(place)
+    } else {
+        place
+    };
+    let found = if last {
+        let upto = usize::try_from(place).map_or(0, |p| p.saturating_add(1));
+        s.char_indices()
+            .take(upto)
+            .filter(|(b, _)| s[*b..].starts_with(wanted))
+            .last()
+            .map(|(b, _)| b)
+    } else if place > length {
+        None
+    } else {
+        let from = usize::try_from(place).unwrap_or(0);
+        let byte = s.char_indices().nth(from).map_or(s.len(), |(b, _)| b);
+        s[byte..].find(wanted).map(|b| b + byte)
+    };
+    found.map_or(-1, |b| char_index(s, b))
+}
+
+fn find_char(s: &str, c: &Value, last: bool, place: Option<i64>) -> Result<Value, Fault> {
     let wanted = match c {
         Value::Int(code) => u32::try_from(*code).ok().and_then(char::from_u32),
         Value::Str(t) => t.chars().next(),
@@ -174,8 +225,8 @@ fn find_char(s: &str, c: &Value, last: bool) -> Result<Value, Fault> {
             ))
         }
     };
-    let found = wanted.and_then(|w| if last { s.rfind(w) } else { s.find(w) });
-    Ok(Value::Int(found.map_or(-1, |b| char_index(s, b))))
+    let found = wanted.map_or(-1, |w| search(s, &w.to_string(), last, place));
+    Ok(Value::Int(found))
 }
 
 /// The longest start of a text that is a whole number, with its sign.
@@ -372,7 +423,7 @@ pub fn pure(name: &str, args: &[Value]) -> Result<Option<Value>, Fault> {
             let field = usize::try_from(int(&args[2])?)
                 .map_err(|_| (RUN_RANGE, "the field is negative".to_owned()))?;
             let sep = if args.len() == 4 {
-                string(&args[3])?.to_owned()
+                separator(&args[3])?
             } else {
                 "\t".to_owned()
             };
@@ -396,18 +447,15 @@ pub fn pure(name: &str, args: &[Value]) -> Result<Option<Value>, Fault> {
             Value::Str(string(&args[0])?.to_uppercase())
         }
         "strchr" | "strrchr" => {
-            arity(name, args, 2, 2)?;
-            find_char(string(&args[0])?, &args[1], name == "strrchr")?
+            arity(name, args, 2, 3)?;
+            let place = args.get(2).map(int).transpose()?;
+            find_char(string(&args[0])?, &args[1], name == "strrchr", place)?
         }
         "strstr" | "strrstr" => {
-            arity(name, args, 2, 2)?;
+            arity(name, args, 2, 3)?;
+            let place = args.get(2).map(int).transpose()?;
             let (s, t) = (string(&args[0])?, string(&args[1])?);
-            let found = if name == "strstr" {
-                s.find(t)
-            } else {
-                s.rfind(t)
-            };
-            Value::Int(found.map_or(-1, |b| char_index(s, b)))
+            Value::Int(search(s, t, name == "strrstr", place))
         }
         "strsub" => {
             arity(name, args, 2, 3)?;
@@ -434,12 +482,12 @@ pub fn pure(name: &str, args: &[Value]) -> Result<Option<Value>, Fault> {
             let Value::Array(items) = &args[0] else {
                 return Err((RUN_TYPE, "strjoin needs an array of texts".to_owned()));
             };
-            let sep = string(&args[1])?;
+            let sep = separator(&args[1])?;
             let mut parts = Vec::with_capacity(items.len());
             for item in items {
                 parts.push(string(item)?);
             }
-            Value::Str(parts.join(sep))
+            Value::Str(parts.join(&sep))
         }
         "strtod" => {
             arity(name, args, 1, 1)?;

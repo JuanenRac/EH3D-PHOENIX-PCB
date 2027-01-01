@@ -317,9 +317,12 @@ impl<'a> Machine<'a> {
         Ok(Some(value))
     }
 
-    /// `sort(n, key[], other[], ...)`: puts the first `n` elements of the arrays in the order of the
-    /// first array, ascending and keeping the order of equal ones. An array of numbers or one
-    /// declared `numeric` is ordered as numbers, any other array of texts by its bytes.
+    /// `sort(n, array[])` orders the first `n` elements of the array. With more arrays,
+    /// `sort(n, index[], key[], ...)` leaves them as they are and fills the first one, an array of
+    /// `int`, with the places of the first `n` elements in the order of the keys, each one deciding
+    /// what the earlier ones leave equal. The order is ascending and keeps that of equal elements.
+    /// An array of numbers or one declared `numeric` is ordered as numbers, any other array of
+    /// texts by its bytes.
     fn sort(&mut self, pos: Pos, args: &'a [Expr]) -> R<Value> {
         if args.len() < 2 {
             return Err(err(
@@ -337,18 +340,33 @@ impl<'a> Machine<'a> {
             }
             slots.push(place.slot);
         }
-        let len = |m: &Self, s: usize| match &m.stack[s].value {
-            Value::Array(v) => v.len(),
-            _ => 0,
-        };
-        let n = usize::try_from(count)
-            .map_err(|_| err(pos, RUN_RANGE, "the count is negative"))?
-            .min(slots.iter().map(|s| len(self, *s)).min().unwrap_or(0));
-        let key = slots[0];
-        let numeric = self.stack[key].numeric || self.stack[key].ty != Ty::Str;
-        let Value::Array(keys) = &self.stack[key].value else {
-            return Err(err(pos, RUN_TYPE, "sort orders arrays"));
-        };
+        let n = usize::try_from(count).map_err(|_| err(pos, RUN_RANGE, "the count is negative"))?;
+        let index = (slots.len() > 1).then(|| slots[0]);
+        let keys = &slots[usize::from(index.is_some())..];
+        if let Some(slot) = index {
+            if self.stack[slot].ty != Ty::Int || keys.contains(&slot) {
+                return Err(err(
+                    pos,
+                    RUN_TYPE,
+                    "with several arrays the first one is an array of int that gets the order",
+                ));
+            }
+        }
+        let mut columns = Vec::with_capacity(keys.len());
+        for slot in keys {
+            let Value::Array(items) = &self.stack[*slot].value else {
+                return Err(err(pos, RUN_TYPE, "sort orders arrays"));
+            };
+            if n > items.len() {
+                return Err(err(
+                    pos,
+                    RUN_RANGE,
+                    format!("sort of {n} elements of an array of {}", items.len()),
+                ));
+            }
+            let numeric = self.stack[*slot].numeric || self.stack[*slot].ty != Ty::Str;
+            columns.push((items, numeric));
+        }
         let number = |v: &Value| match v {
             Value::Int(i) => *i as f64,
             Value::Real(r) => *r,
@@ -357,21 +375,29 @@ impl<'a> Machine<'a> {
         };
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|a, b| {
-            if numeric {
-                number(&keys[*a]).total_cmp(&number(&keys[*b]))
-            } else {
-                match (&keys[*a], &keys[*b]) {
-                    (Value::Str(x), Value::Str(y)) => x.as_bytes().cmp(y.as_bytes()),
-                    _ => std::cmp::Ordering::Equal,
-                }
-            }
+            columns
+                .iter()
+                .map(|(items, numeric)| {
+                    if *numeric {
+                        number(&items[*a]).total_cmp(&number(&items[*b]))
+                    } else {
+                        match (&items[*a], &items[*b]) {
+                            (Value::Str(x), Value::Str(y)) => x.as_bytes().cmp(y.as_bytes()),
+                            _ => std::cmp::Ordering::Equal,
+                        }
+                    }
+                })
+                .find(|o| o.is_ne())
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
-        for s in slots {
-            if let Value::Array(items) = &mut self.stack[s].value {
-                let moved: Vec<Value> = order.iter().map(|i| items[*i].clone()).collect();
-                for (i, v) in moved.into_iter().enumerate() {
-                    items[i] = v;
-                }
+        if let Some(slot) = index {
+            let places = order.iter().map(|i| Value::Int(*i as i64)).collect();
+            self.stack[slot].value = Value::Array(places);
+            self.resize(pos, slot)?;
+        } else if let Value::Array(items) = &mut self.stack[slots[0]].value {
+            let moved: Vec<Value> = order.iter().map(|i| items[*i].clone()).collect();
+            for (i, v) in moved.into_iter().enumerate() {
+                items[i] = v;
             }
         }
         Ok(Value::Int(0))

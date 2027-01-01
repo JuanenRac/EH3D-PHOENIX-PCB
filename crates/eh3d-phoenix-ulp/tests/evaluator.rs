@@ -390,7 +390,6 @@ fn the_errors_have_their_codes() {
         ("int x = y;", RUN_NAME),
         ("int x = nothing(1);", RUN_NAME),
         ("int x = \"a\" - 1;", RUN_TYPE),
-        ("int x = 1; if (\"s\") x = 2;", RUN_TYPE),
         ("string s = 5;", RUN_TYPE),
         ("int x = sqrt(1, 2);", RUN_ARGUMENTS),
         ("int f(int a) { return a; } int x = f();", RUN_ARGUMENTS),

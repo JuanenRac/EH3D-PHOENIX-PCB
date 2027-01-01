@@ -88,10 +88,15 @@ fn a_layout_without_parentheses_holds_one_control() {
 
 #[test]
 fn sort_lookup_character_tests_constants_and_file_dialogs() {
-    // texts are ordered by their bytes, a numeric array as numbers, and the other arrays follow
+    // texts are ordered by their bytes, a numeric array as numbers, and with several arrays the
+    // first one gets the order while the others stay as they are
     assert_eq!(
-        out("string k[] = { \"b\", \"c\", \"a\" }; int v[] = { 1, 2, 3 };\nsort(3, k, v);\nprintf(\"%s%s%s %d%d%d\\n\", k[0], k[1], k[2], v[0], v[1], v[2]);"),
-        "abc 312\n"
+        out("int i[]; string k[] = { \"b\", \"c\", \"a\" };\nsort(3, i, k);\nprintf(\"%s%s%s %d%d%d\\n\", k[0], k[1], k[2], i[0], i[1], i[2]);"),
+        "bca 201\n"
+    );
+    assert_eq!(
+        out("int i[]; string a[] = { \"y\", \"x\", \"y\" }; int b[] = { 2, 9, 1 };\nsort(3, i, a, b);\nprintf(\"%d%d%d\\n\", i[0], i[1], i[2]);"),
+        "120\n"
     );
     assert_eq!(
         out("numeric string n[] = { \"10\", \"9\", \"100\" };\nsort(3, n);\nprintf(\"%s %s %s\\n\", n[0], n[1], n[2]);"),
@@ -116,5 +121,29 @@ fn sort_lookup_character_tests_constants_and_file_dialogs() {
     assert_eq!(
         out("string f = dlgFileOpen(\"Open\", \"\", \"*.txt\");\nprintf(\"[%s]\\n\", f);"),
         "[]\n"
+    );
+}
+
+#[test]
+fn a_character_separates_texts_and_a_search_may_start_at_a_place() {
+    assert_eq!(
+        out("string a[]; int n = strsplit(a, \"x\\ty\", '\\t');\nprintf(\"%d %s %s\\n\", n, a[1], strjoin(a, ';'));"),
+        "2 y x;y\n"
+    );
+    assert_eq!(
+        out("string l[] = { \"k;one\" };\nprintf(\"%s\\n\", lookup(l, \"k\", 1, ';'));"),
+        "one\n"
+    );
+    assert_eq!(
+        out("printf(\"%d %d %d %d\\n\", strchr(\"abab\", 'a', 1), strrchr(\"abab\", 'a', 1), strstr(\"abab\", \"ab\", -2), strrstr(\"abab\", \"ab\", -3));"),
+        "2 0 2 0\n"
+    );
+}
+
+#[test]
+fn an_empty_text_is_false_as_a_condition_and_any_other_is_true() {
+    assert_eq!(
+        out("string e = \"\", f = \"x\";\nif (e) printf(\"e\"); if (f) printf(\"f\");\nprintf(\" %d%d\\n\", !e, !f);"),
+        "f 10\n"
     );
 }
