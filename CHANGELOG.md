@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A server token that could not go to the system keychain stayed in clear without a word (fix):** the server commands now print the reason as a note.
+- **`rfgen` counted what a generated EAGLE board loses but did not say what it was (fix):** each lost item is now listed with its code under the count.
 - **Several options that write a file did not refuse reserved or remote paths (fix):** they are checked like `--out`.
 - **The confirmation code of `ai ask` stayed the same when the arguments of the provider program changed (fix, changes results):** they are part of the code, and `preview` shows the program and its arguments.
 - **Tidying tracks with only a part or a via selected tidied the whole board (fix, changes results):** it takes the nets of what is selected, and does nothing when there are none.
