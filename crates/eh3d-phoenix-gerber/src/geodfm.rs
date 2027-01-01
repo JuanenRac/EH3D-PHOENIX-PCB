@@ -1393,8 +1393,29 @@ pub fn check_set_with_netlist(
     // the ring of copper round a plated hole, on the outer layers
     if ring_min > 0 {
         let plated: Vec<&Hole> = holes.iter().filter(|h| h.plated && h.d_nm > 0).collect();
-        for index in [top, bottom].into_iter().flatten() {
-            ring_check(&ctx, &mut col, &coppers[index], &plated, ring_min);
+        // a blind or buried hole has no ring on a face that its span does not reach
+        let layers = plated
+            .iter()
+            .filter_map(|h| h.span.map(|(_, to)| to as usize))
+            .fold(coppers.len(), usize::max);
+        for (index, is_top) in [(top, true), (bottom, false)] {
+            let Some(index) = index else {
+                continue;
+            };
+            let reaching: Vec<&Hole> = plated
+                .iter()
+                .copied()
+                .filter(|h| {
+                    h.span.is_none_or(|(from, to)| {
+                        if is_top {
+                            from <= 1
+                        } else {
+                            to as usize >= layers
+                        }
+                    })
+                })
+                .collect();
+            ring_check(&ctx, &mut col, &coppers[index], &reaching, ring_min);
         }
     }
     // copper at the edge
@@ -1994,6 +2015,54 @@ mod tests {
             "min_annular_ring_nm = 20000\nverified = true\n",
         );
         assert_eq!(ok.count(text::RING), 0, "{:?}", ok.findings);
+    }
+
+    #[test]
+    fn a_buried_hole_asks_no_ring_on_the_outer_layers() {
+        use crate::model::{DrillFile, Hit, Units};
+        use crate::settings::ZeroOmission;
+        use std::collections::BTreeMap;
+        // copper far from the hole on every layer
+        let pad = "%ADD10C,1.000000*%\nD10*\nX1000000Y1000000D03*\n";
+        let function = ["Plated", "2", "3", "Buried"].map(str::to_owned).to_vec();
+        let drill = DrillFile {
+            units: Units::Millimetres,
+            tools: BTreeMap::from([(1, 300_000)]),
+            hits: vec![Hit {
+                tool: 1,
+                at: P {
+                    x: 5_000_000,
+                    y: 5_000_000,
+                },
+            }],
+            slots: Vec::new(),
+            attributes: BTreeMap::from([(".FileFunction".to_owned(), function)]),
+            tool_attributes: BTreeMap::new(),
+            attribute_sets: vec![BTreeMap::new()],
+            hit_sets: Vec::new(),
+            slot_sets: Vec::new(),
+            findings: Vec::new(),
+            ended: true,
+            omission: ZeroOmission::Leading,
+        };
+        let r = run(
+            vec![
+                file("top.gtl", Role::CopperTop, pad),
+                file("in1.g2", Role::CopperInner(1), pad),
+                file("in2.g3", Role::CopperInner(2), pad),
+                file("bottom.gbl", Role::CopperBottom, pad),
+                ImportedFile {
+                    name: "buried.drl".to_owned(),
+                    identified: Some(Identified {
+                        role: Role::DrillPlated,
+                        source: Source::FileName,
+                    }),
+                    content: Content::Drill(drill),
+                },
+            ],
+            "min_annular_ring_nm = 100000\nverified = true\n",
+        );
+        assert_eq!(r.count(text::RING), 0, "{:?}", r.findings);
     }
 
     #[test]
