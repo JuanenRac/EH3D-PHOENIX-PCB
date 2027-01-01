@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An Altium import lost the openings cut in the copper pours and the keep-out areas, and refilled them with copper (fix, changes results):** openings are cutouts of the pour that holds them, and keep-out regions, rectangles and pours are keep-out areas for tracks and pours; an opening that crosses the edge of a pour is a keep-out area too.
 - **The enclosure check did not see the leads that come out of the other side of the board (fix, changes results):** every component is measured against the lid and against the floor, and its reach is the larger of what it stands above or below the board.
 - **The 3D scene and the enclosure check took a curved side of the board as a straight one (fix, changes results):** the outline follows its arcs; the openings of the board are still not in the solids.
 - **The statistics and the test points measured a board with curved edges by its corners (fix, changes results):** size, area, regions and the distance from a test point to the edge follow the arcs of the outline.
