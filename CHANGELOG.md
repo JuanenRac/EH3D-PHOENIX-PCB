@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Moving, turning or mirroring a part let go of the bus entries, sheet pins and sheet ports on its pins (fix):** a wire keeps each of them joined to the pin
 - **The library cleaner took for exact duplicates footprints that differ in the mask, paste, thermal, pour or text settings (fix):** those settings, the mirroring and the elements not compared are part of the signature
 - **The field solver put air beside a track between two planes and gave impedances that were too high (fix, changes results):** the height of the copper is filled with the thinner dielectric next to it
 - **A back drill was refused whenever the via passed through a plane of another net (fix, changes results):** the plane is measured with the clearance it keeps from the via

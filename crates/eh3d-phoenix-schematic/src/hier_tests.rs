@@ -607,6 +607,40 @@ fn a_bus_entry_names_the_net_of_a_pin_like_a_label() {
 }
 
 #[test]
+fn moving_a_part_off_a_bus_entry_keeps_its_pin_on_the_member() {
+    let (mut ed, _, bus) = bus_design();
+    for at in [pt(30, 55), pt(60, 55)] {
+        do_op(
+            &mut ed,
+            EditOp::AddBusEntry {
+                bus,
+                member: "D1".into(),
+                at,
+            },
+        );
+    }
+    let r1 = ed
+        .schematic()
+        .parts
+        .iter()
+        .find(|(_, part)| part.refdes == "R1")
+        .map(|(id, _)| *id)
+        .unwrap();
+    do_op(
+        &mut ed,
+        EditOp::MoveItems {
+            items: vec![Item::Part(r1)],
+            dx: 0,
+            dy: -2_000_000,
+            detach: false,
+        },
+    );
+    let nets = &ed.schematic().nets;
+    assert_eq!(nets.len(), 1);
+    assert_eq!(nets.values().next().unwrap().pins.len(), 2);
+}
+
+#[test]
 fn the_checks_of_the_buses_have_their_codes() {
     let (mut ed, a, bus) = bus_design();
     let c = |ed: &Editor| codes(&ed.schematic().bus_problems());
