@@ -17,7 +17,7 @@
 //! size and the CRC-32 that the archive declares are checked on every entry that is unpacked.
 
 use crate::codes::{
-    Ipc2581Error, READ_NOT_IPC2581, READ_NOT_XML, READ_ZIP_INVALID, READ_ZIP_NO_IPC2581,
+    Ipc2581Error, READ_LIMIT, READ_NOT_IPC2581, READ_NOT_XML, READ_ZIP_INVALID, READ_ZIP_NO_IPC2581,
 };
 use crate::read::{read_bytes, ReadOptions};
 use crate::read_model::IpcDoc;
@@ -296,7 +296,42 @@ pub fn read_archive(
     options: &ReadOptions,
     limits: &ZipLimits,
 ) -> Result<(String, IpcDoc), Ipc2581Error> {
-    read_nested(bytes, options, limits, 0)
+    // the bytes unpacked in all the levels together are counted against one budget: a ZIP in a ZIP must not multiply it
+    let unpacked = std::cell::Cell::new(0u64);
+    // and one clock for the whole archive: the time limit of one file must not start again for every entry
+    let started = std::time::Instant::now();
+    read_nested(bytes, options, limits, 0, &unpacked, started)
+}
+
+/// Stops the reading of an archive that has taken longer than the time limit of a file.
+fn on_time(started: std::time::Instant, options: &ReadOptions) -> Result<(), Ipc2581Error> {
+    if started.elapsed() >= options.max_time {
+        return Err(Ipc2581Error::new(
+            READ_LIMIT,
+            "the reading of the archive took longer than the time limit",
+        ));
+    }
+    Ok(())
+}
+
+/// Counts the size of an entry that is about to be unpacked against the total of all the levels; past `max_total_bytes` the reading stops.
+fn spend(
+    unpacked: &std::cell::Cell<u64>,
+    entry: &ZipEntry,
+    limits: &ZipLimits,
+) -> Result<(), Ipc2581Error> {
+    let total = unpacked.get().saturating_add(entry.size);
+    if total > limits.max_total_bytes {
+        return Err(Ipc2581Error::new(
+            READ_ZIP_INVALID,
+            format!(
+                "the archives inside the archive unpack to more than {} bytes in all",
+                limits.max_total_bytes
+            ),
+        ));
+    }
+    unpacked.set(total);
+    Ok(())
 }
 
 fn read_nested(
@@ -304,11 +339,15 @@ fn read_nested(
     options: &ReadOptions,
     limits: &ZipLimits,
     depth: usize,
+    unpacked: &std::cell::Cell<u64>,
+    started: std::time::Instant,
 ) -> Result<(String, IpcDoc), Ipc2581Error> {
     let entries = list(bytes, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
     let mut candidates: Vec<&ZipEntry> = entries.iter().filter(|e| is_candidate(e)).collect();
     candidates.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
     for entry in candidates {
+        on_time(started, options)?;
+        spend(unpacked, entry, limits)?;
         let data =
             unpack(bytes, entry, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
         match read_bytes(&data, options) {
@@ -324,9 +363,11 @@ fn read_nested(
             .collect();
         inner.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
         for entry in inner {
+            on_time(started, options)?;
+            spend(unpacked, entry, limits)?;
             let data =
                 unpack(bytes, entry, limits).map_err(|e| Ipc2581Error::new(READ_ZIP_INVALID, e))?;
-            match read_nested(&data, options, limits, depth + 1) {
+            match read_nested(&data, options, limits, depth + 1, unpacked, started) {
                 Ok((name, doc)) => return Ok((format!("{}!/{name}", entry.name), doc)),
                 Err(e) if e.code == READ_ZIP_NO_IPC2581 => continue,
                 Err(e) => return Err(e),
@@ -804,6 +845,32 @@ mod tests {
             read_archive(&third, &options, &limits).unwrap_err().code,
             READ_ZIP_NO_IPC2581
         );
+    }
+
+    #[test]
+    fn the_bytes_of_all_the_levels_share_one_budget() {
+        let options = ReadOptions::default();
+        let inner = archive(&[("notes.xml", b"<a/>"), ("pad.xml", &[b' '; 400])]);
+        let outer = archive(&[("data/pack.zip", &inner)]);
+        let tight = ZipLimits {
+            max_total_bytes: inner.len() as u64 + 100,
+            ..ZipLimits::default()
+        };
+        // the inner archive alone fits, but its entries after the archive itself do not
+        let e = read_archive(&outer, &options, &tight).unwrap_err();
+        assert_eq!(e.code, READ_ZIP_INVALID);
+    }
+
+    #[test]
+    fn the_time_limit_holds_the_whole_archive() {
+        let zip = archive(&[("board.xml", MINI.as_bytes())]);
+        let spent = ReadOptions {
+            max_time: std::time::Duration::ZERO,
+            ..ReadOptions::default()
+        };
+        let e = read_archive(&zip, &spent, &ZipLimits::default()).unwrap_err();
+        assert_eq!(e.code, READ_LIMIT);
+        assert!(e.detail.contains("archive"), "{e}");
     }
 
     #[test]
