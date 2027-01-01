@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A GLB file was refused when two references read the same once cleaned, and a part whose name starts like a board layer took its colour (fix, changes results):** the second name gets a number, and only the exact layer names give a layer colour.
+- **The import of an Altium schematic dropped records of kinds it does not read, and the parts of a package that are not on the sheet, without counting them (fix):** both are counted.
 - **The rule check of a board called two crossing zones of different priority an error, missed a curved track near the edge and confirmed false clearance errors on pads with a form of their own (fix, changes results):** crossing by priority is allowed, arcs are measured against the edge, and a pad with its own form is only inconclusive.
 - **A net could be given to a pad that the footprint does not have, and changing a footprint left test points on pads that were gone (fix, changes results):** the first is refused, the test points go with the change and come back on undo.
 - **Zone outlines and keep-out areas with more points than the limit were not named among the polygons not tested for crossing (fix):** they are listed.

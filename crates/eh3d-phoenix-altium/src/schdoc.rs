@@ -112,6 +112,8 @@ struct SheetPart {
     parameters: BTreeMap<String, String>,
     current_part: i64,
     display_mode: i64,
+    /// The parts that the package holds; 0 when the file does not say.
+    part_count: i64,
     at: At,
     pins: Vec<SheetPin>,
 }
@@ -199,6 +201,8 @@ fn drawing(
                 library: text(record, "LIBREFERENCE").to_owned(),
                 current_part: record.integer("CURRENTPARTID").unwrap_or(1),
                 display_mode: record.integer("DISPLAYMODE").unwrap_or(0),
+                // the file counts one more than the parts of the package
+                part_count: record.integer("PARTCOUNT").unwrap_or(1).clamp(1, 257) - 1,
                 at: location(record)?,
                 ..SheetPart::default()
             });
@@ -337,7 +341,10 @@ fn drawing(
             Some(22) => notes.leave("a mark that a pin is meant to stay unconnected"),
             Some(26) => notes.leave("a bus"),
             Some(37) => notes.leave("an entry of a bus"),
-            _ => {}
+            // handled in the first pass, or only a drawing (lines, shapes, texts, pictures, the
+            // sheet itself and the lists of the models)
+            Some(1 | 3..=14 | 28 | 30..=33 | 39 | 43 | 44 | 46..=48 | 209) => {}
+            _ => notes.leave("a record of a kind that is not read"),
         }
     }
     Ok(out)
@@ -427,7 +434,7 @@ fn value_of(parameters: &BTreeMap<String, String>) -> String {
 
 /// Makes one part of the parts of one package: the same reference and library part, each another
 /// part of it.
-fn merge_packages(parts: Vec<SheetPart>) -> Vec<SheetPart> {
+fn merge_packages(parts: Vec<SheetPart>, notes: &mut Notes) -> Vec<SheetPart> {
     let mut out: Vec<SheetPart> = Vec::with_capacity(parts.len());
     let mut place: BTreeMap<(String, String), (usize, BTreeSet<i64>)> = BTreeMap::new();
     for part in parts {
@@ -446,6 +453,12 @@ fn merge_packages(parts: Vec<SheetPart>) -> Vec<SheetPart> {
             }
         }
         out.push(part);
+    }
+    for (at, seen) in place.values() {
+        let total = out.get(*at).map_or(0, |part| part.part_count);
+        for _ in i64::try_from(seen.len()).unwrap_or(i64::MAX)..total {
+            notes.leave("a part of a package that is not on the sheet, with its pins");
+        }
     }
     out
 }
@@ -494,7 +507,7 @@ pub fn read_schdoc(
     let records = sheet_records(bytes, limits)?;
     let mut notes = Notes::default();
     let mut drawn = drawing(&records, limits, &mut notes)?;
-    drawn.parts = merge_packages(std::mem::take(&mut drawn.parts));
+    drawn.parts = merge_packages(std::mem::take(&mut drawn.parts), &mut notes);
 
     // the points where the program connects what lies on a wire
     let mut marks: BTreeSet<At> = drawn.junctions.iter().copied().collect();

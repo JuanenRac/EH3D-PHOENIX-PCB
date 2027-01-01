@@ -301,6 +301,34 @@ fn an_end_of_a_wire_or_a_junction_in_the_middle_of_a_wire_connects_and_a_crossin
 }
 
 #[test]
+fn a_part_that_is_not_placed_and_a_record_that_is_not_read_are_counted() {
+    let records = [
+        "|RECORD=1|LIBREFERENCE=OPA|CURRENTPARTID=1|PARTCOUNT=3|LOCATION.X=0|LOCATION.Y=0",
+        "|RECORD=34|OWNERINDEX=0|TEXT=U1",
+        "|RECORD=13|LOCATION.X=0|LOCATION.Y=0",
+        "|RECORD=215|LOCATION.X=0|LOCATION.Y=0",
+    ];
+    let import = read_schdoc(&sheet(&records), "t", &Limits::default()).unwrap();
+    let mut left: Vec<(&str, usize)> = import
+        .findings
+        .iter()
+        .filter(|f| f.code == LEFT_OUT)
+        .map(|f| (f.what, f.count))
+        .collect();
+    left.sort_unstable();
+    assert_eq!(
+        left,
+        vec![
+            (
+                "a part of a package that is not on the sheet, with its pins",
+                1
+            ),
+            ("a record of a kind that is not read", 1),
+        ]
+    );
+}
+
+#[test]
 fn the_parts_of_one_package_are_one_part_and_a_shared_reference_is_numbered() {
     let part = |id: u8, y: i64| {
         format!("|RECORD=1|LIBREFERENCE=OPA|CURRENTPARTID={id}|LOCATION.X=0|LOCATION.Y={y}")
