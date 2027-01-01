@@ -296,6 +296,8 @@ pub struct Opening {
     pub h: i64,
     /// The direction of the pad, in micro-degrees.
     pub angle: i64,
+    /// The radius of the round corners of the pad itself, in nanometres (0 for square corners).
+    pub corner_nm: i64,
     /// The windows; empty when the reduction took the opening away.
     pub panes: Vec<Pane>,
     /// The aspect ratio of a window, in millionths (0 when there is none).
@@ -465,6 +467,10 @@ pub fn openings(
                     w,
                     h,
                     angle,
+                    corner_nm: match &pad.copper {
+                        Some(copper) if copper.form.is_some() => 0,
+                        _ => pad.corner_radius_nm().unwrap_or(0),
+                    },
                     panes: Vec::new(),
                     aspect_micro: 0,
                     area_micro: 0,
@@ -656,7 +662,10 @@ fn marks_of(
             }
             continue;
         }
-        let radius = settings.corner_radius_nm.min(pane.w.min(pane.h) / 2);
+        let radius = settings
+            .corner_radius_nm
+            .max(opening.corner_nm)
+            .min(pane.w.min(pane.h) / 2);
         if radius == 0 && right {
             marks.push(Mark::Flash(Aperture::Rect(sides.0, sides.1), x, y));
         } else {
@@ -1252,6 +1261,19 @@ mod tests {
         assert!(!is_right_angle(45_000_000));
         let right = rounded_rect(2 * MM, MM, 0, 4, 90_000_000);
         assert_eq!(right[0], (MM / 2, -MM));
+    }
+
+    #[test]
+    fn a_rounded_pad_has_a_rounded_opening() {
+        let mut b = board();
+        for f in b.footprints.values_mut() {
+            for p in f.pads.values_mut() {
+                p.roundness = 500;
+            }
+        }
+        let set = build_stencil(&b, &StencilSettings::default(), &X2Profile::default()).unwrap();
+        let top = String::from_utf8(set.files[0].bytes.clone()).unwrap();
+        assert!(top.contains("G36*\n"));
     }
 
     #[test]

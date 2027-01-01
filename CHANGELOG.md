@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The paste stencil drew rounded pads with sharp corners, outside the copper (fix, changes results):** an opening now keeps the corner radius of its pad, or `corner_radius_mm` where that is larger.
 - **A board with no outline gave placement positions from the drawing origin without saying so (fix):** the new warning `PHOENIX-PCBPNP-012` says it when the origin is the lower left corner or the panel.
 - **A server token that could not go to the system keychain stayed in clear without a word (fix):** the server commands now print the reason as a note.
 - **`rfgen` counted what a generated EAGLE board loses but did not say what it was (fix):** each lost item is now listed with its code under the count.
