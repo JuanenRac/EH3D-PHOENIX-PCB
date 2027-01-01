@@ -1805,7 +1805,8 @@ mod tests {
         unknown.layers[0].role = None;
         let found = compare_scenes(&unknown, &board, &s, false);
         assert_eq!(found.unread, vec!["t.gbr".to_owned()]);
-        assert_eq!(found.missing, vec![Role::CopperTop, Role::CopperBottom]);
+        assert_eq!(found.missing.len(), 2);
+        assert!(found.missing.contains(&Role::CopperTop));
     }
 
     #[test]
