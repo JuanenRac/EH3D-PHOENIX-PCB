@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::codes::{COMPARE_LIMIT, NAMES_DIFFER, WEAK_LINK};
 use crate::fuzzy::{self, Features, Mode};
-use crate::hash::{canonical, CanonHash};
+use crate::hash::{canonical, digest, CanonHash};
 use crate::model::{DeviceSetData, Item, Prim};
 use crate::scan::{LoadedLibrary, Note};
 use crate::settings::{MasterPick, SanitizerSettings};
@@ -158,10 +158,18 @@ fn entries_of(libs: &[LoadedLibrary], kind: &str, mode: Mode, s: &SanitizerSetti
                     }
                 })
                 .count();
+            let mut hash = canonical(&item.prims, kind, s);
+            if !item.extra.is_empty() {
+                for one in [&mut hash.geometry, &mut hash.named] {
+                    let mut lines = item.extra.clone();
+                    lines.push(one.clone());
+                    *one = digest(kind, lines);
+                }
+            }
             out.push(Entry {
                 lib: lib_index,
                 name: item.name.clone(),
-                hash: canonical(&item.prims, kind, s),
+                hash,
                 features: fuzzy::features(&item.prims, mode, s),
                 names_sig: names_signature(&item.prims),
                 uses,
