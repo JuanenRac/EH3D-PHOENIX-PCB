@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An entry of the zone file without a priority put the zone at priority 0 (fix, changes results):** it now keeps the priority of the board.
+- **`mirror()` of a script lost the test points of the part, and `zone()` accepted a layer that is not copper (fix):** the marks stay, and the zone is refused.
+- **A drill profile taken from an `EXCELLON_24` device could not write a hole at 100 mm or more (fix, changes results):** the profile now has 3 integer digits in millimetres and says so.
 - **A net name misspelt in a net class was checked by nothing and not said (fix, changes results):** each name of a class that the board does not have is listed as not judged.
 - **Pads of one number with different nets, or one of them with none, were compared with the schematic by the first net only (fix, changes results):** the number is listed as not judged.
 - **The aspect ratio check measured a blind or buried via against the whole board thickness (fix, changes results):** only holes that cross the board are judged, and a note counts the others.

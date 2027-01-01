@@ -348,7 +348,7 @@ fn prepare(
         id,
         net: zone.net,
         layer: zone.layer,
-        priority: entry.map_or(board_priority, |e| e.priority),
+        priority: entry.and_then(|e| e.priority).unwrap_or(board_priority),
         clearance: entry
             .and_then(|e| e.clearance_nm)
             .unwrap_or_else(|| zone.clearance.get()),

@@ -180,6 +180,14 @@ fn board_mirror(i: &mut Interp<'_>, a: &[Value]) -> R {
         .filter(|p| p.component == id)
         .map(|p| (p.pad, p.net))
         .collect();
+    // removing the part takes its test points with it
+    let test_points: Vec<PadRef> = w
+        .board
+        .test_points
+        .iter()
+        .filter(|p| p.component == id)
+        .copied()
+        .collect();
     let flipped = Component {
         side: match c.side {
             Side::Top => Side::Bottom,
@@ -198,6 +206,9 @@ fn board_mirror(i: &mut Interp<'_>, a: &[Value]) -> R {
             pad: PadRef { component: id, pad },
             net: Some(net),
         })?;
+    }
+    for pad in test_points {
+        w.push(Operation::SetTestPoint { pad, marked: true })?;
     }
     Ok(Value::Nil)
 }
@@ -396,6 +407,12 @@ fn f_zone(i: &mut Interp<'_>, a: &[Value]) -> R {
     let clearance = nm(int(a, 3)?, "the clearance")?;
     let w = i.board()?;
     let layer_id = w.layer_named(&layer)?;
+    if w.board.layers.get(&layer_id).map(|l| l.kind) != Some(LayerKind::Copper) {
+        return Err(Diag::plain(
+            REFUSED,
+            format!("{layer} is not a copper layer"),
+        ));
+    }
     let net_id = w.net_or_new(&net)?;
     let id = w.ids.fresh()?;
     w.push(Operation::AddZone {

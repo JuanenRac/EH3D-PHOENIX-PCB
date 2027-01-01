@@ -129,7 +129,7 @@ fn a_full_cam_job_is_turned_into_a_profile_and_what_is_lost_is_named() {
     let set = ProfileSet::from_json(&done.profile_json).unwrap();
     let profile = set.get("board-job").unwrap();
     assert_eq!(profile.gerber.extension, "gbr");
-    assert_eq!(profile.drill.fixed_integer_digits, 2);
+    assert_eq!(profile.drill.fixed_integer_digits, 3);
     assert_eq!(profile.drill.fixed_decimal_digits, 4);
     let codes: Vec<&str> = done.findings.iter().map(|f| f.code).collect();
     assert_eq!(
@@ -141,6 +141,7 @@ fn a_full_cam_job_is_turned_into_a_profile_and_what_is_lost_is_named() {
             CAM_LAYER_NOT_EXPORTED,
             CAM_OPTION_IGNORED,
             CAM_DEVICE_UNSUPPORTED,
+            CAM_OPTION_IGNORED,
             CAM_OPTION_IGNORED,
         ]
     );
