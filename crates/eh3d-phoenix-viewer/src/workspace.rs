@@ -31,9 +31,6 @@ use crate::settings::ViewerSettings;
 use crate::suite_text::SuiteMsg;
 use crate::viewer::{Tool, Viewer};
 
-use eh3d_phoenix_erc::ErcConfig;
-use eh3d_phoenix_sync::SyncSettings;
-
 /// A key that the editing answers to. The window turns the keys of the toolkit into these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -390,8 +387,8 @@ impl Workspace {
             )?)),
             Document::Schematic(schematic) => Doc::Schematic(Box::new(SchematicSession::new(
                 *schematic,
-                ErcConfig::default(),
-                SyncSettings::default(),
+                crate::settings_file::erc_of(Path::new(crate::settings_file::CONFIG_DIR)),
+                crate::settings_file::sync_of(Path::new(crate::settings_file::CONFIG_DIR)),
             )?)),
         };
         let active_width_mm = route.default_width_nm as f64 / 1_000_000.0;

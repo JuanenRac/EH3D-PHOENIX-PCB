@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The window let you edit settings files that it never loaded (fix, changes results):** it now reads route.cfg, erc.cfg, sync.cfg and libedit.cfg of the config folder, and tells which one it cannot use.
 - **A project with a board and a schematic opened the board without a word (fix):** the window now says that the project also holds a schematic that is not open.
 - **The schematic view left out the marks of the drawing (fix):** net labels, power ports, sheet ports, sheet symbols with their pins, junctions, buses and bus entries are now drawn, and one that cannot be placed is counted with what was not drawn.
 - **The panel of a board could be laid out from a file older than the screen (fix):** with changes that are not saved the window now asks to save first, and after "save as" it reads the new file instead of the one that was opened.

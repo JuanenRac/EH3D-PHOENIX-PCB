@@ -281,7 +281,9 @@ impl App {
             may_close: false,
             lang,
             settings: settings.clone(),
-            route_settings: RouteSettings::default(),
+            route_settings: crate::settings_file::route_of(Path::new(
+                crate::settings_file::CONFIG_DIR,
+            )),
             workspace: None,
             path_text: String::new(),
             save_text: String::new(),
@@ -294,7 +296,9 @@ impl App {
             focus_save: false,
             sch: None,
             brd: None,
-            lib: LibraryUi::new(eh3d_phoenix_libedit::LibSettings::default()),
+            lib: LibraryUi::new(crate::settings_file::library_of(Path::new(
+                crate::settings_file::CONFIG_DIR,
+            ))),
             altium: crate::altium_lib::AltiumForm::default(),
             launcher,
             launch_note: None,
