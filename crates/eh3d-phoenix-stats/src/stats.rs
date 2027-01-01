@@ -264,17 +264,16 @@ fn drill_entry(drills: &mut BTreeMap<i64, DrillStats>, diameter: i64) -> &mut Dr
 }
 
 fn board_area(board: &Board) -> (BoardArea, i128) {
-    let outline = polygon_area_nm2(&board.outline);
+    let outline =
+        polygon_area_nm2(&board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current()));
     let cutouts: i128 = board
         .cutout_polygons(&eh3d_phoenix_board::ArcSettings::current())
         .iter()
         .map(|c| polygon_area_nm2(c))
         .sum();
     let area = (outline - cutouts).max(0);
-    let xs = board.outline.iter().map(|p| p.x_nm.get());
-    let ys = board.outline.iter().map(|p| p.y_nm.get());
-    let width = xs.clone().max().unwrap_or(0) - xs.min().unwrap_or(0);
-    let height = ys.clone().max().unwrap_or(0) - ys.min().unwrap_or(0);
+    let [x0, y0, x1, y1] = board.outline_bounds().unwrap_or([0; 4]);
+    let (width, height) = (x1 - x0, y1 - y0);
     (
         BoardArea {
             width_nm: width,
@@ -315,11 +314,13 @@ fn region_grid(board: &Board, settings: &StatsSettings, area_nm2: i128) -> Optio
     if settings.region_columns * settings.region_rows <= 1 || area_nm2 <= 0 {
         return None;
     }
-    let xs = board.outline.iter().map(|p| p.x_nm.get());
-    let ys = board.outline.iter().map(|p| p.y_nm.get());
-    let min = (xs.clone().min()?, ys.clone().min()?);
-    let max = (xs.max()?, ys.max()?);
-    Grid::new(min, max, settings.region_columns, settings.region_rows)
+    let [x0, y0, x1, y1] = board.outline_bounds()?;
+    Grid::new(
+        (x0, y0),
+        (x1, y1),
+        settings.region_columns,
+        settings.region_rows,
+    )
 }
 
 /// The figures a maker asks about; the parts that are placed count, as for the pads.
@@ -570,7 +571,9 @@ pub fn compute(board: &Board, settings: &StatsSettings) -> Result<BoardStats, St
     let mut region_findings = Vec::new();
     if let Some(g) = &grid {
         // the area of the board in each cell: the outline less its cutouts, clipped to the cell
-        let mut cell_areas = g.polygon_areas(&xy(&board.outline));
+        let mut cell_areas = g.polygon_areas(&xy(
+            &board.outline_polygon(&eh3d_phoenix_board::ArcSettings::current())
+        ));
         for cutout in &board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current()) {
             for (total, cut) in cell_areas.iter_mut().zip(g.polygon_areas(&xy(cutout))) {
                 *total -= cut;

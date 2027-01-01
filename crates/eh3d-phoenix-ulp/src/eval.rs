@@ -286,6 +286,7 @@ impl<'a> Machine<'a> {
         match v {
             Value::Int(i) => Ok(*i != 0),
             Value::Real(r) => Ok(*r != 0.0),
+            Value::Str(s) => Ok(!s.is_empty()),
             other => Err(err(
                 pos,
                 RUN_TYPE,
@@ -1205,10 +1206,11 @@ impl<'a> Machine<'a> {
         {
             return Err(err(pos, RUN_TYPE, "strsplit fills an array of texts"));
         }
-        let (Value::Str(text), Value::Str(sep)) = (self.eval(&args[1])?, self.eval(&args[2])?)
-        else {
-            return Err(err(pos, RUN_TYPE, "strsplit splits a text at a text"));
+        let Value::Str(text) = self.eval(&args[1])? else {
+            return Err(err(pos, RUN_TYPE, "strsplit splits a text"));
         };
+        let sep = self.eval(&args[2])?;
+        let sep = crate::builtins::separator(&sep).map_err(|f| fault(pos, f))?;
         let parts: Vec<Value> = if sep.is_empty() {
             vec![Value::Str(text)]
         } else {

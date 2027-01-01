@@ -68,12 +68,15 @@ impl DiffEntry {
 pub struct DiffReport {
     /// The differences and conflicts, in a fixed order.
     pub entries: Vec<DiffEntry>,
+    /// What could not be compared: a pin whose footprint has no pad of its number (`R1.3`), or a
+    /// part whose symbol or footprint is not there (`R1`). Sorted, without repeats.
+    pub unjudged: Vec<String>,
 }
 
 impl DiffReport {
-    /// True when the two documents agree and nothing clashes.
+    /// True when the two documents agree, nothing clashes and everything could be compared.
     pub fn in_sync(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.is_empty() && self.unjudged.is_empty()
     }
 
     /// The number of differences that are not conflicts.
@@ -114,7 +117,18 @@ impl DiffReport {
                 e.board
             );
         }
-        if self.entries.is_empty() {
+        if !self.unjudged.is_empty() {
+            let _ = writeln!(
+                out,
+                "{}: {}",
+                common_word("inconclusive", lang),
+                self.unjudged.len()
+            );
+            for place in &self.unjudged {
+                let _ = writeln!(out, "  {place}");
+            }
+        }
+        if self.entries.is_empty() && self.unjudged.is_empty() {
             let _ = writeln!(out, "{}", common_word("nothing", lang));
         }
         out
@@ -142,6 +156,7 @@ impl DiffReport {
             "differences": self.differences(),
             "conflicts": self.conflicts(),
             "entries": entries,
+            "not_judged": self.unjudged,
         });
         let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
         text.push('\n');
@@ -246,7 +261,10 @@ pub fn compare(schematic: &Schematic, board: &Board) -> DiffReport {
     }
 
     reference_conflicts(schematic, board, &component_of, &mut entries);
-    net_differences(schematic, board, &component_of, &mut entries);
+    let mut unjudged = Vec::new();
+    net_differences(schematic, board, &component_of, &mut entries, &mut unjudged);
+    unjudged.sort();
+    unjudged.dedup();
 
     entries.sort_by(|a, b| {
         (a.kind.rank(), &a.location, &a.schematic, &a.board).cmp(&(
@@ -256,7 +274,7 @@ pub fn compare(schematic: &Schematic, board: &Board) -> DiffReport {
             &b.board,
         ))
     });
-    DiffReport { entries }
+    DiffReport { entries, unjudged }
 }
 
 /// Reference designators used twice in one document, and references that a change would give to
@@ -359,6 +377,7 @@ fn net_differences(
     board: &Board,
     component_of: &BTreeMap<Id, Id>,
     entries: &mut Vec<DiffEntry>,
+    unjudged: &mut Vec<String>,
 ) {
     let mut net_of_pin: BTreeMap<NetPin, &str> = BTreeMap::new();
     for net in schematic.nets.values() {
@@ -379,6 +398,7 @@ fn net_differences(
             schematic.symbols.get(&part.symbol),
             board.footprints.get(&component.footprint),
         ) else {
+            unjudged.push(part.refdes.clone());
             continue;
         };
         for (pin_id, pin) in &symbol.pins {
@@ -389,6 +409,7 @@ fn net_differences(
                 .map(|(id, _)| *id)
                 .collect();
             if pads.is_empty() {
+                unjudged.push(format!("{}.{}", part.refdes, pin.number));
                 continue;
             }
             let label = format!("{}.{}", part.refdes, pin.number);

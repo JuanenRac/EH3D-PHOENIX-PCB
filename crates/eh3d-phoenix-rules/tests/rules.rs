@@ -1088,6 +1088,36 @@ fn the_edge_clearance_follows_the_arcs_of_the_outline() {
     assert_eq!(by_rule(&report, "edge_clearance").len(), 1);
 }
 
+#[test]
+fn copper_far_outside_the_board_or_inside_an_opening_is_told() {
+    let mut b = base();
+    let na = net(&mut b, 10, "A");
+    // 5 mm beyond the right edge, far from every edge
+    via(&mut b, 30, na, (25_000_000, 5_000_000), 300_000, 700_000);
+    // in the middle of an opening 8 mm wide
+    b.outline_cutouts = vec![vec![
+        pt(6_000_000, 6_000_000),
+        pt(14_000_000, 6_000_000),
+        pt(14_000_000, 14_000_000),
+        pt(6_000_000, 14_000_000),
+    ]];
+    track(
+        &mut b,
+        20,
+        na,
+        200_000,
+        vec![line((9_000_000, 10_000_000), (11_000_000, 10_000_000))],
+    );
+    let only_edge = RuleValues {
+        min_edge_clearance: nm(300_000),
+        ..RuleValues::default()
+    };
+    let report = check_board(&b, &only_edge);
+    let found = by_rule(&report, "edge_clearance");
+    assert_eq!(found.len(), 2, "{:?}", report.confirmed);
+    assert!(found.iter().all(|f| f.measured_nm == Some(0)));
+}
+
 // ---- the schematic against the board ----
 
 fn schematic(parts: &[&str], nets: &[(&str, &[&str])]) -> Schematic {

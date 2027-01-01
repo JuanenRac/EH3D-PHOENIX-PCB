@@ -149,6 +149,10 @@ pub struct Item {
     pub has_description: bool,
     /// The drawing items.
     pub prims: Vec<Prim>,
+    /// What is made differently but is not drawn differently: the attributes that change the
+    /// mask, the paste, a pour or a letter, the mirroring, and the elements that are not
+    /// compared. Two items that differ here are not exact duplicates.
+    pub extra: Vec<String>,
 }
 
 /// One device of a device set.
@@ -335,6 +339,65 @@ fn read_prim(e: &Element, symbol: bool) -> Result<Option<Prim>, ()> {
     Ok(Some(prim))
 }
 
+/// The attributes of an element that `read_prim` does not hold and that change what is made,
+/// each with its default value.
+const MADE_BY: [(&str, &str); 15] = [
+    ("stop", "yes"),
+    ("cream", "yes"),
+    ("thermals", "yes"),
+    ("pour", "solid"),
+    ("isolate", "0"),
+    ("spacing", "1.27"),
+    ("rank", "1"),
+    ("orphans", "no"),
+    ("align", "bottom-left"),
+    ("ratio", "8"),
+    ("font", "proportional"),
+    ("distance", "50"),
+    ("style", "continuous"),
+    ("cap", "round"),
+    ("first", "no"),
+];
+
+/// What one element of an item says that its drawing does not hold; nothing for an element
+/// with only default values.
+fn made_differently(e: &Element) -> Option<String> {
+    let known = [
+        "pad",
+        "smd",
+        "wire",
+        "rectangle",
+        "circle",
+        "polygon",
+        "hole",
+        "text",
+        "pin",
+    ];
+    if e.name == "description" {
+        return None;
+    }
+    let mut said: Vec<String> = MADE_BY
+        .iter()
+        .filter_map(|(attr, default)| {
+            let value = e.attr(attr)?;
+            (value != *default).then(|| format!("{attr}={value}"))
+        })
+        .collect();
+    if e.attr("rot").is_some_and(|r| r.contains('M')) {
+        said.push("mirrored".to_owned());
+    }
+    if said.is_empty() && known.contains(&e.name.as_str()) {
+        return None;
+    }
+    Some(format!(
+        "{}|{}|{}|{}",
+        e.name,
+        e.attr("name").unwrap_or(""),
+        e.attr("layer").unwrap_or(""),
+        said.join(",")
+    ))
+}
+
 fn read_items(
     parent: Option<&Element>,
     tag: &str,
@@ -357,7 +420,9 @@ fn read_items(
             continue;
         }
         let mut prims = Vec::new();
+        let mut extra = Vec::new();
         for child in &element.children {
+            extra.extend(made_differently(child));
             match read_prim(child, symbol) {
                 Ok(Some(p)) => prims.push(p),
                 Ok(None) => {}
@@ -370,6 +435,7 @@ fn read_items(
                 .child("description")
                 .is_some_and(|d| !d.text.trim().is_empty()),
             prims,
+            extra,
         });
     }
     items
@@ -531,6 +597,20 @@ mod tests {
         // the second R0805
         assert_eq!(d.duplicate_names, 1);
         assert!(d.packages[1].prims.is_empty());
+    }
+
+    #[test]
+    fn an_opening_of_paste_or_mask_that_differs_is_kept_apart() {
+        let one = |attr: &str| {
+            let text = format!(
+                r#"<eagle version="9.6.2"><drawing><library><packages><package name="P"><smd name="1" x="0" y="0" dx="1" dy="1" layer="1"{attr}/></package></packages></library></drawing></eagle>"#
+            );
+            library_of(&text).packages[0].extra.clone()
+        };
+        assert!(one("").is_empty());
+        assert!(one(r#" cream="yes" stop="yes""#).is_empty());
+        assert_eq!(one(r#" cream="no""#), vec!["smd|1|1|cream=no".to_string()]);
+        assert_ne!(one(r#" stop="no""#), one(r#" cream="no""#));
     }
 
     #[test]

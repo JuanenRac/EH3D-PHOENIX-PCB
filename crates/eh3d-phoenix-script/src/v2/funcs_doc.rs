@@ -9,7 +9,6 @@
 //! counting the findings of the rule check.
 
 use eh3d_phoenix_board::Side;
-use eh3d_phoenix_erc::{check as erc_check, ErcConfig};
 use eh3d_phoenix_rules::{check_board, Severity};
 
 use crate::codes::Diag;
@@ -355,11 +354,7 @@ fn f_drc_errors(i: &mut Interp<'_>, _a: &[Value]) -> R {
 
 fn f_erc_count(i: &mut Interp<'_>, _a: &[Value]) -> R {
     let w = i.sch()?;
-    count(
-        erc_check(w.schematic(), &ErcConfig::default())
-            .confirmed
-            .len(),
-    )
+    count(crate::exec::rule_check(w.schematic()).confirmed.len())
 }
 
 fn f_ratsnest_count(i: &mut Interp<'_>, _a: &[Value]) -> R {

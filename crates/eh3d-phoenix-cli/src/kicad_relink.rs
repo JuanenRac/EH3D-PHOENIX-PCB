@@ -19,7 +19,7 @@ use eh3d_phoenix_kicad::{
     read_masters, read_pcb, relink_board, sequential_ids, title, KicadError, KicadSettings,
     Language,
 };
-use eh3d_phoenix_rules::{RuleFile, RuleValues, Severity};
+use eh3d_phoenix_rules::{NetClasses, RuleFile, RuleValues, Severity};
 
 use crate::gerber_import::write_new;
 use crate::kicad::load_settings;
@@ -155,10 +155,18 @@ fn error_counts(
     text: &[u8],
     settings: &KicadSettings,
     rules: &RuleValues,
+    classes: &NetClasses,
 ) -> Result<BTreeMap<&'static str, usize>, String> {
     let mut ids = sequential_ids().map_err(|e| e.to_string())?;
     let read = read_pcb(text, settings, &mut ids).map_err(|d| d.message)?;
-    let report = eh3d_phoenix_rules::check_board(&read.board, rules);
+    let mut report = eh3d_phoenix_rules::check_board(&read.board, rules);
+    if !classes.is_empty() {
+        report.merge(eh3d_phoenix_rules::check_classes(
+            &read.board,
+            classes,
+            rules.min_clearance,
+        ));
+    }
     let mut counts = BTreeMap::new();
     for finding in &report.confirmed {
         if finding.severity == Severity::Error {
@@ -180,18 +188,17 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
     let masters = read_masters(&master_files(&o.libraries, &settings)?, &settings)
         .map_err(|(name, e)| format!("{name}: {}", e.message(o.language)))?;
     let done = relink_board(&board, &masters, &settings).map_err(|e| e.message(o.language))?;
-    let rules = match &o.rules {
+    let (rules, classes) = match &o.rules {
         Some(path) => {
             let bytes = read_bounded(Path::new(path), settings.max_file_bytes)?;
             let text = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8"))?;
-            RuleFile::from_json(&text)
-                .map_err(|e| e.to_string())?
-                .values
+            let file = RuleFile::from_json(&text).map_err(|e| e.to_string())?;
+            (file.values, file.classes)
         }
-        None => RuleValues::default(),
+        None => (RuleValues::default(), NetClasses::default()),
     };
-    let before = error_counts(&board, &settings, &rules)?;
-    let after = error_counts(done.text.as_bytes(), &settings, &rules)?;
+    let before = error_counts(&board, &settings, &rules, &classes)?;
+    let after = error_counts(done.text.as_bytes(), &settings, &rules, &classes)?;
     let total = |m: &BTreeMap<&'static str, usize>| m.values().sum::<usize>();
     let mut report = text::summary(
         o.language,

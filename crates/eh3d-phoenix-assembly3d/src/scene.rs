@@ -344,7 +344,7 @@ pub fn build_scene(
     }
     parts.sort_by_key(|p| (p.reference.clone(), p.footprint.clone()));
     let outline = board
-        .outline
+        .outline_polygon(&eh3d_phoenix_board::ArcSettings::current())
         .iter()
         .map(|p| (p.x_nm.get(), p.y_nm.get()))
         .collect();

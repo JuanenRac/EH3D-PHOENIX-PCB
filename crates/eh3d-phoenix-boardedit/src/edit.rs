@@ -527,6 +527,20 @@ impl BoardEdit {
         self.fresh = Some(advanced);
     }
 
+    /// Whether `findings` are those of the board as it is now. Steps done with the live check
+    /// off leave it false.
+    pub fn rules_checked(&self) -> bool {
+        self.fresh.is_some()
+    }
+
+    /// Checks the whole board now, for when the findings are not those of the board.
+    pub fn check_now(&mut self) {
+        let advanced = self.settings.advanced_drc;
+        self.findings = rule_findings(&self.board, &self.ctx, &self.zone_data, advanced);
+        self.fresh = Some(advanced);
+        self.revision += 1;
+    }
+
     /// How many times the whole board was checked because of an undo or a redo; a step whose
     /// findings were kept does not count.
     pub fn undo_rechecks(&self) -> u64 {

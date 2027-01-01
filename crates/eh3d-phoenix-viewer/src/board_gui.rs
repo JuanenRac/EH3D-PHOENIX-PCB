@@ -613,10 +613,16 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                     &mut st.state.edit.settings.snap,
                     BoardMsg::SnapToGrid.tr(lang),
                 );
-                ui.checkbox(
+                let live = ui.checkbox(
                     &mut st.state.edit.settings.live_drc,
                     BoardMsg::LiveDrc.tr(lang),
                 );
+                if live.changed()
+                    && st.state.edit.settings.live_drc
+                    && !st.state.edit.rules_checked()
+                {
+                    st.state.edit.check_now();
+                }
             });
         });
     });
@@ -1666,9 +1672,13 @@ pub fn tools_panel(
         .iter()
         .filter(|f| f.severity == Severity::Error)
         .count();
+    let rules = if st.state.edit.rules_checked() {
+        format!("{errors} {}", BoardMsg::RuleErrors.tr(lang))
+    } else {
+        BoardMsg::RulesNotChecked.tr(lang).to_string()
+    };
     ui.label(dim(format!(
-        "{errors} {} · {} {}",
-        BoardMsg::RuleErrors.tr(lang),
+        "{rules} · {} {}",
         st.rat.len(),
         BoardMsg::Unrouted.tr(lang)
     )));

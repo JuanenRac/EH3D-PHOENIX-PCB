@@ -378,3 +378,24 @@ fn the_reports_name_the_components_the_checks_and_the_findings() {
     assert_eq!(value["parts"][0]["corners_nm"][0][0], 4_200_000);
     assert!(json.ends_with("}\n"));
 }
+
+#[test]
+fn the_outline_of_the_scene_follows_the_arcs_of_the_board() {
+    let mut b = board(vec![]);
+    b.outline_arcs.push(eh3d_phoenix_board::OutlineArc {
+        edge: 1,
+        sweep: Udeg::new(180_000_000).unwrap(),
+    });
+    let table = ModelTable::parse(TABLE, 100).unwrap();
+    let scene = build_scene(
+        &b,
+        Some(1_600_000),
+        &table,
+        &AssemblySettings::default(),
+        &mut resolver_ok,
+    )
+    .unwrap();
+    // the right side is a half turn of 10 mm of radius that bulges out to x = 30 mm
+    let right = scene.outline.iter().map(|p| p.0).max().unwrap();
+    assert!(right > 29 * MM && right <= 30 * MM + 10, "{right}");
+}

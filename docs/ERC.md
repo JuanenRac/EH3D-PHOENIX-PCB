@@ -35,6 +35,8 @@ The readers of KiCad schematics (6 and later, and KiCad 5 with its symbol librar
 | `net_name_typo` | PHOENIX-ERC-019 | warning | two net names one character apart (`SDA` and `SDL`, `VBUS` and `VBUSS`) that the rule of similar names does not name |
 | `orphan_label` | PHOENIX-ERC-020 | warning | a net label or a power port that lies on no wire and no pin of its sheet |
 
+A schematic with sheet symbols whose sheets cannot all be drawn out (a loop of sheets, more levels or instances than the limit, a repeated reference) gets an error `PHOENIX-ERC-021` that names the `PHOENIX-HIER` code: it does not pass. This one is not a rule of the settings and cannot be turned off.
+
 What the net list says is the truth for the connections. The wires of the drawing are only looked at for loose ends, with the rules of the drawing (`draw.rs` of the schematic crate): wires and pins are connected where they share a point, and a point in the middle of a wire's piece is not a connection. A wire group is loose when no pin of a placed part with a given position lies on any of its points.
 
 ### The advanced rules
@@ -92,3 +94,7 @@ A rule file of the format `phoenix-rules/2` is a rule file of the first format w
 ## What is not done
 
 Hierarchical sheets are checked drawn out (`docs/HIERARCHY.md`: `phoenix erc` runs on the expansion, with references such as `U1/R1`, and the rules that look at the letters of a reference use the reference on the sheet), and buses are objects with their own checks (`docs/BUSES.md`); global labels as a kind of their own, power flags as symbols (a net name in the settings does the same work), a type chosen per part instead of per pin, net ties, the assignment of a class to a net in the schematic, the clearance between nets of different classes and the comparison of any of this with the reference tool are listed in `NOT_YET.md`.
+
+`erc` without `--config` reads `config/erc.cfg` under the folder where the program runs when that file is there, and says so.
+
+`sync` without `--config` reads `config/sync.cfg` under the folder where the program runs when that file is there, and says so.

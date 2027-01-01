@@ -249,6 +249,7 @@ pub(super) fn run_all(ctx: &Ctx<'_>, out: &mut Report) {
     checks_more::necks(ctx, out);
     acid_traps(ctx, out);
     checks_more::isolation(ctx, out);
+    checks_more::voltage_gaps(ctx, out);
     checks_more::islands(ctx, out);
     checks_more::stubs(ctx, out);
     via_duplicates(ctx, out);

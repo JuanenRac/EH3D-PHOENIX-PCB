@@ -127,6 +127,8 @@ pub enum LibText {
     RunCheck,
     /// The text when the check finds nothing.
     NoFindings,
+    /// The mark of findings that are older than the library.
+    StaleFindings,
     /// The label of the path of the new file.
     SavePath,
     /// The button that saves as a new file.
@@ -248,7 +250,7 @@ pub enum LibText {
 }
 
 /// Every text with its eight translations, in the order of the variants.
-const TABLE: [(LibText, [&str; 8]); 115] = [
+const TABLE: [(LibText, [&str; 8]); 116] = [
     (
         LibText::Title,
         [
@@ -975,6 +977,19 @@ const TABLE: [(LibText, [&str; 8]); 115] = [
             "指摘なし",
             "没有发现问题",
             "Sem constatações",
+        ],
+    ),
+    (
+        LibText::StaleFindings,
+        [
+            "Not checked since the last change: press the check button",
+            "Sin comprobar desde el último cambio: pulsa el botón de comprobar",
+            "Seit der letzten Änderung nicht geprüft: Prüfschaltfläche drücken",
+            "Non vérifié depuis la dernière modification : appuyez sur le bouton de vérification",
+            "Non verificato dall'ultima modifica: premere il pulsante di verifica",
+            "最後の変更後は未検査です。検査ボタンを押してください",
+            "上次修改后尚未检查：请按检查按钮",
+            "Não verificado desde a última alteração: prima o botão de verificação",
         ],
     ),
     (

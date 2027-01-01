@@ -252,3 +252,37 @@ fn the_thermal_command_refuses_what_it_cannot_use_and_never_replaces_a_file() {
     assert!(err.contains("PHOENIX-HEAT-010"), "{err}");
     assert_eq!(fs::read_to_string(existing.as_path()).unwrap(), "kept");
 }
+
+#[test]
+fn the_nets_beyond_the_limit_are_told_and_the_run_does_not_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let job = write(dir.path(), "job.json", JOB);
+    // the corpus board with a second net that has a track like the first one
+    let mut two: Value = serde_json::from_str(&fs::read_to_string(board()).unwrap()).unwrap();
+    let net = "00000000-0000-7000-8000-000000000099";
+    let mut track = two["tracks"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .clone();
+    track["net"] = Value::from(net);
+    two["nets"][net]["name"] = Value::from("B");
+    two["tracks"]["00000000-0000-7000-8000-000000000098"] = track;
+    let two = write(dir.path(), "two.board.json", &two.to_string());
+    let limits = write(dir.path(), "field2d.cfg", "max_cases = 1\n");
+    let (code, text, err) = call(&[
+        "field2d",
+        text_of(&two),
+        "--stackup",
+        text_of(&job),
+        "--settings",
+        text_of(&limits),
+    ]);
+    assert_eq!(code, 1, "{text}{err}");
+    assert!(
+        text.contains("1 of the 2 nets were not worked out"),
+        "{text}"
+    );
+}

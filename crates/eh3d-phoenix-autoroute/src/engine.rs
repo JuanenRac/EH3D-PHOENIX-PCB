@@ -29,7 +29,7 @@ use eh3d_phoenix_route::{RouteSettings, RuleContext};
 use crate::codes::{
     AutorouteError, BOARD_NOT_ROUTABLE, EXPANSION_LIMIT, GRID_TOO_LARGE, LAYER_UNKNOWN, NET_LIMIT,
     NET_SETTING_UNUSED, NET_UNKNOWN, NO_PATH, NO_TERMINAL, PAIR_MANY_LAYERS, PAIR_UNCOUPLED,
-    PAIR_WITH_VIA, RIPUP_LIMIT, TOO_MANY_CONNECTIONS, VIA_SNAPPED,
+    PAIR_WITH_VIA, REJECTED_BY_RULES, RIPUP_LIMIT, TOO_MANY_CONNECTIONS, VIA_SNAPPED,
 };
 use crate::config::{AutorouteConfig, NetOrder, DEFAULT_WEIGHT};
 use crate::fast::Fast;
@@ -1296,6 +1296,7 @@ fn route_once(
     // the differential pairs, coupled when there is room
     let mut coupled: Vec<String> = Vec::new();
     let mut paired: BTreeSet<usize> = BTreeSet::new();
+    let mut couples: Vec<Couple> = Vec::new();
     for spec in pairs {
         let (Some(p), Some(n)) = (
             find_net(board, &spec.positive),
@@ -1328,6 +1329,11 @@ fn route_once(
         engine.net_exp[nn] += spent / 2;
         if verdict.is_ok() {
             paired.extend([cp[0], cn[0]]);
+            couples.push(Couple {
+                name: spec.name.clone(),
+                conns: [cp[0], cn[0]],
+                nets: [engine.nets[np].name.clone(), engine.nets[nn].name.clone()],
+            });
         }
         match verdict {
             Ok(0) => coupled.push(spec.name.clone()),
@@ -1415,8 +1421,27 @@ fn route_once(
                                 })
                                 .collect();
                             for k in victims {
+                                if engine.routed[k].is_none() {
+                                    continue;
+                                }
                                 engine.rip(k);
                                 queue.push_back(k);
+                                // a pair with one track taken up is no longer a pair
+                                let Some(gone) = take_couple(&mut couples, k) else {
+                                    continue;
+                                };
+                                for other in gone.conns {
+                                    paired.remove(&other);
+                                    if other != k && engine.routed[other].is_some() {
+                                        engine.rip(other);
+                                        queue.push_back(other);
+                                    }
+                                }
+                                coupled.retain(|name| *name != gone.name);
+                                notes.push(format!(
+                                    "{PAIR_UNCOUPLED}: pair {}: its tracks were taken up to make room for another net",
+                                    gone.name
+                                ));
                             }
                         }
                         engine.commit(c, assembled);
@@ -1538,7 +1563,7 @@ fn route_once(
             "{VIA_SNAPPED}: {snapped} existing via(s) off the grid joined to a node"
         ));
     }
-    finish(
+    let mut plan = finish(
         board,
         ctx,
         route,
@@ -1553,5 +1578,50 @@ fn route_once(
             stats,
             net_order,
         },
-    )
+    )?;
+    // a net that the final rules left out has no track, so its pair is not coupled
+    for couple in &couples {
+        let left_out = plan
+            .report
+            .unrouted
+            .iter()
+            .any(|u| u.code == REJECTED_BY_RULES && couple.nets.contains(&u.net));
+        if left_out {
+            plan.report
+                .pairs_coupled
+                .retain(|name| *name != couple.name);
+        }
+    }
+    Ok(plan)
+}
+
+/// A pair that was routed coupled: its name, its two connections and the names of its nets.
+struct Couple {
+    name: String,
+    conns: [usize; 2],
+    nets: [String; 2],
+}
+
+/// Takes out the pair that has the connection, when there is one.
+fn take_couple(couples: &mut Vec<Couple>, conn: usize) -> Option<Couple> {
+    let at = couples.iter().position(|c| c.conns.contains(&conn))?;
+    Some(couples.remove(at))
+}
+
+#[cfg(test)]
+mod couple_tests {
+    use super::{take_couple, Couple};
+
+    #[test]
+    fn a_connection_of_a_pair_takes_the_whole_pair_out() {
+        let mut couples = vec![Couple {
+            name: "PAIR".to_owned(),
+            conns: [1, 2],
+            nets: ["P".to_owned(), "N".to_owned()],
+        }];
+        assert!(take_couple(&mut couples, 0).is_none());
+        let gone = take_couple(&mut couples, 2).map(|c| (c.name, c.conns));
+        assert_eq!(gone, Some(("PAIR".to_owned(), [1, 2])));
+        assert!(couples.is_empty());
+    }
 }

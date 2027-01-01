@@ -189,8 +189,10 @@ fn point_segment_distance(p: (i64, i64), a: (i64, i64), b: (i64, i64)) -> f64 {
 /// nanometres; `None` when the board has no outline.
 fn edge_distance(board: &Board, p: Point) -> Option<f64> {
     let mut best: Option<f64> = None;
-    let cutouts = board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current());
-    let polygons = std::iter::once(&board.outline).chain(cutouts.iter());
+    let arcs = eh3d_phoenix_board::ArcSettings::current();
+    let outline = board.outline_polygon(&arcs);
+    let cutouts = board.cutout_polygons(&arcs);
+    let polygons = std::iter::once(&outline).chain(cutouts.iter());
     for polygon in polygons {
         if polygon.len() < 3 {
             continue;

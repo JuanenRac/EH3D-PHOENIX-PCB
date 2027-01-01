@@ -29,7 +29,9 @@ use eh3d_phoenix_spatial::{inflate, Bx, Index, SpatialConfig, SpatialError};
 
 use crate::advanced::IndexMode;
 use crate::codes;
-use crate::geometry::{outline_edges, polygons_touch, Area, Dist2, Near, Prim};
+use crate::geometry::{
+    board_rings, off_board, outline_edges, polygons_touch, Area, Dist2, Near, Prim,
+};
 use crate::items::{
     bridges, hole_prim, pad_prim, placed_pads, tie_nets, track_prim, via_prim, Bridge, PlacedPad,
 };
@@ -377,6 +379,9 @@ pub fn check_board_with(board: &Board, rules: &RuleValues, mode: IndexMode) -> R
     run.report
 }
 
+/// What is said of copper that is not on the board at all.
+const OFF_BOARD: &str = "outside the board outline or inside an opening of it";
+
 /// Why a distance could not be judged.
 pub(crate) fn why_unjudged(near: Near) -> &'static str {
     match near {
@@ -618,6 +623,7 @@ impl Run<'_> {
             return;
         }
         let edges = outline_edges(self.board);
+        let rings = board_rings(self.board);
         for (id, zone) in &self.board.zones {
             let Some(area) = Area::new(&zone.outline, &zone.cutouts) else {
                 continue;
@@ -635,6 +641,13 @@ impl Run<'_> {
                     make(Rule::EdgeClearance, Severity::Warning, format!("zone {id}"))
                         .at(p.x_nm.get(), p.y_nm.get())
                         .values(gap, limit.get()),
+                );
+            } else if let Some(p) = zone.outline.first().filter(|p| off_board(**p, &rings)) {
+                self.report.confirmed.push(
+                    make(Rule::EdgeClearance, Severity::Warning, format!("zone {id}"))
+                        .at(p.x_nm.get(), p.y_nm.get())
+                        .values(0, limit.get())
+                        .why(OFF_BOARD),
                 );
             }
         }
@@ -697,6 +710,7 @@ impl Run<'_> {
         let edge_index = edge_index_of(&edges, self.mode, &SpatialConfig::default());
         let every_edge: Vec<usize> = (0..edges.len()).collect();
         let tie_copper = bridges(self.board);
+        let rings = board_rings(self.board);
         let items = self
             .copper
             .iter()
@@ -736,6 +750,14 @@ impl Run<'_> {
                     make(Rule::EdgeClearance, Severity::Error, label.clone())
                         .at(at.x_nm.get(), at.y_nm.get())
                         .values(gap, limit.get()),
+                );
+            } else if off_board(at, &rings) {
+                // far from every edge, and on the wrong side of it: never made
+                self.report.confirmed.push(
+                    make(Rule::EdgeClearance, Severity::Error, label.clone())
+                        .at(at.x_nm.get(), at.y_nm.get())
+                        .values(0, limit.get())
+                        .why(OFF_BOARD),
                 );
             } else if let Some(near) = unknown {
                 self.report.inconclusive.push(

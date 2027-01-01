@@ -593,6 +593,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ERC-018 | Power pin has no decoupling capacitor near it | a power input of a part whose prefix is in `decoupling_prefixes` on a net with no capacitor to a ground net within `decoupling_max_distance_nm`; off by default |
 | PHOENIX-ERC-019 | Net names may be a typing mistake | two net names one character apart (one added, dropped, changed or two neighbours swapped) that the rule of similar names does not name; a change of one digit to another is a bus (a warning) |
 | PHOENIX-ERC-020 | Label touches no wire or pin | a net label or a power port that lies on no wire and no pin of its sheet (a warning) |
+| PHOENIX-ERC-021 | Sheets could not be drawn out whole | the expansion of the sheet symbols found an error (a loop of sheets, the limit of levels or instances, a repeated reference), so the check did not see the whole design; the place names the `PHOENIX-HIER` code (an error) |
 
 ## Synchronisation (`eh3d-phoenix-sync`, `src/codes.rs`)
 

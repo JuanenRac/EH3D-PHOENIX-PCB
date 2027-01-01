@@ -312,7 +312,7 @@ pub(crate) fn run(
             dy,
             detach,
         } => {
-            move_items(s, items, *dx, *dy, *detach)?;
+            move_items(s, ids, items, *dx, *dy, *detach)?;
             *wiring = true;
         }
         EditOp::RotateParts {
@@ -320,7 +320,7 @@ pub(crate) fn run(
             quarter_turns,
         } => {
             let turns = i64::from(quarter_turns.rem_euclid(4));
-            reposition(s, parts, |s, id| {
+            reposition(s, ids, parts, |s, id| {
                 if let Some(place) = s.parts.get_mut(&id).and_then(|p| p.placement.as_mut()) {
                     let turned =
                         (place.rotation.get() + turns * 90_000_000).rem_euclid(360_000_000);
@@ -331,7 +331,7 @@ pub(crate) fn run(
             *wiring = true;
         }
         EditOp::MirrorParts { parts } => {
-            reposition(s, parts, |s, id| {
+            reposition(s, ids, parts, |s, id| {
                 if !s.mirrored.remove(&id) {
                     s.mirrored.insert(id);
                 }
@@ -498,6 +498,7 @@ pub(crate) fn run(
 
 fn move_items(
     s: &mut Schematic,
+    ids: &mut IdSource,
     items: &[Item],
     dx: i64,
     dy: i64,
@@ -542,7 +543,7 @@ fn move_items(
         }
     }
     if !detach {
-        follow(s, &remap, &sel.wires, &sel.labels, &sel.ports);
+        follow(s, ids, &remap, &sel.wires, &sel.labels, &sel.ports)?;
     }
     Ok(())
 }
@@ -550,6 +551,7 @@ fn move_items(
 /// Changes parts one by one and makes the wires that ended on their pins follow the pins.
 fn reposition(
     s: &mut Schematic,
+    ids: &mut IdSource,
     parts: &[Id],
     mut change: impl FnMut(&mut Schematic, Id) -> Result<(), EditError>,
 ) -> Result<(), EditError> {
@@ -576,21 +578,23 @@ fn reposition(
         }
     }
     let none: BTreeSet<Id> = BTreeSet::new();
-    follow(s, &remap, &none, &none, &none);
-    Ok(())
+    follow(s, ids, &remap, &none, &none, &none)
 }
 
 /// Moves the points of wires, labels and power ports that sat where a pin was to where the pin is
 /// now. A piece that was horizontal or vertical stays so: a bend point is added where needed.
+/// Bus entries, sheet pins and sheet ports stay where they are drawn, and a wire is added from
+/// each of them to the new place of the pin, so that the connection is kept.
 fn follow(
     s: &mut Schematic,
+    ids: &mut IdSource,
     remap: &PinTargets,
     skip_wires: &BTreeSet<Id>,
     skip_labels: &BTreeSet<Id>,
     skip_ports: &BTreeSet<Id>,
-) {
+) -> Result<(), EditError> {
     if remap.is_empty() {
-        return;
+        return Ok(());
     }
     let wire_ids: Vec<Id> = s.wires.keys().copied().collect();
     let mut dead: Vec<Id> = Vec::new();
@@ -635,6 +639,38 @@ fn follow(
             port.at = *p;
         }
     }
+    let entries = s
+        .bus_entries
+        .values()
+        .filter_map(|e| s.buses.get(&e.bus).map(|bus| (bus.sheet, e.at)));
+    let pins = s.hier_pins.values().filter_map(|p| {
+        s.sheet_blocks
+            .get(&p.block)
+            .map(|block| (block.sheet, p.at))
+    });
+    let ports = s.sheet_ports.values().map(|p| (p.sheet, p.at));
+    let mut kept: BTreeMap<(Id, (i64, i64)), Point> = BTreeMap::new();
+    for (sheet, at) in entries.chain(pins).chain(ports) {
+        kept.insert((sheet, key(at)), at);
+    }
+    for ((sheet, point), from) in kept {
+        let Some(to) = remap.get(&(sheet, point)).copied() else {
+            continue;
+        };
+        if to == from {
+            continue;
+        }
+        let mut path = vec![from];
+        if from.x_nm != to.x_nm && from.y_nm != to.y_nm {
+            path.push(Point {
+                x_nm: from.x_nm,
+                y_nm: to.y_nm,
+            });
+        }
+        path.push(to);
+        s.wires.insert(ids.fresh()?, Wire { sheet, path });
+    }
+    Ok(())
 }
 
 /// The path with the points in `moved` replaced; where a horizontal or vertical piece would

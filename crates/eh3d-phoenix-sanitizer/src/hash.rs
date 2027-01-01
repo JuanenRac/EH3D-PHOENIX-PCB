@@ -480,7 +480,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn digest(kind: &str, mut lines: Vec<String>) -> String {
+pub(crate) fn digest(kind: &str, mut lines: Vec<String>) -> String {
     lines.sort();
     let mut hasher = Sha256::new();
     hasher.update(kind.as_bytes());

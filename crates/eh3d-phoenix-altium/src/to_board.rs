@@ -10,15 +10,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use eh3d_phoenix_board::connectivity::point_in_polygon;
 use eh3d_phoenix_board::{
-    ArcSettings, Board, Component, DrillSlot, Footprint, Id, Layer, LayerKind, Net, OutlineArc,
-    Pad, PadMargins, PadNet, PadShape, Segment, Side, SilkItem, Track, Via, Zone,
+    ArcSettings, Board, Component, DrillSlot, Footprint, Id, Keepout, KeepoutKind, KeepoutSide,
+    Layer, LayerKind, Net, OutlineArc, Pad, PadMargins, PadNet, PadShape, Segment, Side, SilkItem,
+    Track, Via, Zone,
 };
 use eh3d_phoenix_model::{segments_intersect, Nm, Point, Udeg};
 
 use crate::codes::{AltiumError, Finding, APPROXIMATED, BOARD_INVALID, LEFT_OUT, TOO_LARGE};
 use crate::pcb::{
-    is_copper, is_plane, ArcEdge, Common, PcbArc, PcbDoc, PcbPad, Place, Vertex, BOTTOM,
+    is_copper, is_plane, ArcEdge, Common, PcbArc, PcbDoc, PcbPad, PcbRegion, Place, Vertex, BOTTOM,
     BOTTOM_OVERLAY, MULTI_LAYER, TOP, TOP_OVERLAY,
 };
 use crate::pcblib::PcbLib;
@@ -191,6 +193,11 @@ fn arc_pieces(arc: &PcbArc) -> Vec<(Place, Place, i64)> {
         return Vec::new();
     }
     vec![(start, end, sweep)]
+}
+
+/// An opening cut in the pours of a layer.
+fn is_pour_cutout(region: &PcbRegion) -> bool {
+    region.kind == 1 && !region.board_cutout && !region.common.keepout && !region.common.in_pour
 }
 
 struct Make<'a> {
@@ -858,7 +865,11 @@ impl<'a> Make<'a> {
         let mut ordered: Vec<(i64, Id)> = Vec::new();
         for pour in &doc.polygons {
             if pour.keepout {
-                self.leave("a pour that only keeps copper away", 1);
+                let places = self.flatten(&pour.outline)?;
+                match self.ring(&places)? {
+                    Some(outline) => self.keep_out(pour.layer, outline),
+                    None => self.leave("a pour whose edge is not a polygon", 1),
+                }
                 continue;
             }
             let Some(layer) = pour.layer.and_then(|l| self.copper.get(&l).copied()) else {
@@ -885,17 +896,78 @@ impl<'a> Make<'a> {
                 self.board.set_zone_priority(id, priority);
             }
         }
+        self.pour_cutouts()
+    }
+
+    /// The openings that the designer cut in the pours, before any other copper is a zone. One
+    /// that no pour of its layers holds whole keeps tracks and pours out of its area instead, and
+    /// so does one that also crosses the edge of another pour.
+    fn pour_cutouts(&mut self) -> Result<(), AltiumError> {
+        let doc = self.doc;
+        for region in doc.regions.iter().filter(|r| is_pour_cutout(r)) {
+            let layer = self.copper.get(&region.common.layer).copied();
+            let Some(outline) = self.ring(&region.outline)? else {
+                self.leave("a region whose edge is not a polygon", 1);
+                continue;
+            };
+            let (mut held, mut crossed) = (false, false);
+            for zone in self.board.zones.values_mut() {
+                if layer.is_some_and(|l| l != zone.layer) {
+                    continue;
+                }
+                if outline.iter().all(|p| point_in_polygon(*p, &zone.outline)) {
+                    zone.cutouts.push(outline.clone());
+                    held = true;
+                } else if outline.iter().any(|p| point_in_polygon(*p, &zone.outline))
+                    || zone.outline.iter().any(|p| point_in_polygon(*p, &outline))
+                {
+                    crossed = true;
+                }
+            }
+            if crossed || !held {
+                let number = layer.map(|_| region.common.layer);
+                self.keep_out(number, outline);
+            }
+        }
         Ok(())
+    }
+
+    /// An area of `layer` (`None`: of every layer) that takes no tracks and no pour.
+    fn keep_out(&mut self, layer: Option<u8>, outline: Vec<Point>) {
+        let side = match layer.filter(|l| self.copper.contains_key(l)) {
+            Some(TOP) => KeepoutSide::Top,
+            Some(BOTTOM) => KeepoutSide::Bottom,
+            Some(_) => KeepoutSide::Inner,
+            None => KeepoutSide::All,
+        };
+        self.board.keepouts.push(Keepout {
+            kind: KeepoutKind::Route,
+            side,
+            height: None,
+            outline,
+        });
+        self.change("an area that keeps copper away is a keep-out for tracks and pours");
     }
 
     fn solids(&mut self) -> Result<(), AltiumError> {
         let doc = self.doc;
-        for region in doc.regions.iter().filter(|r| !r.board_cutout) {
+        for region in doc
+            .regions
+            .iter()
+            .filter(|r| !r.board_cutout && !is_pour_cutout(r))
+        {
             if region.common.in_pour {
                 self.leave("the filled copper of a pour (the pour is filled again)", 1);
                 continue;
             }
-            if region.common.keepout || region.kind != 0 {
+            if region.common.keepout {
+                match self.ring(&region.outline)? {
+                    Some(outline) => self.keep_out(Some(region.common.layer), outline),
+                    None => self.leave("a region whose edge is not a polygon", 1),
+                }
+                continue;
+            }
+            if region.kind != 0 {
                 self.leave("a region that is not copper", 1);
                 continue;
             }
@@ -919,10 +991,10 @@ impl<'a> Make<'a> {
         }
         for fill in &doc.fills {
             let layer = self.copper.get(&fill.common.layer).copied();
-            let Some(layer) = layer.filter(|_| !fill.common.keepout) else {
+            if layer.is_none() && !fill.common.keepout {
                 self.leave("a solid rectangle that is not copper", 1);
                 continue;
-            };
+            }
             let middle = (
                 fill.a.0.saturating_add(fill.b.0) / 2,
                 fill.a.1.saturating_add(fill.b.1) / 2,
@@ -941,6 +1013,10 @@ impl<'a> Make<'a> {
                 .collect();
             let Some(outline) = self.ring(&corners)? else {
                 self.leave("a solid rectangle with no size", 1);
+                continue;
+            };
+            let Some(layer) = layer.filter(|_| !fill.common.keepout) else {
+                self.keep_out(Some(fill.common.layer), outline);
                 continue;
             };
             self.add_zone(fill.common.net, layer, outline, Vec::new())?;

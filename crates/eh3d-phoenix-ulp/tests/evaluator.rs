@@ -350,7 +350,12 @@ fn walks_over_the_board() {
     );
     assert_eq!(
         out("board(B) { B.layers(L) { printf(\"%d %s\\n\", L.number, L.name); } }"),
-        "1 Top\n2 Bottom\n"
+        "1 Top\n16 Bottom\n"
+    );
+    // the numbers are those of the named layers
+    assert_eq!(
+        out("int n = 0; board(B) { B.layers(L) { if (L.number == LAYER_BOTTOM) n++; if (L.number == LAYER_TOP) n += 10; } } printf(\"%d\\n\", n);"),
+        "11\n"
     );
     assert_eq!(
         out("board(B) { B.elements(E) { if (E.name == \"C1\") break; printf(\"%s\\n\", E.name); } }"),
@@ -390,7 +395,6 @@ fn the_errors_have_their_codes() {
         ("int x = y;", RUN_NAME),
         ("int x = nothing(1);", RUN_NAME),
         ("int x = \"a\" - 1;", RUN_TYPE),
-        ("int x = 1; if (\"s\") x = 2;", RUN_TYPE),
         ("string s = 5;", RUN_TYPE),
         ("int x = sqrt(1, 2);", RUN_ARGUMENTS),
         ("int f(int a) { return a; } int x = f();", RUN_ARGUMENTS),

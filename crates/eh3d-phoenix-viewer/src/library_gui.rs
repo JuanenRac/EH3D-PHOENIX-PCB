@@ -1193,8 +1193,13 @@ fn variants_section(
 
 fn findings(ui: &mut egui::Ui, s: &mut LibrarySession, lang: Lang) {
     ui.label(heading(LibText::Findings.tr(lang)));
+    if s.stale {
+        ui.label(egui::RichText::new(LibText::StaleFindings.tr(lang)).strong());
+    }
     if s.report.findings.is_empty() {
-        ui.label(egui::RichText::new(LibText::NoFindings.tr(lang)).color(ui_ok()));
+        if !s.stale {
+            ui.label(egui::RichText::new(LibText::NoFindings.tr(lang)).color(ui_ok()));
+        }
         return;
     }
     ui.label(dim(format!(

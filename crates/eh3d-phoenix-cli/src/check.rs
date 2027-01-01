@@ -25,6 +25,23 @@ use eh3d_phoenix_rules::{
     AdvancedConfig, DfmProfile, Lang, NetClasses, ProfileRun, Report, RuleFile, RuleValues,
 };
 
+/// The settings file a command uses: the one given, else the file of `config/` under the folder
+/// where the program runs, when it is there (and said so), else none: the built-in values.
+pub(crate) fn settings_file(
+    given: Option<&str>,
+    default: &str,
+    err: &mut dyn Write,
+) -> Option<String> {
+    if let Some(path) = given {
+        return Some(path.to_owned());
+    }
+    if !std::path::Path::new(default).is_file() {
+        return None;
+    }
+    let _ = writeln!(err, "note: settings read from {default}");
+    Some(default.to_owned())
+}
+
 /// Said when a KiCad board is checked without a file of limits.
 const KICAD_NEEDS_RULES: &str =
     "a KiCad or Altium board gives no design rules to this command; give the limits with --rules FILE (a JSON rule file, or the .kicad_pro or .kicad_dru of a KiCad project)";
@@ -597,7 +614,12 @@ pub(crate) fn check(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> 
         report.merge(dfm_findings(&board, profile));
     }
     if options.advanced {
-        let config = match &options.drc_config {
+        let found = settings_file(
+            options.drc_config.as_deref(),
+            "config/drc_advanced.cfg",
+            err,
+        );
+        let config = match &found {
             Some(path) => match read_text(path)
                 .and_then(|t| AdvancedConfig::parse(&t).map_err(|e| e.to_string()))
             {
@@ -792,4 +814,26 @@ pub(crate) fn connectivity(args: &[&str], out: &mut dyn Write, err: &mut dyn Wri
     };
     let report = check_connectivity(&schematic, &board, tolerance);
     finish(&report, &options, started, out, err)
+}
+
+#[cfg(test)]
+mod settings_file_tests {
+    use super::settings_file;
+
+    #[test]
+    fn the_file_of_the_config_folder_is_used_and_said_when_it_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("erc.cfg");
+        let shown = path.to_str().unwrap();
+        let mut err = Vec::new();
+        assert_eq!(settings_file(None, shown, &mut err), None);
+        assert!(err.is_empty());
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(settings_file(None, shown, &mut err).as_deref(), Some(shown));
+        assert!(!err.is_empty());
+        assert_eq!(
+            settings_file(Some("own.cfg"), shown, &mut err).as_deref(),
+            Some("own.cfg")
+        );
+    }
 }

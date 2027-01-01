@@ -819,6 +819,18 @@ fn a_net_that_holds_other_pins_in_each_document_is_one_difference_per_net() {
 }
 
 #[test]
+fn a_pin_with_no_pad_of_its_number_is_not_agreement() {
+    let mut r = rig();
+    let (three, _) = r.fx.symbol("Q", &["1", "2", "3"]);
+    let p = r.fx.part(three, "R1", "1k", Some(r.fp));
+    r.fx.comp(Some(p), "R1", "1k", r.fp, (0, 0), Side::Top);
+    let report = compare(&r.fx.s, &r.fx.b);
+    assert!(report.entries.is_empty(), "{:?}", report.entries);
+    assert_eq!(report.unjudged, ["R1.3"]);
+    assert!(!report.in_sync());
+}
+
+#[test]
 fn the_comparison_names_the_conflicts_that_copying_would_not_settle() {
     // one reference on two parts and on two components
     let mut r = rig();

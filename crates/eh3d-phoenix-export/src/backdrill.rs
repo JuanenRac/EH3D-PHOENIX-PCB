@@ -305,7 +305,13 @@ struct Near {
     touches: bool,
 }
 
-fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> Vec<Near> {
+fn near_items(
+    board: &Board,
+    at: (i64, i64),
+    net: Option<Id>,
+    reach_nm: f64,
+    via_radius: f64,
+) -> Vec<Near> {
     let position = |id: Id| board.copper_stack.iter().position(|l| *l == id);
     let mut out = Vec::new();
     for track in board.tracks.values() {
@@ -425,7 +431,7 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
             continue;
         };
         let filled = inside(at, &zone.outline) && !zone.cutouts.iter().any(|c| inside(at, c));
-        let gap = if filled {
+        let mut gap = if filled {
             0.0
         } else {
             zone.cutouts
@@ -433,6 +439,10 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
                 .map(|c| point_to_ring(at, c))
                 .fold(point_to_ring(at, &zone.outline), f64::min)
         };
+        // a pour of another net is written with its own clearance around the pad of the via
+        if net != Some(zone.net) {
+            gap = gap.max(via_radius + zone.clearance.get() as f64);
+        }
         if gap <= reach_nm {
             out.push(Near {
                 layer,
@@ -488,6 +498,7 @@ pub fn plan(board: &Board, settings: &BackDrillSettings) -> BackDrillPlan {
         let items = near_items(
             board,
             at,
+            Some(via.net),
             drill_radius + settings.clearance_nm as f64,
             radius,
         );
@@ -796,6 +807,33 @@ mod tests {
             .diagnostics
             .iter()
             .any(|d| d.code.as_deref() == Some(codes::BACKDRILL_CUTS)));
+    }
+
+    #[test]
+    fn a_plane_of_another_net_with_its_clearance_does_not_stop_the_drill() {
+        let mut b = board();
+        // a plane on layer 3 that holds the via: it is written 0.25 mm away from its pad
+        b.zones.insert(
+            id(33),
+            eh3d_phoenix_board::Zone {
+                net: id(11),
+                layer: id(3),
+                outline: vec![
+                    pt(0, 0),
+                    pt(10 * MM, 0),
+                    pt(10 * MM, 10 * MM),
+                    pt(0, 10 * MM),
+                ],
+                clearance: nm(250_000),
+                cutouts: Vec::new(),
+            },
+        );
+        let plan_of = plan(&b, &settings("clearance_nm = 100000\n"));
+        assert!(plan_of.holes.iter().any(|h| h.side == DrillSide::Bottom));
+        assert!(plan_of
+            .diagnostics
+            .iter()
+            .all(|d| d.code.as_deref() != Some(codes::BACKDRILL_CUTS)));
     }
 
     #[test]

@@ -668,3 +668,27 @@ fn a_board_with_no_area_has_no_regions() {
     assert!(s.regions.is_empty());
     assert!(s.findings.iter().any(|f| f.code == NO_BOARD_AREA));
 }
+
+#[test]
+fn a_round_board_is_measured_along_its_arcs() {
+    let mut b = board();
+    b.outline = vec![
+        pt(25 * MM, 0),
+        pt(0, 25 * MM),
+        pt(-25 * MM, 0),
+        pt(0, -25 * MM),
+    ];
+    b.outline_cutouts.clear();
+    b.outline_arcs = (0..4)
+        .map(|edge| eh3d_phoenix_board::OutlineArc {
+            edge,
+            sweep: Udeg::new(90_000_000).unwrap(),
+        })
+        .collect();
+    let s = compute(&b, &StatsSettings::default()).unwrap();
+    assert_eq!(s.board.width_nm, 50 * MM);
+    assert_eq!(s.board.height_nm, 50 * MM);
+    // pi * 25 * 25 = 1963.5 mm2; the straight pieces of the arcs stay a little inside
+    assert!(s.board.area_um2 > 1_950_000_000, "{}", s.board.area_um2);
+    assert!(s.board.area_um2 < 1_964_000_000, "{}", s.board.area_um2);
+}

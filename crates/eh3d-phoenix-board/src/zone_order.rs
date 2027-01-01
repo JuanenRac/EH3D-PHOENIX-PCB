@@ -151,10 +151,11 @@ fn borders(zone: &Zone) -> impl Iterator<Item = &[Point]> {
     )
 }
 
-/// The pairs of pours of different nets and the same priority on one layer that do not lie over
-/// each other but are closer than the larger of their two clearances, along their outlines or
-/// along the edge of a cutout that holds one of them. Nothing says which of the two gives way, so
-/// the files keep both as they are and the gap is smaller than asked.
+/// The pairs of pours of different nets on one layer that do not lie over each other but are
+/// closer than the larger of their two clearances and that the files cannot keep apart: pours of
+/// one priority, along their outlines or along the edge of a cutout that holds one of them, and
+/// pours of two priorities along the edge of a cutout. The files keep both as they are and the
+/// gap is smaller than asked.
 pub fn pours_too_close(board: &Board, zones: &[(Id, &Zone)]) -> Vec<(Id, Id)> {
     let boxes: Vec<(i64, i64, i64, i64)> = zones.iter().map(|(_, z)| bounds(&z.outline)).collect();
     let mut found = Vec::new();
@@ -163,13 +164,19 @@ pub fn pours_too_close(board: &Board, zones: &[(Id, &Zone)]) -> Vec<(Id, Id)> {
             let reach = a.clearance.get().max(b.clearance.get()).max(0);
             let (p, q) = (boxes[i], boxes[j]);
             if a.net == b.net
-                || board.zone_priority(ia) != board.zone_priority(ib)
                 || reach == 0
                 || p.0 > q.2.saturating_add(reach)
                 || q.0 > p.2.saturating_add(reach)
                 || p.1 > q.3.saturating_add(reach)
                 || q.1 > p.3.saturating_add(reach)
                 || zones_overlap(a, b)
+            {
+                continue;
+            }
+            // pours of two priorities whose outlines are near are cut back from each other; one
+            // that is near only along the edge of a cutout is not, and is told here
+            if board.zone_priority(ia) != board.zone_priority(ib)
+                && ring_gap(&a.outline, &b.outline) < reach as f64
             {
                 continue;
             }

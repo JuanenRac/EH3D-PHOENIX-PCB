@@ -13,7 +13,7 @@
 //! Exit codes of `erc`: 0 no error is proven, 1 at least one error is proven, 1 too when the input
 //! could not be used, 2 wrong use. Exit codes of `sync`: 0 the documents agree or the package was
 //! applied, 3 it was applied and an EAGLE file could not hold something, 1 a dry run found changes
-//! to make, 1 too when the input could not be used, 2 wrong use.
+//! to make or something that could not be judged, 1 too when the input could not be used, 2 wrong use.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -33,7 +33,7 @@ use eh3d_phoenix_sync::{
     HIERARCHY_NOT_EXPANDED,
 };
 
-use crate::check::{id_source, read_text};
+use crate::check::{id_source, read_text, settings_file};
 
 pub(crate) const USAGE: &str = "\
 phoenix erc [--config FILE] [--json] [--lang CODE] [--advanced] [--severity RULE=LEVEL]
@@ -67,13 +67,13 @@ phoenix sync --diff [--json] [--lang CODE] <schematic> <board>
                 settings come from FILE (config/sync.cfg). --diff compares the two documents in
                 both directions at once and lists the differences (parts, values, footprints,
                 references, nets, pins on no net, nets with other pins) and the conflicts, in a
-                fixed order; exit 1 when they differ
+                fixed order; exit 1 when they differ or something could not be compared
 
   --json        print the report as JSON. --lang CODE writes the text in en, es, de, fr, it, ja,
                 zh or pt. Exit code of erc: 0 no error proven, 1 an error is proven, 2 unusable
                 input. Exit code of sync: 0 in agreement or applied, 3 applied and an
-                EAGLE file could not hold something (each one is told), 1 changes to make (dry
-                run), 2 unusable input
+                EAGLE file could not hold something (each one is told), 1 changes to make or
+                something that could not be judged (dry run), 2 unusable input
 ";
 
 struct Options {
@@ -354,7 +354,8 @@ pub(crate) fn erc(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
         [s, b] => (s, Some(b)),
         _ => return usage(err),
     };
-    let config = match &options.config {
+    let found = settings_file(options.config.as_deref(), "config/erc.cfg", err);
+    let config = match &found {
         Some(path) => match read_text(path)
             .and_then(|text| ErcConfig::parse(&text).map_err(|e| format!("{path}: {e}")))
         {
@@ -447,7 +448,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             return fail(err, "--out exists already; give a new file");
         }
     }
-    let settings = match &options.config {
+    let found = settings_file(options.config.as_deref(), "config/sync.cfg", err);
+    let settings = match &found {
         Some(path) => match read_text(path)
             .and_then(|text| SyncSettings::parse(&text).map_err(|e| format!("{path}: {e}")))
         {
@@ -494,8 +496,10 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
 
     let mut lost = false;
+    let unjudged;
     let (pending, text, written) = if options.backward {
         let package = plan_backward(&schematic, &board, &settings);
+        unjudged = !package.skipped.is_empty();
         let text = if options.package {
             package.to_json()
         } else if options.json {
@@ -533,6 +537,7 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             }
         };
         let package = plan_forward(&schematic, &board, &settings, &mut fresh);
+        unjudged = !package.skipped.is_empty();
         let text = if options.package {
             package.to_json()
         } else if options.json {
@@ -576,11 +581,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
         let _ = writeln!(err, "note: wrote {path}");
         return if lost { 3 } else { 0 };
     }
-    if pending {
-        1
-    } else {
-        0
-    }
+    // what could not be judged is not agreement
+    i32::from(pending || unjudged)
 }
 
 #[cfg(test)]
