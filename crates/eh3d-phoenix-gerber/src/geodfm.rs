@@ -1091,19 +1091,20 @@ fn pads_of(layer: &GerberLayer) -> (Vec<Pt>, Vec<(Pt, i64)>, usize) {
     (pads, smd, fiducials)
 }
 
+// some versions of the geometry library have more options than these two: the others keep their defaults
+#[allow(clippy::needless_update)]
 fn context(s: &GeoSettings) -> Ctx<'_> {
+    let bo = BooleanOptions {
+        grid: mm(s.grid_nm).max(1e-9),
+        max_edges: s.max_edges,
+        ..BooleanOptions::default()
+    };
     Ctx {
         s,
-        bo: BooleanOptions {
-            grid: mm(s.grid_nm).max(1e-9),
-            max_edges: s.max_edges,
-        },
+        bo,
         oo: OffsetOptions {
             tolerance: mm(s.offset_tolerance_nm).max(1e-9),
-            boolean: BooleanOptions {
-                grid: mm(s.grid_nm).max(1e-9),
-                max_edges: s.max_edges,
-            },
+            boolean: bo,
         },
     }
 }
