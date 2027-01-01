@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use eh3d_phoenix_libedit::model::Rect as EagleRect;
 use eh3d_phoenix_libedit::model::{
     Circle, Item, Library, Package, Pad, PadShape as EaglePadShape, Smd, Text, Wire, LAYER_TOP,
     LAYER_T_DOCU, LAYER_T_KEEPOUT, LAYER_T_NAMES, LAYER_T_PLACE, LAYER_T_VALUES,
@@ -157,6 +158,9 @@ pub fn grow(r: Rect, d: i64) -> Rect {
     (r.0 - d, r.1 - d, r.2 + d, r.3 + d)
 }
 
+/// The layer of EAGLE with the paste of the top side (`tCream`).
+const LAYER_PASTE_TOP: u32 = 31;
+
 /// The box that holds all the pads.
 pub fn pads_bounds(pads: &[IpcPad]) -> Option<Rect> {
     let mut iter = pads.iter().map(IpcPad::rect);
@@ -197,9 +201,25 @@ impl IpcFootprint {
                     dy: p.h,
                     layer: LAYER_TOP,
                     stop: p.mask,
-                    cream: p.paste > 0,
+                    // a round pad stays round; EAGLE prints all of a pad or none of it, so a
+                    // part of it is drawn in the paste layer
+                    roundness: if p.shape == PadKind::Rect { 0 } else { 100 },
+                    cream: p.paste >= 100,
                     ..Smd::default()
                 }));
+                if p.paste > 0 && p.paste < 100 {
+                    let side = (f64::from(p.paste) / 100.0).sqrt();
+                    let w = (p.w as f64 * side).round() as i64;
+                    let h = (p.h as f64 * side).round() as i64;
+                    items.push(Item::Rect(EagleRect {
+                        layer: LAYER_PASTE_TOP,
+                        x1: p.x - w / 2,
+                        y1: p.y - h / 2,
+                        x2: p.x - w / 2 + w,
+                        y2: p.y - h / 2 + h,
+                        ..EagleRect::default()
+                    }));
+                }
             } else {
                 // the long pad of EAGLE is twice as long as wide: a pad that is not that long
                 // is round, or it would reach its neighbours
@@ -576,6 +596,34 @@ mod tests {
         assert!(written.iter().all(|p| p.w <= 1_700_000 && p.h <= 2_000_000));
         assert_eq!((written[2].w, written[2].h), (1_000_000, 2_000_000));
         assert_eq!(fp.eagle_narrowed(), ["1", "2"]);
+    }
+
+    #[test]
+    fn an_eagle_footprint_keeps_round_pads_round_and_a_partial_paste() {
+        let mut fp = sample();
+        fp.pads[0].shape = PadKind::Round;
+        fp.pads[1].paste = 25;
+        let package = fp.to_package();
+        let smds: Vec<&Smd> = package
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Smd(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        assert_eq!((smds[0].roundness, smds[0].cream), (100, true));
+        assert_eq!((smds[1].roundness, smds[1].cream), (0, false));
+        let paste: Vec<(i64, i64)> = package
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Rect(r) if r.layer == LAYER_PASTE_TOP => Some((r.x2 - r.x1, r.y2 - r.y1)),
+                _ => None,
+            })
+            .collect();
+        // a quarter of the area is half of each side
+        assert_eq!(paste, vec![(400_000, 450_000)]);
     }
 
     #[test]

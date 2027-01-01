@@ -84,6 +84,8 @@ fn with_a_tolerance_below_the_gap_the_plate_is_lost_and_the_report_says_so() {
     assert_eq!(found.stats.open_chains, 1);
     let taken = area_mm2(&found.exterior.unwrap());
     assert!(taken > 7.95 && taken < 8.05, "{taken}");
+    // the hole is not the board: the open plate is an error, not a warning
+    assert!(found.report.has_error());
     let codes: Vec<&str> = found.report.findings.iter().map(|f| f.code).collect();
     assert_eq!(codes, vec![CHAIN_OPEN, ARCS_APPROXIMATED]);
     assert!(found.report.findings[0]
@@ -283,6 +285,32 @@ fn a_drawing_with_nothing_in_its_entities_is_read_and_has_no_contour() {
         found.report.findings[0].detail,
         "no closed contour on the layer EDGE"
     );
+}
+
+/// A plate of 40 by 20 mm, a circle of the paper space, a circle on a layer that is off and a
+/// circle drawn looking from below, whose `x` is the other way round.
+const HIDDEN_AND_MIRRORED: &str = "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nOLD\n70\n0\n62\n-7\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nEDGE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n40\n20\n0\n10\n40\n20\n20\n10\n0\n20\n20\n0\nCIRCLE\n8\nEDGE\n67\n1\n10\n100\n20\n100\n40\n50\n0\nCIRCLE\n8\nOLD\n10\n200\n20\n200\n40\n50\n0\nCIRCLE\n8\nEDGE\n10\n-10\n20\n10\n40\n2\n230\n-1\n0\nENDSEC\n0\nEOF\n";
+
+#[test]
+fn what_is_hidden_is_not_the_board_and_a_mirrored_circle_is_where_it_is_seen() {
+    let settings = DxfSettings::default();
+    let read = read_dxf(HIDDEN_AND_MIRRORED, &settings).unwrap();
+    let circles: Vec<_> = read
+        .drawing
+        .entities
+        .iter()
+        .filter_map(|e| match &e.shape {
+            Shape::Circle { centre, radius } => Some((*centre, *radius)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(circles, vec![((10 * MM, 10 * MM), 2 * MM)]);
+    assert_eq!(read.drawing.entities.len(), 2);
+    assert!(read
+        .report
+        .findings
+        .iter()
+        .any(|f| f.code == ENTITY_UNSUPPORTED));
 }
 
 #[test]

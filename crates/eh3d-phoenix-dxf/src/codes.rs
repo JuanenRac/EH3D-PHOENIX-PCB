@@ -394,6 +394,8 @@ pub struct Report {
     /// How many were counted and not listed.
     pub omitted: usize,
     limit: usize,
+    /// An error was made, listed or not.
+    failed: bool,
 }
 
 impl Report {
@@ -403,11 +405,13 @@ impl Report {
             findings: Vec::new(),
             omitted: 0,
             limit,
+            failed: false,
         }
     }
 
     /// Adds a finding, or counts it when the limit is reached.
     pub fn push(&mut self, finding: Finding) {
+        self.failed |= finding.severity == Severity::Error;
         if self.findings.len() < self.limit {
             self.findings.push(finding);
         } else {
@@ -417,7 +421,15 @@ impl Report {
 
     /// True when a finding is an error.
     pub fn has_error(&self) -> bool {
-        self.findings.iter().any(|f| f.severity == Severity::Error)
+        self.failed || self.findings.iter().any(|f| f.severity == Severity::Error)
+    }
+
+    /// Makes an error of the finding that was made as the `index`th, listed or not.
+    pub(crate) fn raise(&mut self, index: usize) {
+        self.failed = true;
+        if let Some(finding) = self.findings.get_mut(index) {
+            finding.severity = Severity::Error;
+        }
     }
 }
 
@@ -503,6 +515,8 @@ mod tests {
         assert!(!report.has_error());
         report.push(Finding::new(NO_CONTOUR, Severity::Error, None, ""));
         assert_eq!(report.omitted, 4);
+        // an error past the limit still fails the run
+        assert!(report.has_error());
     }
 
     #[test]

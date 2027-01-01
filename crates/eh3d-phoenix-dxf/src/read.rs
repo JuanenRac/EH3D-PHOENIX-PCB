@@ -226,6 +226,47 @@ struct Converter<'a> {
     settings: &'a DxfSettings,
     unit_nm: f64,
     stats: Stats,
+    /// The layers that are off or frozen, in capitals.
+    hidden_layers: BTreeSet<String>,
+}
+
+/// The layers of the tables that are off (a negative colour) or frozen.
+fn hidden_layers(pairs: &[Pair]) -> BTreeSet<String> {
+    let mut hidden = BTreeSet::new();
+    for (n, head) in pairs.iter().enumerate() {
+        if head.code != 0 || head.value != "LAYER" {
+            continue;
+        }
+        let data = pairs[n + 1..].iter().take_while(|p| p.code != 0);
+        let (mut name, mut off) = (String::new(), false);
+        for pair in data {
+            match pair.code {
+                2 => name = pair.value.to_uppercase(),
+                62 => off |= pair.value.starts_with('-'),
+                70 => off |= pair.value.parse::<i64>().is_ok_and(|f| f & 1 != 0),
+                _ => {}
+            }
+        }
+        if off {
+            hidden.insert(name);
+        }
+    }
+    hidden
+}
+
+/// A shape drawn looking from below, as it is seen from above.
+fn mirrored(prim: Prim) -> Prim {
+    match prim {
+        Prim::Path { pts, closed } => Prim::Path {
+            pts: pts.into_iter().map(|p| (-p.0, p.1, -p.2)).collect(),
+            closed,
+        },
+        Prim::Circle { centre, radius } => Prim::Circle {
+            centre: (-centre.0, centre.1),
+            radius,
+        },
+        Prim::Point { at } => Prim::Point { at },
+    }
 }
 
 impl Converter<'_> {
@@ -238,6 +279,27 @@ impl Converter<'_> {
             let kind = raw.kind.as_str();
             *self.stats.counts.entry(kind.to_owned()).or_default() += 1;
             let layer = text_of(&raw.data, 8).unwrap_or("0").to_owned();
+            // the direction the entity is looked at from, for the kinds that are drawn with one
+            let (mut tilted, mut from_below) = (false, false);
+            if matches!(
+                kind,
+                "CIRCLE" | "ARC" | "LWPOLYLINE" | "POLYLINE" | "INSERT"
+            ) {
+                tilted = real(&raw.data, 210)?.unwrap_or(0.0).abs() > 1e-6
+                    || real(&raw.data, 220)?.unwrap_or(0.0).abs() > 1e-6;
+                from_below = real(&raw.data, 230)?.unwrap_or(1.0) < 0.0;
+            }
+            let hidden = if integer(&raw.data, 67)? == Some(1) {
+                Some("paper space")
+            } else if integer(&raw.data, 60)? == Some(1) {
+                Some("invisible")
+            } else if self.hidden_layers.contains(&layer.to_uppercase()) {
+                Some("layer off or frozen")
+            } else if tilted || (from_below && kind == "INSERT") {
+                Some("drawn in another plane")
+            } else {
+                None
+            };
             let prim = match kind {
                 "LINE" => Some(line_prim(&raw.data)?),
                 "CIRCLE" => Some(Prim::Circle {
@@ -262,7 +324,10 @@ impl Converter<'_> {
                 }
                 "SPLINE" => self.spline_prim(&raw.data, &layer)?,
                 "INSERT" => {
-                    nodes.push(Node::Insert(insert_of(&raw.data, layer)?));
+                    match hidden {
+                        Some(why) => self.stats.skip(&format!("INSERT ({why})"), &layer),
+                        None => nodes.push(Node::Insert(insert_of(&raw.data, layer)?)),
+                    }
                     continue;
                 }
                 other => {
@@ -271,6 +336,15 @@ impl Converter<'_> {
                 }
             };
             if let Some(prim) = prim {
+                if let Some(why) = hidden {
+                    self.stats.skip(&format!("{kind} ({why})"), &layer);
+                    continue;
+                }
+                let prim = if from_below && kind != "LINE" && kind != "SPLINE" && kind != "POINT" {
+                    mirrored(prim)
+                } else {
+                    prim
+                };
                 nodes.push(Node::Item { layer, prim });
             }
         }
@@ -833,6 +907,7 @@ pub fn read_dxf(text: &str, settings: &DxfSettings) -> Result<Read, DxfError> {
         settings,
         unit_nm,
         stats: Stats::default(),
+        hidden_layers: hidden_layers(&pairs),
     };
 
     let mut blocks: BTreeMap<String, Block> = BTreeMap::new();

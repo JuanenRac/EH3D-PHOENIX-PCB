@@ -1001,6 +1001,10 @@ impl Reader {
             .any(|(_, l)| key(l).starts_with("ZKeepout"))
         {
             ctx.lose("keep-out areas", 1);
+            ctx.warn(
+                "keep-out area",
+                "it is not kept: copper can be poured and routed where the design forbids it",
+            );
             return Ok(());
         }
         let net = field(block, "ZInfo").and_then(|(_, w)| {

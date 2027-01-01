@@ -350,6 +350,7 @@ fn bom(options: &Options, out: &mut dyn Write) -> Result<i32, BomError> {
     let unreadable = |what: String| BomError::new(INPUT_UNREADABLE, what);
     let mut board = read_board_file(board_path).map_err(unreadable)?;
     let mut variant_note = String::new();
+    let mut variant = None;
     if let Some(name) = &options.variant {
         let source = options.variant_file.as_deref().unwrap_or(board_path);
         let view = crate::eagle_deep::variant_view(source, name, options.lang)
@@ -361,6 +362,7 @@ fn bom(options: &Options, out: &mut dyn Write) -> Result<i32, BomError> {
             applied.removed.len(),
             applied.revalued.len()
         );
+        variant = Some(view);
     } else if options.variant_file.is_some() {
         return Err(BomError::new(
             OPTION_INVALID,
@@ -452,10 +454,32 @@ fn bom(options: &Options, out: &mut dyn Write) -> Result<i32, BomError> {
         }
         None => None,
     };
+    // the parts of the schematic follow the variant too: what is not fitted is not bought back
+    let schematic = schematic.map(|mut schematic| {
+        if let Some(view) = &variant {
+            schematic.parts.retain(|_, part| {
+                view.parts
+                    .get(&part.refdes)
+                    .is_none_or(|seen| seen.populated)
+            });
+            for part in schematic.parts.values_mut() {
+                if let Some(seen) = view.parts.get(&part.refdes) {
+                    part.value.clone_from(&seen.value);
+                }
+            }
+        }
+        schematic
+    });
     let (parts, prices, link) = match &options.parts_db {
         Some(path) => {
             let db = load_parts(Path::new(path), &PartsSettings::default())
                 .map_err(|e| unreadable(e.to_string()))?;
+            // the bill would carry the number and the price of the other part of that id
+            if let Some(id) = db.repeated_id() {
+                return Err(unreadable(format!(
+                    "{path}: two parts of the base have the id `{id}`"
+                )));
+            }
             let entries = entries_of(&board, schematic.as_ref());
             let linked = link_bom(&db, &entries, &parts, &prices);
             (linked.parts, linked.prices, Some(linked.report))

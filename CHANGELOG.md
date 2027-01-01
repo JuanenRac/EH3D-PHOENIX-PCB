@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Connections lost reading an EAGLE board (fix):** a pad of a net, a via, a pour or a part that is not read is a warning, and a lost connection names its net, part and pad
+- **STEP models in inches (fix, changes results):** the unit is the one the model names, no longer the millimetre the inch is made of; spaced `SI_UNIT` is accepted
+- **Simulator nets such as `D+` and `D-` (fix, changes results):** names that differ only in a sign are two nodes, no longer one
+- **Polarised parts with numbered pins (fix):** the netlist report now warns which pin number took each role
+- **Parts base with a repeated id (fix):** `phoenix bom` refuses it, instead of writing the number and price of the other part
+- **Fiducials of the boards of a panel (fix):** a panel whose board mark would lie over a pad, a track or a via is refused, instead of shorting them
+- **Back drill (fix, changes results):** pads of any shape, arcs and zone edges are measured where their copper is, and a track or pad through which the via passes counts as a used layer, so the drill no longer cuts them
+- **Filled silkscreen shapes and edge cuts inside footprints (fix):** reading a KiCad board now warns that only the border is drawn, and that the board is not cut where a footprint asks for it
+- **Holes in the round parts of a KiCad outline (fix, changes results):** they are cut out of the board, and a closed ring outside the outline is a warning
+- **KiCad keep-out zones (fix):** one that cannot be kept is now a warning, not only a count
+- **Custom pads with arcs (fix, changes results):** the arcs of the polygon are part of the shape of the pad
+- **Repeated sheets of a KiCad schematic (fix):** every use of a sheet takes its own references, instead of those of the first use
+- **Two symbols with one reference (fix):** they stay two parts and a warning names them; only other units of the same symbol make one component
+- **Do not populate, not in the bill, not on the board (fix):** a KiCad schematic with these marks now warns with the references
+- **Importing a bill dropped lines with no reference and counted unknown not-fitted marks as fitted without a word (fix):** `PHOENIX-BOM-025` and `PHOENIX-BOM-026` tell them
+- **`bom --variant` with `--schematic` put back into the bill the parts that the variant leaves out (fix, changes results)**
+- **The copper to edge check passed an outline drawn with an aperture of no width without measuring (fix, changes results):** its lines are measured from, and an outline with no line is reported as not checked
+- **Footprints saved for EAGLE made the balls of a BGA square and gave every pad all of its paste (fix, changes results):** round pads keep their roundness and a partial paste is drawn in `tCream`
+- **A KiCad 5 schematic with parts that were never numbered made one part of all the parts with the same letters (fix, changes results):** they stay apart, are in no net, and are counted
+- **DXF import read as the board what is hidden and the paper space, and put mirrored shapes on the wrong side (fix, changes results):** they are left out and told, and a shape looked at from below is mirrored
+- **DXF import could take a hole as the board when the outline did not close (fix, changes results):** an open chain larger than the contour taken, or round it, is an error
+- **DXF import lost errors past the limit of findings and wrote a crossed outline (fix):** an error counts whether it is listed or not
+- **Entering and leaving a field with a measure rounded it to the decimals shown (fix, changes results):** sizes, grid, track width and arc angles keep every decimal
+- **A bad setting of the 3D view stopped the whole save of a board into a project (fix):** the board is saved without the outline for enclosures and the window says why
 - **IPC-2581 export left out the copper of net ties without a word (fix):** it warns; the nets they join are still apart in the file
 - **A rule check of a schematic with a cut list could pass with errors (fix):** an error now takes the place of a finding of a lower level when the list is full
 - **The geometry check of Gerber files said `confirmed` with no mask, drill or legend file (fix, changes results):** the missing layer is reported and the verdict is `inconclusive`

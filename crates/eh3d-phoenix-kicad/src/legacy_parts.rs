@@ -63,7 +63,12 @@ fn parts_of(info: &LegacyInfo) -> Option<Vec<Part>> {
             s.sheets
                 .iter()
                 .flat_map(|sheet| sheet.components.iter().map(move |c| (sheet, c)))
-                .filter(|(sheet, c)| !c.is_power() && seen.insert(reference_in(sheet, c)))
+                .filter(|(sheet, c)| {
+                    let reference = reference_in(sheet, c);
+                    !c.is_power()
+                        && (!crate::legacy_sch_model::is_numbered(&reference)
+                            || seen.insert(reference))
+                })
                 .map(|(sheet, c)| part(&reference_in(sheet, c), c.value(), c.footprint()))
                 .collect()
         }

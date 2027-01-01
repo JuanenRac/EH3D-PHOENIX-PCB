@@ -18,7 +18,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eh3d_phoenix_assembly3d::outline2d::outline2d_with_folder;
+use crate::editmsg::EditMsg;
+use crate::session::outline_or_reason;
 use eh3d_phoenix_project::pcb_branch::{
     format_of_project, read_pcb, write_pcb, NewPcbProject, PcbError, PcbParts, PCB_BRANCH,
 };
@@ -47,17 +48,20 @@ pub struct Design {
     pub input: Option<PathBuf>,
     /// Whether the document has changes that are not saved.
     pub dirty: bool,
+    /// Why the outline for the programs of enclosures is not among the parts.
+    pub outline_left_out: Option<String>,
 }
 
 /// The design of the document of the window: a board with the outline that the programs of
 /// enclosures read, or a schematic.
 pub fn design_of(workspace: &Workspace) -> Result<Design, String> {
     let mut parts = PcbParts::default();
+    let mut outline_left_out = None;
     match &workspace.doc {
         Doc::Board(session) => {
             parts.board = Some(session.board.to_bytes().map_err(|e| e.to_string())?);
-            parts.outline2d =
-                outline2d_with_folder(&session.board, Path::new("config")).map_err(|e| e.detail)?;
+            (parts.outline2d, outline_left_out) =
+                outline_or_reason(&session.board, Path::new("config"));
         }
         Doc::Schematic(session) => {
             parts.schematic = Some(session.schematic.to_bytes().map_err(|e| e.to_string())?);
@@ -67,6 +71,7 @@ pub fn design_of(workspace: &Workspace) -> Result<Design, String> {
         parts,
         input: workspace.input.clone(),
         dirty: workspace.dirty(),
+        outline_left_out,
     })
 }
 
@@ -137,6 +142,8 @@ pub struct SuiteState {
     pub status: Option<Said>,
     /// What is to be told about it.
     pub notes: Vec<Said>,
+    /// Why the last save into a project has no outline for the programs of enclosures.
+    pub outline_left_out: Option<String>,
     /// What was said in other words.
     pub extra: Vec<String>,
     /// The write that waits for the person.
@@ -242,6 +249,10 @@ impl SuiteState {
         lines.extend(self.status.iter().map(|s| (s.text(code), false)));
         lines.extend(self.notes.iter().map(|n| (n.text(code), false)));
         lines.extend(self.extra.iter().map(|n| (n.clone(), true)));
+        if let Some(why) = &self.outline_left_out {
+            let words = EditMsg::NoteSavedWithoutOutline.tr(lang);
+            lines.push((format!("{words}: {why}"), true));
+        }
         lines
     }
 
@@ -264,6 +275,7 @@ impl SuiteState {
             Some(load::read_document(path, settings).map_err(|e| e.message(Lang::En))?)
         };
         self.adopt(path);
+        self.outline_left_out = None;
         let name = name_of(path);
         self.status = Some(if loaded.is_some() {
             Said(S::Opened, vec![name])
@@ -507,6 +519,7 @@ impl SuiteState {
             }
         }
         self.adopt(target);
+        self.outline_left_out = design.and_then(|d| d.outline_left_out.clone());
         self.status = Some(Said(S::Saved, vec![PCB_BRANCH.to_owned(), name_of(target)]));
         Outcome::Done
     }
@@ -541,10 +554,8 @@ impl SuiteState {
                     Ok(bytes) => bytes,
                     Err(e) => return Outcome::Refused(e.to_string()),
                 };
-                let outline = match outline2d_with_folder(board, Path::new("config")) {
-                    Ok(outline) => outline,
-                    Err(e) => return Outcome::Refused(e.detail),
-                };
+                let (outline, left_out) = outline_or_reason(board, Path::new("config"));
+                self.outline_left_out = left_out;
                 let parts = PcbParts {
                     board: Some(bytes),
                     outline2d: outline,
@@ -671,6 +682,7 @@ mod tests {
             },
             input: None,
             dirty: false,
+            outline_left_out: None,
         }
     }
 

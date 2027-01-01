@@ -8,6 +8,7 @@
 //! eframe and passes on what the person does. Everything that can be decided without a screen is
 //! decided in the workspace, in code that is tested. This file has not been seen on a screen.
 
+use crate::measure_field::Exact;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -813,7 +814,7 @@ impl App {
                         egui::DragValue::new(&mut workspace.active_width_mm)
                             .speed(0.01)
                             .range(0.02..=10.0)
-                            .fixed_decimals(3),
+                            .exact(3),
                     );
                 });
                 ui.radio_value(

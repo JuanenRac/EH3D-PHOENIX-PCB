@@ -269,6 +269,9 @@ fn chamfer_of(pad: &Node) -> Option<PadForm> {
     (corners != 0 && ratio != 0).then_some(PadForm::Chamfered { ratio, corners })
 }
 
+/// The straight pieces for a quarter of a circle in a custom pad, before the fineness of zones.
+const CUSTOM_ARC_STEPS: usize = 2;
+
 /// The points of a custom pad that is one filled polygon with no pen and an anchor inside it, in
 /// the frame of the model, and the size of the rectangle about the pad that holds them.
 fn custom_of(pad: &Node) -> Option<(Vec<Point>, (i64, i64))> {
@@ -277,11 +280,8 @@ fn custom_of(pad: &Node) -> Option<(Vec<Point>, (i64, i64))> {
     if primitives.args().len() != 1 || length_arg(polygon.child("width")).unwrap_or(0) != 0 {
         return None;
     }
-    let mut points = Vec::new();
-    for xy in polygon.child("pts")?.children("xy") {
-        let (x, y) = xy_args(xy)?;
-        points.push(Point::from_nm(x, y.checked_neg()?).ok()?);
-    }
+    // with the arcs of the polygon, which are part of its shape
+    let points = crate::pcb::ring_points(polygon, CUSTOM_ARC_STEPS)?;
     let anchor = pad.child("size").and_then(xy_args)?;
     let dot = anchor.0.max(anchor.1) <= 1_000;
     let corner = |sx: i64, sy: i64| {
@@ -509,6 +509,13 @@ pub(crate) fn on_fabrication_layer(node: &Node) -> bool {
         .is_some_and(|l| l.ends_with(".Cu") || l.ends_with(".Mask") || l.ends_with(".Paste"))
 }
 
+/// Whether a shape is filled: `(fill solid)`, `(fill yes)` or `(fill (type solid))`.
+pub(crate) fn is_filled(node: &Node) -> bool {
+    node.child("fill")
+        .and_then(|f| f.arg_text(0).or_else(|| f.child("type")?.arg_text(0)))
+        .is_some_and(|f| f != "none" && f != "no")
+}
+
 /// Reads a `footprint` (or the `module` of older files).
 pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef> {
     let Some(name) = node.arg_text(0) else {
@@ -594,6 +601,15 @@ pub(crate) fn parse_footprint(node: &Node, ctx: &mut Ctx) -> Option<FootprintDef
                     ctx.warn(
                         "drawing or zone of a footprint on copper, mask or paste",
                         "it is not in the fabrication files",
+                    );
+                }
+                if child.child("layer").and_then(|l| l.arg_text(0)) == Some("Edge.Cuts") {
+                    ctx.warn(
+                        "drawing of a footprint on the edge of the board",
+                        &format!(
+                            "the board is not cut there, the first footprint is {}",
+                            def.name
+                        ),
                     );
                 }
                 def.extras += 1;
@@ -899,6 +915,18 @@ pub(crate) mod tests {
   (pad "4" thru_hole oval (at 0 4 90) (size 1.6 2.4) (drill oval 0.8 1.6) (layers "*.Cu" "*.Mask"))
   (pad "" np_thru_hole circle (at 3 0) (size 1.2 1.2) (drill 1.2) (layers "*.Cu" "*.Mask"))
   (model "${KICAD6_3DMODEL_DIR}/R.wrl" (offset (xyz 0 0 0))))"#;
+
+    #[test]
+    fn the_arcs_of_a_custom_pad_are_part_of_its_shape() {
+        // a square of 2 mm whose right side is a half circle that reaches 2 mm
+        let text = r#"(pad "1" smd custom (at 0 0) (size 0.001 0.001) (layers "F.Cu")
+  (primitives (gr_poly (pts (xy -1 -1) (xy 1 -1) (arc (start 1 -1) (mid 2 0) (end 1 1))
+    (xy -1 1)) (width 0))))"#;
+        let pad = crate::sexpr::parse(text, &KicadSettings::default()).unwrap();
+        let (points, size) = custom_of(&pad).unwrap();
+        assert!(points.iter().any(|p| p.x_nm.get() > 1_900_000));
+        assert!(size.0 > 3_800_000);
+    }
 
     fn read(text: &str) -> ReadFootprint {
         let mut ids = crate::sequential_ids().unwrap();

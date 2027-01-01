@@ -27,7 +27,7 @@ use crate::compose::compose;
 use crate::files::{panel_files_with_cutouts, PanelFile};
 use crate::layout::{BoardShape, HoleKind, PanelPlan, Pt};
 use crate::settings::{Joint, PanelSettings};
-use crate::vscore::check_v_score;
+use crate::vscore::{check_local_marks, check_v_score};
 
 /// The files of the layers of a panel and what the export had to say about them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +112,7 @@ pub fn panel_layers(
     if settings.joint == Joint::VScore {
         check_v_score(&copies, plan, settings.v_score_clearance_nm)?;
     }
+    check_local_marks(&copies, plan)?;
     let full = compose(boards, plan, settings, expansion, true)?;
     same_holes(&full, plan)?;
     let export_failed =

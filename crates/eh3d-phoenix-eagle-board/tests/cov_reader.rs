@@ -360,13 +360,18 @@ fn what_is_not_read_is_counted_by_name_in_order() {
     assert_eq!(
         counted,
         vec![
-            "1 contactref element(s)",
+            "1 contactref (net GND, part R9, pad 1) element(s)",
             "1 element element(s)",
             "1 layer element(s)",
             "1 rectangle element(s)",
             "1 wire element(s)"
         ]
     );
+    // a lost connection is a warning, a lost drawing is not
+    assert!(read
+        .diagnostics
+        .iter()
+        .any(|d| { d.message.contains("contactref") && format!("{:?}", d.severity) == "Warning" }));
     // the long pad is not a simplification any more
     assert!(!read
         .diagnostics

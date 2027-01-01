@@ -35,7 +35,7 @@
 //! * [`formats`]: the formats of that bill (a generic CSV, the partlist of EAGLE, and the CSV and
 //!   the XML bills of KiCad), told apart by [`detect`] and read by [`import_as`];
 //! * [`range`]: the ranges of references (`R1-R5`) of a cell of a bill, expanded to single parts;
-//! * [`codes`]: the codes `PHOENIX-BOM-001` to `PHOENIX-BOM-024` with their titles in the eight
+//! * [`codes`]: the codes `PHOENIX-BOM-001` to `PHOENIX-BOM-026` with their titles in the eight
 //!   languages.
 //!
 //! **State: prototype.** It has been tried on small boards made by the tests only. The tariffs of

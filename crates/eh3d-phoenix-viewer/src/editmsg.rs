@@ -127,6 +127,8 @@ pub enum EditMsg {
     NoteSaved,
     /// The note that a copy of the previous file was kept.
     NoteBackup,
+    /// The warning that a project was saved without the outline for enclosures.
+    NoteSavedWithoutOutline,
     /// The note that a package was applied.
     NotePackageApplied,
     /// The note that a dry run is ready and nothing has changed yet.
@@ -862,6 +864,19 @@ const TABLE: [(EditMsg, [&str; 8]); EditMsg::COUNT] = [
             "以前のファイルのコピー",
             "上一个文件的副本",
             "cópia do ficheiro anterior",
+        ],
+    ),
+    (
+        EditMsg::NoteSavedWithoutOutline,
+        [
+            "Saved without the outline for enclosures",
+            "Guardado sin el contorno para las cajas",
+            "Ohne den Umriss für Gehäuse gespeichert",
+            "Enregistré sans le contour pour les boîtiers",
+            "Salvato senza il contorno per i contenitori",
+            "筐体用の外形なしで保存しました",
+            "已保存，但不含外壳用轮廓",
+            "Guardado sem o contorno para as caixas",
         ],
     ),
     (

@@ -223,6 +223,8 @@ pub mod library_session;
 pub mod library_text;
 pub mod load;
 pub mod measure;
+#[cfg(feature = "gui")]
+pub mod measure_field;
 pub mod measure_set;
 pub mod msg;
 pub mod object_list;

@@ -10,6 +10,7 @@
 //! the workspace (`Workspace::replace_schematic`) so that the findings, the transfer to the board
 //! and the saving work on what was edited. This file has not been seen on a screen.
 
+use crate::measure_field::Exact;
 use std::collections::{BTreeMap, BTreeSet};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -728,7 +729,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) {
                     egui::DragValue::new(&mut grid_mm)
                         .speed(0.01)
                         .range(0.01..=25.4)
-                        .fixed_decimals(3),
+                        .exact(3),
                 )
                 .changed()
             {
