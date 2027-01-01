@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A KiCad 5 schematic with parts that were never numbered made one part of all the parts with the same letters (fix, changes results):** they stay apart, are in no net, and are counted
 - **DXF import read as the board what is hidden and the paper space, and put mirrored shapes on the wrong side (fix, changes results):** they are left out and told, and a shape looked at from below is mirrored
 - **DXF import could take a hole as the board when the outline did not close (fix, changes results):** an open chain larger than the contour taken, or round it, is an error
 - **DXF import lost errors past the limit of findings and wrote a crossed outline (fix):** an error counts whether it is listed or not

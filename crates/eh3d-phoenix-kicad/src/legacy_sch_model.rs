@@ -268,6 +268,7 @@ pub fn legacy_schematic_to_model(
     let mut parts: BTreeMap<String, (Id, Id)> = BTreeMap::new();
     let (mut turned, mut moved_off, mut other_fields) = (0usize, 0usize, 0usize);
     let (mut labels, mut no_connects, mut sheet_symbols) = (0usize, 0usize, 0usize);
+    let mut unnumbered = 0usize;
     let mut sheet_ids: Vec<Id> = Vec::new();
     for sheet in &legacy.sheets {
         let sheet_id = ctx.id();
@@ -289,7 +290,12 @@ pub fn legacy_schematic_to_model(
         for component in sheet.components.iter().filter(|c| !c.is_power()) {
             let reference = reference_in(sheet, component);
             other_fields += component.fields.iter().filter(|f| f.index > 2).count();
-            if parts.contains_key(&reference) {
+            // a part with no number is not another unit of the next one with the same letters
+            let numbered = is_numbered(&reference);
+            if !numbered {
+                unnumbered += 1;
+            }
+            if numbered && parts.contains_key(&reference) {
                 // another unit of a part that is already there
                 continue;
             }
@@ -332,7 +338,9 @@ pub fn legacy_schematic_to_model(
                     placement,
                 },
             );
-            parts.insert(reference, (part_id, symbol_id));
+            if numbered {
+                parts.insert(reference, (part_id, symbol_id));
+            }
             if !component.footprint().is_empty() {
                 footprint_names.insert(part_id, component.footprint().to_owned());
             }
@@ -576,6 +584,7 @@ pub fn legacy_schematic_to_model(
         turned,
     );
     ctx.lose("parts placed outside the range of the model", moved_off);
+    ctx.lose("parts with no number, kept apart and in no net", unnumbered);
     let (diagnostics, quality) = ctx.finish();
     LegacySchematicModel {
         schematic,
@@ -583,6 +592,12 @@ pub fn legacy_schematic_to_model(
         quality,
         diagnostics,
     }
+}
+
+/// False for the reference of a part that was never numbered (`R?`), which says nothing about
+/// which part it is.
+pub(crate) fn is_numbered(reference: &str) -> bool {
+    !reference.is_empty() && !reference.ends_with('?')
 }
 
 #[cfg(test)]

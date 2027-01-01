@@ -63,6 +63,24 @@ fn demo() -> String {
 }
 
 #[test]
+fn two_parts_with_no_number_stay_two_parts() {
+    let text = sheet(&format!(
+        "{}{}",
+        component("R?", 1000, 1000, UP, "10k"),
+        component("R?", 3000, 1000, UP, "4k7"),
+    ));
+    let (read,) = model(&text, false);
+    let mut values: Vec<&str> = read
+        .schematic
+        .parts
+        .values()
+        .map(|p| p.value.as_str())
+        .collect();
+    values.sort_unstable();
+    assert_eq!(values, vec!["10k", "4k7"]);
+}
+
+#[test]
 fn parts_places_wires_and_nets_are_in_the_model() {
     let (read,) = model(&demo(), true);
     let s = &read.schematic;
