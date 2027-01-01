@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The autorouter reported a differential pair as coupled after it had taken its tracks up, or after the final rules had left one of its nets out (fix):** the pair is then routed as two ordinary nets and the report says so.
 - **`check --advanced`, `erc`, `sync` and `check --gerber-dfm` did not read the limits edited in `config/` (fix, changes results):** without `--config` or `--drc-config` the file of `config/` is now read when it is there, as other commands do, and a note says so.
 - **`kicad-relink --rules` did not check the net classes of the rule file (fix, changes results):** the errors of the classes are now counted before and after, and a board that gets worse by them is not written.
 - **`sync` and `sync --diff` said that the documents agree while something could not be compared (fix, changes results):** a pin whose footprint has no pad of its number, or another case listed as inconclusive, now gives exit code 1; `--diff` lists them (`not_judged` in the JSON).
