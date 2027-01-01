@@ -418,8 +418,13 @@ fn read_library(library: &Element, summary: &mut DocumentSummary, diags: &mut Ve
                         for connect in connects.children_named("connect") {
                             d.connects += 1;
                             let pad = connect.attr("pad").unwrap_or("");
+                            // a pin joined to several pads is written as `pad="1 2"`
+                            let mut named: Vec<&str> = pad.split_whitespace().collect();
+                            if named.is_empty() {
+                                named.push("");
+                            }
                             if let Some(pads) = &pad_names {
-                                if !pads.contains(pad) {
+                                for pad in named.into_iter().filter(|p| !pads.contains(p)) {
                                     diags.push(codes::diagnostic(
                                         codes::CONNECT_DANGLES,
                                         Severity::Warning,
@@ -632,6 +637,19 @@ mod tests {
             r.diagnostics[0].code.as_deref(),
             Some(codes::ENCODING_FALLBACK)
         );
+    }
+
+    #[test]
+    fn a_pin_joined_to_several_pads_is_not_a_broken_connection() {
+        let dangling = |text: &str| {
+            read(text)
+                .diagnostics
+                .iter()
+                .filter(|d| d.code.as_deref() == Some(codes::CONNECT_DANGLES))
+                .count()
+        };
+        assert_eq!(dangling(&LIB.replace(r#"pad="2"/>"#, r#"pad="1 2"/>"#)), 0);
+        assert_eq!(dangling(&LIB.replace(r#"pad="2"/>"#, r#"pad="2 9"/>"#)), 1);
     }
 
     #[test]
