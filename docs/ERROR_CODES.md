@@ -1441,7 +1441,7 @@ These codes of `phoenix pnp` were published with the prefix `PHOENIX-PNP-` in ea
 | PHOENIX-PCBPNP-009 | Output file exists or cannot be written | the folder named by `--out` exists or cannot be created (nothing is written then) |
 | PHOENIX-PCBPNP-010 | Rotation corrected for the machine | information: the number of parts whose footprint matched a `rotate` line with an extra rotation |
 | PHOENIX-PCBPNP-011 | Board has no components | warning: a board with no placed component |
-| PHOENIX-PCBPNP-012 | Board has no outline | warning: the origin is the lower left corner or the panel and the board has no outline, so positions start at the drawing origin |
+| PHOENIX-PCBPNP-012 | Board has no outline: positions are counted from the drawing origin | warning: the origin is the lower left corner or the panel and the board has no outline, so positions start at the drawing origin |
 
 ## Solder paste stencil (`eh3d-phoenix-export`, `src/fabcodes.rs`)
 
