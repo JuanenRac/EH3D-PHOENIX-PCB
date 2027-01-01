@@ -69,6 +69,9 @@ pub struct OutlineFact {
     pub double_area: i128,
 }
 
+/// The shapes of the vias at each net and place: drill, diameter and the two layers of each.
+pub type ViaShapes = BTreeMap<(String, i64, i64), Vec<(i64, i64, String, String)>>;
+
 /// What the comparison needs of a board.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Snapshot {
@@ -95,7 +98,7 @@ pub struct Snapshot {
     /// The length of the tracks of each net and layer, by track width.
     pub track_widths: BTreeMap<(String, String), BTreeMap<i64, i64>>,
     /// The vias, by net and place: drill, diameter and the two layers of each, in order.
-    pub via_shapes: BTreeMap<(String, i64, i64), Vec<(i64, i64, String, String)>>,
+    pub via_shapes: ViaShapes,
     /// The pads of each part, by reference, in order.
     pub part_pads: BTreeMap<String, Vec<String>>,
     /// The names of the copper layers from the top to the bottom.
