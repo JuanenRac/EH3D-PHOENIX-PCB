@@ -228,13 +228,22 @@ fn inside_or_on(ring: &[Point], p: Point) -> bool {
     inside
 }
 
+/// A rule area that cannot be kept: counted, and said, as the copper may now go into it.
+fn lose_keepout(ctx: &mut Ctx) {
+    ctx.lose("keep-out zones", 1);
+    ctx.warn(
+        "keep-out zone",
+        "it is not kept: copper can be poured and routed where the design forbids it",
+    );
+}
+
 fn model_points(points: &[P]) -> Option<Vec<Point>> {
     points.iter().map(|p| to_model(*p)).collect()
 }
 
 /// The corners of the `pts` of a polygon in the orientation of the model, with its arcs cut into
 /// straight pieces. `None` when a point cannot be used.
-fn ring_points(node: &Node, steps: usize) -> Option<Vec<Point>> {
+pub(crate) fn ring_points(node: &Node, steps: usize) -> Option<Vec<Point>> {
     let mut out: Vec<Point> = Vec::new();
     for item in node.child("pts")?.args() {
         match item.head() {
@@ -530,7 +539,7 @@ impl Reader {
             Some(ring) if keeps_pour_only && !layers.is_empty() => {
                 self.pour_keepouts.push((layers, ring));
             }
-            _ => ctx.lose("keep-out zones", 1),
+            _ => lose_keepout(ctx),
         }
     }
 
@@ -559,7 +568,7 @@ impl Reader {
             if attached {
                 ctx.keep("zone cutouts", 1);
             } else {
-                ctx.lose("keep-out zones", 1);
+                lose_keepout(ctx);
             }
         }
     }
@@ -1159,6 +1168,9 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
     let mut segments: Vec<(Point, Point)> = Vec::new();
     let mut arcs: Vec<KeptArc> = Vec::new();
     let mut circles: Vec<Vec<Point>> = Vec::new();
+    // the points inside each kept arc, from where it starts: a ring holds only the ends, and
+    // its chords leave out what lies in the round parts of the board
+    let mut bulges: BTreeMap<PointPair, (Point, Vec<Point>)> = BTreeMap::new();
     for shape in pieces {
         match shape {
             Shape::Ring(points) => rings.push(points),
@@ -1174,6 +1186,10 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
                     .filter(|s| s.get() != 0 && s.get().abs() < 360_000_000);
                 if let (true, true, Some(sweep)) = (alone, a != b, sweep) {
                     segments.push((a, b));
+                    bulges.insert(
+                        pair_key(&a, &b),
+                        (a, geometry.inner_points(steps).collect()),
+                    );
                     arcs.push(KeptArc {
                         from: a,
                         to: b,
@@ -1199,9 +1215,24 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
     candidates.extend(chains);
     let mut best: Option<Vec<Point>> = None;
     let mut others: Vec<Vec<Point>> = Vec::new();
+    let round = |ring: &[Point]| -> Vec<Point> {
+        let mut out = Vec::new();
+        for (i, p) in ring.iter().enumerate() {
+            let q = &ring[(i + 1) % ring.len()];
+            out.push(*p);
+            if let Some((from, inner)) = bulges.get(&pair_key(p, q)) {
+                if from == p {
+                    out.extend(inner.iter().copied());
+                } else {
+                    out.extend(inner.iter().rev().copied());
+                }
+            }
+        }
+        out
+    };
     for ring in candidates {
         let larger = match &best {
-            Some(current) => area2(&ring) > area2(current),
+            Some(current) => area2(&round(&ring)) > area2(&round(current)),
             None => true,
         };
         if larger {
@@ -1217,6 +1248,7 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
             // a closed ring inside the largest one is an opening of the board
             let mut cutouts: Vec<Vec<Point>> = Vec::new();
             let mut tested = 1usize;
+            let area = round(&ring);
             for other in others {
                 if tested >= ctx.settings.max_outline_rings {
                     ctx.ignore("outline ring (over max_outline_rings)");
@@ -1224,9 +1256,13 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
                     continue;
                 }
                 tested += 1;
-                if other.len() >= 3 && other.iter().all(|p| point_in_polygon(*p, &ring)) {
+                if other.len() >= 3 && other.iter().all(|p| point_in_polygon(*p, &area)) {
                     cutouts.push(other);
                 } else {
+                    ctx.warn(
+                        "closed ring on the edge layer outside the outline",
+                        "it is not cut out of the board",
+                    );
                     unused += 1;
                 }
             }
@@ -2305,6 +2341,36 @@ pub(crate) mod tests {
             .diagnostics
             .iter()
             .any(|d| d.message.contains("over max_keepout_checks")));
+    }
+
+    #[test]
+    fn a_hole_in_a_round_end_of_the_board_is_cut() {
+        // a board with two round ends of radius 10 mm and a hole in the left one
+        let text = r#"(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers (0 "F.Cu" signal) (44 "Edge.Cuts" user))
+  (gr_line (start 10 0) (end 50 0) (layer "Edge.Cuts") (width 0.1))
+  (gr_arc (start 50 0) (mid 60 10) (end 50 20) (layer "Edge.Cuts") (width 0.1))
+  (gr_line (start 50 20) (end 10 20) (layer "Edge.Cuts") (width 0.1))
+  (gr_arc (start 10 20) (mid 0 10) (end 10 0) (layer "Edge.Cuts") (width 0.1))
+  (gr_circle (center 5 10) (end 7 10) (layer "Edge.Cuts") (width 0.1))
+)"#;
+        let r = read(text);
+        assert_eq!(count(&r.quality.kept, "outline cutouts"), Some(1));
+    }
+
+    #[test]
+    fn a_keep_out_that_cannot_be_kept_is_a_warning() {
+        let text = r#"(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers (0 "F.Cu" signal))
+  (zone (net 0) (net_name "") (layer "F.Cu")
+    (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed))
+    (polygon (pts (xy 5 5) (xy 8 5) (xy 8 8) (xy 5 8))))
+)"#;
+        let r = read(text);
+        assert!(r
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("keep-out zone")));
     }
 
     #[test]

@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Holes in the round parts of a KiCad outline (fix, changes results):** they are cut out of the board, and a closed ring outside the outline is a warning
+- **KiCad keep-out zones (fix):** one that cannot be kept is now a warning, not only a count
+- **Custom pads with arcs (fix, changes results):** the arcs of the polygon are part of the shape of the pad
 - **Repeated sheets of a KiCad schematic (fix):** every use of a sheet takes its own references, instead of those of the first use
 - **Two symbols with one reference (fix):** they stay two parts and a warning names them; only other units of the same symbol make one component
 - **Do not populate, not in the bill, not on the board (fix):** a KiCad schematic with these marks now warns with the references
