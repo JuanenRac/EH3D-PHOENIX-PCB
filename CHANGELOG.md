@@ -45,6 +45,10 @@ All notable changes to this project are documented here.
 - **Panel: boards with rounded corners can be cut along the rectangle around them (new, off by default):** `--box-rounded-corners`, the setting `box_rounded_corners` or the box of the panel window; the corners are lost and `PHOENIX-PANEL-030` says so in the eight languages. Any other outline stays refused. The window has not been seen on a screen, and no panel was made by a manufacturer.
 - **Builds with the next version of the shared geometry and 3D model libraries too (internal):** their new options keep their defaults, and a kind of note of a 3D model that this version does not know is reported by its name.
 
+### Changed
+
+- The workflows use the current releases of the checkout, Python setup, artifact upload, artifact download and build attestation actions, the same ones other repositories of the suite use, so that no step runs on the retired Node 20 runtime.
+
 ## [0.3.8] - No silent losses in fabrication, imports and checks
 
 ### Before updating
