@@ -335,6 +335,9 @@ fn line_from_args(
     settings: &RfSettings,
 ) -> Result<(Line, Option<String>), String> {
     if let Some(path) = args.get("--stackup") {
+        if args.get("--z0").is_some() || args.get("--eps-eff").is_some() {
+            return Err("with --stackup the line comes from the file: leave out --z0 and --eps-eff".to_string());
+        }
         let name = args
             .get("--line")
             .ok_or_else(|| "--line names the line of the stack-up file".to_string())?;
@@ -348,6 +351,9 @@ fn line_from_args(
         let result = outcome.result.map_err(|e| e.to_string())?;
         let line = Line::from_stackup(&result).map_err(|e| e.to_string())?;
         return Ok((line, Some(name.to_string())));
+    }
+    if args.get("--line").is_some() {
+        return Err("--line needs --stackup".to_string());
     }
     let z0 = args.number("--z0")?.unwrap_or(settings.default_z0_ohm);
     let eps = args.number("--eps-eff")?.unwrap_or(1.0);

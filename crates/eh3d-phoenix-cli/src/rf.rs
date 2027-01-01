@@ -373,7 +373,12 @@ fn matching(
     let [kind] = args.positional.as_slice() else {
         return usage(err);
     };
-    if matches!(*kind, "pi" | "t" | "lines") || (*kind == "l" && rfx::wants_extended_match(args)) {
+    let extended =
+        matches!(*kind, "pi" | "t" | "lines") || (*kind == "l" && rfx::wants_extended_match(args));
+    if !args.only(match_options(kind, extended)) {
+        return usage(err);
+    }
+    if extended {
         return rfx::match_command(kind, args, settings, language, out, err);
     }
     let (load, freq_hz, eps_eff) = match match_inputs(args) {
@@ -427,6 +432,45 @@ fn matching(
     };
     let _ = out.write_all(report.as_bytes());
     0
+}
+
+/// The options that a kind of matching network reads: any other one would be left unused and the
+/// answer worked out with another value.
+fn match_options(kind: &str, extended: bool) -> &'static [&'static str] {
+    match (kind, extended) {
+        ("lines", _) => &[
+            "--load",
+            "--freq-ghz",
+            "--z0",
+            "--eps-eff",
+            "--spacing-deg",
+            "--stackup",
+            "--line",
+            "--out",
+            "--json",
+        ],
+        (_, true) => &[
+            "--load",
+            "--freq-ghz",
+            "--source",
+            "--q",
+            "--pass",
+            "--pick",
+            "--svg",
+            "--out",
+            "--json",
+        ],
+        ("l", false) => &["--load", "--freq-ghz", "--source"],
+        ("stub", _) => &[
+            "--load",
+            "--freq-ghz",
+            "--z0",
+            "--eps-eff",
+            "--stub",
+            "--end",
+        ],
+        _ => &["--load", "--freq-ghz", "--z0", "--eps-eff"],
+    }
 }
 
 fn filter(
