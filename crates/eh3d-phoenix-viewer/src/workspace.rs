@@ -1243,7 +1243,13 @@ impl Workspace {
     fn after_save(&mut self, result: Result<crate::session::Saved, ViewError>) -> bool {
         match result {
             Ok(saved) => {
-                self.note = Some(Note::Saved(saved.path, saved.backup));
+                self.note = Some(match saved.outline_left_out {
+                    Some(why) => Note::Info(
+                        EditMsg::NoteSavedWithoutOutline,
+                        format!("{}: {why}", saved.path.display()),
+                    ),
+                    None => Note::Saved(saved.path, saved.backup),
+                });
                 true
             }
             Err(error) => {

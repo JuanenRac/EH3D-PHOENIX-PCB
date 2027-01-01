@@ -161,6 +161,19 @@ pub struct Saved {
     pub path: PathBuf,
     /// The copy of the file that was there before, when this window replaced a file it had saved.
     pub backup: Option<PathBuf>,
+    /// Why the outline for the programs of enclosures was left out of a project; `None` when
+    /// nothing was left out.
+    pub outline_left_out: Option<String>,
+}
+
+/// The outline for the programs of enclosures, made with the settings of `folder`. It is data
+/// added to the board: when it cannot be made, the reason is returned and the board is saved
+/// without it.
+pub(crate) fn outline_or_reason(board: &Board, folder: &Path) -> (Option<Vec<u8>>, Option<String>) {
+    match outline2d_with_folder(board, folder) {
+        Ok(outline) => (outline, None),
+        Err(e) => (None, Some(e.detail)),
+    }
 }
 
 pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
@@ -224,6 +237,7 @@ pub fn write_checked(
         }
         backup = Some(copy);
     } else {
+        // the file is new: nothing of the person is at this name yet
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -234,6 +248,7 @@ pub fn write_checked(
     Ok(Saved {
         path: target.to_path_buf(),
         backup,
+        outline_left_out: None,
     })
 }
 
@@ -321,6 +336,7 @@ fn save_project(
     Ok(Saved {
         path: target.to_path_buf(),
         backup,
+        outline_left_out: None,
     })
 }
 
@@ -684,17 +700,19 @@ impl BoardSession {
     ) -> Result<Saved, ViewError> {
         let owned = self.last_saved.as_deref();
         let saved = if has_extension(target, EXTENSION) {
+            let (outline2d, left_out) = outline_or_reason(&self.board, Path::new("config"));
             let parts = PcbParts {
                 board: Some(
                     self.board
                         .to_bytes()
                         .map_err(|e| ViewError::new(SAVE_FAILED, e.to_string()))?,
                 ),
-                outline2d: outline2d_with_folder(&self.board, Path::new("config"))
-                    .map_err(|e| ViewError::new(SAVE_FAILED, e.detail))?,
+                outline2d,
                 ..PcbParts::default()
             };
-            save_project(target, parts, input, owned, suffix)?
+            let mut saved = save_project(target, parts, input, owned, suffix)?;
+            saved.outline_left_out = left_out;
+            saved
         } else {
             let bytes = board_bytes(&self.board, target)?;
             write_checked(target, &bytes, input, owned, suffix)?
@@ -1407,6 +1425,18 @@ mod tests {
             s.save_as(&nowhere, Some(&input), ".bak").unwrap_err().code,
             SAVE_FAILED
         );
+    }
+
+    #[test]
+    fn a_bad_setting_of_the_3d_view_leaves_out_the_outline_and_not_the_save() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("assembly3d.cfg"), "no_such_key = 1\n").unwrap();
+        let (outline, why) = super::outline_or_reason(&sample::board(), dir.path());
+        assert_eq!(outline, None);
+        assert!(why.is_some_and(|why| !why.is_empty()));
+        let clean = tempfile::tempdir().unwrap();
+        let (_, why) = super::outline_or_reason(&sample::board(), clean.path());
+        assert_eq!(why, None);
     }
 
     #[test]
