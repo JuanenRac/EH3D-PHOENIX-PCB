@@ -1362,6 +1362,37 @@ fn a_pin_with_no_pad_and_a_pad_with_no_pin_are_found() {
 }
 
 #[test]
+fn pads_of_one_number_that_are_not_on_one_net_are_told() {
+    let s = schematic(&["R1", "R2"], PAIR_NETS);
+    let mut b = board_for(
+        &["R1", "R2"],
+        &[
+            ("R1.1", "VCC"),
+            ("R2.1", "VCC"),
+            ("R1.2", "GND"),
+            ("R2.2", "GND"),
+        ],
+    );
+    // a second pad numbered 1, on no net
+    let mut twin = b.footprints[&id(40)].pads[&id(41)].clone();
+    twin.at = pt(0, 2_000_000);
+    b.footprints
+        .get_mut(&id(40))
+        .unwrap()
+        .pads
+        .insert(id(43), twin);
+    let report = compare_schematic(&s, &b);
+    assert!(report
+        .inconclusive
+        .iter()
+        .any(|f| f.rule == "pin_unconnected" && f.location == "pin R1.1"));
+    assert!(!report
+        .inconclusive
+        .iter()
+        .any(|f| f.location == "pin R1.2"));
+}
+
+#[test]
 fn the_combined_check_merges_both_reports_in_order() {
     let s = schematic(&["R1", "R2"], PAIR_NETS);
     let b = board_for(
