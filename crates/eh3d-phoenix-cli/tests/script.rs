@@ -435,7 +435,8 @@ fn cam_import_reports_what_was_translated_and_writes_the_profile_once() {
     let set = ProfileSet::from_json(&text).unwrap();
     let found = set.get("two-layers").unwrap();
     assert_eq!(found.gerber.extension, "cmp");
-    assert_eq!(found.drill.plated_file, "board.drd");
+    assert!(found.drill.mixed);
+    assert_eq!(found.drill.mixed_file, "board.drd");
     let (code, _, _) = command(&["cam-import", "--out", profile.to_str().unwrap(), &job]);
     assert_eq!(code, 1);
     assert_eq!(fs::read_to_string(&profile).unwrap(), text);
