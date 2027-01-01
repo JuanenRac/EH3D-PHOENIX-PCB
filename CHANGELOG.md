@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A hostile IPC-2581 file or archive could keep the reader busy for a very long time (fix):** the end of an entity is looked for in a short window only, so a run of `&` no longer costs the square of its length; footprints of one name are named apart with a map instead of a walk over every footprint made so far; the bytes unpacked at all the levels of a ZIP inside a ZIP count against the one total of `zip_max_total_bytes`, and the whole archive is read within `read_max_seconds`. Tried on files made for the tests only.
 - **`enclosure` used the default board thickness when the stack-up given could not be summed, and `export` with back drill and `--eh3dproj` did not say that the package lacks those files (fix):** the first is now refused and the second is noted.
 - **A parts table whose first column is named `#` lost its header as a comment (fix, changes results):** such a line is now read as the header.
 - **The EAGLE board reader read a turn it could not understand as 0 degrees and passed over bad curves and surface pads on unread layers, a schematic could be written with an empty library in silence, and a shrink larger than a pad of its own shape turned its paste opening inside out (fix, changes results):** a bad turn is refused, the other cases are warned or are errors, and such a pad is left without an opening with the new warning `PHOENIX-EXPORT-035`.
