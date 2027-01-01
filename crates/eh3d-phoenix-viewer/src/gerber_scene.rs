@@ -1208,12 +1208,15 @@ pub struct LayerDiff {
     pub only_board_cells: usize,
     /// The cells that differ, as runs.
     pub runs: Vec<DiffRun>,
+    /// True when one of the two layers is not all there: something of it was not read, or it was
+    /// cut at the limit of polygons.
+    pub incomplete: bool,
 }
 
 impl LayerDiff {
-    /// True when no cell differs.
+    /// True when no cell differs and both layers are all there.
     pub fn identical(&self) -> bool {
-        self.only_files_cells == 0 && self.only_board_cells == 0
+        !self.incomplete && self.only_files_cells == 0 && self.only_board_cells == 0
     }
 
     /// The area that only the files cover, in square millimetres.
@@ -1236,6 +1239,11 @@ pub struct Comparison {
     pub layers: Vec<LayerDiff>,
     /// The names of the files with a role that no layer of the board has.
     pub unmatched: Vec<String>,
+    /// The roles of the layers of the board that no file of the set has.
+    pub missing: Vec<Role>,
+    /// The names of the files that were not compared: their layer is not known or they could not
+    /// be read.
+    pub unread: Vec<String>,
 }
 
 impl Comparison {
@@ -1244,9 +1252,9 @@ impl Comparison {
         self.layers.iter().find(|d| d.name == name)
     }
 
-    /// True when every compared layer is identical.
+    /// True when every compared layer is identical and no layer of the board is without its file.
     pub fn identical(&self) -> bool {
-        self.layers.iter().all(LayerDiff::identical)
+        self.missing.is_empty() && self.layers.iter().all(LayerDiff::identical)
     }
 }
 
@@ -1293,6 +1301,7 @@ pub fn compare_layer(
         only_files_cells: 0,
         only_board_cells: 0,
         runs: Vec::new(),
+        incomplete: files.incomplete || files.truncated || board.incomplete || board.truncated,
     };
     for row in 0..a.height {
         let mut open: Option<(DiffKind, usize)> = None;
@@ -1359,8 +1368,10 @@ pub fn compare_scenes(
     };
     let mut layers = Vec::new();
     let mut unmatched = Vec::new();
-    for layer in files.layers.iter().filter(|l| l.error.is_none()) {
-        let Some(role) = layer.role else {
+    let mut unread = Vec::new();
+    for layer in &files.layers {
+        let Some(role) = layer.role.filter(|_| layer.error.is_none()) else {
+            unread.push(layer.name.clone());
             continue;
         };
         match board.layer_by_role(role).filter(|b| b.error.is_none()) {
@@ -1375,10 +1386,19 @@ pub fn compare_scenes(
             None => unmatched.push(layer.name.clone()),
         }
     }
+    let missing = board
+        .layers
+        .iter()
+        .filter(|l| l.is_drawable())
+        .filter_map(|l| l.role)
+        .filter(|role| files.layers.iter().all(|f| f.role != Some(*role)))
+        .collect();
     Comparison {
         shift,
         layers,
         unmatched,
+        missing,
+        unread,
     }
 }
 
@@ -1761,6 +1781,31 @@ mod tests {
         assert!(diff.runs.iter().all(|r| r.kind == DiffKind::OnlyFiles));
         assert!(diff.runs.iter().all(|r| r.min.x >= 13.9 && r.max.x <= 16.1));
         assert!(diff.only_board_mm2() == 0.0);
+    }
+
+    #[test]
+    fn a_layer_without_its_file_or_not_all_read_is_not_called_identical() {
+        let layer = |side: &str| {
+            format!(
+                "%TF.FileFunction,Copper,{side}*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,2X2*%\nD10*\nX5.0Y5.0D03*\nM02*\n"
+            )
+        };
+        let board = scene_of(&[("t.gbr", layer("L1,Top")), ("u.gbr", layer("L2,Bot"))]);
+        let files = scene_of(&[("t.gbr", layer("L1,Top"))]);
+        let s = settings();
+        let found = compare_scenes(&files, &board, &s, false);
+        assert!(found.layers[0].identical());
+        assert_eq!(found.missing, vec![Role::CopperBottom]);
+        assert!(!found.identical());
+        let mut cut = files.clone();
+        cut.layers[0].truncated = true;
+        let found = compare_scenes(&cut, &board, &s, false);
+        assert!(found.layers[0].incomplete && !found.layers[0].identical());
+        let mut unknown = files.clone();
+        unknown.layers[0].role = None;
+        let found = compare_scenes(&unknown, &board, &s, false);
+        assert_eq!(found.unread, vec!["t.gbr".to_owned()]);
+        assert_eq!(found.missing, vec![Role::CopperTop, Role::CopperBottom]);
     }
 
     #[test]
