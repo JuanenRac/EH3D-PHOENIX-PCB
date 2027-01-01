@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The statistics and the test points measured a board with curved edges by its corners (fix, changes results):** size, area, regions and the distance from a test point to the edge follow the arcs of the outline.
 - **A ULP program that compared the layer of an object with `LAYER_BOTTOM` and the like never matched (fix, changes results):** layers now have the numbers of the language instead of their place in the list of the board: 1 and 16 for the outer copper, 2 onwards inside, and the standard numbers for the other layers.
 - **`sort()` of a ULP program with an index array did not order anything and did not say so (fix, changes results):** with more than one array the first one gets the order and the others stay as they are, as the language does it; a count beyond the end of an array is an error instead of being cut short.
 - **A ULP program that splits or joins texts at one character stopped with a type error (fix):** `strsplit`, `strjoin` and `lookup` take a character or a text as separator, `strchr`, `strrchr`, `strstr` and `strrstr` take the place where the search starts, and a text is a condition that is false only when it is empty.
