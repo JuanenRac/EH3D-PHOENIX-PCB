@@ -1092,6 +1092,14 @@ impl<'a> Reader<'a> {
                 }
             }
         };
+        // what is already drawn keeps only the number, so another shape would change it
+        if self.apertures.get(&number).is_some_and(|old| *old != aperture) {
+            return Err(GbrError::at(
+                APERTURE_INVALID,
+                line,
+                format!("the aperture {number} is defined twice with different shapes"),
+            ));
+        }
         self.apertures.insert(number, aperture);
         if !self.aperture_attributes.is_empty() {
             self.aperture_attribute_map
@@ -2157,6 +2165,10 @@ M02*
                 GERBER_SYNTAX,
             ),
             (format!("{HEAD}%ADD9C,1*%\nM02*\n"), APERTURE_INVALID),
+            (
+                format!("{HEAD}%ADD10C,1*%\n%ADD10C,2*%\nM02*\n"),
+                APERTURE_INVALID,
+            ),
             (format!("{HEAD}%ADD10C*%\nM02*\n"), APERTURE_INVALID),
             (format!("{HEAD}%ADD10C,x*%\nM02*\n"), APERTURE_INVALID),
             (format!("{HEAD}%ADD10P,1X2*%\nM02*\n"), APERTURE_INVALID),

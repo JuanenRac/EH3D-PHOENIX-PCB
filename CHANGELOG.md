@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A Gerber file that defines one aperture twice with different shapes changed the size of the pads drawn before (fix, changes results):** the file is now refused.
+- **An IPC-2581 hole whose place could not be read was put at zero (fix, changes results):** it is left out and the attribute is named.
+- **EAGLE inner layer files `.ly2` onwards were numbered one too high (fix, changes results):** `.ly2` is the first inner layer.
 - **An entry of the zone file without a priority put the zone at priority 0 (fix, changes results):** it now keeps the priority of the board.
 - **`mirror()` of a script lost the test points of the part, and `zone()` accepted a layer that is not copper (fix):** the marks stay, and the zone is refused.
 - **A drill profile taken from an `EXCELLON_24` device could not write a hole at 100 mm or more (fix, changes results):** the profile now has 3 integer digits in millimetres and says so.

@@ -307,10 +307,8 @@ fn a_value_that_is_not_a_length_is_left_out_with_its_attribute_named() {
     .unwrap();
     let step = &doc.steps[0];
     assert_eq!(step.datum_nm, None);
-    // the hole with a good diameter is kept, with the place it could read
-    assert_eq!(step.holes.len(), 1);
-    assert_eq!(step.holes[0].name, "b");
-    assert_eq!(step.holes[0].x_nm, 0);
+    // the hole "b" has a place that cannot be read: it is not put at zero
+    assert!(step.holes.is_empty(), "{:?}", step.holes);
     let subjects: Vec<&str> = doc
         .findings
         .iter()
