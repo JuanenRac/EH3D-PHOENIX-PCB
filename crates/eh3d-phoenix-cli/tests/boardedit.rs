@@ -423,3 +423,23 @@ fn take_outline_refuses_what_is_not_an_outline() {
     assert_eq!(code, 1);
     assert!(err.contains("has no cad/board/outline2d.json"), "{err}");
 }
+
+#[test]
+fn what_an_eagle_file_cannot_hold_is_told_and_ends_with_3() {
+    let f = files();
+    let mut kept = board();
+    kept.keepouts.push(eh3d_phoenix_board::Keepout {
+        kind: eh3d_phoenix_board::KeepoutKind::Route,
+        side: eh3d_phoenix_board::KeepoutSide::All,
+        height: None,
+        outline: vec![pt(50, 50), pt(60, 50), pt(60, 60)],
+    });
+    std::fs::write(&f.board, kept.to_bytes().unwrap()).unwrap();
+    let ops = ops_file(&f, &[route_gnd(&[(5, 14), (15, 14)])]);
+    let out_path = f.dir.path().join("out.brd");
+    let out_str = out_path.to_str().unwrap();
+    let (code, _, err) = call(&["boardedit", "--apply", &ops, "--out", out_str, &f.board]);
+    assert_eq!(code, 3, "{err}");
+    assert!(err.contains("warning:"), "{err}");
+    assert!(out_path.is_file());
+}

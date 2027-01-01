@@ -153,7 +153,11 @@ fn rows(board: &Board, profile: &PlacementProfile) -> Vec<Row> {
         // the arcs of the outline count: a rounded side may reach beyond every corner
         Origin::OutlineMin => board.outline_bounds().map_or((0, 0), |b| (b[0], b[1])),
     };
-    let mut parts: Vec<_> = board.components.iter().collect();
+    let mut parts: Vec<_> = board
+        .components
+        .iter()
+        .filter(|(_, c)| !board.is_bare_feature(c))
+        .collect();
     parts.sort_by_cached_key(|(id, c)| (natural_key(&c.refdes), **id));
     parts
         .into_iter()

@@ -16,7 +16,7 @@ The crate `eh3d-phoenix-export` turns a board into the files a manufacturer and 
 
 On a board of more than two copper layers that has vias, the stack-up must list every copper layer and every via must join two different layers of it. Otherwise nothing is written (`PHOENIX-EXPORT-034`): the hole would be drilled through inner copper that was not cleared. An output job (`.cam`) has no section for blind and buried vias, so their drill files follow the first file with plated holes it asks for, named after it (`board_blind_1-2.drd`).
 
-A file name and a column come from the profile; the names above are the defaults. A file that has nothing to hold (no hole of its kind) is not written. A board without components still gets the two CSV files, with only their header, and a note.
+A file name and a column come from the profile; the names above are the defaults. A file that has nothing to hold (no hole of its kind) is not written. A board without components still gets the two CSV files, with only their header, and a note. Features of the bare board, such as mounting holes (no value, no schematic part and only holes that are not plated), are in neither CSV file.
 
 ## Gerber X2
 

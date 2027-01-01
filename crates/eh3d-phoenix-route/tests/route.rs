@@ -840,11 +840,11 @@ fn openings_and_keep_outs_are_written_to_the_dsn_file() {
     let text = export_dsn(&b, &ctx(), &RouteSettings::default())
         .unwrap()
         .text;
-    let ring = "10000000 10000000 12000000 10000000 12000000 12000000 10000000 10000000";
+    let ring = "10000 10000 12000 10000 12000 12000 10000 10000";
     // an opening is a keep-out of every layer
     assert!(text.contains(
-        "(keepout \"cutout1\" (polygon pcb 0 2000000 2000000 4000000 2000000 \
-         4000000 4000000 2000000 4000000 2000000 2000000))"
+        "(keepout \"cutout1\" (polygon pcb 0 2000 2000 4000 2000 \
+         4000 4000 2000 4000 2000 2000))"
     ));
     // a route keep-out on its layer only, a via keep-out on both, a placement keep-out not at all
     assert!(text.contains(&format!("(keepout \"keepout1\" (polygon Top 0 {ring}))")));

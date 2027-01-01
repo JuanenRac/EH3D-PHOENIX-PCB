@@ -760,3 +760,18 @@ fn findings_kept_without_the_advanced_checks_are_not_shown_when_they_are_asked_f
     assert!(e.redo());
     assert_eq!(e.undo_rechecks(), 2, "the state after it was not");
 }
+
+#[test]
+fn changing_the_side_of_a_part_keeps_its_test_points() {
+    let mut f = fixture();
+    let r3 = add_part(&mut f, 60, "R3", 40, 30);
+    let marked = f.pad(r3, f.pad1);
+    f.board.mark_test_point(marked);
+    let mut e = editor(&f);
+    e.apply(&EditOp::Mirror {
+        id: r3,
+        follow: None,
+    })
+    .unwrap();
+    assert_eq!(e.board().test_points, vec![marked]);
+}

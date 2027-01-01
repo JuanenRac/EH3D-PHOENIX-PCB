@@ -244,6 +244,19 @@ fn pnp(o: &Options, out: &mut dyn Write) -> Result<i32, FabError> {
     settings.validate()?;
     let board = board_of(board_path)?;
     let parts = load_parts(o.parts.as_deref())?;
+    // a designator that is not on the board is a mistake of typing: the part meant would be placed
+    let unknown: Vec<&str> = o
+        .dnp
+        .iter()
+        .filter(|name| !board.components.values().any(|c| c.refdes == **name))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(crate::exit::not_done(FabError::new(
+            PNP_OPTION_INVALID,
+            format!("--dnp: not on the board: {}", unknown.join(", ")),
+        )));
+    }
     let mut dnp = o.dnp.clone();
     let mut variant_note = String::new();
     if let Some(name) = &o.variant {

@@ -73,7 +73,9 @@ pub use codes::{title, BomError, Finding, Severity};
 pub use equivalents::{equivalent_groups, EquivalentGroup};
 pub use equivalents_report::{equivalents_json, equivalents_text};
 pub use formats::{detect, import_as, ImportFormat};
-pub use import::{bill_from_table, import_bill, ImportMap, ImportedBill, ImportedLine};
+pub use import::{
+    bill_from_table, comparable_value, import_bill, ImportMap, ImportedBill, ImportedLine,
+};
 pub use parts::{PartData, PartsFile};
 pub use pcb::{pcb_cost, polygon_area, PcbCost};
 pub use prices::{PriceBook, PriceRow};

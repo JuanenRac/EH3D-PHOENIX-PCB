@@ -76,6 +76,12 @@ pub fn parse_value(text: &str, upper_m_is_mega: bool) -> Option<f64> {
     if cleaned.is_empty() || cleaned.chars().any(char::is_control) {
         return None;
     }
+    // on a part a number and a capital `F` are farads, not the femto of SPICE
+    if let Some(farads) = cleaned.strip_suffix('F') {
+        if let Ok(value) = farads.parse::<f64>() {
+            return value.is_finite().then_some(value);
+        }
+    }
     if let Some(form) = marking_form(cleaned, upper_m_is_mega) {
         return parse_number(&form);
     }
@@ -181,5 +187,12 @@ mod tests {
             let written = value_text(text, true).unwrap();
             close(parse_number(&written), parse_value(text, true).unwrap());
         }
+    }
+
+    #[test]
+    fn a_capital_f_alone_is_the_farad_of_a_part() {
+        close(parse_value("1F", true), 1.0);
+        close(parse_value("0.47F", true), 0.47);
+        close(parse_value("100nF", true), 1e-7);
     }
 }

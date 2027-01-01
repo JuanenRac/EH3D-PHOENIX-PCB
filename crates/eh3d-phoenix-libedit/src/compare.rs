@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{DeviceSet, Item, Library, Package, Pin, Symbol};
+use crate::model::{DeviceSet, Item, Library, Package, PadShape, Pin, Symbol};
 
 /// What the comparison needs to know of a pad.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +42,16 @@ pub struct PadSummary {
     pub drill: i64,
     /// The copper layer of an SMD pad; 0 for a through-hole pad.
     pub layer: u32,
+    /// The shape of a through-hole pad; `None` for an SMD pad.
+    pub shape: Option<PadShape>,
+    /// How round the corners of an SMD pad are, 0 to 100.
+    pub roundness: u32,
+    /// The rotation as the file writes it (`R90`, `MR0`); empty for none.
+    pub rot: String,
+    /// True when the solder mask is opened automatically.
+    pub mask: bool,
+    /// True when solder paste is printed automatically (never for a through-hole pad).
+    pub paste: bool,
 }
 
 /// The pads of a footprint, in the order of the file.
@@ -59,6 +69,11 @@ pub fn pad_summaries(package: &Package) -> Vec<PadSummary> {
                 height: p.diameter,
                 drill: p.drill,
                 layer: 0,
+                shape: Some(p.shape),
+                roundness: 0,
+                rot: p.rot.clone(),
+                mask: p.stop,
+                paste: false,
             }),
             Item::Smd(s) => Some(PadSummary {
                 name: s.name.clone(),
@@ -69,10 +84,38 @@ pub fn pad_summaries(package: &Package) -> Vec<PadSummary> {
                 height: s.dy,
                 drill: 0,
                 layer: s.layer,
+                shape: None,
+                roundness: s.roundness,
+                rot: s.rot.clone(),
+                mask: s.stop,
+                paste: s.cream,
             }),
             _ => None,
         })
         .collect()
+}
+
+/// The turn of a pad as far as its copper shows it: in thousandths of a degree within the turn
+/// that leaves the shape as it was, and whether it is mirrored (only an offset pad shows it).
+fn turn_of(pad: &PadSummary) -> (bool, i64) {
+    let period = match pad.shape {
+        Some(PadShape::Round) => return (false, 0),
+        Some(PadShape::Square | PadShape::Octagon) => 90_000,
+        Some(PadShape::Long) => 180_000,
+        Some(PadShape::Offset) => 360_000,
+        None if pad.width == pad.height => 90_000,
+        None => 180_000,
+    };
+    let degrees: f64 = pad
+        .rot
+        .trim_start_matches(['S', 'M', 'R'])
+        .parse()
+        .unwrap_or(0.0);
+    let mirrored = pad.shape == Some(PadShape::Offset) && pad.rot.contains('M');
+    (
+        mirrored,
+        ((degrees * 1000.0).round() as i64).rem_euclid(period),
+    )
 }
 
 fn far(a: i64, b: i64, tolerance: i64) -> bool {
@@ -137,6 +180,42 @@ pub fn compare_pads(old: &[PadSummary], new: &[PadSummary], tolerance_nm: i64) -
                     out.push(format!(
                         "pad {name} changed layer from {} to {}",
                         a.layer, b.layer
+                    ));
+                }
+                if a.shape != b.shape {
+                    let word = |s: Option<PadShape>| s.map_or("", PadShape::keyword);
+                    out.push(format!(
+                        "pad {name} changed shape from {} to {}",
+                        word(a.shape),
+                        word(b.shape)
+                    ));
+                } else if turn_of(a) != turn_of(b) {
+                    let word = |r: &str| String::from(if r.is_empty() { "R0" } else { r });
+                    out.push(format!(
+                        "pad {name} changed turn from {} to {}",
+                        word(&a.rot),
+                        word(&b.rot)
+                    ));
+                }
+                if a.roundness != b.roundness {
+                    out.push(format!(
+                        "pad {name} changed roundness from {} to {}",
+                        a.roundness, b.roundness
+                    ));
+                }
+                let auto = |on: bool| if on { "automatic" } else { "none" };
+                if a.mask != b.mask {
+                    out.push(format!(
+                        "pad {name} changed solder mask opening from {} to {}",
+                        auto(a.mask),
+                        auto(b.mask)
+                    ));
+                }
+                if a.paste != b.paste {
+                    out.push(format!(
+                        "pad {name} changed paste from {} to {}",
+                        auto(a.paste),
+                        auto(b.paste)
                     ));
                 }
             }
@@ -544,10 +623,45 @@ mod tests {
             height: 0,
             drill: 0,
             layer: 1,
+            shape: None,
+            roundness: 0,
+            rot: String::new(),
+            mask: true,
+            paste: true,
         }];
         let mut b = a.clone();
         b[0].x = i64::MIN;
         assert_eq!(compare_pads(&a, &b, 0).len(), 1);
         assert!(compare_pads(&a, &a, i64::MAX).is_empty());
+    }
+
+    #[test]
+    fn the_turn_the_mask_and_the_paste_of_a_pad_are_compared() {
+        let pad = |rot: &str, stop: bool, cream: bool| {
+            Item::Smd(Smd {
+                name: "1".to_owned(),
+                dx: 600_000,
+                dy: 1_200_000,
+                rot: rot.to_owned(),
+                stop,
+                cream,
+                ..Smd::default()
+            })
+        };
+        let old = library(vec![package("P", vec![pad("", true, true)])]);
+        for (rot, stop, cream, word) in [
+            ("R90", true, true, "turn"),
+            ("R0", false, true, "mask"),
+            ("R0", true, false, "paste"),
+        ] {
+            let new = library(vec![package("P", vec![pad(rot, stop, cream)])]);
+            let found = compare_libraries(&old, &new, 0);
+            assert_eq!(found.changed.len(), 1, "{word}");
+            let all = found.changed[0].differences.join("\n");
+            assert!(all.contains(word), "{word}: {all}");
+        }
+        // half a turn leaves a rectangle as it was
+        let new = library(vec![package("P", vec![pad("R180", true, true)])]);
+        assert!(compare_libraries(&old, &new, 0).changed.is_empty());
     }
 }

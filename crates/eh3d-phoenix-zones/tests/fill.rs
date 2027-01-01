@@ -801,3 +801,118 @@ fn the_openings_of_the_board_and_the_route_keep_outs_take_the_copper_out() {
     board.keepouts[0].kind = KeepoutKind::Via;
     assert_eq!(run(&board).fill, before.fill);
 }
+
+/// A footprint with one round pad of 1 mm on the layer, a component with it and the net of its
+/// pad.
+fn add_round_pad(board: &mut Board, n: u8, net: u8, x: i64, y: i64, drill: Option<i64>) {
+    let footprint = id(n);
+    let pad = id(n + 1);
+    let component = id(n + 2);
+    let mut pads = BTreeMap::new();
+    pads.insert(
+        pad,
+        Pad {
+            number: "1".to_owned(),
+            shape: PadShape::Circle { diameter: nm(MM) },
+            at: pt(0, 0),
+            rotation: Udeg::ZERO,
+            drill: drill.map(nm),
+            layers: vec![id(LAYER)],
+            roundness: 0,
+            plated: true,
+            slot: None,
+            margins: Default::default(),
+            copper: None,
+        },
+    );
+    board.footprints.insert(
+        footprint,
+        Footprint {
+            name: "ONE".to_owned(),
+            pads,
+        },
+    );
+    board.components.insert(
+        component,
+        Component {
+            refdes: format!("P{n}"),
+            value: "x".to_owned(),
+            symbol: None,
+            footprint,
+            at: pt(x, y),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    board.pad_nets.push(PadNet {
+        component,
+        pad,
+        net: id(net),
+    });
+    board.pad_nets.sort_by_key(PadNet::pad_ref);
+}
+
+#[test]
+fn a_plane_cut_in_two_by_a_track_of_another_net_is_told() {
+    let mut board = base_board();
+    add_zone(&mut board, 10, NET_A, square(MM, MM, 19 * MM, 19 * MM));
+    add_round_pad(&mut board, 40, NET_A, 4 * MM, 10 * MM, None);
+    add_round_pad(&mut board, 50, NET_A, 16 * MM, 10 * MM, None);
+    let split = |findings: &[eh3d_phoenix_zones::codes::Finding]| {
+        findings.iter().any(|f| f.code == "PHOENIX-ZONE-021")
+    };
+    let whole = run(&board);
+    assert!(!split(&whole.findings), "{:?}", whole.findings);
+    board.tracks.insert(
+        id(60),
+        eh3d_phoenix_board::Track {
+            net: id(NET_B),
+            layer: id(LAYER),
+            width: nm(500_000),
+            path: vec![eh3d_phoenix_board::Segment::Line {
+                start: pt(10 * MM, 500_000),
+                end: pt(10 * MM, 19_500_000),
+            }],
+        },
+    );
+    let report = run(&board);
+    assert!(split(&report.findings), "{:?}", report.findings);
+    let checked = check_fill(&board, &rules(), &settings(), &report.fill).unwrap();
+    assert!(split(&checked), "{checked:?}");
+}
+
+#[test]
+fn a_zone_in_the_cutout_of_a_zone_of_higher_priority_keeps_its_copper() {
+    let mut board = base_board();
+    let outer = add_zone(&mut board, 10, NET_A, square(MM, MM, 19 * MM, 19 * MM));
+    board.zones.get_mut(&outer).unwrap().cutouts = vec![square(5 * MM, 5 * MM, 15 * MM, 15 * MM)];
+    let inner = add_zone(
+        &mut board,
+        11,
+        NET_B,
+        square(7 * MM, 7 * MM, 13 * MM, 13 * MM),
+    );
+    board.set_zone_priority(outer, 1);
+    let report = run(&board);
+    assert!(covered_in(&report, inner, 10 * MM, 10 * MM));
+    assert!(!covered_in(&report, outer, 10 * MM, 10 * MM));
+}
+
+#[test]
+fn a_plated_hole_is_kept_away_from_on_a_layer_where_its_pad_has_no_ring() {
+    let mut board = base_board();
+    board.layers.insert(
+        id(4),
+        Layer {
+            name: "In1.Cu".to_owned(),
+            kind: LayerKind::Copper,
+            side: None,
+        },
+    );
+    let plane = add_zone(&mut board, 10, NET_B, square(MM, MM, 19 * MM, 19 * MM));
+    board.zones.get_mut(&plane).unwrap().layer = id(4);
+    add_round_pad(&mut board, 40, NET_A, 10 * MM, 10 * MM, Some(600_000));
+    let report = run(&board);
+    assert!(covered_in(&report, plane, 3 * MM, 3 * MM));
+    assert!(!covered_in(&report, plane, 10 * MM, 10 * MM));
+}
