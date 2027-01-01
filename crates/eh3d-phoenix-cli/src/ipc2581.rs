@@ -18,7 +18,7 @@ use std::io::Write;
 use std::path::Path;
 
 use eh3d_phoenix_ipc2581::codes::{INPUT_UNREADABLE, OPTION_INVALID, OUTPUT_FAILED};
-use eh3d_phoenix_ipc2581::{d356, export, Ipc2581, Ipc2581Error, Ipc2581Settings, D356};
+use eh3d_phoenix_ipc2581::{d356, export, Ipc2581, Ipc2581Error, Ipc2581Settings, Severity, D356};
 use eh3d_phoenix_rules::Lang;
 
 use crate::export::read_board_file;
@@ -281,7 +281,11 @@ fn read_mode(options: &Options, path: &str, out: &mut dyn Write) -> Result<i32, 
     crate::ipc2581_read::read_command(&request, &settings, out)
 }
 
-fn ipc2581(options: &Options, out: &mut dyn Write) -> Result<i32, Ipc2581Error> {
+fn ipc2581(
+    options: &Options,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<i32, Ipc2581Error> {
     if let Some(path) = &options.read {
         return read_mode(options, path, out);
     }
@@ -303,6 +307,16 @@ fn ipc2581(options: &Options, out: &mut dyn Write) -> Result<i32, Ipc2581Error> 
     }
     if let (Some(path), Some(netlist)) = (&options.d356, &netlist) {
         write_file(path, &netlist.text, options.overwrite, board_path)?;
+    }
+    // the JSON is only the summary: what is wrong with the file is still told
+    if options.json {
+        for finding in file
+            .findings
+            .iter()
+            .filter(|f| f.severity != Severity::Info)
+        {
+            let _ = writeln!(err, "{}", finding.line(options.lang));
+        }
     }
     let mut text = if options.json {
         // without --d356 the summary is written as it always was, in the order of its fields
@@ -348,7 +362,7 @@ pub(crate) fn ipc2581_command(args: &[&str], out: &mut dyn Write, err: &mut dyn 
             return fail(err, &error, Lang::En);
         }
     };
-    match ipc2581(&options, out) {
+    match ipc2581(&options, out, err) {
         Ok(code) => code,
         Err(error) => fail(err, &error, options.lang),
     }

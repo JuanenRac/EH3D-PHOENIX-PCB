@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`ipc2581 --json` said nothing of the warnings of the export, such as a board without outline (fix):** they are written to the error output
 - **The comparison of board makers did not say that the profiles check different limits (fix):** the text says it above the profiles with the fewest errors
 - **The library cleaner proposed as equal two device sets that pair the pads on other gates (fix):** the connections are compared gate by gate
 - **The fabrication check measured a board with curved edges by its corners only (fix, changes results):** the size takes in the arcs
