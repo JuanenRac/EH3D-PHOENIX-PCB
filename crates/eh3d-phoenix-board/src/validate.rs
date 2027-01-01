@@ -581,10 +581,10 @@ impl Board {
         out
     }
 
-    /// The polygons whose edges [`Board::validate_with`] did not test for crossing because they
-    /// have more points than the limit: the place of each (`the board`, `cutout 2`, `cutout 1 of
-    /// zone ...`) and its number of points, in the order of the checks. A polygon with a repeated
-    /// point is not listed, as the check reports that problem instead.
+    /// The polygons whose edges were not tested for crossing because they have more points than
+    /// the limit: the place of each (`the board`, `zone ...`, `cutout 1 of zone ...`, `cutout 2`,
+    /// `keep-out 1`) and its number of points, in the order of the checks. A polygon with a
+    /// repeated point is not listed, as the check reports that problem instead.
     pub fn polygons_not_cross_checked(&self, limits: &BoardLimits) -> Vec<(String, usize)> {
         let max_points = limits.max_polygon_points;
         let mut found = Vec::new();
@@ -603,12 +603,16 @@ impl Board {
             look("the board".to_owned(), &self.outline);
         }
         for (zone_id, zone) in &self.zones {
+            look(format!("zone {zone_id}"), &zone.outline);
             for (i, cutout) in zone.cutouts.iter().enumerate() {
                 look(format!("cutout {} of zone {zone_id}", i + 1), cutout);
             }
         }
         for (i, cutout) in self.outline_cutouts.iter().enumerate() {
             look(format!("cutout {}", i + 1), cutout);
+        }
+        for (i, keepout) in self.keepouts.iter().enumerate() {
+            look(format!("keep-out {}", i + 1), &keepout.outline);
         }
         found
     }
@@ -792,6 +796,38 @@ mod tests {
         assert_eq!(
             board.polygons_not_cross_checked(&at(3)),
             vec![("cutout 2".to_owned(), 5)]
+        );
+    }
+
+    #[test]
+    fn a_zone_and_a_keep_out_over_the_limit_are_listed_too() {
+        let square = vec![pt(0, 0), pt(10, 0), pt(10, 10), pt(0, 10)];
+        let mut board = Board {
+            keepouts: vec![crate::keepout::Keepout {
+                kind: crate::keepout::KeepoutKind::Route,
+                side: Default::default(),
+                height: None,
+                outline: square.clone(),
+            }],
+            ..Board::default()
+        };
+        let id = eh3d_phoenix_model::ObjectId::from_parts(1_700_000_000_000, 1, 1).unwrap();
+        board.zones.insert(
+            id,
+            crate::model::Zone {
+                net: id,
+                layer: id,
+                outline: square,
+                clearance: Nm::ZERO,
+                cutouts: Vec::new(),
+            },
+        );
+        let limits = BoardLimits {
+            max_polygon_points: 3,
+        };
+        assert_eq!(
+            board.polygons_not_cross_checked(&limits),
+            vec![(format!("zone {id}"), 4), ("keep-out 1".to_owned(), 4)]
         );
     }
 

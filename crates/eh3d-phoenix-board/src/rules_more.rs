@@ -89,6 +89,10 @@ fn diameters(shape: PadShape) -> (i128, i128) {
     }
 }
 
+/// Taken for the inscribed circle of a pad with no circle that is surely copper: every "surely too
+/// close" distance that holds it is below zero, so the exact test never confirms it.
+const NO_SURE_COPPER: i128 = -(1 << 80);
+
 fn pads(board: &Board) -> Vec<PadInfo> {
     let mut out = Vec::new();
     for (cid, component) in &board.components {
@@ -107,7 +111,14 @@ fn pads(board: &Board) -> Vec<PadInfo> {
             let Some(at) = pad_position(board, pad_ref) else {
                 continue;
             };
-            let (ins2, circ2) = diameters(pad.envelope());
+            let (inscribed, circ2) = diameters(pad.envelope());
+            // a pad with a form of its own (an L, a ring, copper off its place) may have no copper
+            // at its position: nothing about it is proven to be too close, it is only inconclusive
+            let ins2 = if pad.copper.is_some() {
+                NO_SURE_COPPER
+            } else {
+                inscribed
+            };
             let tie = board
                 .net_tie_groups(component.footprint)
                 .iter()
@@ -834,11 +845,18 @@ impl Board {
             let reach = c2 + i128::from(t.width.get());
             let mut broken = false;
             let mut unknown = false;
-            for piece in lines(&t.path) {
+            let mut near = false;
+            // the arcs of a track are measured as chords, with how far the arc may be from them
+            for (s, e, doubt) in copper_pieces(&t.path) {
+                let sure = (reach - 2 * doubt).max(0);
                 for edge in &edges {
-                    match pieces_too_close(piece, *edge, reach) {
+                    match pieces_too_close((s, e), *edge, sure) {
                         Some(true) => broken = true,
-                        Some(false) => {}
+                        Some(false) => {
+                            near |= doubt > 0
+                                && pieces_too_close((s, e), *edge, reach + 2 * doubt)
+                                    != Some(false);
+                        }
                         None => unknown = true,
                     }
                 }
@@ -854,6 +872,12 @@ impl Board {
                     CLEARANCE_INCONCLUSIVE,
                     Severity::Info,
                     format!("track {tid} and the edge: numbers too large for the exact test"),
+                ));
+            } else if near {
+                report.inconclusive.push(make(
+                    CLEARANCE_INCONCLUSIVE,
+                    Severity::Info,
+                    format!("track {tid} and the edge: an arc too near to tell"),
                 ));
             }
         }
@@ -976,8 +1000,9 @@ impl Board {
                 {
                     continue;
                 }
-                // the same test as the one the files use: a pour in a cutout of the other is clear
-                if zones_overlap(a, b) {
+                // the same test as the one the files use: a pour in a cutout of the other is clear.
+                // Zones of different priority may cross: the higher one keeps its copper
+                if self.zone_priority(**ida) == self.zone_priority(**idb) && zones_overlap(a, b) {
                     report.confirmed.push(make(
                         ZONES_OVERLAP,
                         Severity::Error,
@@ -1620,6 +1645,111 @@ mod tests {
             counts(&c.check_rules(&rules("min_edge_clearance = 0.5\n"))),
             (1, 0)
         );
+    }
+
+    #[test]
+    fn zones_of_different_priority_may_cross() {
+        let (mut b, top, _) = board_with_pads(&[]);
+        let (n1, n2) = (id(300), id(301));
+        b.nets.insert(n1, Net { name: "A".into() });
+        b.nets.insert(n2, Net { name: "B".into() });
+        for (zone, net, x) in [(id(310), n1, 0), (id(311), n2, 5_000_000)] {
+            b.zones.insert(
+                zone,
+                Zone {
+                    net,
+                    layer: top,
+                    outline: vec![
+                        pt(x, 0),
+                        pt(x + 10_000_000, 0),
+                        pt(x + 10_000_000, 10_000_000),
+                        pt(x, 10_000_000),
+                    ],
+                    clearance: nm(300_000),
+                    cutouts: Vec::new(),
+                },
+            );
+        }
+        let limit = rules("min_clearance = 0.2\n");
+        assert_eq!(counts(&b.check_rules(&limit)), (1, 0));
+        b.set_zone_priority(id(310), 1);
+        b.set_zone_priority(id(311), 2);
+        assert_eq!(counts(&b.check_rules(&limit)), (0, 0));
+    }
+
+    #[test]
+    fn a_curved_track_near_the_edge_is_found() {
+        let (mut b, top, _) = board_with_pads(&[]);
+        b.outline = vec![
+            pt(0, 0),
+            pt(10_000_000, 0),
+            pt(10_000_000, 10_000_000),
+            pt(0, 10_000_000),
+        ];
+        let net = id(300);
+        b.nets.insert(net, Net { name: "T".into() });
+        // a half circle of radius 2 mm about (5, 2.15), its lowest point 0.15 mm above the edge:
+        // the copper, 0.2 mm wide, is 0.05 mm from it
+        b.tracks.insert(
+            id(301),
+            Track {
+                net,
+                layer: top,
+                width: nm(200_000),
+                path: vec![Segment::Arc {
+                    start: pt(3_000_000, 2_150_000),
+                    end: pt(7_000_000, 2_150_000),
+                    sweep: Udeg::new(180_000_000).unwrap(),
+                }],
+            },
+        );
+        let r = b.check_rules(&rules("min_edge_clearance = 0.3\n"));
+        assert_eq!(counts(&r), (1, 0), "{r:?}");
+        assert_eq!(r.confirmed[0].code.as_deref(), Some(EDGE_TOO_CLOSE));
+        assert_eq!(
+            counts(&b.check_rules(&rules("min_edge_clearance = 0.01\n"))),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn a_pad_with_a_form_of_its_own_is_never_confirmed_too_close() {
+        let (mut b, top, _) = board_with_pads(&[(0, 0, round(1_000_000))]);
+        let net = id(300);
+        b.nets.insert(net, Net { name: "T".into() });
+        b.tracks.insert(
+            id(301),
+            Track {
+                net,
+                layer: top,
+                width: nm(100_000),
+                path: vec![Segment::Line {
+                    start: pt(-100_000, 0),
+                    end: pt(100_000, 0),
+                }],
+            },
+        );
+        let limit = rules("min_clearance = 0.2\n");
+        assert_eq!(counts(&b.check_rules(&limit)), (1, 0));
+        // an L whose hollow holds the position of the pad and the track
+        for footprint in b.footprints.values_mut() {
+            for pad in footprint.pads.values_mut() {
+                pad.copper = Some(crate::pad_form::PadCopper {
+                    form: Some(crate::pad_form::PadForm::Custom {
+                        points: vec![
+                            pt(-600_000, -600_000),
+                            pt(600_000, -600_000),
+                            pt(600_000, -400_000),
+                            pt(-400_000, -400_000),
+                            pt(-400_000, 600_000),
+                            pt(-600_000, 600_000),
+                        ],
+                    }),
+                    offset: None,
+                });
+            }
+        }
+        assert_eq!(counts(&b.check_rules(&limit)), (0, 1));
     }
 
     #[test]

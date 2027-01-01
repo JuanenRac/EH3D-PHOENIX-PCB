@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The rule check of a board called two crossing zones of different priority an error, missed a curved track near the edge and confirmed false clearance errors on pads with a form of their own (fix, changes results):** crossing by priority is allowed, arcs are measured against the edge, and a pad with its own form is only inconclusive.
+- **A net could be given to a pad that the footprint does not have, and changing a footprint left test points on pads that were gone (fix, changes results):** the first is refused, the test points go with the change and come back on undo.
+- **Zone outlines and keep-out areas with more points than the limit were not named among the polygons not tested for crossing (fix):** they are listed.
 - **Old CAM jobs of EAGLE were refused (fix):** values in quotes and texts kept by language (Name[en]) are now understood; the JSON jobs of newer versions are still not read.
 - **The editors refused an edit that improved an existing error (fix, changes results):** an error is now new only when no removed one of the same rule and elements was at least as far from the limit, so a board with errors can be mended step by step.
 - **The window let you edit settings files that it never loaded (fix, changes results):** it now reads route.cfg, erc.cfg, sync.cfg and libedit.cfg of the config folder, and tells which one it cannot use.

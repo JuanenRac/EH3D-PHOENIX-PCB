@@ -383,6 +383,49 @@ fn a_mark_on_a_pad_that_does_not_exist_is_refused() {
 }
 
 #[test]
+fn a_net_on_a_missing_pad_is_refused_and_a_new_footprint_takes_the_orphan_marks() {
+    let mut b = with_component();
+    b.nets
+        .insert(id(60), eh3d_phoenix_board::Net { name: "GND".into() });
+    let no_pad = PadRef {
+        component: id(30),
+        pad: id(99),
+    };
+    let err = b
+        .apply(&Operation::SetPadNet {
+            pad: no_pad,
+            net: Some(id(60)),
+        })
+        .unwrap_err();
+    assert_eq!(err, OpError::Missing(id(99)));
+    assert!(b.pad_nets.is_empty());
+    b.footprints.insert(
+        id(12),
+        Footprint {
+            name: "NONE".into(),
+            pads: BTreeMap::new(),
+        },
+    );
+    b.mark_test_point(mark());
+    let before = b.to_bytes().unwrap();
+    let mut history = History::new();
+    history
+        .execute(
+            &mut b,
+            Operation::SetComponentFields {
+                id: id(30),
+                refdes: "J1".into(),
+                value: String::new(),
+                footprint: id(12),
+            },
+        )
+        .unwrap();
+    assert!(b.test_points.is_empty());
+    assert!(history.undo(&mut b));
+    assert_eq!(b.to_bytes().unwrap(), before);
+}
+
+#[test]
 fn removing_a_component_takes_its_marks_and_undo_gives_them_back() {
     let mut b = with_component();
     b.mark_test_point(mark());
