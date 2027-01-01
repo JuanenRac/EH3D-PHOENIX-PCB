@@ -15,8 +15,8 @@ use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
 
 use crate::codes::{
-    english, title, COURTYARD, MASK_PASTE, NAME_DUPLICATE, NAME_NOT_IPC, ORIGIN_OFF, PADS_OVERLAP,
-    PAD_SIZE, PITCH_WRONG, SILK_ON_PAD,
+    english, title, COURTYARD, MASK_PASTE, NAME_DUPLICATE, NAME_NOT_IPC, ORIGIN_OFF,
+    PADS_MISSING_OR_TWICE, PADS_OVERLAP, PAD_SIZE, PITCH_WRONG, SILK_ON_PAD,
 };
 use crate::family::FamilySet;
 use crate::fp::{pads_bounds, IpcFootprint, Rect};
@@ -161,6 +161,24 @@ pub fn check_footprint(fp: &IpcFootprint, set: &FamilySet, settings: &IpcSetting
         });
     };
 
+    // 011: there are pads and each number is used once
+    if fp.pads.is_empty() {
+        add(
+            PADS_MISSING_OR_TWICE,
+            "the footprint has no pads".to_owned(),
+        );
+    }
+    let mut used: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in &fp.pads {
+        *used.entry(p.name.as_str()).or_default() += 1;
+    }
+    for (name, times) in used.iter().filter(|(_, n)| **n > 1) {
+        add(
+            PADS_MISSING_OR_TWICE,
+            format!("pad {name} is there {times} times"),
+        );
+    }
+
     // 010: pads with a size and holes smaller than the pads
     for p in &fp.pads {
         if p.w <= 0 || p.h <= 0 {
@@ -284,12 +302,15 @@ pub fn check_footprint(fp: &IpcFootprint, set: &FamilySet, settings: &IpcSetting
     }
 
     // 008: the courtyard of the density level
-    let wanted = set
-        .get(&fp.family)
-        .ok()
-        .and_then(|f| f.variant(&fp.variant).ok().map(|v| f.goals(v, fp.density)))
-        .map(|g| (g.courtyard * 1_000_000.0).round() as i64);
-    if let Some(need) = wanted {
+    // without its family or variant the margin cannot be judged, and that is said
+    let wanted = set.get(&fp.family).and_then(|f| {
+        f.variant(&fp.variant)
+            .map(|v| (f.goals(v, fp.density).courtyard * 1_000_000.0).round() as i64)
+    });
+    if let Err(e) = &wanted {
+        add(e.code, format!("the courtyard margin was not judged: {e}"));
+    }
+    if let Ok(need) = wanted {
         if fp.court_excess + settings.court_tol_nm < need {
             add(
                 COURTYARD,
@@ -507,6 +528,21 @@ mod tests {
         assert_eq!(json["format"], "phoenix-ipc-check/1");
         assert_eq!(json["checked"], 1);
         assert_eq!(json["list"][0]["code"], "PHOENIX-IPC-010");
+    }
+
+    #[test]
+    fn missing_or_repeated_pads_and_an_unknown_family_are_said() {
+        let mut fp = one("chip", "0603", None);
+        fp.pads[1].name = fp.pads[0].name.clone();
+        assert!(codes(&fp).contains(&PADS_MISSING_OR_TWICE));
+        fp.pads.clear();
+        assert!(codes(&fp).contains(&PADS_MISSING_OR_TWICE));
+        let mut fp = one("chip", "0603", None);
+        fp.family = "chop".to_owned();
+        assert!(codes(&fp).contains(&crate::codes::FAMILY_UNKNOWN));
+        let mut fp = one("chip", "0603", None);
+        fp.variant = "9999".to_owned();
+        assert!(codes(&fp).contains(&crate::codes::VARIANT_UNKNOWN));
     }
 
     #[test]

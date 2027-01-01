@@ -35,6 +35,8 @@ pub const COURTYARD: &str = "PHOENIX-IPC-008";
 pub const NAME_NOT_IPC: &str = "PHOENIX-IPC-009";
 /// A pad has no size, or its hole is larger than the pad.
 pub const PAD_SIZE: &str = "PHOENIX-IPC-010";
+/// A footprint has no pads, or a pad number is used twice.
+pub const PADS_MISSING_OR_TWICE: &str = "PHOENIX-IPC-011";
 
 /// A family does not exist.
 pub const FAMILY_UNKNOWN: &str = "PHOENIX-IPC-020";
@@ -236,6 +238,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "サイズのないパッド、またはパッドより大きい穴",
             "焊盘没有尺寸，或孔大于焊盘",
             "Pad sem tamanho, ou furo maior do que o pad",
+        ],
+    ),
+    (
+        PADS_MISSING_OR_TWICE,
+        [
+            "Footprint with no pads, or a pad number used twice",
+            "Huella sin pads, o con un número de pad repetido",
+            "Footprint ohne Pads oder mit doppelter Pad-Nummer",
+            "Empreinte sans pastille, ou numéro de pastille répété",
+            "Footprint senza pad, o con un numero di pad ripetuto",
+            "パッドがないか、パッド番号が重複しているフットプリント",
+            "封装没有焊盘，或焊盘编号重复",
+            "Pegada sem pads, ou com um número de pad repetido",
         ],
     ),
     (
