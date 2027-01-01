@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Back drill (fix, changes results):** pads of any shape, arcs and zone edges are measured where their copper is, and a track or pad through which the via passes counts as a used layer, so the drill no longer cuts them
 - **Filled silkscreen shapes and edge cuts inside footprints (fix):** reading a KiCad board now warns that only the border is drawn, and that the board is not cut where a footprint asks for it
 - **Holes in the round parts of a KiCad outline (fix, changes results):** they are cut out of the board, and a closed ring outside the outline is a warning
 - **KiCad keep-out zones (fix):** one that cannot be kept is now a warning, not only a count

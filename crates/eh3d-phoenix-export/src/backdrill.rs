@@ -254,6 +254,46 @@ fn inside(p: (i64, i64), ring: &[Point]) -> bool {
     odd
 }
 
+/// The distance from a point to the closed outline `ring`, its edges only.
+fn point_to_ring(p: (i64, i64), ring: &[Point]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| point_to_segment(p, ring[i], ring[(i + 1) % n]))
+        .fold(f64::MAX, f64::min)
+}
+
+/// A piece of a track as straight pieces: an arc is followed along its curve, not its chord.
+fn pieces_of(segment: &Segment) -> Vec<(Point, Point)> {
+    const STEPS: u32 = 32;
+    let (a, b) = (segment.start(), segment.end());
+    let Segment::Arc { sweep, .. } = segment else {
+        return vec![(a, b)];
+    };
+    let angle = (sweep.get() as f64 / 1e6).to_radians();
+    let (ax, ay) = (a.x_nm.get() as f64, a.y_nm.get() as f64);
+    let (dx, dy) = (b.x_nm.get() as f64 - ax, b.y_nm.get() as f64 - ay);
+    // the centre lies on the left of the chord for a counter-clockwise arc below half a turn
+    let rise = 0.5 / (angle / 2.0).tan();
+    if !rise.is_finite() {
+        return vec![(a, b)];
+    }
+    let (cx, cy) = (ax + dx / 2.0 - dy * rise, ay + dy / 2.0 + dx * rise);
+    let mut out = Vec::new();
+    let mut previous = a;
+    for k in 1..STEPS {
+        let (sin, cos) = (angle * f64::from(k) / f64::from(STEPS)).sin_cos();
+        let (rx, ry) = (ax - cx, ay - cy);
+        let x = cx + rx * cos - ry * sin;
+        let y = cy + rx * sin + ry * cos;
+        if let Ok(p) = Point::from_nm(x.round() as i64, y.round() as i64) {
+            out.push((previous, p));
+            previous = p;
+        }
+    }
+    out.push((previous, b));
+    out
+}
+
 /// A copper item of the board near the via: its layer (place in the stack), net, and a way of
 /// measuring its distance from a point.
 struct Near {
@@ -274,15 +314,9 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
         };
         let half = track.width.get() as f64 / 2.0;
         let mut best = f64::MAX;
-        let mut ends = false;
         for segment in &track.path {
-            let (a, b) = (segment.start(), segment.end());
-            best = best.min(point_to_segment(at, a, b));
-            if dist(a, at) <= via_radius + half || dist(b, at) <= via_radius + half {
-                ends = true;
-            }
-            if matches!(segment, Segment::Arc { .. }) {
-                best = best.min(dist(a, at)).min(dist(b, at));
+            for (a, b) in pieces_of(segment) {
+                best = best.min(point_to_segment(at, a, b));
             }
         }
         if best - half <= reach_nm {
@@ -290,7 +324,8 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
                 layer,
                 net: Some(track.net),
                 gap_nm: best - half,
-                touches: ends,
+                // also a track that runs through the via in the middle of a piece
+                touches: best <= via_radius + half,
             });
         }
     }
@@ -336,17 +371,33 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
             ) else {
                 continue;
             };
-            let d = dist(p, at);
-            let radius = match pad.shape {
-                eh3d_phoenix_board::PadShape::Circle { diameter } => diameter.get() as f64 / 2.0,
-                _ => 0.0,
+            // how far the copper of the pad is from the centre of the via
+            let gap = match pad.shape {
+                eh3d_phoenix_board::PadShape::Circle { diameter } if pad.copper.is_none() => {
+                    dist(p, at) - diameter.get() as f64 / 2.0
+                }
+                _ => {
+                    let ring = pad.copper_on_board(
+                        p,
+                        component.pad_angle_udeg(pad.rotation),
+                        component.side == eh3d_phoenix_board::Side::Bottom,
+                        0,
+                    );
+                    if ring.len() < 3 {
+                        dist(p, at)
+                    } else if inside(at, &ring) {
+                        0.0
+                    } else {
+                        point_to_ring(at, &ring)
+                    }
+                }
             };
             let net = board
                 .pad_nets
                 .iter()
                 .find(|n| n.component == *cid && n.pad == *pid)
                 .map(|n| n.net);
-            if d - radius > reach_nm {
+            if gap > reach_nm {
                 continue;
             }
             for layer_id in &pad.layers {
@@ -363,8 +414,8 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
                 out.push(Near {
                     layer,
                     net,
-                    gap_nm: d - radius,
-                    touches: pad.drill.is_none() && d <= via_radius + radius,
+                    gap_nm: gap,
+                    touches: pad.drill.is_none() && gap <= via_radius,
                 });
             }
         }
@@ -373,12 +424,21 @@ fn near_items(board: &Board, at: (i64, i64), reach_nm: f64, via_radius: f64) -> 
         let Some(layer) = position(zone.layer) else {
             continue;
         };
-        if inside(at, &zone.outline) && !zone.cutouts.iter().any(|c| inside(at, c)) {
+        let filled = inside(at, &zone.outline) && !zone.cutouts.iter().any(|c| inside(at, c));
+        let gap = if filled {
+            0.0
+        } else {
+            zone.cutouts
+                .iter()
+                .map(|c| point_to_ring(at, c))
+                .fold(point_to_ring(at, &zone.outline), f64::min)
+        };
+        if gap <= reach_nm {
             out.push(Near {
                 layer,
                 net: Some(zone.net),
-                gap_nm: 0.0,
-                touches: true,
+                gap_nm: gap,
+                touches: gap <= via_radius,
             });
         }
     }
@@ -736,6 +796,26 @@ mod tests {
             .diagnostics
             .iter()
             .any(|d| d.code.as_deref() == Some(codes::BACKDRILL_CUTS)));
+    }
+
+    #[test]
+    fn a_track_through_the_middle_of_the_via_counts_as_used() {
+        let mut b = board();
+        // on the top layer, a track that passes over the via and does not end there
+        b.tracks.insert(
+            id(32),
+            Track {
+                net: id(10),
+                layer: id(1),
+                width: nm(150_000),
+                path: vec![Segment::Line {
+                    start: pt(2 * MM, 5 * MM),
+                    end: pt(8 * MM, 5 * MM),
+                }],
+            },
+        );
+        let plan = plan(&b, &settings(""));
+        assert!(plan.holes.iter().all(|h| h.side != DrillSide::Top));
     }
 
     #[test]
