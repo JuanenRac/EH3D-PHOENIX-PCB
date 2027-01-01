@@ -341,6 +341,8 @@ pub struct Workspace {
     pub doc: Doc,
     /// The file the document was read from; it is never written over.
     pub input: Option<PathBuf>,
+    /// The last file the document was written to, when that was done.
+    saved_to: Option<PathBuf>,
     /// How much of an EAGLE file the reader could not use.
     pub unread: usize,
     /// The warnings of the reader, one line for each.
@@ -396,6 +398,7 @@ impl Workspace {
             viewer: Viewer::new(scene, settings),
             doc,
             input,
+            saved_to: None,
             unread: loaded.unread,
             notes: loaded.notes,
             binary: loaded.binary,
@@ -1236,7 +1239,21 @@ impl Workspace {
             Doc::Board(s) => s.save_as(target, input.as_deref(), &suffix),
             Doc::Schematic(s) => s.save_schematic_as(target, input.as_deref(), &suffix),
         };
-        self.after_save(result)
+        let saved = self.after_save(result);
+        if saved {
+            self.saved_to = Some(target.to_path_buf());
+        }
+        saved
+    }
+
+    /// The file that holds the document as it is on the screen, for what reads it again from disk
+    /// (the panel window). None while there are changes that are not saved, and for a document
+    /// that has no file yet.
+    pub fn file_of_the_screen(&self) -> Option<&Path> {
+        if self.dirty() {
+            return None;
+        }
+        self.saved_to.as_deref().or(self.input.as_deref())
     }
 
     /// Saves the board that the schematic is compared with under another name.
@@ -1270,6 +1287,7 @@ impl Workspace {
 
     /// The document was written into a project of the suite at `path`.
     pub fn mark_saved(&mut self, path: &Path) {
+        self.saved_to = Some(path.to_path_buf());
         match &mut self.doc {
             Doc::Board(s) => s.mark_saved(path),
             Doc::Schematic(s) => s.mark_saved(path),
@@ -1303,6 +1321,31 @@ mod tests {
             binary: None,
         };
         Workspace::new(loaded, None, ViewerSettings::default(), relaxed()).unwrap()
+    }
+
+    #[test]
+    fn the_file_of_the_screen_is_the_saved_one_and_none_while_there_are_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let outline = dir.path().join("o.json");
+        std::fs::write(
+            &outline,
+            concat!(
+                r#"{"artifact":"outline2d","version":2,"units":"nm","#,
+                r#""outline":[[0,0],[50000000,0],[50000000,40000000],[0,40000000]],"#,
+                r#""cutouts":[],"keepouts":[]}"#,
+            ),
+        )
+        .unwrap();
+        let mut w = board_workspace();
+        assert_eq!(w.file_of_the_screen(), None);
+        let first = dir.path().join("first.kicad_pcb");
+        assert!(w.save_as(&first));
+        assert_eq!(w.file_of_the_screen(), Some(first.as_path()));
+        assert!(w.take_outline(&outline));
+        assert_eq!(w.file_of_the_screen(), None);
+        let second = dir.path().join("second.kicad_pcb");
+        assert!(w.save_as(&second));
+        assert_eq!(w.file_of_the_screen(), Some(second.as_path()));
     }
 
     #[test]

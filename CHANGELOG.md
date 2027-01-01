@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The panel of a board could be laid out from a file older than the screen (fix):** with changes that are not saved the window now asks to save first, and after "save as" it reads the new file instead of the one that was opened.
 - **A click or the wheel over a window on top of the board or schematic editor also acted on the drawing below (fix):** only what is on the drawing itself is taken.
 - **The viewer drew a copper pour solid over its holes and clearances (fix, changes results):** a pour is drawn as its border and the borders of its holes, and the window says so.
 - **The window only counted what the reader could not read, added to what is not drawn (fix):** it lists each warning of the reader apart.
