@@ -156,6 +156,16 @@ fn mm(nm: i64) -> f64 {
     nm as f64 / 1_000_000.0
 }
 
+/// True when `at` is on the drawing that `ui` painted in `rect`: inside it and with no window,
+/// menu or floating panel on top.
+pub(crate) fn on_drawing(ui: &egui::Ui, rect: Rect, at: Pos2) -> bool {
+    rect.contains(at)
+        && ui
+            .ctx()
+            .layer_id_at(at)
+            .is_none_or(|top| top == ui.layer_id())
+}
+
 fn point_at(x_mm: f64, y_mm: f64) -> Option<Point> {
     if !x_mm.is_finite() || !y_mm.is_finite() {
         return None;
@@ -806,7 +816,8 @@ pub fn canvas(
         scroll: i.smooth_scroll_delta.y,
         pinch: i.zoom_delta(),
     });
-    let inside = frame.latest.filter(|p| rect.contains(*p));
+    // a press or a turn of the wheel over a window or a menu on top of the drawing is theirs
+    let inside = frame.latest.filter(|p| on_drawing(ui, rect, *p));
     if let Some(cursor) = inside {
         if frame.scroll.abs() > f32::EPSILON || (frame.pinch - 1.0).abs() > 1e-6 {
             st.zoom_at(rect, cursor, frame.scroll, frame.pinch);
@@ -1690,4 +1701,32 @@ pub fn tools_panel(
     crate::board_analysis_gui::panel(ui, &mut st.analysis, st.state.edit.board(), lang);
 
     leave
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_over_a_floating_window_is_not_on_the_drawing() {
+        let ctx = egui::Context::default();
+        let mut seen = (false, true);
+        // the place of a window is known from the frame after the one that first shows it
+        for _ in 0..3 {
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let drawing = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+                let ctx = ui.ctx().clone();
+                egui::Window::new("over")
+                    .fixed_pos(Pos2::new(100.0, 100.0))
+                    .show(&ctx, |ui| {
+                        ui.allocate_space(egui::vec2(200.0, 100.0));
+                    });
+                seen = (
+                    on_drawing(ui, drawing, Pos2::new(600.0, 500.0)),
+                    on_drawing(ui, drawing, Pos2::new(160.0, 160.0)),
+                );
+            });
+        }
+        assert_eq!(seen, (true, false));
+    }
 }

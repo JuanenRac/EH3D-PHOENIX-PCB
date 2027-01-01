@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A click or the wheel over a window on top of the board or schematic editor also acted on the drawing below (fix):** only what is on the drawing itself is taken.
 - **The viewer drew a copper pour solid over its holes and clearances (fix, changes results):** a pour is drawn as its border and the borders of its holes, and the window says so.
 - **The window only counted what the reader could not read, added to what is not drawn (fix):** it lists each warning of the reader apart.
 - **The comparison of Gerber files with a board called a set identical with a layer missing or half read, and kept an old result after a failure (fix, changes results):** the layers of the board without a file and the files not compared are listed.

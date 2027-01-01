@@ -379,7 +379,10 @@ pub fn canvas(
         scroll: i.smooth_scroll_delta.y,
         pinch: i.zoom_delta(),
     });
-    let inside = frame.latest.filter(|p| rect.contains(*p));
+    // a press or a turn of the wheel over a window or a menu on top of the drawing is theirs
+    let inside = frame
+        .latest
+        .filter(|p| crate::board_gui::on_drawing(ui, rect, *p));
     if let Some(cursor) = inside {
         if frame.scroll.abs() > f32::EPSILON || (frame.pinch - 1.0).abs() > 1e-6 {
             st.zoom_at(rect, cursor, frame.scroll, frame.pinch);
