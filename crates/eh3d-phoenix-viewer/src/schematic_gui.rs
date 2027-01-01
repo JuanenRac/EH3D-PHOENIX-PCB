@@ -484,10 +484,7 @@ pub fn canvas(
 
 /// The pins of the symbol that the place tool would place, at the point where it would go.
 fn draw_ghost(painter: &egui::Painter, view: &View, st: &SchematicEditUi, at: Point) {
-    let Some(name) = st.edit.place_name.as_deref() else {
-        return;
-    };
-    let Some(entry) = st.edit.palette.find(name) else {
+    let Some(entry) = st.edit.chosen_entry() else {
         return;
     };
     for pin in &entry.def.pins {
@@ -842,23 +839,29 @@ pub fn tools_panel(ui: &mut egui::Ui, st: &mut SchematicEditUi, lang: Lang) -> b
     if results.is_empty() {
         ui.label(dim(SchMsg::NoSymbols.tr(lang)));
     }
-    let mut picked: Option<String> = None;
+    let mut picked: Option<(String, String)> = None;
+    let current = st
+        .edit
+        .chosen_entry()
+        .filter(|_| st.edit.tool == Tool::Place)
+        .map(|entry| (entry.name().to_owned(), entry.library.clone()));
     egui::ScrollArea::vertical()
         .max_height(180.0)
         .show(ui, |ui| {
             for (name, library) in &results {
-                let chosen = st.edit.tool == Tool::Place
-                    && st.edit.place_name.as_deref() == Some(name.as_str());
+                let chosen = current
+                    .as_ref()
+                    .is_some_and(|(n, l)| n == name && l == library);
                 if ui
                     .selectable_label(chosen, format!("{name}  ({library})"))
                     .clicked()
                 {
-                    picked = Some(name.clone());
+                    picked = Some((name.clone(), library.clone()));
                 }
             }
         });
-    if let Some(name) = picked {
-        st.edit.choose_symbol(&name);
+    if let Some((name, library)) = picked {
+        st.edit.choose_entry(&library, &name);
     }
     let mut load = false;
     ui.horizontal(|ui| {

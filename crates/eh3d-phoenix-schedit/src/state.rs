@@ -85,6 +85,8 @@ pub struct SchEdit {
     pub palette: Palette,
     /// The name of the symbol of the palette that the place tool places.
     pub place_name: Option<String>,
+    /// The library of that symbol; `None` takes the first one that has the name.
+    pub place_library: Option<String>,
     /// The name that the label, power port and bus tools use.
     pub pending_name: String,
     /// The settings of the electrical rule check.
@@ -186,6 +188,7 @@ impl SchEdit {
             horizontal_first,
             palette,
             place_name: None,
+            place_library: None,
             pending_name: String::new(),
             erc_config,
             erc: report,
@@ -357,8 +360,29 @@ impl SchEdit {
             return false;
         }
         self.place_name = Some(name.to_owned());
+        self.place_library = None;
         self.set_tool(Tool::Place);
         true
+    }
+
+    /// Chooses the symbol of one library, when several have a symbol of the same name.
+    pub fn choose_entry(&mut self, library: &str, name: &str) -> bool {
+        if self.palette.find_in(library, name).is_none() {
+            return false;
+        }
+        self.place_name = Some(name.to_owned());
+        self.place_library = Some(library.to_owned());
+        self.set_tool(Tool::Place);
+        true
+    }
+
+    /// The entry of the palette that the place tool would place.
+    pub fn chosen_entry(&self) -> Option<&PaletteEntry> {
+        let name = self.place_name.as_deref()?;
+        match self.place_library.as_deref() {
+            Some(library) => self.palette.find_in(library, name),
+            None => self.palette.find(name),
+        }
     }
 
     /// Drops the wire, the drag and the rectangle in progress.
@@ -568,8 +592,7 @@ impl SchEdit {
     /// The operation that places the chosen symbol of the palette at a point. When the schematic
     /// already has a symbol of that name with other pins, the new one is named `library:name`.
     pub fn place_op(&self, sheet: Id, at: Point) -> Option<EditOp> {
-        let name = self.place_name.as_ref()?;
-        let entry = self.palette.find(name)?;
+        let entry = self.chosen_entry()?;
         let (symbol, define) = self.symbol_spec(entry);
         Some(EditOp::PlaceSymbol {
             symbol,
