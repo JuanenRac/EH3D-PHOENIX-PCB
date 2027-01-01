@@ -888,8 +888,10 @@ def length_um_in_nm(w):
     return math.isqrt(((x2 - x1) * 1000) ** 2 + ((y2 - y1) * 1000) ** 2)
 
 
-LAYER_NUMBERS = {1: 1, 16: 2}  # the place of the layer among the layers of the file, from 1
-BOARD_LAYERS = ["Top", "Bottom", "Dimension", "tPlace", "bPlace", "tStop", "bStop", "tCream", "bCream", "tDocu", "bDocu"]
+BOARD_LAYERS = [  # the layers of a board of the kit with their numbers, in the order of the file
+    (1, "Top"), (16, "Bottom"), (20, "Dimension"), (21, "tPlace"), (22, "bPlace"), (29, "tStop"),
+    (30, "bStop"), (31, "tCream"), (32, "bCream"), (51, "tDocu"), (52, "bDocu"),
+]
 
 
 def group(keys):
@@ -1022,8 +1024,8 @@ def exp_packages_used(m, d):
 
 def exp_layer_usage(m, d):
     rows = ""
-    for number, name in enumerate(BOARD_LAYERS, 1):
-        count = sum(1 for w in all_wires(m) if LAYER_NUMBERS[w[0]] == number)
+    for number, name in BOARD_LAYERS:
+        count = sum(1 for w in all_wires(m) if w[0] == number)
         rows += f"{number:2d} {name:<10} {count} wires\n"
     return rows
 

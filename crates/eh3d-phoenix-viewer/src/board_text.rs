@@ -76,6 +76,7 @@ pub enum BoardMsg {
     LockedCount,
     /// What follows the number of rule errors.
     RuleErrors,
+    /// What is shown in place of the number of rule errors while the rules are not checked.
     RulesNotChecked,
     /// What follows the number of connections still to be routed.
     Unrouted,

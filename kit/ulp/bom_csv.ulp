@@ -8,6 +8,10 @@ board(B) {
     n++;
   }
 }
-sort(n, refs, values, packages);
+int order[];
+sort(n, order, refs);
 printf("reference,value,package\n");
-for (int i = 0; i < n; i++) printf("%s,%s,%s\n", refs[i], values[i], packages[i]);
+for (int i = 0; i < n; i++) {
+  int k = order[i];
+  printf("%s,%s,%s\n", refs[k], values[k], packages[k]);
+}
