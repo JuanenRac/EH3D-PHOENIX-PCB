@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The start screen refused a dropped `.PcbDoc` or `.kicad_sym` file that can be opened (fix):** both are recognised.
 - **A stencil file gave an opening the component and pin of the one before it, and a placement file could write a turn of 360 (fix, changes results):** the attributes are deleted, and the turn is written as 0.
 - **A temporary file left by a simulation that was cut blocked that output for ever (fix):** each write has a temporary name of its own.
 - **`sanitize`, `script report` and `cam-import` with `--json` and an output file wrote a line of text before the JSON (fix):** the line goes to the standard error.

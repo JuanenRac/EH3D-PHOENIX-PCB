@@ -43,9 +43,9 @@ impl EntryKind {
     pub fn of(path: &Path) -> Option<EntryKind> {
         let extension = path.extension()?.to_str()?.to_ascii_lowercase();
         match extension.as_str() {
-            "brd" | "eh3d" => Some(EntryKind::Board),
+            "brd" | "eh3d" | "pcbdoc" => Some(EntryKind::Board),
             "sch" => Some(EntryKind::Schematic),
-            "lbr" => Some(EntryKind::Library),
+            "lbr" | "kicad_sym" => Some(EntryKind::Library),
             "json" => Some(EntryKind::Data),
             _ => None,
         }
@@ -175,6 +175,11 @@ mod tests {
         assert_eq!(
             EntryKind::of(Path::new("board.json")),
             Some(EntryKind::Data)
+        );
+        assert_eq!(EntryKind::of(Path::new("a.PcbDoc")), Some(EntryKind::Board));
+        assert_eq!(
+            EntryKind::of(Path::new("parts.kicad_sym")),
+            Some(EntryKind::Library)
         );
         assert_eq!(EntryKind::of(Path::new("notes.txt")), None);
         assert_eq!(EntryKind::of(Path::new("noextension")), None);
