@@ -31,9 +31,7 @@ mod tests {
     fn frame(ctx: &egui::Context, value: &mut f64) -> egui::Id {
         let mut id = egui::Id::NULL;
         let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-            id = ui
-                .add(egui::DragValue::new(value).speed(0.01).exact(3))
-                .id;
+            id = ui.add(egui::DragValue::new(value).speed(0.01).exact(3)).id;
         });
         id
     }

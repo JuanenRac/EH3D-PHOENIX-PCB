@@ -11,11 +11,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use eh3d_phoenix_libedit::model::Rect as EagleRect;
 use eh3d_phoenix_libedit::model::{
     Circle, Item, Library, Package, Pad, PadShape as EaglePadShape, Smd, Text, Wire, LAYER_TOP,
     LAYER_T_DOCU, LAYER_T_KEEPOUT, LAYER_T_NAMES, LAYER_T_PLACE, LAYER_T_VALUES,
 };
-use eh3d_phoenix_libedit::model::Rect as EagleRect;
 use eh3d_phoenix_libedit::write::{fmt_mm, save_new, Saved};
 use serde_json::{json, Value};
 
@@ -203,11 +203,7 @@ impl IpcFootprint {
                     stop: p.mask,
                     // a round pad stays round; EAGLE prints all of a pad or none of it, so a
                     // part of it is drawn in the paste layer
-                    roundness: if p.shape == PadKind::Rect {
-                        0
-                    } else {
-                        100
-                    },
+                    roundness: if p.shape == PadKind::Rect { 0 } else { 100 },
                     cream: p.paste >= 100,
                     ..Smd::default()
                 }));

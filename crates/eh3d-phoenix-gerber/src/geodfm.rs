@@ -1582,7 +1582,11 @@ fn worst_ring(ctx: &Ctx, side: &Side, hole: &Hole, reach: f64) -> i64 {
 
 fn edge_check(ctx: &Ctx, col: &mut Collector, side: &Side, name: &str, layer: &Layer, limit: i64) {
     if layer.prims.is_empty() {
-        col.skipped(name, "copper at the edge", "the outline layer holds no line");
+        col.skipped(
+            name,
+            "copper at the edge",
+            "the outline layer holds no line",
+        );
         return;
     }
     let mut pieces = Vec::new();

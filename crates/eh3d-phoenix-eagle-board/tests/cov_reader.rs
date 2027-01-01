@@ -368,9 +368,10 @@ fn what_is_not_read_is_counted_by_name_in_order() {
         ]
     );
     // a lost connection is a warning, a lost drawing is not
-    assert!(read.diagnostics.iter().any(|d| {
-        d.message.contains("contactref") && format!("{:?}", d.severity) == "Warning"
-    }));
+    assert!(read
+        .diagnostics
+        .iter()
+        .any(|d| { d.message.contains("contactref") && format!("{:?}", d.severity) == "Warning" }));
     // the long pad is not a simplification any more
     assert!(!read
         .diagnostics
