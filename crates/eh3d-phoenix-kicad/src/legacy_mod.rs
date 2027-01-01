@@ -627,6 +627,14 @@ fn parse_module(
     }
     let mut layers = LayerMap::default();
     let built = build_footprint(&def, Margins::default(), &mut layers, &mut ctx);
+    // the old format counts the inner layers from the bottom, and a library does not say how
+    // many layers there are: the number is kept as the file has it
+    if layers.layers.values().any(|l| l.name.starts_with("In")) {
+        ctx.warn(
+            "pad on an inner layer of an old library",
+            "its number is kept and may be another layer on the board",
+        );
+    }
     ctx.keep("footprints", 1);
     ctx.keep("pads", built.pad_ids.len());
     ctx.lose("footprint graphics, texts and 3D models", def.extras);
@@ -1030,6 +1038,19 @@ $EndLIBRARY
                 .map(|i| i.count),
             Some(2)
         );
+    }
+
+    #[test]
+    fn a_pad_on_an_inner_layer_is_told() {
+        let told = |text: &str| {
+            read(text)
+                .unwrap()
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("inner layer"))
+        };
+        assert!(told(&LIB.replace("At SMD N 00888000", "At SMD N 00000002")));
+        assert!(!told(LIB));
     }
 
     #[test]

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The KiCad readers said nothing about net classes given by pattern, about a footprint name found in two old libraries with other pads or about a pad on an inner layer of an old library (fix):** each case is now counted or warned; the nets are still not moved to their class and the first library is still used.
 - **The library checker passed a footprint with no pads or a repeated pad number and skipped the courtyard margin of an unknown family, and the folder index missed duplicates and entries (fix, changes results):** the new code `PHOENIX-IPC-011` and the family or variant codes report the first cases; the index compares names without regard to case, lists the entries it cannot read and tells apart KiCad footprints that differ only in the shape, turn or roundness of a pad.
 - **An IPC-2581 export wrote slots as round holes and said it only in the information line, and the texts of the IPC-2581 and ODB++ readers were out of date (fix, changes results):** slots are now a warning that names the parts, and the exit statuses, the list of codes and the description match the code.
 - **The KiCad readers cut pins and outline pieces over `max_items` without saying so, hid 3D models marked `(hide no)` and read some zone pad and corner settings as the default in silence (fix, changes results):** the limits and the settings are now told, and the models are shown.
