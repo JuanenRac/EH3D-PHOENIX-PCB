@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The second place of the workspace with unsafe code, in one reviewed module: the limits of the operating system on the child process of a sandboxed user program (on Windows a job object that allows no other process, no window or clipboard and a memory ceiling, and kills the child with its parent); nothing on other systems"
+description = "The second place of the workspace with unsafe code, in one reviewed module: the limits of the operating system on the child process of a sandboxed user program (on Windows a job object that allows no other process, no window or clipboard and a memory ceiling, and kills the child with its parent; on 64-bit Linux and macOS ceilings that the child puts on itself, and on Linux a filter of system calls); nothing on other systems"
 
 [lints]
 workspace = true

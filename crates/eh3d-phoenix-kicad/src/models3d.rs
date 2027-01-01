@@ -165,7 +165,12 @@ fn read_model(
         file: file.clone(),
         reason: reason.to_owned(),
     };
-    if node.has_word("hide") || node.child("hide").is_some() {
+    // `(hide no)` is the way of saying that it is shown
+    if node.has_word("hide")
+        || node
+            .child("hide")
+            .is_some_and(|h| h.arg_text(0) != Some("no"))
+    {
         return Err(skip("the model is hidden in the footprint"));
     }
     let Some(name) = relative_file(&file) else {
@@ -361,6 +366,14 @@ mod tests {
         assert_eq!(m.scale, [1.0; 3]);
         // 90 degrees of KiCad are 270 of the table with the default sign
         assert_eq!(m.rotation_deg, [0.0, 0.0, 270.0]);
+    }
+
+    #[test]
+    fn a_model_that_says_hide_no_is_shown() {
+        let shown = FOOTPRINT.replace("(offset", "(hide no) (offset");
+        assert_eq!(read(&shown).models.len(), 1);
+        let hidden = FOOTPRINT.replace("(offset", "(hide yes) (offset");
+        assert!(read(&hidden).models.is_empty());
     }
 
     #[test]

@@ -114,6 +114,18 @@ fn parse_pin(node: &Node, unit: u32, style: u32, ctx: &mut Ctx) -> Option<PinDef
     })
 }
 
+/// The limit on the pins of one symbol, said instead of cutting them in silence.
+fn too_many_pins(node: &Node, seen: usize, ctx: &mut Ctx) {
+    let limit = ctx.settings.max_items as u64;
+    ctx.push(KicadError::Limit {
+        what: "the number of pins of a symbol".to_owned(),
+        value: seen as u64,
+        limit,
+        line: node.line as usize,
+        column: 0,
+    });
+}
+
 /// Reads one `(symbol "name" ...)` definition.
 pub(crate) fn parse_symbol(node: &Node, ctx: &mut Ctx) -> Option<SymbolDef> {
     let Some(name) = node.arg_text(0) else {
@@ -139,6 +151,7 @@ pub(crate) fn parse_symbol(node: &Node, ctx: &mut Ctx) -> Option<SymbolDef> {
                         Some("pin") => {
                             pins_seen += 1;
                             if pins_seen > ctx.settings.max_items {
+                                too_many_pins(item, pins_seen, ctx);
                                 break;
                             }
                             if let Some(pin) = parse_pin(item, unit, style, ctx) {
@@ -153,6 +166,7 @@ pub(crate) fn parse_symbol(node: &Node, ctx: &mut Ctx) -> Option<SymbolDef> {
             Some("pin") => {
                 pins_seen += 1;
                 if pins_seen > ctx.settings.max_items {
+                    too_many_pins(child, pins_seen, ctx);
                     break;
                 }
                 if let Some(pin) = parse_pin(child, 0, 0, ctx) {
@@ -556,5 +570,22 @@ pub(crate) mod tests {
         assert_eq!(power.len(), 1);
         assert_eq!(power[0].power_net.as_deref(), Some("V+"));
         assert_eq!(power[0].number, "8");
+    }
+
+    #[test]
+    fn pins_over_the_limit_are_told_and_not_just_cut() {
+        let settings = KicadSettings {
+            max_items: 2,
+            ..KicadSettings::default()
+        };
+        let mut ids = crate::sequential_ids().unwrap();
+        let read = read_symbol_library(LIB_V6.as_bytes(), &settings, &mut ids).unwrap();
+        assert!(
+            read.diagnostics
+                .iter()
+                .any(|d| d.message.contains("pins of a symbol")),
+            "{:?}",
+            read.diagnostics
+        );
     }
 }
