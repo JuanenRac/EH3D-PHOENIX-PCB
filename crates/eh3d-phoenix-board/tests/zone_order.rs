@@ -147,6 +147,24 @@ fn a_keep_away_never_reaches_a_pour_that_has_no_area() {
 }
 
 #[test]
+fn a_pour_too_close_to_the_edge_of_a_cutout_of_one_of_another_priority_is_listed() {
+    let mut board = Board::default();
+    board.set_zone_priority(id(10), 1);
+    // 0.05 mm inside a cutout of the winning pour, which asks for 0.2 mm
+    let at = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
+    let ring = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        vec![at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]
+    };
+    let mut outer = zone(2, 0, 200_000);
+    outer.outline = ring(0, 0, 10_000_000, 10_000_000);
+    outer.cutouts = vec![ring(2_000_000, 2_000_000, 8_000_000, 8_000_000)];
+    let mut inner = zone(3, 0, 200_000);
+    inner.outline = ring(2_050_000, 3_000_000, 6_000_000, 7_000_000);
+    let both = [(id(10), &outer), (id(11), &inner)];
+    assert_eq!(pours_too_close(&board, &both), vec![(id(10), id(11))]);
+}
+
+#[test]
 fn pours_over_each_other_with_one_priority_are_still_refused() {
     let board = Board::default();
     let a = zone(2, 0, 200_000);
