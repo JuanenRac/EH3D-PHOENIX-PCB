@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Two CI jobs had no time limit, macOS packages were announced and not built, and the dependency table and some comments were out of date (fix):** the jobs have a limit, the texts name Windows and Linux, and the `outline2d` contract is described.
 - **`panel` with one board ignored the `place` lines of the settings without saying so (fix):** the report now says they apply only with `--boards`.
 - **`script` and `zones` went on without the rules of the board and did not say so (fix):** they now print a note when no rule file was given and the board has none that can be read.
 - **The help of `schedit` and `ulp` promised exit statuses and limits that the commands do not have (fix):** the texts now say what the commands do.

@@ -15,7 +15,7 @@
 //! * [`settings`]: those tolerances and choices, the parts and nets that are left out and the
 //!   limits, read from `config/boarddiff.cfg`;
 //! * [`report`]: the text, with its words in the eight languages, and the JSON of a report;
-//! * [`codes`]: the codes `PHOENIX-DIFF-001` to `PHOENIX-DIFF-017` with their titles in the eight
+//! * [`codes`]: the codes `PHOENIX-DIFF-001` to `PHOENIX-DIFF-018` with their titles in the eight
 //!   languages.
 //!
 //! **State: prototype.** It has been tried on boards made by hand and by the tests. Parts are
