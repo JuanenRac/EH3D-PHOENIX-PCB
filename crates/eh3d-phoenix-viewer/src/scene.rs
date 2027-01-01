@@ -1021,6 +1021,188 @@ impl Scene {
             }
         }
 
+        // the marks of the drawing: what names a point (labels, ports, bus members) is written next
+        // to it with a small ring, a junction is a dot, a bus a wide line and a sheet symbol a box
+        let place = |sheet: SchId, at: Point| {
+            offset
+                .get(&sheet)
+                .map(|&ox| P::new(ox + mm(at.x_nm), mm(at.y_nm)))
+        };
+        let mut named: Vec<(SchId, Point, &str)> = Vec::new();
+        named.extend(
+            schematic
+                .labels
+                .values()
+                .map(|l| (l.sheet, l.at, l.name.as_str())),
+        );
+        named.extend(
+            schematic
+                .power_ports
+                .values()
+                .map(|p| (p.sheet, p.at, p.name.as_str())),
+        );
+        named.extend(
+            schematic
+                .sheet_ports
+                .values()
+                .map(|p| (p.sheet, p.at, p.name.as_str())),
+        );
+        for pin in schematic.hier_pins.values() {
+            match schematic.sheet_blocks.get(&pin.block) {
+                Some(block) => named.push((block.sheet, pin.at, pin.name.as_str())),
+                None => b.skipped += 1,
+            }
+        }
+        for entry in schematic.bus_entries.values() {
+            match schematic.buses.get(&entry.bus) {
+                Some(bus) => named.push((bus.sheet, entry.at, entry.member.as_str())),
+                None => b.skipped += 1,
+            }
+        }
+        for (sheet, at, name) in named {
+            let Some(p) = place(sheet, at) else {
+                b.skipped += 1;
+                continue;
+            };
+            let root = nodes.node(sheet, at.x_nm.get(), at.y_nm.get());
+            let root = nodes.find(root);
+            let net = net_of_root
+                .get(&root)
+                .copied()
+                .or_else(|| net_names.iter().position(|n| n == name).map(|i| i as u32));
+            let item = b.item(ItemKind::NetLabel, name.to_string(), net);
+            b.push(
+                Shape::Circle {
+                    centre: p,
+                    radius: settings.pin_radius_mm * 0.6,
+                },
+                Paint {
+                    width: settings.symbol_line_width_mm,
+                    filled: false,
+                    layer: LABEL,
+                    net,
+                    item,
+                },
+            );
+            b.push(
+                Shape::Text {
+                    at: P::new(p.x + settings.pin_radius_mm, p.y + settings.pin_radius_mm),
+                    height: settings.label_height_mm,
+                    text: name.to_string(),
+                },
+                Paint {
+                    width: 0.0,
+                    filled: false,
+                    layer: LABEL,
+                    net,
+                    item,
+                },
+            );
+        }
+        for junction in schematic.junctions.values() {
+            let Some(p) = place(junction.sheet, junction.at) else {
+                b.skipped += 1;
+                continue;
+            };
+            let root = nodes.node(
+                junction.sheet,
+                junction.at.x_nm.get(),
+                junction.at.y_nm.get(),
+            );
+            let root = nodes.find(root);
+            let net = net_of_root.get(&root).copied();
+            let item = b.item(ItemKind::NetLabel, "junction", net);
+            b.push(
+                Shape::Circle {
+                    centre: p,
+                    radius: settings.pin_radius_mm * 0.8,
+                },
+                Paint {
+                    width: 0.0,
+                    filled: true,
+                    layer: WIRE,
+                    net,
+                    item,
+                },
+            );
+        }
+        for bus in schematic.buses.values() {
+            let Some(mut from) = place(bus.sheet, bus.at) else {
+                b.skipped += 1;
+                continue;
+            };
+            let item = b.item(ItemKind::NetLabel, bus.spec.clone(), None);
+            b.push(
+                Shape::Text {
+                    at: P::new(from.x, from.y + settings.pin_radius_mm),
+                    height: settings.label_height_mm,
+                    text: bus.spec.clone(),
+                },
+                Paint {
+                    width: 0.0,
+                    filled: false,
+                    layer: LABEL,
+                    net: None,
+                    item,
+                },
+            );
+            for point in &bus.path {
+                let Some(to) = place(bus.sheet, *point) else {
+                    continue;
+                };
+                b.push(
+                    Shape::Line { a: from, b: to },
+                    Paint {
+                        width: settings.wire_width_mm * 3.0,
+                        filled: false,
+                        layer: WIRE,
+                        net: None,
+                        item,
+                    },
+                );
+                from = to;
+            }
+        }
+        for block in schematic.sheet_blocks.values() {
+            let Some(low) = place(block.sheet, block.at) else {
+                b.skipped += 1;
+                continue;
+            };
+            let high = P::new(low.x + mm(block.width), low.y + mm(block.height));
+            let shown = schematic
+                .sheets
+                .get(&block.child)
+                .map_or("?", |s| s.name.as_str());
+            let text = format!("{} ({shown})", block.name);
+            let item = b.item(ItemKind::Sheet, text.clone(), None);
+            b.push(
+                Shape::Polygon {
+                    points: vec![low, P::new(high.x, low.y), high, P::new(low.x, high.y)],
+                },
+                Paint {
+                    width: settings.symbol_line_width_mm,
+                    filled: false,
+                    layer: SHEET,
+                    net: None,
+                    item,
+                },
+            );
+            b.push(
+                Shape::Text {
+                    at: P::new(low.x, high.y + settings.label_height_mm * 0.3),
+                    height: settings.label_height_mm,
+                    text,
+                },
+                Paint {
+                    width: 0.0,
+                    filled: false,
+                    layer: SHEET,
+                    net: None,
+                    item,
+                },
+            );
+        }
+
         // the name of each net, next to its first pin that has a place
         for (i, net) in schematic.nets.values().enumerate() {
             let Some(p) = net.pins.iter().find_map(|pin| pin_world.get(pin)) else {
@@ -1394,6 +1576,67 @@ mod tests {
             .map(|i| i.net)
             .collect();
         assert_eq!(pins.iter().filter(|n| **n == Some(0)).count(), 2);
+    }
+
+    #[test]
+    fn the_marks_of_a_schematic_are_drawn_and_a_lost_one_is_counted() {
+        use eh3d_phoenix_schematic::{Bus, Junction, NetLabel, PowerPort};
+
+        let mut schematic = sample::schematic();
+        let sheet = *schematic.sheets.keys().next().unwrap();
+        let plain = Scene::from_schematic(&schematic, &ViewerSettings::default()).unwrap();
+        let at = sample::point(10.0, 10.0);
+        schematic.labels.insert(
+            sample::sch_id(900),
+            NetLabel {
+                sheet,
+                at,
+                name: "CLK_IN".to_string(),
+            },
+        );
+        schematic.power_ports.insert(
+            sample::sch_id(901),
+            PowerPort {
+                sheet,
+                at,
+                name: "AGND".to_string(),
+            },
+        );
+        schematic
+            .junctions
+            .insert(sample::sch_id(902), Junction { sheet, at });
+        schematic.buses.insert(
+            sample::sch_id(903),
+            Bus {
+                sheet,
+                at,
+                spec: "D[0..7]".to_string(),
+                path: vec![sample::point(20.0, 10.0)],
+            },
+        );
+        schematic.labels.insert(
+            sample::sch_id(904),
+            NetLabel {
+                sheet: sample::sch_id(999),
+                at,
+                name: "LOST".to_string(),
+            },
+        );
+        let scene = Scene::from_schematic(&schematic, &ViewerSettings::default()).unwrap();
+        let texts: Vec<&str> = scene
+            .prims
+            .iter()
+            .filter_map(|p| match &p.shape {
+                Shape::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        for name in ["CLK_IN", "AGND", "D[0..7]"] {
+            assert!(texts.contains(&name), "{texts:?}");
+        }
+        assert!(!texts.contains(&"LOST"));
+        assert_eq!(scene.items.len(), plain.items.len() + 4);
+        assert_eq!(scene.skipped, plain.skipped + 1);
     }
 
     #[test]
