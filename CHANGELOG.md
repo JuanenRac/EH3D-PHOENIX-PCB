@@ -154,6 +154,7 @@ All notable changes to this project are documented here.
 - **Specctra DSN files wrote nanometres in a file that says micrometres (fix, changes results):** every length was a thousand times too large for a router that reads the unit. No router has read the new files yet
 
 - **Panel: boards with rounded corners can be cut along the rectangle around them (new, off by default):** `--box-rounded-corners`, the setting `box_rounded_corners` or the box of the panel window; the corners are lost and `PHOENIX-PANEL-030` says so in the eight languages. Any other outline stays refused. The window has not been seen on a screen, and no panel was made by a manufacturer.
+- **Builds with the next version of the shared geometry and 3D model libraries too (internal):** their new options keep their defaults, and a kind of note of a 3D model that this version does not know is reported by its name.
 
 ## [0.3.8] - No silent losses in fabrication, imports and checks
 
