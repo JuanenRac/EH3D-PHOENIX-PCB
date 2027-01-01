@@ -649,18 +649,54 @@ pub fn plan_annotation(
             target.insert(*pid, name);
         }
     }
-    let mut schematic_uses: BTreeMap<&str, usize> = BTreeMap::new();
-    for (pid, part) in &schematic.parts {
-        let name = target.get(pid).map_or(part.refdes.as_str(), String::as_str);
-        *schematic_uses.entry(name).or_default() += 1;
-    }
     let linked: BTreeSet<Id> = component_of.values().copied().collect();
-    let mut board_uses: BTreeMap<&str, usize> = BTreeMap::new();
-    for (cid, component) in &board.components {
-        let name = renamed
-            .get(cid)
-            .map_or(component.refdes.as_str(), String::as_str);
-        *board_uses.entry(name).or_default() += 1;
+    // a refused change keeps the old names, which may stand in the way of another, so the count
+    // is made again until nothing more is refused
+    let mut refused: BTreeSet<Id> = BTreeSet::new();
+    loop {
+        let mut schematic_uses: BTreeMap<&str, usize> = BTreeMap::new();
+        for (pid, part) in &schematic.parts {
+            let name = target
+                .get(pid)
+                .filter(|_| !refused.contains(pid))
+                .map_or(part.refdes.as_str(), String::as_str);
+            *schematic_uses.entry(name).or_default() += 1;
+        }
+        let kept: BTreeSet<Id> = refused
+            .iter()
+            .filter_map(|pid| component_of.get(pid).copied())
+            .collect();
+        let mut board_uses: BTreeMap<&str, usize> = BTreeMap::new();
+        for (cid, component) in &board.components {
+            let name = renamed
+                .get(cid)
+                .filter(|_| !kept.contains(cid))
+                .map_or(component.refdes.as_str(), String::as_str);
+            *board_uses.entry(name).or_default() += 1;
+        }
+        let more: Vec<Id> = component_of
+            .iter()
+            .filter(|(pid, cid)| {
+                let (Some(part), Some(component), Some(wanted)) = (
+                    schematic.parts.get(*pid),
+                    board.components.get(*cid),
+                    target.get(*pid),
+                ) else {
+                    return false;
+                };
+                let changes = *wanted != part.refdes || *wanted != component.refdes;
+                !refused.contains(*pid)
+                    && changes
+                    && (wanted.trim().is_empty()
+                        || schematic_uses.get(wanted.as_str()) > Some(&1)
+                        || board_uses.get(wanted.as_str()) > Some(&1))
+            })
+            .map(|(pid, _)| *pid)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        refused.extend(more);
     }
 
     for (pid, cid) in &component_of {
@@ -678,10 +714,7 @@ pub fn plan_annotation(
             } else {
                 ItemKind::RefdesFromBoard
             };
-            let clash = wanted.trim().is_empty()
-                || schematic_uses.get(wanted.as_str()).copied().unwrap_or(0) > 1
-                || board_uses.get(wanted.as_str()).copied().unwrap_or(0) > 1;
-            if clash {
+            if refused.contains(pid) {
                 let reason = if wanted.trim().is_empty() {
                     "the reference would be empty".to_owned()
                 } else {

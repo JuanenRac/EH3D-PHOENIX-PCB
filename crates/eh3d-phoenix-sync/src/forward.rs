@@ -111,6 +111,41 @@ fn net_name(board: &Board, net: Option<Id>) -> String {
         .map_or_else(|| "-".to_owned(), |n| n.name.clone())
 }
 
+/// The changes of reference designator that cannot be made: an empty name, or a name that two
+/// would have at the end. A refused change keeps its old name, which may stand in the way of
+/// another, so the count is made again until nothing more is refused.
+pub(crate) fn refused_renames(
+    current: &BTreeMap<Id, String>,
+    wanted: &BTreeMap<Id, String>,
+) -> BTreeSet<Id> {
+    let changes = |id: &Id| wanted.get(id).filter(|name| current.get(id) != Some(*name));
+    let mut refused: BTreeSet<Id> = current
+        .keys()
+        .filter(|id| changes(id).is_some_and(|name| name.trim().is_empty()))
+        .copied()
+        .collect();
+    loop {
+        let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
+        for (id, old) in current {
+            let name = match changes(id) {
+                Some(new) if !refused.contains(id) => new,
+                _ => old,
+            };
+            *uses.entry(name.as_str()).or_default() += 1;
+        }
+        let more: Vec<Id> = current
+            .keys()
+            .filter(|id| !refused.contains(id))
+            .filter(|id| changes(id).is_some_and(|name| uses.get(name.as_str()) > Some(&1)))
+            .copied()
+            .collect();
+        if more.is_empty() {
+            return refused;
+        }
+        refused.extend(more);
+    }
+}
+
 fn footprint_name(board: &Board, footprint: Id) -> String {
     board
         .footprints
@@ -219,21 +254,19 @@ impl Planner<'_> {
     fn fields(&mut self) {
         let s = self.schematic;
         // the reference designators the components would have, to refuse a clash
-        let mut wanted: BTreeMap<Id, String> = self
+        let current: BTreeMap<Id, String> = self
             .scratch
             .components
             .iter()
             .map(|(id, c)| (*id, c.refdes.clone()))
             .collect();
+        let mut wanted = current.clone();
         for (part_id, cid) in &self.component_of {
             if let Some(part) = s.parts.get(part_id) {
                 wanted.insert(*cid, part.refdes.clone());
             }
         }
-        let mut uses: BTreeMap<String, usize> = BTreeMap::new();
-        for refdes in wanted.into_values() {
-            *uses.entry(refdes).or_default() += 1;
-        }
+        let refused = refused_renames(&current, &wanted);
         let pairs: Vec<(Id, Id)> = self.component_of.iter().map(|(p, c)| (*p, *c)).collect();
         for (part_id, cid) in pairs {
             let (Some(part), Some(component)) = (
@@ -244,9 +277,7 @@ impl Planner<'_> {
             };
             let mut refdes = component.refdes.clone();
             if part.refdes != component.refdes {
-                if part.refdes.trim().is_empty()
-                    || uses.get(part.refdes.as_str()).copied().unwrap_or(0) > 1
-                {
+                if refused.contains(&cid) {
                     self.skipped.push(Skipped::new(
                         REFDES_CLASH,
                         &component.refdes,
@@ -298,7 +329,27 @@ impl Planner<'_> {
                 continue;
             }
             let place = refdes.clone();
+            // the numbers of the pads marked as test points, to mark them again on the new
+            // footprint
+            let mut marked: Vec<String> = Vec::new();
             if footprint_changes {
+                let marks: Vec<PadRef> = self
+                    .scratch
+                    .test_points
+                    .iter()
+                    .filter(|p| p.component == cid)
+                    .copied()
+                    .collect();
+                for pad in marks {
+                    let number = self
+                        .scratch
+                        .footprints
+                        .get(&component.footprint)
+                        .and_then(|f| f.pads.get(&pad.pad))
+                        .map(|p| p.number.clone());
+                    marked.extend(number);
+                    self.push(Operation::SetTestPoint { pad, marked: false }, &place);
+                }
                 // the pads of the old footprint lose their nets first; the nets are given again
                 // to the pads of the new footprint by the pins
                 let pads: Vec<PadRef> = self
@@ -321,6 +372,19 @@ impl Planner<'_> {
                 },
                 &place,
             );
+            for number in marked {
+                match pads_of(&self.scratch, cid, &number).first() {
+                    Some(pad) => {
+                        let pad = *pad;
+                        self.push(Operation::SetTestPoint { pad, marked: true }, &place);
+                    }
+                    None => self.skipped.push(Skipped::new(
+                        NOT_APPLIED,
+                        &place,
+                        &format!("the test point of pad {number} is lost with the old footprint"),
+                    )),
+                }
+            }
         }
     }
 

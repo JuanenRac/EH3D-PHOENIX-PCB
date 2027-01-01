@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Changing a footprint through `sync` left test point marks on pads that no longer exist (fix):** they move to the pad of the same number, and a lost one is told
+- **Renaming through `sync` or the annotation could leave two parts with one reference when another change was refused (fix, changes results)**
 - **A board with no test point at all passed when uncovered nets are errors (fix, changes results)**
 - **A via with far too much current passed the thermal check when `limit_basis` was `larger` or `convection` (fix, changes results):** vias are judged by the IPC-2221 fit with every basis
 - **Saving and loading a project on the server (fix):** the same notes of an unsafe link are shown as when a job is sent, and an `https` address with no certificate fingerprint is refused
