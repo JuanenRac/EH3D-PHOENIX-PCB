@@ -343,6 +343,8 @@ pub struct Workspace {
     pub input: Option<PathBuf>,
     /// The last file the document was written to, when that was done.
     saved_to: Option<PathBuf>,
+    /// True when the file that was opened also holds a schematic that is not open.
+    pub schematic_left_closed: bool,
     /// How much of an EAGLE file the reader could not use.
     pub unread: usize,
     /// The warnings of the reader, one line for each.
@@ -394,7 +396,9 @@ impl Workspace {
         };
         let active_width_mm = route.default_width_nm as f64 / 1_000_000.0;
         let drc = DrcPanel::from_settings(&settings);
+        let schematic_left_closed = input.as_deref().is_some_and(load::schematic_left_closed);
         Ok(Workspace {
+            schematic_left_closed,
             viewer: Viewer::new(scene, settings),
             doc,
             input,

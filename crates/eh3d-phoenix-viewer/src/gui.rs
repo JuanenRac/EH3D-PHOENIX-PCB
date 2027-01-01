@@ -786,6 +786,9 @@ impl App {
             if not_drawn > 0 {
                 ui.label(dim(format!("{} {}", not_drawn, Msg::Skipped.tr(lang))));
             }
+            if workspace.schematic_left_closed {
+                ui.label(dim(crate::load::second_design_note(lang)));
+            }
             if workspace.has_pours() {
                 ui.label(dim(crate::load::pour_note(lang)));
             }
