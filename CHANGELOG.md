@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **DXF import read as the board what is hidden and the paper space, and put mirrored shapes on the wrong side (fix, changes results):** they are left out and told, and a shape looked at from below is mirrored
+- **DXF import could take a hole as the board when the outline did not close (fix, changes results):** an open chain larger than the contour taken, or round it, is an error
+- **DXF import lost errors past the limit of findings and wrote a crossed outline (fix):** an error counts whether it is listed or not
 - **Entering and leaving a field with a measure rounded it to the decimals shown (fix, changes results):** sizes, grid, track width and arc angles keep every decimal
 - **A bad setting of the 3D view stopped the whole save of a board into a project (fix):** the board is saved without the outline for enclosures and the window says why
 - **IPC-2581 export left out the copper of net ties without a word (fix):** it warns; the nets they join are still apart in the file

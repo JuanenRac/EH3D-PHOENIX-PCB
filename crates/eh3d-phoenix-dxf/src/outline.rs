@@ -349,6 +349,8 @@ pub fn extract_outline(
     }
     let chains = chains_of(&unique, tolerance);
     stats.chains = chains.len();
+    // the box of each open chain and the place of its finding in the report
+    let mut open: Vec<(usize, P, P)> = Vec::new();
     for (n, chain) in chains.iter().enumerate() {
         if chain.closed {
             polygons.push(polygon_of(
@@ -362,6 +364,9 @@ pub fn extract_outline(
                 continue;
             };
             let subject = format!("chain {}", n + 1);
+            let ends: Vec<P> = chain.pieces.iter().flat_map(|s| [s.a, s.b]).collect();
+            let (low, high) = bounds(&ends);
+            open.push((report.findings.len(), low, high));
             report.push(Finding::new(
                 CHAIN_OPEN,
                 Severity::Warning,
@@ -468,6 +473,17 @@ pub fn extract_outline(
     let main = (0..contours.len())
         .find(|&k| depth[k].is_multiple_of(2))
         .unwrap_or(0);
+    // an open chain that is larger than the contour taken, or goes round it, is the outline that
+    // did not close: what was taken is then a hole of the board and not its shape
+    let (low, high) = (contours[main].low, contours[main].high);
+    let size = |a: P, b: P| i128::from(b.0 - a.0) * i128::from(b.1 - a.1);
+    for &(index, from, to) in &open {
+        let round = from.0 <= low.0 && from.1 <= low.1 && to.0 >= high.0 && to.1 >= high.1;
+        if round || size(from, to) > size(low, high) {
+            report.raise(index);
+        }
+    }
+
     let other_outer: Vec<usize> = (0..contours.len())
         .filter(|&k| k != main && depth[k].is_multiple_of(2))
         .collect();
