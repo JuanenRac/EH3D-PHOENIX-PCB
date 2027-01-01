@@ -110,14 +110,26 @@ impl Run<'_> {
         self.report.confirmed.len() >= self.config.max_findings
     }
 
-    /// Adds a proven finding of a rule at its level; nothing when the rule is off.
+    /// Adds a proven finding of a rule at its level; nothing when the rule is off. In a full list
+    /// an error takes the place of the last finding that is not one, so that a cut list never
+    /// passes a schematic with errors.
     fn add(&mut self, rule: Rule, level: Level, location: String, detail: String) {
         let Some(severity) = level.severity() else {
             return;
         };
         if self.full() {
             self.cut = true;
-            return;
+            let spare = self
+                .report
+                .confirmed
+                .iter()
+                .rposition(|f| f.severity != Severity::Error);
+            match spare {
+                Some(index) if severity == Severity::Error => {
+                    self.report.confirmed.remove(index);
+                }
+                _ => return,
+            }
         }
         self.report.confirmed.push(Finding {
             rank: rule.rank(),

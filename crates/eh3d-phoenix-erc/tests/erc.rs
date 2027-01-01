@@ -671,6 +671,19 @@ fn the_list_of_findings_is_bounded_and_says_when_it_was_cut() {
     assert!(report.inconclusive[0].detail.contains("2"));
 }
 
+#[test]
+fn a_cut_list_keeps_the_errors_and_does_not_pass() {
+    let mut b = Builder::new();
+    let (o, pins) = b.symbol("O", &[("1", Some(PinKind::Output))]);
+    let u1 = b.part("U1", "x", o, false);
+    let u2 = b.part("U2", "x", o, false);
+    b.net("A", &[(u1, pins[0]), (u2, pins[0])]);
+    let report = check(&b.s, &config_with("max_findings = 2\n"));
+    assert_eq!(report.confirmed.len(), 2);
+    assert!(!at(&report, PIN_TYPE_CONFLICT).is_empty());
+    assert!(!report.passes());
+}
+
 fn config_with(lines: &str) -> ErcConfig {
     ErcConfig::parse(lines).unwrap()
 }

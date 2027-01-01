@@ -11,9 +11,12 @@
 //! layer Top that runs from x = 2 to 18 mm and from y = 1 to 9 mm. No viewer of the format has
 //! opened these files; the tests read the XML that is written.
 
-use eh3d_phoenix_board::{Board, Id, Layer, LayerKind, Net, OutlineArc, Segment, Track, Zone};
+use eh3d_phoenix_board::{
+    Board, Component, Footprint, Id, Layer, LayerKind, Net, OutlineArc, Segment, Side, TieCopper,
+    Track, Zone,
+};
 use eh3d_phoenix_eagle::xml::{parse, Element, Limits};
-use eh3d_phoenix_ipc2581::codes::{LEFT_OUT, ZONE_EDGE_PULL_BACK};
+use eh3d_phoenix_ipc2581::codes::{Severity, LEFT_OUT, ZONE_EDGE_PULL_BACK};
 use eh3d_phoenix_ipc2581::{export, Ipc2581, Ipc2581Settings};
 use eh3d_phoenix_model::{Nm, ObjectId, Point, Udeg};
 
@@ -287,4 +290,41 @@ fn the_same_board_and_settings_give_the_same_bytes() {
     let first = export(&b, &edge(300_000)).unwrap();
     let second = export(&b, &edge(300_000)).unwrap();
     assert_eq!(first.xml, second.xml);
+}
+
+#[test]
+fn the_copper_of_a_net_tie_that_is_not_written_is_warned_about() {
+    let mut b = board();
+    b.footprints.insert(
+        id(40),
+        Footprint {
+            name: "TIE".into(),
+            pads: Default::default(),
+        },
+    );
+    b.components.insert(
+        id(41),
+        Component {
+            refdes: "NT1".into(),
+            value: "tie".into(),
+            symbol: None,
+            footprint: id(40),
+            at: p(10.0, 5.0),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    b.set_tie_copper(
+        id(40),
+        vec![TieCopper {
+            layer: id(TOP),
+            points: vec![p(-0.5, 0.0), p(0.5, 0.0)],
+            width: nm(300_000),
+            filled: false,
+        }],
+    );
+    let (out, _) = written(&b, &Ipc2581Settings::default());
+    assert!(out.findings.iter().any(|f| f.code == LEFT_OUT
+        && f.severity == Severity::Warning
+        && f.detail.contains("net ties")));
 }

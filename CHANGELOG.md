@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **IPC-2581 export left out the copper of net ties without a word (fix):** it warns; the nets they join are still apart in the file
+- **A rule check of a schematic with a cut list could pass with errors (fix):** an error now takes the place of a finding of a lower level when the list is full
+- **The geometry check of Gerber files said `confirmed` with no mask, drill or legend file (fix, changes results):** the missing layer is reported and the verdict is `inconclusive`
 - **CAM job import: the drill sections were told apart by their order, and one section with plated and unplated holes lost that (fix, changes results):** the layers 44 and 45 of each section decide; a section with both asks for one mixed file with the attributes of its tools
 - **Drill files: the repeat of a pattern (`M25`, `M01`, `M02`, `M08`) and the setting of the zero (`G93`) were drilled as holes, and a hole on the line of its tool was not (fix, changes results):** patterns are not read and are warned about; a zero set at another place is refused
 - **KiCad board import: tracks and vias without a net were left out without a word (fix):** they are still not kept, and are now warned about
