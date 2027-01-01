@@ -21,11 +21,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use eh3d_phoenix_board::{Board, Id, LayerKind, Operation, Segment, SilkItem, Track, Via};
-use eh3d_phoenix_erc::{check as erc_check, ErcConfig};
+use eh3d_phoenix_erc::{check as erc_check, check_hier, ErcConfig};
 use eh3d_phoenix_model::{DeterministicRandom, IdGenerator, Nm, Point, StepClock, Udeg};
 use eh3d_phoenix_route::RouteSettings;
 use eh3d_phoenix_rules::{check_board, Lang, RuleValues};
-use eh3d_phoenix_schematic::Schematic;
+use eh3d_phoenix_schematic::{HierConfig, Schematic};
 
 use crate::actions::{
     interpret, Action, ChangeWhat, DisplayOp, GridAction, GroupAction, LayerRef, Pt, TextEdit,
@@ -1190,7 +1190,7 @@ impl<'a> Runner<'a> {
                 "ERC needs a schematic as the document",
             ));
         };
-        let report = erc_check(schematic, &ErcConfig::default());
+        let report = rule_check(schematic);
         if !report.passes() {
             self.failed_checks += 1;
         }
@@ -1405,4 +1405,74 @@ pub fn run_schematic(schematic: &Schematic, parsed: &Parsed, ctx: &RunContext<'_
     let mut runner = Runner::new(ctx, Board::default(), Some(schematic));
     let result = runner.exec_all(parsed, 0);
     runner.into_run(result)
+}
+
+/// The rule check of a schematic with the built-in settings, with every instance of every sheet
+/// drawn out, as the command `erc` does it.
+pub(crate) fn rule_check(schematic: &Schematic) -> eh3d_phoenix_erc::Report {
+    let config = ErcConfig::default();
+    check_hier(schematic, &HierConfig::default(), &config)
+        .unwrap_or_else(|_| erc_check(schematic, &config))
+}
+
+#[cfg(test)]
+mod rule_check_tests {
+    use super::*;
+    use eh3d_phoenix_model::{Nm, Point};
+    use eh3d_phoenix_schematic::{EditOp, Editor, PinDef, PinKind, SymbolDef};
+
+    #[test]
+    fn a_sheet_shown_twice_is_checked_twice() {
+        let pt = |x: i64, y: i64| Point::from_nm(x * 1_000_000, y * 1_000_000).unwrap();
+        let size = |mm: i64| Nm::new(mm * 1_000_000).unwrap();
+        let mut ed = Editor::new(Schematic::default());
+        let sheet = |ed: &mut Editor, name: &str| {
+            ed.apply(&EditOp::AddSheet {
+                name: name.into(),
+                width: size(297),
+                height: size(210),
+            })
+            .unwrap()
+            .created[0]
+        };
+        let top = sheet(&mut ed, "Top");
+        let child = sheet(&mut ed, "Stage");
+        let pin = |number: &str, y: i64| PinDef {
+            number: number.into(),
+            at: pt(0, y),
+            kind: Some(PinKind::Passive),
+        };
+        ed.apply(&EditOp::PlaceSymbol {
+            symbol: "R".into(),
+            define: Some(SymbolDef {
+                name: "R".into(),
+                pins: vec![pin("1", 5), pin("2", -5)],
+            }),
+            sheet: child,
+            at: pt(50, 80),
+            rotation: None,
+            mirrored: false,
+            refdes: Some("R1".into()),
+            value: Some("1k".into()),
+        })
+        .unwrap();
+        for (name, x) in [("A", 20), ("B", 80)] {
+            ed.apply(&EditOp::AddSheetBlock {
+                sheet: top,
+                child,
+                name: name.into(),
+                at: pt(x, 50),
+                width: size(20),
+                height: size(20),
+            })
+            .unwrap();
+        }
+        let s = ed.into_schematic();
+        let loose = rule_check(&s)
+            .confirmed
+            .iter()
+            .filter(|f| f.code == "PHOENIX-ERC-001")
+            .count();
+        assert_eq!(loose, 4);
+    }
 }

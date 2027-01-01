@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`ERC` and `erc_count()` of the scripts checked a schematic with sheet symbols without drawing out its sheets (fix, changes results):** they now check every instance, as the command `erc` does. They still use the built-in settings.
 - **A hierarchy that could not be drawn out whole passed the electrical rule check without a word (fix, changes results):** a loop of sheets, the limit of instances or a repeated reference is now an error `PHOENIX-ERC-021` in `erc`, the netlist check and the schematic editor.
 - **The checks by voltage said nothing about copper zones, nor about a voltage given to a net that the board does not have (fix, changes results):** both are now listed as not judged.
 - **With the live rule check off, the board editor went on showing a count of rule errors (fix):** the panel says that the rules were not checked, and turning the check on again checks the board at once.
