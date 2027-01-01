@@ -24,7 +24,7 @@ The length and the delay of a net come from `eh3d-phoenix-lengths`. The impedanc
 
 ## Crosstalk
 
-The straight pieces of two nets that run parallel (within `parallel_tolerance_deg`) and closer than `coupling_range_nm` between edges, on the same layer, are added up by pair: the length that runs parallel (at least `min_parallel_nm`), the mean distance between centres and the narrowest gap. Then:
+The straight pieces of two nets that run parallel (within `parallel_tolerance_deg`) and closer than `coupling_range_nm` between edges, on the same layer, are added up by pair: the length that runs parallel (at least `min_parallel_nm`), the mean distance between centres and the narrowest gap. Both crosstalks are the largest of those of the closest stretches taken one after another up to the whole run, each set at its own mean distance, so that a long loose stretch does not hide a short close one. Then:
 
 * the mutual inductance of two thin wires over a plane by the method of images, `Lm = (mu0 / 4 pi) ln(1 + (2 h / d)^2)` with `h` the height over the reference plane and `d` the distance between centres, and the self inductance `L = Z0 sqrt(eps_eff) / c` of the line; their ratio is limited to 0.95 and a ratio above `weak_coupling_limit` is reported (`PHOENIX-SI-005`) because the formulas below are for weak coupling;
 * the capacitive ratio `Cm/C` equals `Lm/L` in a homogeneous medium (a stripline); for a microstrip it is taken as `Lm/L * eps_eff / er`, an estimate made here that has no source;
