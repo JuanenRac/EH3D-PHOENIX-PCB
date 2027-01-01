@@ -40,6 +40,7 @@ mod tests {
         let loaded = Loaded {
             document,
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         Workspace::new(

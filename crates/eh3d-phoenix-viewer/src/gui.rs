@@ -782,9 +782,20 @@ impl App {
                 viewer.scene.nets.len(),
                 Msg::Nets.tr(lang)
             )));
-            let not_drawn = viewer.scene.skipped + workspace.unread;
+            let not_drawn = viewer.scene.skipped;
             if not_drawn > 0 {
                 ui.label(dim(format!("{} {}", not_drawn, Msg::Skipped.tr(lang))));
+            }
+            if workspace.unread > 0 {
+                let title = format!("{}: {}", crate::load::unread_title(lang), workspace.unread);
+                egui::CollapsingHeader::new(egui::RichText::new(title).color(ui_danger()))
+                    .id_salt("unread")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for line in &workspace.notes {
+                            ui.label(dim(format!("- {line}")));
+                        }
+                    });
             }
             if let Some((title, lines)) =
                 crate::load::altium_notice(workspace.input.as_deref(), lang)
@@ -2368,6 +2379,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Board(Box::new(sample::board())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         app.workspace = Workspace::new(
@@ -2385,6 +2397,7 @@ mod tests {
         let loaded = Loaded {
             document: Document::Schematic(Box::new(sample::schematic())),
             unread: 0,
+            notes: Vec::new(),
             binary: None,
         };
         app.workspace = Workspace::new(

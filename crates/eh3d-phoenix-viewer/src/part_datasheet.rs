@@ -138,6 +138,7 @@ mod tests {
             Loaded {
                 document,
                 unread: 0,
+                notes: Vec::new(),
                 binary: None,
             },
             None,
