@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A mitred bend of a narrow line was cut through (fix):** when the miter reaches the inner corner the bend is refused as not realisable
 - **A V-score panel of different boards could leave material on a board without a word (fix, changes results):** a side that cannot get its line refuses the panel, and a side that faces empty space gets one
 - **An RF mask passed with data that covered only part of a segment (fix, changes results):** the data must reach both ends of every segment, within one step
 - **A length group or pair with unrouted nets passed as matched (fix, changes results):** a net with no copper or pads left apart is the new error `PHOENIX-LEN-024`
