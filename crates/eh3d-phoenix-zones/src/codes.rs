@@ -54,6 +54,8 @@ pub const OUT_OF_RANGE: &str = "PHOENIX-ZONE-018";
 pub const FILL_MISMATCH: &str = "PHOENIX-ZONE-019";
 /// A copper island that touches no copper of its net was kept.
 pub const ISLAND_KEPT: &str = "PHOENIX-ZONE-020";
+/// The copper of a zone does not join the pads of its net that are inside it.
+pub const SPLIT_COPPER: &str = "PHOENIX-ZONE-021";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -316,6 +318,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "孤立した銅の島を残しました",
             "已保留孤立的铜岛",
             "Ilha de cobre isolada mantida",
+        ],
+    ),
+    (
+        SPLIT_COPPER,
+        [
+            "Pads of the net not joined by the zone",
+            "Pads de la red sin unir por la zona",
+            "Pads des Netzes von der Zone nicht verbunden",
+            "Pastilles du net non reliées par la zone",
+            "Piazzole della net non collegate dalla zona",
+            "ネットのパッドがゾーンで接続されていません",
+            "铺铜未连接该网络的焊盘",
+            "Pads da rede não ligados pela zona",
         ],
     ),
 ];

@@ -321,6 +321,7 @@ pub fn check_fill(
         }
     }
     between_zones(rules, file, tol, &mut findings);
+    findings.extend(crate::fill::broken_joins(&ctx, &file.zones));
     Ok(findings)
 }
 

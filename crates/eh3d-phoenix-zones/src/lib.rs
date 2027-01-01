@@ -20,7 +20,7 @@
 //!   the limits of single zones;
 //! * [`settings`]: every radius, width and limit, read from `config/zones.cfg`;
 //! * [`report`]: the text and JSON of a fill and of a check;
-//! * [`codes`]: the codes `PHOENIX-ZONE-001` to `PHOENIX-ZONE-020` with their titles in the eight
+//! * [`codes`]: the codes `PHOENIX-ZONE-001` to `PHOENIX-ZONE-021` with their titles in the eight
 //!   languages.
 //!
 //! **State: prototype.** It has been tried on boards made by hand and by the tests only. Pads

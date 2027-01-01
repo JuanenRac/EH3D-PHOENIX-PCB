@@ -808,15 +808,36 @@ impl<'a> Reader<'a> {
 
     fn extended(&mut self, text: &str, line: usize) -> Result<(), GbrError> {
         let parts: Vec<&str> = text.split('*').collect();
-        let command = parts[0];
-        if !command.is_ascii() {
+        if parts[0].starts_with("AM") {
+            if !parts[0].is_ascii() {
+                return Err(syntax(
+                    line,
+                    "a command holds characters that are not ASCII",
+                ));
+            }
+            return self.define_macro(&parts, line);
+        }
+        // a block may hold several commands, each ended by an asterisk
+        let commands: Vec<&str> = parts.into_iter().filter(|c| !c.is_empty()).collect();
+        if commands.is_empty() {
+            return Err(syntax(line, "an empty extended command"));
+        }
+        for command in commands {
+            self.extended_command(command, line)?;
+        }
+        Ok(())
+    }
+
+    fn extended_command(&mut self, command: &str, line: usize) -> Result<(), GbrError> {
+        // the fields of an attribute may hold any character; the rest of the language is ASCII
+        let attribute = ["TF", "TA", "TO", "TD"]
+            .iter()
+            .any(|kind| command.starts_with(kind));
+        if !attribute && !command.is_ascii() {
             return Err(syntax(
                 line,
                 "a command holds characters that are not ASCII",
             ));
-        }
-        if command.starts_with("AM") {
-            return self.define_macro(&parts, line);
         }
         if command.len() < 2 {
             return Err(syntax(line, "an empty extended command"));
@@ -2227,5 +2248,29 @@ M02*
     fn the_line_of_an_error_is_given() {
         let e = fail(&format!("{HEAD}%ADD10C,1*%\nD10*\n\nX0Y0D07*\nM02*\n"));
         assert_eq!(e.line, 6);
+    }
+
+    #[test]
+    fn every_command_of_an_extended_block_is_obeyed() {
+        let layer = read(
+            "%FSLAX24Y24*MOIN*%\n%ADD10C,0.01*%\nD10*\n%LNTOP*LPC*%\nX10000Y10000D03*\nM02*\n",
+        );
+        assert_eq!(layer.units, Units::Inches);
+        let cleared =
+            read("%FSLAX24Y24*MOIN*%\n%ADD10C,0.01*%\nD10*\n%LPC*%\nX10000Y10000D03*\nM02*\n");
+        assert_eq!(layer.items, cleared.items);
+    }
+
+    #[test]
+    fn an_attribute_may_hold_letters_with_accents() {
+        let layer = read(&format!(
+            "{HEAD}%TO.N,TENSI\u{d3}N*%\n%ADD10C,0.6*%\nD10*\nX1000000Y1000000D03*\nM02*\n"
+        ));
+        assert_eq!(
+            layer.object_attributes(0).unwrap()[".N"],
+            vec!["TENSI\u{d3}N"]
+        );
+        // the rest of the language stays ASCII
+        fail("%FSLAX46Y46*%\n%MOMM\u{d3}*%\nM02*\n");
     }
 }

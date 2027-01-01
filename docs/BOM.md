@@ -118,7 +118,7 @@ A cell of references may hold single references and ranges. `R1-R5` is `R1`, `R2
 What is done with the bill:
 
 * the maker, the part number and the parts that are not fitted fill the references that `--parts` does not name (what `--parts` says wins), so they take part in the grouping and the prices as if they were in a file of part data;
-* the report gets the findings `PHOENIX-BOM-019` (a quantity that is not the number of references of its line), `PHOENIX-BOM-020` (a reference in two lines, the first is used) and `PHOENIX-BOM-021` (a part that is in the bill and not on the board, on the board and not in the bill, or whose value differs, compared without regard to case); all are warnings and change nothing;
+* the report gets the findings `PHOENIX-BOM-019` (a quantity that is not the number of references of its line), `PHOENIX-BOM-020` (a reference in two lines, the first is used) and `PHOENIX-BOM-021` (a part that is in the bill and not on the board, on the board and not in the bill, or whose value differs, compared without regard to case, blanks or the ohm sign, except that a capital `M` after a number is not a small one); all are warnings and change nothing;
 * `--parts-out FILE` writes the data as a file of part data, one line for each reference that has a maker, a part number or is not fitted (a new file; one that exists is never replaced), to be used later as `--parts`.
 
 Nothing is fetched from a network.

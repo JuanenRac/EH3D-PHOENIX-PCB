@@ -25,7 +25,7 @@
 //! a whole (a strip, a sliver); a narrow neck inside a wide island is not found.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use eh3d_phoenix_board::{ArcSettings, Board, Id, Zone, ZoneConnection, ZoneRelief};
 use eh3d_phoenix_model::Point;
@@ -34,12 +34,12 @@ use serde::{Deserialize, Serialize};
 use crate::codes::{
     Finding, Severity, ZoneError, ARC_CAUTIOUS, FILL_EMPTY, ISLAND_KEPT, ISLAND_NARROW,
     ISLAND_SMALL, ISLAND_UNCONNECTED, LIMIT_EXCEEDED, OUTLINE_UNUSABLE, PRIORITY_TIE,
-    RELIEF_IMPOSSIBLE, ZONE_NOT_FOUND,
+    RELIEF_IMPOSSIBLE, SPLIT_COPPER, ZONE_NOT_FOUND,
 };
 use crate::geom::{
     area2, bbox, bbox_grow, bbox_overlap, convex_hull, drop_collinear, grown_hull, inside_convex,
-    inside_polygon, is_convex, is_simple, make_ccw, narrower_than, separated, share_edge,
-    subtract_convex, triangulate, usable, vertex_mean, Bx, P,
+    inside_polygon, is_convex, is_simple, make_ccw, narrower_than, seg_seg_ge, separated,
+    share_edge, subtract_convex, triangulate, usable, vertex_mean, Bx, P,
 };
 use crate::items::{collect, copper_layers, half_up, Item, Kind, LayerItems};
 use crate::rules::{ZoneEntry, ZoneFile, ZoneRules};
@@ -384,6 +384,10 @@ fn prepare(
 /// True when the item of the layer is copper the zone of net `net` keeps apart: the copper of
 /// another net or of none, and a pad or a via of its own net when it is not to be joined.
 pub(crate) fn keeps_apart(item: &Item, net: Id, pad: Connection, via: Connection) -> bool {
+    // the wall of a plated hole on a layer without a ring is no copper to join
+    if item.wall {
+        return item.net != Some(net);
+    }
     if item.net != Some(net) {
         return true;
     }
@@ -467,6 +471,9 @@ fn obstacles(
         for item in list {
             let apart = keeps_apart(item, z.net, z.connection, ctx.settings.via_connection);
             if !apart {
+                if item.wall {
+                    continue;
+                }
                 let join = match item.kind {
                     Kind::Pad => z.connection,
                     Kind::Via => ctx.settings.via_connection,
@@ -562,7 +569,7 @@ pub(crate) fn join_points(
     let mut points: Vec<P> = Vec::new();
     if let Some(list) = ctx.items.get(&layer) {
         for item in list {
-            if item.net != Some(net) {
+            if item.net != Some(net) || item.wall {
                 continue;
             }
             match item.kind {
@@ -579,6 +586,214 @@ pub(crate) fn join_points(
         }
     }
     points
+}
+
+/// True when an end of a segment of `other` is inside the box of the pad `pad`.
+fn ends_in_pad(pad: &Item, other: &Item) -> bool {
+    let (x0, y0, x1, y1) = pad.bounds;
+    pad.kind == Kind::Pad
+        && other.segs.iter().any(|&(a, b)| {
+            [a, b]
+                .iter()
+                .any(|&(x, y)| x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        })
+}
+
+/// True when two pieces of copper of one layer touch.
+fn touches(a: &Item, b: &Item) -> bool {
+    if !bbox_overlap(bbox_grow(a.bounds, 1), b.bounds) {
+        return false;
+    }
+    let reach = i128::from(a.half) + i128::from(b.half) + 1;
+    a.segs
+        .iter()
+        .any(|&(p, q)| b.segs.iter().any(|&(r, s)| !seg_seg_ge(p, q, r, s, reach)))
+        || ends_in_pad(a, b)
+        || ends_in_pad(b, a)
+}
+
+/// True when the copper of a zone reaches a piece of copper of its net.
+fn island_reaches(island: &[Vec<P>], item: &Item) -> bool {
+    island.iter().any(|polygon| {
+        if item.kind != Kind::Track {
+            return inside_convex(item.centre, polygon);
+        }
+        let reach = i128::from(item.half) + 1;
+        item.segs.iter().any(|&(a, b)| {
+            inside_convex(a, polygon)
+                || inside_convex(b, polygon)
+                || (0..polygon.len())
+                    .any(|k| !seg_seg_ge(a, b, polygon[k], polygon[(k + 1) % polygon.len()], reach))
+        })
+    })
+}
+
+fn unite(parent: &mut [usize], a: usize, b: usize) {
+    let (a, b) = (find(parent, a), find(parent, b));
+    if a != b {
+        parent[a.max(b)] = a.min(b);
+    }
+}
+
+/// What the copper of the filled zones fails to join: the pads inside a zone that are not one
+/// piece of copper with each other (the zone is split by copper of another net), and a pad that
+/// nothing joins although the zone goes on around it.
+pub(crate) fn broken_joins(ctx: &Ctx<'_>, zones: &[FilledZone]) -> Vec<Finding> {
+    let tol = ctx.settings.snap_tolerance_nm;
+    let via = ctx.settings.via_connection;
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut told: BTreeSet<String> = BTreeSet::new();
+    let nets: BTreeSet<Id> = zones.iter().map(|z| z.net).collect();
+    for net in nets {
+        // the copper of the net, layer by layer, and the islands of its zones
+        let mut parts: Vec<(Id, &Item)> = Vec::new();
+        for (layer, list) in ctx.items {
+            parts.extend(
+                list.iter()
+                    .filter(|i| i.net == Some(net) && !i.wall && !i.hole)
+                    .map(|i| (*layer, i)),
+            );
+        }
+        let mut lands: Vec<(&FilledZone, Vec<Vec<P>>)> = Vec::new();
+        for fz in zones.iter().filter(|z| z.net == net) {
+            let mut polygons: Vec<Vec<P>> = fz
+                .polygons
+                .iter()
+                .map(|p| p.iter().map(|v| (v[0], v[1])).collect())
+                .collect();
+            for polygon in &mut polygons {
+                make_ccw(polygon);
+            }
+            for group in islands(&polygons, tol) {
+                lands.push((fz, group.iter().map(|&m| polygons[m].clone()).collect()));
+            }
+        }
+        let n = parts.len();
+        let mut parent: Vec<usize> = (0..n + lands.len()).collect();
+        // the same pad, via or track is one piece of copper on all its layers
+        let mut first: BTreeMap<&str, usize> = BTreeMap::new();
+        for (i, (layer, item)) in parts.iter().enumerate() {
+            let at = *first.entry(item.label.as_str()).or_insert(i);
+            unite(&mut parent, at, i);
+            for (j, (other_layer, other)) in parts.iter().enumerate().skip(i + 1) {
+                if layer == other_layer && touches(item, other) {
+                    unite(&mut parent, i, j);
+                }
+            }
+        }
+        for (k, (fz, land)) in lands.iter().enumerate() {
+            for (i, (layer, item)) in parts.iter().enumerate() {
+                if *layer == fz.layer
+                    && !keeps_apart(item, net, fz.connection, via)
+                    && island_reaches(land, item)
+                {
+                    unite(&mut parent, i, n + k);
+                }
+            }
+            for (m, (other, next)) in lands.iter().enumerate().skip(k + 1) {
+                let meet = other.layer == fz.layer
+                    && other.zone != fz.zone
+                    && land.iter().any(|a| {
+                        next.iter()
+                            .any(|b| share_edge(a, b, tol) || !separated(a, b))
+                    });
+                if meet {
+                    unite(&mut parent, n + k, n + m);
+                }
+            }
+        }
+        for fz in zones.iter().filter(|z| z.net == net) {
+            if fz.connection == Connection::None || fz.polygons.is_empty() {
+                continue;
+            }
+            let Some(zone) = ctx.board.zones.get(&fz.zone) else {
+                continue;
+            };
+            let outline = outline_of(zone);
+            let cutouts: Vec<Vec<P>> = zone
+                .cutouts
+                .iter()
+                .map(|c| c.iter().map(|p| (p.x_nm.get(), p.y_nm.get())).collect())
+                .collect();
+            let mut groups: BTreeMap<usize, usize> = BTreeMap::new();
+            let mut pads: Vec<usize> = Vec::new();
+            for (i, (layer, item)) in parts.iter().enumerate() {
+                if *layer == fz.layer
+                    && item.kind == Kind::Pad
+                    && inside_polygon(item.centre, &outline)
+                    && !cutouts.iter().any(|c| inside_polygon(item.centre, c))
+                {
+                    pads.push(i);
+                    groups.entry(find(&mut parent, i)).or_insert(i);
+                }
+            }
+            if groups.len() > 1 {
+                let mut firsts: Vec<usize> = groups.values().copied().collect();
+                firsts.sort_unstable();
+                let main = &parts[firsts[0]].1.label;
+                for &i in &firsts[1..] {
+                    let item = parts[i].1;
+                    if told.insert(item.label.clone()) {
+                        findings.push(Finding::new(
+                            SPLIT_COPPER,
+                            Severity::Warning,
+                            Some(fz.zone),
+                            format!(
+                                "{} is not joined to {main}: the copper of the zone is split, at ({}, {})",
+                                item.label, item.centre.0, item.centre.1
+                            ),
+                        ));
+                    }
+                }
+                continue;
+            }
+            // a pad that is alone: does anything join it to the zone beyond its relief?
+            for i in pads {
+                let item = parts[i].1;
+                let root = find(&mut parent, i);
+                let alone =
+                    (0..n).all(|j| find(&mut parent, j) != root || parts[j].1.label == item.label);
+                if !alone {
+                    continue;
+                }
+                let gap = ctx
+                    .board
+                    .zone_relief(fz.zone)
+                    .thermal_gap
+                    .map_or(ctx.settings.thermal_gap_nm, |v| v.get());
+                let reach = item
+                    .radius
+                    .max(ctx.settings.thermal_inner_radius_nm)
+                    .saturating_add(gap)
+                    .max(ctx.settings.thermal_outer_radius_nm)
+                    .saturating_add(tol);
+                let around = bbox_grow(
+                    (item.centre.0, item.centre.1, item.centre.0, item.centre.1),
+                    reach,
+                );
+                let beyond =
+                    |b: Bx| b.0 < around.0 || b.1 < around.1 || b.2 > around.2 || b.3 > around.3;
+                if !beyond(bbox(&outline)) {
+                    continue;
+                }
+                let joined = lands.iter().enumerate().any(|(k, (_, land))| {
+                    find(&mut parent, n + k) == root && land.iter().any(|p| beyond(bbox(p)))
+                });
+                if !joined && told.insert(item.label.clone()) {
+                    findings.push(Finding::new(
+                        SPLIT_COPPER,
+                        Severity::Warning,
+                        Some(fz.zone),
+                        format!(
+                            "{} keeps no copper that joins it to the zone, at ({}, {})",
+                            item.label, item.centre.0, item.centre.1
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    findings
 }
 
 fn find(parent: &mut [usize], mut x: usize) -> usize {
@@ -917,18 +1132,11 @@ pub fn fill_board(
     }
     prepared.sort_by_key(|z| (Reverse(z.priority), z.id));
     push_ties(&prepared, &mut findings);
+    // what a zone leaves to the others is its area without its cutouts: a zone in a cutout of a
+    // zone of higher priority keeps its copper. Of two zones of different nets and one priority
+    // neither gives way, so each keeps away from the area of the other: the fill never writes
+    // copper that joins two nets
     let priors: Vec<Prior> = prepared
-        .iter()
-        .map(|z| Prior {
-            net: z.net,
-            layer: z.layer,
-            priority: z.priority,
-            pieces: z.pieces.clone(),
-        })
-        .collect();
-    // of two zones of different nets and one priority neither gives way, so each keeps away from
-    // the area of the other: the fill never writes copper that joins two nets
-    let tied: Vec<Prior> = prepared
         .iter()
         .map(|z| Prior {
             net: z.net,
@@ -944,7 +1152,8 @@ pub fn fill_board(
             .iter()
             .filter(|p| p.layer == z.layer && p.priority > z.priority)
             .chain(
-                tied.iter()
+                priors
+                    .iter()
                     .enumerate()
                     .filter(|(i, p)| {
                         *i != k && p.layer == z.layer && p.priority == z.priority && p.net != z.net
@@ -961,6 +1170,7 @@ pub fn fill_board(
     }
     zones.sort_by_key(|z| z.zone);
     stats.sort_by_key(|s| s.zone);
+    findings.extend(broken_joins(&ctx, &zones));
     Ok(FillReport {
         fill: FillFile {
             format: FILL_FORMAT.to_owned(),

@@ -38,7 +38,7 @@ The pins of the symbol go to the roles of the device by their names first (`A` a
 
 ### The values
 
-A value is read as a number with the suffixes of SPICE (`4.7k`, `100n`, `2.2meg`) and with the letter of the marking of parts in the place of the decimal point (IEC 60062): `4k7` is 4.7 kilo, `1u5` is 1.5 micro, `4R7` is 4.7 and `R47` is 0.47. A capital `M` is mega, as on the marking of a resistor (`2M2` is 2.2 mega, `10M` is 10 mega) and a small `m` is milli; the setting `upper_m_is_mega = false` of the table gives the reading of SPICE, where both are milli. Units after the number (`F`, `H`, `V`, `Ohm`) are ignored, as a bare `F` is femto in SPICE. The value of a source is a number or the words of a netlist that follow the nodes: `DC 5`, `AC 1`, `SIN(0 1 1k)`, `PULSE(0 5 0 1n 1n 1m 2m)`, `PWL(0 0 1m 1)`.
+A value is read as a number with the suffixes of SPICE (`4.7k`, `100n`, `2.2meg`) and with the letter of the marking of parts in the place of the decimal point (IEC 60062): `4k7` is 4.7 kilo, `1u5` is 1.5 micro, `4R7` is 4.7 and `R47` is 0.47. A capital `M` is mega, as on the marking of a resistor (`2M2` is 2.2 mega, `10M` is 10 mega) and a small `m` is milli; the setting `upper_m_is_mega = false` of the table gives the reading of SPICE, where both are milli. Units after the number (`F`, `H`, `V`, `Ohm`) are ignored. A number with a capital `F` alone is farads (`1F`, `0.47F`); a small `f` is femto, as in SPICE. The value of a source is a number or the words of a netlist that follow the nodes: `DC 5`, `AC 1`, `SIN(0 1 1k)`, `PULSE(0 5 0 1n 1n 1m 2m)`, `PWL(0 0 1m 1)`.
 
 ### Models and subcircuits
 

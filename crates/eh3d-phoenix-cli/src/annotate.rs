@@ -21,7 +21,9 @@ use eh3d_phoenix_rules::Lang;
 use eh3d_phoenix_sync::{plan_annotation, AnnotateSettings, SchematicHistory};
 
 use crate::check::{id_source, read_text};
-use crate::design::{footprint_names, has_extension, load_board, load_schematic, same_file};
+use crate::design::{
+    eagle_bytes, footprint_names, has_extension, load_board, load_schematic, same_file,
+};
 
 pub(crate) const USAGE: &str = "\
 phoenix annotate [--config FILE] [--json] [--lang CODE] [--renumber]
@@ -38,7 +40,8 @@ phoenix annotate [--config FILE] [--json] [--lang CODE] [--renumber]
                 file (.json of the design model, or .sch for EAGLE); --board-out FILE also writes
                 the board with the renumbered components. An input file, and a file that already
                 exists, is never written. The settings come from FILE (config/annotate.cfg).
-                Exit code: 0 nothing to apply or the copy was written, 1 a dry run found changes
+                Exit code: 0 nothing to apply or the copy was written, 3 the copy was written and an
+                EAGLE file could not hold something (each one is told), 1 a dry run found changes
                 or conflicts, 2 unusable input
 ";
 
@@ -224,8 +227,9 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
             "note: the plan renames components of the board; give --board-out FILE to write them"
         );
     }
+    let mut lost = false;
     let schematic_bytes = if has_extension(out_path, "sch") {
-        write_schematic(&board, &changed).text.into_bytes()
+        eagle_bytes(out_path, write_schematic(&board, &changed), err, &mut lost)
     } else {
         match changed.to_bytes() {
             Ok(bytes) => bytes,
@@ -234,7 +238,7 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
     };
     let board_bytes = match &renamed_board {
         Some((path, copy)) => Some(if has_extension(path, "brd") {
-            write_board(copy).text.into_bytes()
+            eagle_bytes(path, write_board(copy), err, &mut lost)
         } else {
             match copy.to_bytes() {
                 Ok(bytes) => bytes,
@@ -253,5 +257,9 @@ pub(crate) fn annotate(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) 
         }
         let _ = writeln!(err, "note: wrote {path}");
     }
-    0
+    if lost {
+        3
+    } else {
+        0
+    }
 }

@@ -408,3 +408,21 @@ fn check_reads_net_classes_from_a_rule_file_of_the_second_format() {
     let (code, out, _) = call(&["check", "--rules", plain.as_str(), brd.as_str()]);
     assert_eq!(code, 0, "{out}");
 }
+
+#[test]
+fn sync_never_replaces_a_file_that_exists() {
+    let f = Files::new();
+    let sch = f.write("s.json", &schematic().to_bytes().unwrap());
+    let brd = f.write("b.json", &board().to_bytes().unwrap());
+    let kept = f.write("kept.json", b"a routed board");
+    let (code, _, err) = call(&[
+        "sync",
+        "--apply",
+        "--out",
+        kept.as_str(),
+        sch.as_str(),
+        brd.as_str(),
+    ]);
+    assert_eq!(code, 1, "{err}");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"a routed board");
+}

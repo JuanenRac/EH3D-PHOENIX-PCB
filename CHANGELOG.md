@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A plane cut in two, or a pad that nothing joins, was not told (fix):** the fill and its check follow the joins through pads, tracks, vias and islands and warn with `PHOENIX-ZONE-021`. Tried with the tests only, as the other entries of this list
+- **A zone in a cutout of a zone of higher priority lost all its copper (fix, changes results)**
+- **A plane of another net could touch the wall of a plated hole on a layer where the pad has no ring (fix, changes results):** the zones keep away from the hole on every copper layer. The design rule check does not look for this case yet
+- **KiCad schematic written from the model: a net drawn in several pieces or on several sheets was left in pieces (fix, changes results):** each piece gets a global label on one of its pins. No KiCad has read these files yet
+- **A change of the side of a part lost its test points (fix)**
+- **A new object of the board editor could take the identity of a dimension (fix)**
+- **`boardedit`, `sync` and `annotate` did not say what an EAGLE file could not hold (fix, changes behaviour):** each item is a warning and the command ends with 3
+- **`sync --apply --out` replaced a file that existed (fix, changes behaviour):** it is refused, as the other commands do
+- **`1M` and `1m` were the same value when a bill was compared and when a part was looked up (fix, changes results):** a capital `M` after a number stays apart, and `MEG` is that `M`
+- **`pnp --dnp` accepted a reference that the board does not have (fix, changes behaviour):** the part meant was placed; it is now refused
+- **Mounting holes were listed in the placement file and the bill of materials of the export (fix, changes results)**
+- **Gerber import: only the first command of an extended block was obeyed, and an attribute with accents was refused (fix, changes results)**
+- **KiCad rule files with comment lines that begin with `#` were refused or read the commented rules (fix)**
+- **Footprints written for KiCad with a partial paste opening took off twice the paste asked for (fix, changes results):** the margin ratio is per side
+- **The comparison of two libraries did not see a change of the turn, the shape, the solder mask or the paste of a pad (fix)**
+- **A part value such as `1F` was read as one femtofarad by the simulator netlist (fix, changes results)**
+- **The maximum stable gain of an S-parameter report was twice the value in decibels (fix, changes results)**
+- **Specctra DSN files wrote nanometres in a file that says micrometres (fix, changes results):** every length was a thousand times too large for a router that reads the unit. No router has read the new files yet
+
 - **Panel: boards with rounded corners can be cut along the rectangle around them (new, off by default):** `--box-rounded-corners`, the setting `box_rounded_corners` or the box of the panel window; the corners are lost and `PHOENIX-PANEL-030` says so in the eight languages. Any other outline stays refused. The window has not been seen on a screen, and no panel was made by a manufacturer.
 - **Builds with the next version of the shared geometry and 3D model libraries too (internal):** their new options keep their defaults, and a kind of note of a 3D model that this version does not know is reported by its name.
 

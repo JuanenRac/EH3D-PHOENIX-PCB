@@ -993,6 +993,7 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-ZONE-018 | A coordinate is out of range | check: a polygon of a fill file with a coordinate outside the design range |
 | PHOENIX-ZONE-019 | The fill file does not match the board | check: a fill with another format or for a board of another name, a zone that is not on the board or whose net or layer changed, a polygon with fewer than three points |
 | PHOENIX-ZONE-020 | Isolated copper island kept | fill: warning, with `unconnected_island_action = warn`: an island that touches no copper of its net was kept; the detail gives its pieces, its area and a point inside it |
+| PHOENIX-ZONE-021 | Pads of the net not joined by the zone | fill and check: warning: a pad inside a zone of its net is not joined to the other pads of that zone, or keeps no copper that joins it; the detail names the pad and gives its place |
 
 ## Lengths and pairs (`eh3d-phoenix-lengths`, `src/codes.rs`)
 

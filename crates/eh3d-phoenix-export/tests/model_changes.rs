@@ -1516,3 +1516,51 @@ fn a_round_outline_made_of_arcs_is_exported() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_mounting_hole_is_in_neither_the_placement_file_nor_the_bill() {
+    let mut b = base();
+    let mut pads = BTreeMap::new();
+    pads.insert(
+        id(41),
+        Pad {
+            number: "".into(),
+            shape: PadShape::Circle {
+                diameter: nm(3_000_000),
+            },
+            at: mm(0, 0),
+            rotation: Udeg::ZERO,
+            drill: Some(nm(3_000_000)),
+            layers: Vec::new(),
+            roundness: 0,
+            plated: false,
+            slot: None,
+            margins: Default::default(),
+            copper: None,
+        },
+    );
+    b.footprints.insert(
+        id(40),
+        Footprint {
+            name: "MOUNT".into(),
+            pads,
+        },
+    );
+    b.components.insert(
+        id(42),
+        Component {
+            refdes: "H1".into(),
+            value: String::new(),
+            symbol: None,
+            footprint: id(40),
+            at: mm(3, 3),
+            rotation: Udeg::ZERO,
+            side: Side::Top,
+        },
+    );
+    let profile = Profile::default();
+    let (placement, _) = eh3d_phoenix_export::assembly::placement_csv(&b, &profile.placement);
+    let (bill, _) = eh3d_phoenix_export::assembly::bom_csv(&b, &profile.bom);
+    assert!(!placement.contains("H1"), "{placement}");
+    assert!(!bill.contains("H1"), "{bill}");
+}

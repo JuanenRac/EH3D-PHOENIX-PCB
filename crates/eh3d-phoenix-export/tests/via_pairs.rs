@@ -286,6 +286,6 @@ fn a_larger_clearance_of_a_zone_is_asked_of_the_autorouter() {
     let dsn = export_dsn(&b, &ctx, &settings).unwrap();
     assert!(dsn
         .text
-        .contains("(clearance 701000 (type area_wire area_via))"));
+        .contains("(clearance 701 (type area_wire area_via))"));
     assert!(dsn.notes.iter().any(|n| n.contains("701000")));
 }

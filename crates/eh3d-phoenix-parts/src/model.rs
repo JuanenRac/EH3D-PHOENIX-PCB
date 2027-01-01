@@ -111,21 +111,10 @@ pub struct PartsDb {
     pub parts: Vec<Part>,
 }
 
-/// A value in a form that can be compared: lower case, without blanks, `µ` and `μ` as `u`, and
-/// without the ohm sign (`10 kΩ` is `10k`).
+/// A value in a form that can be compared, the same one the comparison of a bill uses: see
+/// [`eh3d_phoenix_bom::comparable_value`].
 pub fn norm_value(value: &str) -> String {
-    value
-        .chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{2126}' | '\u{3a9}' | '\u{3c9}'))
-        .flat_map(char::to_lowercase)
-        .map(|c| {
-            if matches!(c, '\u{b5}' | '\u{3bc}') {
-                'u'
-            } else {
-                c
-            }
-        })
-        .collect()
+    eh3d_phoenix_bom::comparable_value(value)
 }
 
 #[cfg(test)]
@@ -159,5 +148,15 @@ mod tests {
         assert_eq!(norm_value("4\u{3bc}7"), "4u7");
         assert_eq!(norm_value("NE555"), "ne555");
         assert_ne!(norm_value("10k"), norm_value("100k"));
+    }
+
+    #[test]
+    fn a_capital_m_after_a_number_is_not_a_small_one() {
+        assert_ne!(norm_value("1M"), norm_value("1m"));
+        assert_ne!(norm_value("1 M\u{3a9}"), norm_value("1 m\u{3a9}"));
+        assert_eq!(norm_value("1 M\u{3a9}"), norm_value("1M"));
+        assert_eq!(norm_value("1MEG"), norm_value("1M"));
+        assert_eq!(norm_value("1meg"), norm_value("1M"));
+        assert_eq!(norm_value("BC847M"), norm_value("bc847m"));
     }
 }

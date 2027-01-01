@@ -67,7 +67,7 @@ An attribute is set only when it changes and deleted with `TD.N`, `TD.P` or `TD.
 
 ## Text in a field
 
-A field of an attribute may not hold a comma, an asterisk, a percent sign, a backslash, a control character or a character outside printable ASCII. By default such a character is written as `\uXXXX` (four hexadecimal digits) and a note says how many texts were escaped (`PHOENIX-EXPORT-019`); the import reads the escapes back as the characters. With `gerber.x2.strict` the export stops instead (`PHOENIX-EXPORT-020`, no file is written), and so it does for a character beyond the first plane of Unicode, which has no escape of this form. Plain names such as `GND`, `VCC_3V3` or `N/C` are never touched. Only the text that is written is checked: below the level `full` the net names are not in the files and cannot be refused.
+A field of an attribute may not hold a comma, an asterisk, a percent sign, a backslash, a control character or a character outside printable ASCII. By default such a character is written as `\uXXXX` (four hexadecimal digits) and a note says how many texts were escaped (`PHOENIX-EXPORT-019`); the import reads the escapes back as the characters (and also reads an attribute of another writer that holds such a character as it is). With `gerber.x2.strict` the export stops instead (`PHOENIX-EXPORT-020`, no file is written), and so it does for a character beyond the first plane of Unicode, which has no escape of this form. Plain names such as `GND`, `VCC_3V3` or `N/C` are never touched. Only the text that is written is checked: below the level `full` the net names are not in the files and cannot be refused.
 
 ## Reading back
 

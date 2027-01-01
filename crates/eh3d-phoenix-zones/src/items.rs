@@ -48,6 +48,9 @@ pub(crate) struct Item {
     pub arc: bool,
     /// True for the room of a hole that is not plated: no copper of any net may reach its wall.
     pub hole: bool,
+    /// True for the wall of a plated hole on a layer where its pad has no copper: a zone of
+    /// another net keeps away from it, and nothing is joined to it.
+    pub wall: bool,
     /// Where a zone of the same net joins it.
     pub centre: P,
     /// The radius of the smallest circle around it, for the relief.
@@ -107,6 +110,7 @@ fn make(kind: Kind, net: Option<Id>, label: String, shape: Shape, centre: P) -> 
         half,
         arc: false,
         hole: false,
+        wall: false,
         centre,
         radius,
         bounds: (
@@ -328,6 +332,23 @@ pub(crate) fn collect(board: &Board, piece_degrees: u32) -> LayerItems {
             for layer in &pad.layers {
                 if let Some(list) = out.get_mut(layer) {
                     list.push(make(Kind::Pad, net, label.clone(), shape.clone(), at));
+                }
+            }
+            // a plated hole goes through the layers where its pad has no ring as well
+            if let Some(drill) = pad.drill.filter(|_| !pad.is_npth()) {
+                let r = half_up(pad.slot.map_or_else(|| drill.get(), |s| s.length.get()));
+                let barrel = Shape {
+                    centres: vec![at],
+                    segs: vec![(at, at)],
+                    half: r,
+                    radius: r,
+                };
+                for (layer, list) in &mut out {
+                    if !pad.layers.contains(layer) {
+                        let mut item = make(Kind::Pad, net, label.clone(), barrel.clone(), at);
+                        item.wall = true;
+                        list.push(item);
+                    }
                 }
             }
         }

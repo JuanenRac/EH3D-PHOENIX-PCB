@@ -544,7 +544,7 @@ fn move_like(
     let mut ops: Vec<Operation> = Vec::new();
     if changed.side != old.side {
         // the board has no operation for the side: the component is taken off and put back with
-        // the nets of its pads
+        // the nets of its pads and its test points
         ops.push(Operation::RemoveComponent { id });
         ops.push(Operation::AddComponent {
             id,
@@ -554,6 +554,12 @@ fn move_like(
             ops.push(Operation::SetPadNet {
                 pad: p.pad_ref(),
                 net: Some(p.net),
+            });
+        }
+        for p in board.test_points.iter().filter(|p| p.component == id) {
+            ops.push(Operation::SetTestPoint {
+                pad: *p,
+                marked: true,
             });
         }
     } else {
