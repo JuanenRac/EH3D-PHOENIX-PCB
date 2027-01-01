@@ -1713,7 +1713,7 @@ mod pointer_tests {
         let mut seen = (false, true);
         // the place of a window is known from the frame after the one that first shows it
         for _ in 0..3 {
-            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let drawing = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
                 let ctx = ui.ctx().clone();
                 egui::Window::new("over")
@@ -1726,6 +1726,8 @@ mod pointer_tests {
                     on_drawing(ui, drawing, Pos2::new(160.0, 160.0)),
                 );
             });
+            // nothing paints here: the texture changes of the frame are dropped on purpose
+            output.drop_without_applying_deltas();
         }
         assert_eq!(seen, (true, false));
     }
