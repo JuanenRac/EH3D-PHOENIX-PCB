@@ -23,7 +23,7 @@ impl Exact for egui::DragValue<'_> {
     fn exact(self, shown: usize) -> Self {
         self.min_decimals(shown)
             .max_decimals(EXACT)
-            .custom_formatter(|value, decimals| text_of(value, decimals))
+            .custom_formatter(text_of)
     }
 }
 
