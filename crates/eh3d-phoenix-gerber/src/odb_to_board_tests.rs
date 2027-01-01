@@ -727,6 +727,12 @@ fn the_symbols_of_the_pads_have_their_shapes() {
     );
     assert_eq!(
         thermal("ths1000x600x45x4x200").unwrap().0,
+        PadShape::Circle {
+            diameter: nm(1_000_000)
+        }
+    );
+    assert_eq!(
+        thermal("s_thr1000x600x45x4x200").unwrap().0,
         PadShape::Rect {
             width: nm(1_000_000),
             height: nm(1_000_000)

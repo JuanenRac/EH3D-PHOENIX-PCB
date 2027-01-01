@@ -288,10 +288,13 @@ pub fn read_odb_job(
     let units_assumed = units.is_none()
         && (silent(&format!("{base}/profile"))
             || matrix.layers.iter().any(|l| {
-                silent(&format!(
-                    "{base}/layers/{}/features",
-                    l.name.to_ascii_lowercase()
-                ))
+                // every file of a layer that holds lengths
+                ["features", "tools", "components"].iter().any(|file| {
+                    silent(&format!(
+                        "{base}/layers/{}/{file}",
+                        l.name.to_ascii_lowercase()
+                    ))
+                })
             }));
     let mut total = 0usize;
     let mut count = |f: &OdbFeatures| -> Result<(), GbrError> {
@@ -798,5 +801,22 @@ mod tests {
         let job = read_odb_job(&tar(&files()), None, &OdbJobLimits::default()).unwrap();
         let top = job.step.layers[0].features.as_ref().unwrap();
         assert!(matches!(top.features[1], OdbFeature::Pad { .. }));
+    }
+
+    #[test]
+    fn a_components_file_with_no_units_is_said_as_an_assumption_too() {
+        let list = [
+            ("job/matrix/matrix", MATRIX),
+            (
+                "job/steps/pcb/profile",
+                "UNITS=MM\nS P 0\nOB 0 0 I\nOS 1 0\nOS 1 1\nOS 0 0\nOE\nSE\n",
+            ),
+            (
+                "job/steps/pcb/layers/comp_top/components",
+                "CMP 0 2 2 0 N R1 Part\nTOP 0 1.5 2 0 N 0 0 1\n",
+            ),
+        ];
+        let job = read_odb_job(&tar(&list), None, &OdbJobLimits::default()).unwrap();
+        assert!(job.units_assumed);
     }
 }

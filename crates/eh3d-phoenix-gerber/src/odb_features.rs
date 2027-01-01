@@ -398,6 +398,23 @@ fn limit(line: usize, what: impl Into<String>) -> GbrError {
     GbrError::at(LIMIT_EXCEEDED, line, what)
 }
 
+/// A record without its attributes: what follows the first `;` that is not inside a quoted text.
+/// A line whose quotes do not close is cut at its first `;`.
+fn record_body(line: &str) -> &str {
+    let mut quoted = false;
+    let mut before = ' ';
+    for (at, ch) in line.char_indices() {
+        // a text opens its quote at the start of a word
+        if ch == '\'' && (quoted || before == ' ') {
+            quoted = !quoted;
+        } else if ch == ';' && !quoted {
+            return &line[..at];
+        }
+        before = ch;
+    }
+    line.split_once(';').map_or(line, |(body, _)| body)
+}
+
 /// A symbol size (a positive number of mils or microns) as nanometres.
 fn size_nm(text: &str, unit_nm: i64) -> Option<i64> {
     decimal_to_nm(text, unit_nm).filter(|v| *v > 0)
@@ -700,7 +717,7 @@ pub fn parse_features(
         if line.starts_with('@') || line.starts_with('&') {
             continue;
         }
-        let body = line.split_once(';').map_or(line, |(before, _)| before);
+        let body = record_body(line);
         let tokens: Vec<&str> = body.split_whitespace().collect();
         let Some(&first) = tokens.first() else {
             return Err(refuse(no, "a line with no record"));
@@ -1383,5 +1400,15 @@ mod tests {
     #[test]
     fn the_same_text_gives_the_same_features_every_time() {
         assert_eq!(parse(SAMPLE), parse(SAMPLE));
+    }
+
+    #[test]
+    fn a_semicolon_inside_a_quoted_text_does_not_end_the_record() {
+        let f = parse("UNITS=MM\nT 1 2 simple P 0 1.0 1.0 1.0 'a;b' 1;;ID=3\n").unwrap();
+        match &f.features[0] {
+            OdbFeature::Text { text, .. } => assert_eq!(text, "a;b"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(record_body("P 1 2 0 P 0 0;0=1"), "P 1 2 0 P 0 0");
     }
 }
