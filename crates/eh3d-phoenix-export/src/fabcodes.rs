@@ -33,6 +33,8 @@ pub const PNP_OUTPUT_FAILED: &str = "PHOENIX-PCBPNP-009";
 pub const PNP_ROTATION_CORRECTED: &str = "PHOENIX-PCBPNP-010";
 /// The board has no components.
 pub const PNP_NO_COMPONENTS: &str = "PHOENIX-PCBPNP-011";
+/// The origin is counted from the board outline and the board has none.
+pub const PNP_NO_OUTLINE: &str = "PHOENIX-PCBPNP-012";
 
 /// The stencil settings are not valid.
 pub const STENCIL_SETTINGS_INVALID: &str = "PHOENIX-STENCIL-001";
@@ -218,6 +220,19 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "基板に部品がありません",
             "电路板上没有元件",
             "A placa não tem componentes",
+        ],
+    ),
+    (
+        PNP_NO_OUTLINE,
+        [
+            "Board has no outline: positions are counted from the drawing origin",
+            "La placa no tiene contorno: las posiciones se cuentan desde el origen del dibujo",
+            "Die Platine hat keinen Umriss: Positionen zählen ab dem Zeichnungsursprung",
+            "La carte n'a pas de contour : les positions partent de l'origine du dessin",
+            "La scheda non ha contorno: le posizioni partono dall'origine del disegno",
+            "基板に外形がありません。座標は図面の原点から数えます",
+            "电路板没有外形：坐标从图纸原点计算",
+            "A placa não tem contorno: as posições contam a partir da origem do desenho",
         ],
     ),
     (
