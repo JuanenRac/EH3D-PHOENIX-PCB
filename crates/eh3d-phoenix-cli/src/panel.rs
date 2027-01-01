@@ -324,10 +324,14 @@ fn build_panel(
     let profile = load_profile(&options.profile, options.profiles.as_deref())
         .map_err(|e| crate::exit::not_done(PanelError::new(OPTION_INVALID, e.to_string())))?;
     let layers = panel_layers(boards, &panel, settings, &profile)?;
+    let mut messages = layers.messages;
+    if matrix && !settings.placements.is_empty() {
+        messages.push("the place lines of the settings apply only with --boards".to_owned());
+    }
     Ok(Built {
         plan: panel,
         files: layers.files,
-        messages: layers.messages,
+        messages,
     })
 }
 

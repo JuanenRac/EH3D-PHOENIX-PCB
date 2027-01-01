@@ -566,6 +566,16 @@ fn the_rectangle_option_does_not_take_a_board_of_another_shape() {
 }
 
 #[test]
+fn positions_that_a_single_board_cannot_use_are_told() {
+    let f = Files::new();
+    let json = f.board();
+    let cfg = f.write("place.cfg", b"frame = none\nplace = 0,0,0,0,false\n");
+    let (code, out, err) = call(&["panel", "--config", cfg.as_str(), json.as_str()]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("apply only with --boards"), "{out}");
+}
+
+#[test]
 fn the_json_report_carries_what_the_export_had_to_say() {
     let f = Files::new();
     let json = f.board();

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`panel` with one board ignored the `place` lines of the settings without saying so (fix):** the report now says they apply only with `--boards`.
 - **`script` and `zones` went on without the rules of the board and did not say so (fix):** they now print a note when no rule file was given and the board has none that can be read.
 - **The help of `schedit` and `ulp` promised exit statuses and limits that the commands do not have (fix):** the texts now say what the commands do.
 - **`corpus run` with a filter that matched no piece ended as a success (fix):** it now says so and ends with status 1.
