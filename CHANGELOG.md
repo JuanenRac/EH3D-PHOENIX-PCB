@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Repeated sheets of a KiCad schematic (fix):** every use of a sheet takes its own references, instead of those of the first use
+- **Two symbols with one reference (fix):** they stay two parts and a warning names them; only other units of the same symbol make one component
+- **Do not populate, not in the bill, not on the board (fix):** a KiCad schematic with these marks now warns with the references
 - **Importing a bill dropped lines with no reference and counted unknown not-fitted marks as fitted without a word (fix):** `PHOENIX-BOM-025` and `PHOENIX-BOM-026` tell them
 - **`bom --variant` with `--schematic` put back into the bill the parts that the variant leaves out (fix, changes results)**
 - **The copper to edge check passed an outline drawn with an aperture of no width without measuring (fix, changes results):** its lines are measured from, and an outline with no line is reported as not checked

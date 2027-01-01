@@ -96,12 +96,19 @@ struct RawPart {
     value: String,
     footprint: String,
     uuid: String,
-    instance_reference: Option<String>,
+    /// The reference of each use of the sheet: the path of sheet ids, and the reference there.
+    instance_references: Vec<(String, String)>,
+    /// The symbol of the library, before a changed copy of this schematic replaces it.
+    source_lib_id: String,
+    do_not_populate: bool,
+    out_of_bom: bool,
+    off_board: bool,
     line: u32,
 }
 
 #[derive(Debug, Clone)]
 struct RawSheetRef {
+    uuid: String,
     name: String,
     file: String,
     pins: Vec<(String, P)>,
@@ -115,6 +122,7 @@ struct RawSheetRef {
 
 #[derive(Debug, Default)]
 struct Parsed {
+    uuid: String,
     title: String,
     paper: Option<P>,
     lib: BTreeMap<String, SymbolDef>,
@@ -267,11 +275,27 @@ fn parse_part(node: &Node, ctx: &mut Ctx) -> Option<RawPart> {
         .and_then(|t| t.parse::<u32>().ok())
         .unwrap_or(1);
     // a symbol that was changed in this schematic has a definition of its own
+    let source_lib_id = lib_id.to_owned();
     let lib_id = node
         .child("lib_name")
         .and_then(|n| n.arg_text(0))
         .unwrap_or(lib_id);
+    let flag = |name: &str| node.child(name).and_then(|n| n.arg_text(0));
+    let instance_references = node
+        .child("instances")
+        .into_iter()
+        .flat_map(|i| i.children("project"))
+        .flat_map(|p| p.children("path"))
+        .filter_map(|p| {
+            let reference = p.child("reference")?.arg_text(0)?;
+            Some((p.arg_text(0).unwrap_or("").to_owned(), reference.to_owned()))
+        })
+        .collect();
     Some(RawPart {
+        source_lib_id,
+        do_not_populate: flag("dnp") == Some("yes"),
+        out_of_bom: flag("in_bom") == Some("no"),
+        off_board: flag("on_board") == Some("no"),
         lib_id: lib_id.to_owned(),
         unit,
         at,
@@ -285,13 +309,7 @@ fn parse_part(node: &Node, ctx: &mut Ctx) -> Option<RawPart> {
             .and_then(|u| u.arg_text(0))
             .unwrap_or("")
             .to_owned(),
-        instance_reference: node
-            .child("instances")
-            .and_then(|i| i.child("project"))
-            .and_then(|p| p.child("path"))
-            .and_then(|p| p.child("reference"))
-            .and_then(|r| r.arg_text(0))
-            .map(str::to_owned),
+        instance_references,
         line: node.line,
     })
 }
@@ -316,6 +334,11 @@ fn parse_sheet_ref(node: &Node, ctx: &mut Ctx) -> Option<RawSheetRef> {
         }
     }
     Some(RawSheetRef {
+        uuid: node
+            .child("uuid")
+            .and_then(|u| u.arg_text(0))
+            .unwrap_or("")
+            .to_owned(),
         name: if name.is_empty() { file.clone() } else { name },
         file,
         pins,
@@ -327,7 +350,14 @@ fn parse_sheet_ref(node: &Node, ctx: &mut Ctx) -> Option<RawSheetRef> {
 }
 
 fn parse_sheet(root: &Node, ctx: &mut Ctx) -> Parsed {
-    let mut p = Parsed::default();
+    let mut p = Parsed {
+        uuid: root
+            .child("uuid")
+            .and_then(|u| u.arg_text(0))
+            .unwrap_or("")
+            .to_owned(),
+        ..Parsed::default()
+    };
     let max = ctx.settings.max_items;
     for child in root.args() {
         let Some(head) = child.head() else {
@@ -427,6 +457,10 @@ fn parse_sheet(root: &Node, ctx: &mut Ctx) -> Parsed {
                     let last = full.rsplit('/').next().unwrap_or("");
                     if let Some(r) = path.child("reference").and_then(|r| r.arg_text(0)) {
                         p.references.insert(last.to_owned(), r.to_owned());
+                        // and by the whole path, which tells the uses of a sheet apart
+                        if full.starts_with('/') {
+                            p.references.insert(full.to_owned(), r.to_owned());
+                        }
                     }
                 }
             }
@@ -500,6 +534,13 @@ struct State {
     instances: usize,
     sheets_read: usize,
     labels: usize,
+    /// The ids of the root sheet and of the sheet symbols down to the sheet being read.
+    uuid_path: Vec<String>,
+    /// The sheet and the units of each reference already placed.
+    placed_refs: BTreeMap<String, (usize, BTreeSet<u32>)>,
+    do_not_populate: BTreeSet<String>,
+    out_of_bom: BTreeSet<String>,
+    off_board: BTreeSet<String>,
 }
 
 /// The position of a pin on the sheet: the position of the part plus the offset of the pin turned
@@ -589,9 +630,28 @@ impl State {
     }
 
     fn reference_of(&self, part: &RawPart) -> String {
+        // the reference of this use of the sheet, which the property of the symbol cannot tell
+        let here = part.instance_references.iter().find(|(path, _)| {
+            path.split('/')
+                .filter(|s| !s.is_empty())
+                .eq(self.uuid_path.iter().map(String::as_str))
+        });
+        if let Some((_, r)) = here {
+            return r.clone();
+        }
+        let mut old_path = String::new();
+        for id in self.uuid_path.iter().skip(1) {
+            old_path.push('/');
+            old_path.push_str(id);
+        }
+        old_path.push('/');
+        old_path.push_str(&part.uuid);
+        if let Some(r) = self.references.get(&old_path) {
+            return r.clone();
+        }
         let own = part.reference.trim();
         if own.is_empty() || own.ends_with('?') {
-            if let Some(r) = &part.instance_reference {
+            if let Some((_, r)) = part.instance_references.first() {
                 return r.clone();
             }
             if let Some(r) = self.references.get(&part.uuid) {
@@ -1119,11 +1179,54 @@ fn instantiate(
             st.add_power(instance, part, def, ctx);
             continue;
         }
-        let key = if refdes.is_empty() || refdes.ends_with('?') {
-            format!("?{index}:{refdes}")
+        let numbered = !(refdes.is_empty() || refdes.ends_with('?'));
+        if numbered {
+            if part.do_not_populate {
+                st.do_not_populate.insert(refdes.clone());
+            }
+            if part.out_of_bom {
+                st.out_of_bom.insert(refdes.clone());
+            }
+            if part.off_board {
+                st.off_board.insert(refdes.clone());
+            }
+        }
+        let mut key = if numbered {
+            refdes.clone()
         } else {
-            refdes
+            format!("?{index}:{refdes}")
         };
+        // only other units of the same symbol are one component with it
+        let clash = groups.get(&key).is_some_and(|members| {
+            members
+                .iter()
+                .any(|(m, _)| m.source_lib_id != part.source_lib_id || m.unit == part.unit)
+        });
+        if clash {
+            ctx.warn(
+                "symbol with a reference that another symbol has",
+                &format!("kept as a part of its own, the first one found is {refdes}"),
+            );
+            key = format!("?{index}:{refdes}");
+        } else if numbered {
+            let placed = st
+                .placed_refs
+                .entry(refdes.clone())
+                .or_insert_with(|| (instance, BTreeSet::new()));
+            let elsewhere = placed.0 != instance;
+            let repeated = !placed.1.insert(part.unit);
+            if elsewhere {
+                let what = if repeated {
+                    "symbol with a reference that another sheet has"
+                } else {
+                    "unit of a component that is on another sheet"
+                };
+                ctx.warn(
+                    what,
+                    &format!("kept as a part of its own, the first one found is {refdes}"),
+                );
+            }
+        }
         if !groups.contains_key(&key) {
             order.push(key.clone());
         }
@@ -1301,7 +1404,9 @@ fn read_child(
     let mut child_path = path.to_vec();
     child_path.push(sheet.name.clone());
     st.open_files.push(sheet.file.clone());
+    st.uuid_path.push(sheet.uuid.clone());
     let child_sheet = instantiate(st, ctx, loader, &child, &child_path, &pins, depth + 1);
+    st.uuid_path.pop();
     st.open_files.pop();
     Some(child_sheet)
 }
@@ -1414,8 +1519,26 @@ pub fn read_schematic_with_sheets(
         instances: 0,
         sheets_read: 0,
         labels: 0,
+        uuid_path: vec![parsed.uuid.clone()],
+        placed_refs: BTreeMap::new(),
+        do_not_populate: BTreeSet::new(),
+        out_of_bom: BTreeSet::new(),
+        off_board: BTreeSet::new(),
     };
     let _ = instantiate(&mut st, &mut ctx, loader, &parsed, &[], &BTreeMap::new(), 0);
+    for (what, references) in [
+        ("part marked do not populate", &st.do_not_populate),
+        ("part left out of the bill of materials", &st.out_of_bom),
+        ("part left out of the board", &st.off_board),
+    ] {
+        let list = references.iter().cloned().collect::<Vec<_>>().join(", ");
+        for _ in references {
+            ctx.warn(
+                what,
+                &format!("the model does not keep the mark, check them by hand: {list}"),
+            );
+        }
+    }
     let labels = st.labels;
     let done = finish(st, &mut ctx);
     ctx.keep("labels", labels);
@@ -1544,6 +1667,57 @@ pub(crate) mod tests {
             &mut loader,
         )
         .unwrap()
+    }
+
+    fn refdes_of(s: &Schematic) -> Vec<&str> {
+        let mut refdes: Vec<&str> = s.parts.values().map(|p| p.refdes.as_str()).collect();
+        refdes.sort_unstable();
+        refdes
+    }
+
+    fn said(r: &ReadSchematic, text: &str) -> bool {
+        r.diagnostics
+            .iter()
+            .any(|d| format!("{d:?}").contains(text))
+    }
+
+    #[test]
+    fn a_sheet_used_twice_takes_the_reference_of_each_use() {
+        let sheet = |uuid: &str, name: &str, y: u32| {
+            format!(
+                r#"(sheet (at 150 {y}) (size 20 10) (uuid "{uuid}")
+  (property "Sheet name" "{name}") (property "Sheet file" "sub.kicad_sch"))"#
+            )
+        };
+        let root = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (uuid "r") (paper "A4")
+  {LIBS} {a} {b})"#,
+            a = sheet("s1", "A", 40),
+            b = sheet("s2", "B", 80),
+        );
+        let uses = r#"(unit 1) (instances (project "p"
+  (path "/r/s1" (reference "R1") (unit 1)) (path "/r/s2" (reference "R2") (unit 1))))"#;
+        let child = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (uuid "c") (paper "A4")
+  {LIBS} {r})"#,
+            r = placed_symbol("Device:R", "R1", "1k", "50 50 0", uses),
+        );
+        let r = read_with_child(&root, Some(child));
+        assert_eq!(refdes_of(&r.schematic), vec!["R1", "R2"]);
+    }
+
+    #[test]
+    fn two_parts_with_one_reference_stay_two_and_the_marks_are_told() {
+        let root = format!(
+            r#"(kicad_sch (version 20230121) (generator eeschema) (uuid "r") (paper "A4")
+  {LIBS} {a} {b})"#,
+            a = placed_symbol("Device:R", "R5", "1k", "50 50 0", "(unit 1) (dnp yes)"),
+            b = placed_symbol("Device:R", "R5", "2k", "80 50 0", "(unit 1)"),
+        );
+        let r = read(&root);
+        assert_eq!(refdes_of(&r.schematic), vec!["R5", "R5"]);
+        assert!(said(&r, "another symbol has"));
+        assert!(said(&r, "do not populate"));
     }
 
     fn net_of<'a>(s: &'a Schematic, name: &str) -> Vec<(&'a str, &'a str)> {
