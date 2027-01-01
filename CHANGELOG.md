@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A differential pair that opened counted as coupled along the whole piece, with the gap of its closest point (fix, changes results):** only the part inside the coupling range is coupled, and the largest gap is measured along it.
 - **`thermal` measured a curved track by its chord, and `--net` with a net that is not on the board checked nothing and ended with 0 (fix, changes results):** arcs are measured, and the net is refused.
 - **The start screen refused a dropped `.PcbDoc` or `.kicad_sym` file that can be opened (fix):** both are recognised.
 - **A stencil file gave an opening the component and pin of the one before it, and a placement file could write a turn of 360 (fix, changes results):** the attributes are deleted, and the turn is written as 0.

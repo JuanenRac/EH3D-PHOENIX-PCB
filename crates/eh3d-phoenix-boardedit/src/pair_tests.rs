@@ -18,7 +18,7 @@ use crate::ops::{EditOp, PairLayerChange};
 use crate::pair_check::check_pairs;
 use crate::pair_codes::{
     ASYMMETRIC, GAP_OUT, IMPEDANCE_OFF, LENGTH_MISMATCH, NET_MISSING, PAIR_OPERATION_REFUSED,
-    VIAS_UNPAIRED, WIDTH_WRONG,
+    UNCOUPLED_LONG, VIAS_UNPAIRED, WIDTH_WRONG,
 };
 use crate::pairs::PairConfig;
 use crate::settings::BoardEditSettings;
@@ -401,7 +401,11 @@ fn a_short_and_too_near_net_breaks_the_gap_the_symmetry_and_the_lengths() {
         vec![line((11_500_000, 10_900_000), (20_500_000, 10_900_000))],
     );
     let found = codes(&f, CHECKED);
-    assert_eq!(found, vec![GAP_OUT, ASYMMETRIC, LENGTH_MISMATCH]);
+    // past the end of GND the track of SIG soon runs alone
+    assert_eq!(
+        found,
+        vec![GAP_OUT, ASYMMETRIC, UNCOUPLED_LONG, LENGTH_MISMATCH]
+    );
 }
 
 #[test]
@@ -456,7 +460,7 @@ fn the_report_is_the_same_every_time_and_has_the_titles_in_the_language_asked_fo
     assert!(a.to_text(Lang::Pt).contains("A separação do par"));
     let value = a.to_value();
     assert_eq!(value["schema"], "phoenix-pairs/1");
-    assert_eq!(value["errors"], 3);
+    assert_eq!(value["errors"], 4);
     assert_eq!(value["pairs"][0]["name"], "p");
     let empty = check_pairs(&f.board, &PairConfig::default(), None).unwrap();
     assert!(empty.pairs.is_empty() && !empty.has_errors());
