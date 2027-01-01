@@ -162,6 +162,20 @@ fn the_properties_are_tried_with_a_settings_file() {
 }
 
 #[test]
+fn a_filter_that_matches_no_piece_is_not_a_pass() {
+    let (code, out, err) = command(&[
+        "corpus",
+        "run",
+        "--dir",
+        &corpus_dir(),
+        "--filter",
+        "NO-SUCH-PIECE",
+    ]);
+    assert_eq!(code, 1, "{out}\n{err}");
+    assert!(out.contains("no piece matches the filter"), "{out}");
+}
+
+#[test]
 fn bad_arguments_and_folders_give_exit_two() {
     let (code, _, err) = command(&["corpus"]);
     assert_eq!(code, 2);
