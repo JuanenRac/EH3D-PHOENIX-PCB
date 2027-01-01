@@ -111,6 +111,18 @@ pub struct PartsDb {
     pub parts: Vec<Part>,
 }
 
+impl PartsDb {
+    /// The first id that two parts of the base have, if any: a part is then looked up by its id
+    /// with no way to tell which of the two is meant.
+    pub fn repeated_id(&self) -> Option<&str> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.parts
+            .iter()
+            .map(|p| p.id.as_str())
+            .find(|id| !seen.insert(*id))
+    }
+}
+
 /// A value in a form that can be compared, the same one the comparison of a bill uses: see
 /// [`eh3d_phoenix_bom::comparable_value`].
 pub fn norm_value(value: &str) -> String {
@@ -120,6 +132,20 @@ pub fn norm_value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_id_used_twice_is_found() {
+        let part = |id: &str| Part {
+            id: id.to_owned(),
+            ..Part::default()
+        };
+        let mut db = PartsDb {
+            parts: vec![part("r1"), part("r2")],
+        };
+        assert_eq!(db.repeated_id(), None);
+        db.parts.push(part("r1"));
+        assert_eq!(db.repeated_id(), Some("r1"));
+    }
 
     #[test]
     fn the_words_of_the_state_are_read_in_any_case() {

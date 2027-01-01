@@ -474,6 +474,12 @@ fn bom(options: &Options, out: &mut dyn Write) -> Result<i32, BomError> {
         Some(path) => {
             let db = load_parts(Path::new(path), &PartsSettings::default())
                 .map_err(|e| unreadable(e.to_string()))?;
+            // the bill would carry the number and the price of the other part of that id
+            if let Some(id) = db.repeated_id() {
+                return Err(unreadable(format!(
+                    "{path}: two parts of the base have the id `{id}`"
+                )));
+            }
             let entries = entries_of(&board, schematic.as_ref());
             let linked = link_bom(&db, &entries, &parts, &prices);
             (linked.parts, linked.prices, Some(linked.report))

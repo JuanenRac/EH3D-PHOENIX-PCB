@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Parts base with a repeated id (fix):** `phoenix bom` refuses it, instead of writing the number and price of the other part
 - **Fiducials of the boards of a panel (fix):** a panel whose board mark would lie over a pad, a track or a via is refused, instead of shorting them
 - **Back drill (fix, changes results):** pads of any shape, arcs and zone edges are measured where their copper is, and a track or pad through which the via passes counts as a used layer, so the drill no longer cuts them
 - **Filled silkscreen shapes and edge cuts inside footprints (fix):** reading a KiCad board now warns that only the border is drawn, and that the board is not cut where a footprint asks for it
