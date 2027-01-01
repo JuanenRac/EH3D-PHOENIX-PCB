@@ -284,6 +284,36 @@ fn volts_of(ctx: &Ctx<'_>, net: Option<eh3d_phoenix_board::Id>) -> Option<i64> {
     ctx.cfg.voltages.get(name).copied()
 }
 
+/// What the checks by voltage do not look at: the copper zones, and the voltages given to nets
+/// that the board does not have.
+pub(super) fn voltage_gaps(ctx: &Ctx<'_>, out: &mut Report) {
+    if ctx.cfg.isolation_level.is_none() && ctx.cfg.creepage_level.is_none() {
+        return;
+    }
+    let mut present = Vec::new();
+    for (name, volts) in &ctx.cfg.voltages {
+        if ctx.board.nets.values().any(|n| n.name == *name) {
+            present.push(*volts);
+        } else {
+            out.inconclusive.push(not_judged(
+                format!("net {name}"),
+                "a voltage is given to a net that the board does not have",
+            ));
+        }
+    }
+    for (id, zone) in &ctx.board.zones {
+        let Some(own) = volts_of(ctx, Some(zone.net)) else {
+            continue;
+        };
+        if present.iter().any(|v| *v != own) {
+            out.inconclusive.push(not_judged(
+                format!("zone {id}"),
+                "the spacing by voltage and the creepage do not look at copper zones",
+            ));
+        }
+    }
+}
+
 /// Copper of two nets closer than the table of spacing asks for the voltage between them.
 pub(super) fn isolation(ctx: &Ctx<'_>, out: &mut Report) {
     let Some(severity) = ctx.cfg.isolation_level else {

@@ -588,6 +588,42 @@ fn the_spacing_follows_the_voltage_between_the_nets() {
 }
 
 #[test]
+fn a_zone_beside_a_voltage_and_a_voltage_of_no_net_are_told_as_not_judged() {
+    let mut b = base();
+    let (na, nb) = (net(&mut b, 10, "A"), net(&mut b, 11, "B"));
+    track(
+        &mut b,
+        20,
+        na,
+        200_000,
+        vec![line((2 * MM, 5 * MM), (8 * MM, 5 * MM))],
+    );
+    b.zones.insert(
+        id(70),
+        eh3d_phoenix_board::Zone {
+            net: nb,
+            layer: id(TOP),
+            outline: vec![
+                pt(2 * MM, 6 * MM),
+                pt(8 * MM, 6 * MM),
+                pt(8 * MM, 9 * MM),
+                pt(2 * MM, 9 * MM),
+            ],
+            clearance: nm(200_000),
+            cutouts: Vec::new(),
+        },
+    );
+    let cfg = AdvancedConfig::parse(
+        "isolation_level = error\nvoltage.A = 230\nvoltage.B = 0\nvoltage.MAINS = 230\n",
+    )
+    .unwrap();
+    let report = check_advanced(&b, &cfg);
+    let told = |place: String| report.inconclusive.iter().any(|f| f.location == place);
+    assert!(told(format!("zone {}", id(70))));
+    assert!(told("net MAINS".to_owned()));
+}
+
+#[test]
 fn the_table_of_spacing_reads_as_the_file_says() {
     let cfg = AdvancedConfig::default();
     assert_eq!(cfg.iso_column_name(), "b2");

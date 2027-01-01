@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The checks by voltage said nothing about copper zones, nor about a voltage given to a net that the board does not have (fix, changes results):** both are now listed as not judged.
 - **With the live rule check off, the board editor went on showing a count of rule errors (fix):** the panel says that the rules were not checked, and turning the check on again checks the board at once.
 - **The library editor went on showing the findings of an older library, even "No findings", when a library was too large to be checked after every change (fix):** it says that the library was not checked since the last change.
 - **`field2d` on a board left out the nets beyond `max_cases` without saying so, measured arcs by their chord and could not read a board that is not a text (fix, changes results):** the report says how many nets are missing and the exit code is 1, arcs count with their length, and every board format that the other commands read is read.
