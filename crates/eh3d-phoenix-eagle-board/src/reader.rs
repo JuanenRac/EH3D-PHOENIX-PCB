@@ -133,6 +133,13 @@ pub(crate) fn note(name: &str, notes: &mut BTreeMap<String, usize>) {
     *notes.entry(name.to_owned()).or_insert(0) += 1;
 }
 
+/// Whether what is not read can take a connection or copper away from the board.
+fn electrical(name: &str) -> bool {
+    ["contactref", "via", "polygon", "pad", "smd", "element"]
+        .iter()
+        .any(|kind| name.split(' ').next() == Some(*kind))
+}
+
 struct Wire {
     layer: u32,
     width: Nm,
@@ -988,7 +995,16 @@ pub fn read_board_with_limits(
                                 pad,
                                 net,
                             }),
-                            None => note("contactref", &mut notes),
+                            // with its names: a connection that is lost must be found by hand
+                            None => note(
+                                &format!(
+                                    "contactref (net {}, part {}, pad {})",
+                                    signal.attr("name").unwrap_or("?"),
+                                    item.attr("element").unwrap_or("?"),
+                                    item.attr("pad").unwrap_or("?")
+                                ),
+                                &mut notes,
+                            ),
                         }
                     }
                     "wire" => match wire_of(item) {
@@ -1417,7 +1433,11 @@ pub fn read_board_with_limits(
     for (name, count) in &notes {
         diagnostics.push(codes::diagnostic(
             NOT_READ,
-            Severity::Info,
+            if electrical(name) {
+                Severity::Warning
+            } else {
+                Severity::Info
+            },
             &format!("{count} {name} element(s)"),
         ));
     }
