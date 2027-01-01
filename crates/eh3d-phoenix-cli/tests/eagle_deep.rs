@@ -374,6 +374,43 @@ fn the_bill_and_the_placement_follow_a_variant() {
     assert_eq!(code, 2);
     assert!(err.contains("needs --variant"), "{err}");
 
+    // a schematic that holds the part does not buy it back
+    let id = |n: u16| eh3d_phoenix_model::ObjectId::from_parts(1_700_000_000_000, n, u64::from(n));
+    let mut schematic = eh3d_phoenix_schematic::Schematic::default();
+    schematic.symbols.insert(
+        id(1).unwrap(),
+        eh3d_phoenix_schematic::Symbol {
+            name: "R".to_owned(),
+            pins: Default::default(),
+        },
+    );
+    schematic.parts.insert(
+        id(2).unwrap(),
+        eh3d_phoenix_schematic::Part {
+            refdes: "R1".to_owned(),
+            value: "10k".to_owned(),
+            symbol: id(1).unwrap(),
+            footprint: None,
+            placement: None,
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = temp(
+        dir.path(),
+        "s.json",
+        std::str::from_utf8(&schematic.to_bytes().unwrap()).unwrap(),
+    );
+    let (code, with, err) = call(&[
+        "bom",
+        "--variant",
+        "LITE",
+        "--schematic",
+        path.as_str(),
+        board.as_str(),
+    ]);
+    assert!(code == 0 || code == 1, "{code} {err}");
+    assert!(!with.contains("R1"), "{with}");
+
     // the parts marked as not to be fitted are still listed: the command says so and ends with 3
     let (code, plain, err) = call(&["pnp", board.as_str()]);
     assert_eq!(code, 3, "{err}");

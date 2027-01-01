@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`bom --variant` with `--schematic` put back into the bill the parts that the variant leaves out (fix, changes results)**
 - **The copper to edge check passed an outline drawn with an aperture of no width without measuring (fix, changes results):** its lines are measured from, and an outline with no line is reported as not checked
 - **Footprints saved for EAGLE made the balls of a BGA square and gave every pad all of its paste (fix, changes results):** round pads keep their roundness and a partial paste is drawn in `tCream`
 - **A KiCad 5 schematic with parts that were never numbered made one part of all the parts with the same letters (fix, changes results):** they stay apart, are in no net, and are counted
