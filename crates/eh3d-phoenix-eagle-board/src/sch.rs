@@ -140,7 +140,9 @@ pub fn write_schematic(board: &Board, schematic: &Schematic) -> Written {
         diagnostics.push(codes::diagnostic(
             codes::UNREADABLE,
             Severity::Error,
-            &format!("the library of the schematic cannot be read back, and it is left empty: {why}"),
+            &format!(
+                "the library of the schematic cannot be read back, and it is left empty: {why}"
+            ),
         ));
         Element::default()
     });

@@ -143,7 +143,11 @@ fn a_turn_that_cannot_be_read_is_refused_and_a_curve_or_a_pad_layer_is_warned() 
     };
     let wire = "<signal name=\"A\"><wire x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\" width=\"0.2\" \
                 layer=\"1\" curve=\"ten\"/></signal>";
-    assert!(warned(&board(&layers, "", "R90", wire), "curve(s) that cannot be read"));
-    let other = board(&layers, "", "R90", "").replace("dy=\"1\" layer=\"1\"", "dy=\"1\" layer=\"7\"");
+    assert!(warned(
+        &board(&layers, "", "R90", wire),
+        "curve(s) that cannot be read"
+    ));
+    let other =
+        board(&layers, "", "R90", "").replace("dy=\"1\" layer=\"1\"", "dy=\"1\" layer=\"7\"");
     assert!(warned(&other, "not one of the layers read"));
 }

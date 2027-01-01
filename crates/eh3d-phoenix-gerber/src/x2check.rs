@@ -1006,9 +1006,8 @@ mod tests {
     #[test]
     fn a_gerber_attribute_written_as_a_comment_counts() {
         let plain = "%FSLAX46Y46*%\n%MOMM*%\nM02*\n";
-        let commented = format!(
-            "G04 #@! TF.FileFunction,Copper,L1,Top*\nG4 #@! TF.Part,Single*\n{plain}"
-        );
+        let commented =
+            format!("G04 #@! TF.FileFunction,Copper,L1,Top*\nG4 #@! TF.Part,Single*\n{plain}");
         let missing = |text: &str| {
             check_text(text)
                 .iter()

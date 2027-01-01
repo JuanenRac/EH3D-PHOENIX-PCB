@@ -1075,7 +1075,10 @@ impl Reader {
             );
         }
         if field(block, "ZSmoothing").is_some_and(|(_, w)| w.first().is_some_and(|s| s != "0")) {
-            ctx.warn("smoothed corners of a legacy zone", "the corners are read as drawn");
+            ctx.warn(
+                "smoothed corners of a legacy zone",
+                "the corners are read as drawn",
+            );
         }
         let priority = field(block, "ZPriority")
             .and_then(|(_, w)| integer(w.first()))
