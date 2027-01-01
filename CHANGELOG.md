@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The enclosure check did not see the leads that come out of the other side of the board (fix, changes results):** every component is measured against the lid and against the floor, and its reach is the larger of what it stands above or below the board.
+- **The 3D scene and the enclosure check took a curved side of the board as a straight one (fix, changes results):** the outline follows its arcs; the openings of the board are still not in the solids.
 - **The statistics and the test points measured a board with curved edges by its corners (fix, changes results):** size, area, regions and the distance from a test point to the edge follow the arcs of the outline.
 - **A ULP program that compared the layer of an object with `LAYER_BOTTOM` and the like never matched (fix, changes results):** layers now have the numbers of the language instead of their place in the list of the board: 1 and 16 for the outer copper, 2 onwards inside, and the standard numbers for the other layers.
 - **`sort()` of a ULP program with an index array did not order anything and did not say so (fix, changes results):** with more than one array the first one gets the order and the others stay as they are, as the language does it; a count beyond the end of an array is an error instead of being cut short.

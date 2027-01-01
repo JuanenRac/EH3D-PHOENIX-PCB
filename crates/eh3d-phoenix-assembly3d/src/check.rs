@@ -39,14 +39,10 @@ pub struct Checks {
     pub findings: Vec<Finding>,
 }
 
-/// How far a component stands above the top of the board (or hangs below its bottom), in
-/// nanometres; 0 for one that does not reach out.
+/// How far a component comes out of the board, above its top or below its bottom, the larger of
+/// the two, in nanometres; 0 for one that does not reach out.
 pub fn reach_nm(part: &Part3d, thickness_nm: i64) -> i64 {
-    if part.bottom {
-        (-part.z_min).max(0)
-    } else {
-        (part.z_max - thickness_nm).max(0)
-    }
+    (part.z_max - thickness_nm).max(-part.z_min).max(0)
 }
 
 /// Runs the checks on a scene.
@@ -138,7 +134,11 @@ pub fn check_scene(scene: &Scene3d, settings: &AssemblySettings) -> Checks {
             format!(
                 "{} mm {} the board, the limit is {} mm",
                 millimetres(reach_nm(part, scene.thickness_nm)),
-                if part.bottom { "below" } else { "above" },
+                if part.z_max - scene.thickness_nm >= -part.z_min {
+                    "above"
+                } else {
+                    "below"
+                },
                 millimetres(settings.max_component_height_nm)
             ),
         ));

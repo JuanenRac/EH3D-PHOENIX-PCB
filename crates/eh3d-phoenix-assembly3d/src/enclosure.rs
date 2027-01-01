@@ -605,25 +605,23 @@ pub fn check_enclosure(
     // the components
     for part in &scene.parts {
         walls(&mut sink, &mut least, &part.reference, &part.corners);
-        if part.bottom {
-            vertical(
-                &mut sink,
-                &mut least.floor_nm,
-                FLOOR,
-                &part.reference,
-                part.z_min - cavity.floor_nm,
-                "floor",
-            );
-        } else {
-            vertical(
-                &mut sink,
-                &mut least.lid_nm,
-                LID,
-                &part.reference,
-                cavity.lid_nm - part.z_max,
-                "lid",
-            );
-        }
+        // both ends of every component: long leads come out of the other side of the board
+        vertical(
+            &mut sink,
+            &mut least.floor_nm,
+            FLOOR,
+            &part.reference,
+            part.z_min - cavity.floor_nm,
+            "floor",
+        );
+        vertical(
+            &mut sink,
+            &mut least.lid_nm,
+            LID,
+            &part.reference,
+            cavity.lid_nm - part.z_max,
+            "lid",
+        );
     }
 
     // the posts
