@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A back drill was refused whenever the via passed through a plane of another net (fix, changes results):** the plane is measured with the clearance it keeps from the via
 - **A pour too close to the edge of a cutout of a pour of another priority went to the files without a word (fix):** the pair is told as pours that are too close
 - **The design rule check passed copper that was far outside the board or inside an opening of it (fix, changes results):** tracks, vias and pours that are not on the board are told by the edge clearance rule
 - - **The READMEs and the status page stated fewer tests than the code has (fix):** the count includes the new tests
