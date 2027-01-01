@@ -149,7 +149,13 @@ fn load_rules(
             .and_then(|t| RuleValues::from_eagle_board(&t).ok())
         {
             Some((values, _)) => (values, NetClasses::default()),
-            None => (RuleValues::default(), NetClasses::default()),
+            None => {
+                let _ = writeln!(
+                    err,
+                    "note: the rules of the board could not be read: only the clearance of each zone is kept"
+                );
+                (RuleValues::default(), NetClasses::default())
+            }
         }
     } else {
         let _ = writeln!(
