@@ -236,7 +236,8 @@ fn copper(old: &Snapshot, new: &Snapshot, s: &DiffSettings, out: &mut Vec<Differ
 }
 
 /// What changed in the track widths: another set of widths, or more length than the tolerance
-/// moved from one width to another.
+/// moved from one width to another. With one width in both, a change of length is only a change
+/// of length, which the count of the tracks already tells.
 fn width_change(
     old: Option<&BTreeMap<i64, i64>>,
     new: Option<&BTreeMap<i64, i64>>,
@@ -245,9 +246,10 @@ fn width_change(
     let empty = BTreeMap::new();
     let (old, new) = (old.unwrap_or(&empty), new.unwrap_or(&empty));
     let same = old.keys().eq(new.keys())
-        && old
-            .iter()
-            .all(|(w, length)| (length - new[w]).abs() <= s.length_tolerance_nm);
+        && (old.len() < 2
+            || old
+                .iter()
+                .all(|(w, length)| (length - new[w]).abs() <= s.length_tolerance_nm));
     if same {
         return None;
     }
