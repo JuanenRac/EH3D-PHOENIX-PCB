@@ -315,6 +315,10 @@ fn run_field(options: &Options, out: &mut dyn Write) -> Result<i32, FieldError> 
     };
     let settings = load_settings(options)?;
     let freq_ghz = settings.freq_ghz;
+    // a file that is not there is a failed run, not a board given without its stack-up
+    if let Err(error) = std::fs::metadata(path) {
+        return Err(unreadable(format!("{path}: {error}")));
+    }
     // a board in a binary form is not a text: it is read as a board further down
     let text = read_text(path);
     let is_job = text
