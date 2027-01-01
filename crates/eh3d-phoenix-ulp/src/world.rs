@@ -13,7 +13,7 @@
 //! degrees. A member the evaluator does not know for an object is reported by the caller as
 //! "not written yet" and never answered with a made-up value.
 
-use eh3d_phoenix_board::{Board, Footprint, Id, Pad, PadShape, Segment, Side, SilkItem};
+use eh3d_phoenix_board::{Board, Footprint, Id, LayerKind, Pad, PadShape, Segment, Side, SilkItem};
 use eh3d_phoenix_schematic::Schematic;
 
 use crate::codes::{RUN_NOT_WRITTEN, RUN_TYPE};
@@ -137,6 +137,43 @@ pub enum Obj {
     /// A rectangle of the silkscreen (a stroke of four straight pieces along the axes that
     /// close).
     Rectangle(Id),
+}
+
+/// The number of a copper layer: its place in the stack-up, or by side and then identity when the
+/// board gives no order.
+fn copper_number(board: &Board, id: &Id) -> i64 {
+    let mut order = board.copper_stack.clone();
+    if order.is_empty() {
+        let mut copper: Vec<(u8, Id)> = board
+            .layers
+            .iter()
+            .filter(|(_, l)| l.kind == LayerKind::Copper)
+            .map(|(k, l)| match l.side {
+                Some(Side::Top) => (0, *k),
+                None => (1, *k),
+                Some(Side::Bottom) => (2, *k),
+            })
+            .collect();
+        copper.sort();
+        order = copper.into_iter().map(|(_, k)| k).collect();
+    }
+    let Some(at) = order.iter().position(|k| k == id) else {
+        return 0;
+    };
+    let side = board.layers.get(id).and_then(|l| l.side);
+    if order.len() == 1 {
+        if side == Some(Side::Bottom) {
+            16
+        } else {
+            1
+        }
+    } else if at + 1 == order.len() {
+        16
+    } else if at < 15 {
+        at as i64 + 1
+    } else {
+        100 + at as i64
+    }
 }
 
 impl Obj {
@@ -604,10 +641,28 @@ impl World<'_> {
         }))
     }
 
-    fn layer_number(&self, layer: &Id) -> i64 {
-        self.board
-            .and_then(|b| b.layers.keys().position(|k| k == layer))
-            .map_or(0, |i| i as i64 + 1)
+    /// The number the language gives a layer, so that it matches the `LAYER_*` values: copper is
+    /// 1 on the top, 16 on the bottom and from 2 on inside, in the order of the stack-up; the
+    /// others have the numbers of the standard layers, the top one when the layer has no side.
+    /// 0 for a layer the board does not have.
+    fn layer_number(&self, id: &Id) -> i64 {
+        let Some(board) = self.board else { return 0 };
+        let Some(layer) = board.layers.get(id) else {
+            return 0;
+        };
+        let bottom = layer.side == Some(Side::Bottom);
+        match layer.kind {
+            LayerKind::Copper => copper_number(board, id),
+            LayerKind::Outline => 20,
+            LayerKind::Silkscreen => 21 + i64::from(bottom),
+            LayerKind::SolderMask => 29 + i64::from(bottom),
+            LayerKind::Paste => 31 + i64::from(bottom),
+            LayerKind::Documentation => match layer.side {
+                Some(Side::Top) => 51,
+                Some(Side::Bottom) => 52,
+                None => 48,
+            },
+        }
     }
 
     fn net_name(&self, net: &Id) -> String {

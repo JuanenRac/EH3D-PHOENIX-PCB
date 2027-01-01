@@ -74,7 +74,7 @@ The verdict says what the list would let through. Whether the evaluator runs eac
 | package (a footprint) | `pads` (relative to its origin) | `name` |
 | pad | | `name` (the number), `x`, `y`, `shape` (`circle`, `rect` or `oblong`), `diameter` (a circle; 0 otherwise), `width`, `height`, `drill`, `signal` (the net of a placed pad; an empty text if none) |
 | signal (a net) | `wires`, `vias`, `polygons` | `name` |
-| layer | | `name`, `number` (its place in the order of the layers of the board, from 1) |
+| layer | | `name`, `number` (the number of the standard layer, as `LAYER_*`: copper is 1 on the top, 16 on the bottom and from 2 on inside in the order of the stack-up; outline 20, silkscreen 21 and 22, solder mask 29 and 30, paste 31 and 32, documentation 48, 51 and 52; a layer without a side counts as of the top) |
 | wire (a piece of a track) | | `x1`, `y1`, `x2`, `y2`, `width`, `layer` (its number), `signal`, `length` (the straight distance between its ends) |
 | via | | `x`, `y`, `drill`, `diameter`, `signal` |
 | polygon (a zone) | `vertices` | `layer`, `signal`, `area` (a real number in square nanometres, from the outline) |
