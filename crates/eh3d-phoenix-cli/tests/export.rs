@@ -408,6 +408,21 @@ fn export_adds_back_drill_files_only_when_asked() {
     ]);
     assert_eq!(code, 1, "{err}");
     assert!(!other.exists());
+    // the package does not hold the back drill files, and that is said
+    let both = f.path("fab_both");
+    let package = f.path("both.eh3dproj");
+    let (code, _, err) = call(&[
+        "export",
+        "--back-drill",
+        cfg.to_str().unwrap(),
+        "--out",
+        both.to_str().unwrap(),
+        "--eh3dproj",
+        package.to_str().unwrap(),
+        json.as_str(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("without the back drill files"), "{err}");
     // without the option nothing of the kind is looked for here
     let plain = f.path("fab_plain");
     let (code, out, _) = call(&["export", "--out", plain.to_str().unwrap(), json.as_str()]);

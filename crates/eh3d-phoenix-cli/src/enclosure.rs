@@ -196,7 +196,12 @@ fn run(options: &Options, out: &mut dyn Write) -> Result<i32, AssemblyError> {
         Some(path) => {
             let text = read_text(Path::new(path), settings.max_file_bytes)?;
             let job = StackupJob::parse(&text).map_err(|e| unreadable(format!("{path}: {e}")))?;
-            job.stackup.total_thickness_nm().ok()
+            // a stack-up that was asked for and gives no thickness is not replaced by the default
+            Some(
+                job.stackup
+                    .total_thickness_nm()
+                    .map_err(|e| unreadable(format!("{path}: {e}")))?,
+            )
         }
         None => None,
     };

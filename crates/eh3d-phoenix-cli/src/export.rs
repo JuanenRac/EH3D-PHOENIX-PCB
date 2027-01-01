@@ -274,6 +274,13 @@ pub(crate) fn export(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) ->
             let _ = writeln!(err, "{}", error_line(&error, lang));
             return 1;
         }
+        if options.back_drill.is_some() {
+            let _ = writeln!(
+                err,
+                "note: the package of --eh3dproj is made without the back drill files, \
+                 so it differs from the folder"
+            );
+        }
     }
     let _ = writeln!(out, "{}: {out_dir}", written(set.files.len() + 1, lang));
     for file in &set.files {

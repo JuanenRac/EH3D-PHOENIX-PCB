@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`enclosure` used the default board thickness when the stack-up given could not be summed, and `export` with back drill and `--eh3dproj` did not say that the package lacks those files (fix):** the first is now refused and the second is noted.
 - **A parts table whose first column is named `#` lost its header as a comment (fix, changes results):** such a line is now read as the header.
 - **The EAGLE board reader read a turn it could not understand as 0 degrees and passed over bad curves and surface pads on unread layers, a schematic could be written with an empty library in silence, and a shrink larger than a pad of its own shape turned its paste opening inside out (fix, changes results):** a bad turn is refused, the other cases are warned or are errors, and such a pad is left without an opening with the new warning `PHOENIX-EXPORT-035`.
 - **The KiCad readers said nothing about net classes given by pattern, about a footprint name found in two old libraries with other pads or about a pad on an inner layer of an old library (fix):** each case is now counted or warned; the nets are still not moved to their class and the first library is still used.
