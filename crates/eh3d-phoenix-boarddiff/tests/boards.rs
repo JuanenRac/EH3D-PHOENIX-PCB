@@ -8,6 +8,7 @@
 //! that were made, they do not depend on the ids of the objects, and the report is the same every
 //! time.
 
+use eh3d_phoenix_board::outline_arc::OutlineArc;
 use eh3d_phoenix_board::{
     Board, Component, Footprint, Id, Layer, LayerKind, Net, Pad, PadNet, PadShape, Segment, Side,
     Track, Via, Zone,
@@ -334,4 +335,54 @@ fn an_empty_board_compared_with_itself_has_nothing() {
     .unwrap();
     assert!(!r.differs());
     assert!(r.counts.iter().all(|c| c.old == 0 && c.new == 0));
+}
+
+fn codes_of(new: Board) -> Vec<&'static str> {
+    compare_boards(&board(0, false), &new, &DiffSettings::default())
+        .unwrap()
+        .differences
+        .iter()
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn another_track_width_via_drill_pad_stack_or_zone_rule_is_a_difference() {
+    let mut new = board(0, false);
+    new.tracks
+        .values_mut()
+        .for_each(|t| t.width = nm(1_000_000));
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-012"]);
+
+    let mut new = board(0, false);
+    new.vias.values_mut().for_each(|v| v.drill = nm(400_000));
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-013"]);
+
+    // both parts of one footprint: one difference for each part that has it
+    let mut new = board(0, false);
+    let footprint = new.footprints.get_mut(&id(10)).unwrap();
+    footprint.pads.values_mut().for_each(|p| {
+        p.shape = PadShape::Circle {
+            diameter: nm(900_000),
+        }
+    });
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-009"]);
+
+    let mut new = board(0, false);
+    new.copper_stack.reverse();
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-005"]);
+
+    let mut new = board(0, false);
+    new.set_zone_priority(id(60), 3);
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-014"]);
+}
+
+#[test]
+fn an_edge_of_the_outline_made_into_an_arc_is_a_difference() {
+    let mut new = board(0, false);
+    new.outline_arcs.push(OutlineArc {
+        edge: 0,
+        sweep: Udeg::new(180_000_000).unwrap(),
+    });
+    assert_eq!(codes_of(new), ["PHOENIX-DIFF-015"]);
 }

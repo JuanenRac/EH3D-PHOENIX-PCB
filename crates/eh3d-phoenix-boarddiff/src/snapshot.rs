@@ -92,6 +92,16 @@ pub struct Snapshot {
     pub zones: BTreeMap<(String, String), ZoneFact>,
     /// The outline.
     pub outline: OutlineFact,
+    /// The length of the tracks of each net and layer, by track width.
+    pub track_widths: BTreeMap<(String, String), BTreeMap<i64, i64>>,
+    /// The vias, by net and place: drill, diameter and the two layers of each, in order.
+    pub via_shapes: BTreeMap<(String, i64, i64), Vec<(i64, i64, String, String)>>,
+    /// The pads of each part, by reference, in order.
+    pub part_pads: BTreeMap<String, Vec<String>>,
+    /// The names of the copper layers from the top to the bottom.
+    pub stack: Vec<String>,
+    /// The clearance and the priority of each zone, by net and layer, in order.
+    pub zone_rules: BTreeMap<(String, String), Vec<(i64, i32)>>,
 }
 
 fn shoelace(points: &[Point]) -> i128 {
@@ -196,6 +206,34 @@ pub fn snapshot(board: &Board, settings: &DiffSettings) -> Result<Snapshot, Diff
         if snap.parts.contains_key(&c.refdes) {
             snap.duplicates.insert(c.refdes.clone());
         } else {
+            let mut pads: Vec<String> = footprint
+                .pads
+                .values()
+                .map(|pad| {
+                    let layers: BTreeSet<String> = pad
+                        .layers
+                        .iter()
+                        .filter_map(|id| board.layers.get(id).map(|l| l.name.clone()))
+                        .collect();
+                    format!(
+                        "{} {:?} {},{} {} {:?} {:?} {} {} {:?} {:?} {:?}",
+                        pad.number,
+                        pad.shape,
+                        pad.at.x_nm.get(),
+                        pad.at.y_nm.get(),
+                        pad.rotation.normalised().get(),
+                        pad.drill,
+                        layers,
+                        pad.roundness,
+                        pad.plated,
+                        pad.slot,
+                        pad.margins,
+                        pad.copper,
+                    )
+                })
+                .collect();
+            pads.sort();
+            snap.part_pads.insert(c.refdes.clone(), pads);
             snap.parts.insert(c.refdes.clone(), fact);
         }
     }
@@ -222,37 +260,59 @@ pub fn snapshot(board: &Board, settings: &DiffSettings) -> Result<Snapshot, Diff
         if settings.ignores_net(&net) {
             continue;
         }
-        let entry = snap
-            .copper
-            .entry((net, layer_name(&track.layer)))
-            .or_default();
+        let key = (net, layer_name(&track.layer));
+        let length = track.path.iter().map(piece_length_nm).sum::<i64>();
+        *snap
+            .track_widths
+            .entry(key.clone())
+            .or_default()
+            .entry(track.width.get())
+            .or_insert(0) += length;
+        let entry = snap.copper.entry(key).or_default();
         entry.tracks += 1;
-        entry.length_nm += track.path.iter().map(piece_length_nm).sum::<i64>();
+        entry.length_nm += length;
     }
     for via in board.vias.values() {
         let net = net_name(&via.net);
         if settings.ignores_net(&net) {
             continue;
         }
-        *snap
-            .vias
-            .entry((net, via.at.x_nm.get(), via.at.y_nm.get()))
-            .or_insert(0) += 1;
+        let key = (net, via.at.x_nm.get(), via.at.y_nm.get());
+        snap.via_shapes.entry(key.clone()).or_default().push((
+            via.drill.get(),
+            via.diameter.get(),
+            layer_name(&via.from_layer),
+            layer_name(&via.to_layer),
+        ));
+        *snap.vias.entry(key).or_insert(0) += 1;
     }
-    for zone in board.zones.values() {
+    for shapes in snap.via_shapes.values_mut() {
+        shapes.sort();
+    }
+    for (id, zone) in &board.zones {
         let net = net_name(&zone.net);
         if settings.ignores_net(&net) {
             continue;
         }
-        let entry = snap
-            .zones
-            .entry((net, layer_name(&zone.layer)))
-            .or_default();
+        let key = (net, layer_name(&zone.layer));
+        snap.zone_rules
+            .entry(key.clone())
+            .or_default()
+            .push((zone.clearance.get(), board.zone_priority(*id)));
+        let entry = snap.zones.entry(key).or_default();
         entry.count += 1;
         entry.double_area += polygon_with_cutouts(&zone.outline, &zone.cutouts);
     }
-    let xs = board.outline.iter().map(|p| p.x_nm.get());
-    let ys = board.outline.iter().map(|p| p.y_nm.get());
+    for rules in snap.zone_rules.values_mut() {
+        rules.sort();
+    }
+    snap.stack = board.copper_stack.iter().map(layer_name).collect();
+    // the edges that are arcs are part of the shape, so the box and the area are of the polygon
+    // that follows them
+    let arcs = eh3d_phoenix_board::ArcSettings::current();
+    let polygon = board.outline_polygon(&arcs);
+    let xs = polygon.iter().map(|p| p.x_nm.get());
+    let ys = polygon.iter().map(|p| p.y_nm.get());
     let span = |values: Vec<i64>| match (values.iter().min(), values.iter().max()) {
         (Some(low), Some(high)) => high - low,
         _ => 0,
@@ -262,10 +322,7 @@ pub fn snapshot(board: &Board, settings: &DiffSettings) -> Result<Snapshot, Diff
         cutouts: board.outline_cutouts.len(),
         width_nm: span(xs.collect()),
         height_nm: span(ys.collect()),
-        double_area: polygon_with_cutouts(
-            &board.outline,
-            &board.cutout_polygons(&eh3d_phoenix_board::ArcSettings::current()),
-        ),
+        double_area: polygon_with_cutouts(&polygon, &board.cutout_polygons(&arcs)),
     };
     Ok(snap)
 }

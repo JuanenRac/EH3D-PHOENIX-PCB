@@ -16,14 +16,14 @@ The objects are matched by what they are called, never by their ids, so two boar
 
 | Kind | Matched by | A difference is | Code |
 |---|---|---|---|
-| Layers | name | a layer only one board has | `PHOENIX-DIFF-005` |
+| Layers | name | a layer only one board has, or the same copper layers in another order | `PHOENIX-DIFF-005` |
 | Nets | name | a net only one board has | `PHOENIX-DIFF-006` |
 | Parts | reference | a part only one board has, with its value, footprint and side | `PHOENIX-DIFF-007` |
-| Parts in both | reference | another value (`008`), another footprint name (`009`), a place farther apart than `move_tolerance_nm`, another turn or the other side (`010`) | `008` to `010` |
+| Parts in both | reference | another value (`008`), another footprint name or other pads under the same name (`009`), a place farther apart than `move_tolerance_nm`, another turn or the other side (`010`) | `008` to `010` |
 | Pins | reference and pad number, for the parts both boards have | the pin on another net, or on a net in one board and on none in the other (`compare_pins`) | `PHOENIX-DIFF-011` |
-| Copper | net and layer | another number of tracks, or a length that differs by more than `length_tolerance_nm` (`compare_tracks`) | `PHOENIX-DIFF-012` |
-| Vias | net and place | a via that one board has more of (`compare_vias`) | `PHOENIX-DIFF-013` |
-| Zones | net and layer | zones in one board only, or another number of zones or another area (`compare_zones`) | `PHOENIX-DIFF-014` |
+| Copper | net and layer | another number of tracks, a length that differs by more than `length_tolerance_nm`, or other track widths (`compare_tracks`) | `PHOENIX-DIFF-012` |
+| Vias | net and place | a via that one board has more of, or another drill, diameter or layer span (`compare_vias`) | `PHOENIX-DIFF-013` |
+| Zones | net and layer | zones in one board only, or another number of zones, area, clearance or priority (`compare_zones`) | `PHOENIX-DIFF-014` |
 | Outline | the outline as a whole | another number of corners or cutouts, another box or another area (`compare_outline`) | `PHOENIX-DIFF-015` |
 
 The order of the report is fixed: the kinds in the order of their codes, and inside a kind the names in order, so the same two boards always give the same report. A reference that two parts of the same board share is noted (`PHOENIX-DIFF-016`) and only the first of them is compared. When there are more differences than `max_differences` the rest are counted and the list ends with a note (`PHOENIX-DIFF-017`).
@@ -63,4 +63,4 @@ The text report names the two boards, the counts of parts, nets, pins, tracks, v
 * A board whose references were renumbered looks like every part removed and added: the match is by reference.
 * A track is not matched to a track: only the number and the length of the tracks of a net on a layer are compared, so a track that was rerouted to the same length and number is not seen. A via that moved is a via removed and a via added.
 * A zone and the outline are compared by their size and area, not by their corners, so a change of shape that keeps both is not seen.
-* The silkscreen, the dimensions, the pads' shapes and the parts' pad positions are not compared.
+* The silkscreen, the dimensions, the keep-out areas, the test points, the net ties and the thermal relief of the zones are not compared. A comparison with no difference says nothing about them.
