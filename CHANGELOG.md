@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The fabrication check measured a board with curved edges by its corners only (fix, changes results):** the size takes in the arcs
 - **The crosstalk of a close stretch vanished when the tracks went on farther apart (fix, changes results):** the closest stretches are judged by themselves too
 - **`ulp run --sandbox` took `--support` and ran with the list that ships with the program (fix):** the two options together are a wrong use
 - **`fabpack` did not read its Gerber and drill files back against the board and left the notes of the export out of the manifest (fix):** a mismatch stops the package and the notes are in it

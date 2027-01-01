@@ -1438,6 +1438,21 @@ mod tests {
     }
 
     #[test]
+    fn a_round_end_counts_in_the_size_of_the_board() {
+        let mut board = crate::dfm::tests::board();
+        // a half circle on the right side: 40 mm becomes 52.5 mm
+        board.outline_arcs.push(eh3d_phoenix_board::OutlineArc {
+            edge: 1,
+            sweep: eh3d_phoenix_model::Udeg::new(180_000_000).unwrap(),
+        });
+        let limit = "verified = true\nmax_board_aspect_x10 = 20\n";
+        let profile = DfmProfile::parse(limit).unwrap();
+        let finding = dfm_findings(&board, &profile).confirmed.remove(0);
+        assert_eq!(finding.code, BOARD_PROPORTION);
+        assert_eq!(finding.measured_nm, Some(52_500_000));
+    }
+
+    #[test]
     fn a_board_without_an_outline_or_with_no_width_is_not_judged_for_its_proportion() {
         assert_eq!(
             codes(&Board::default(), "max_board_aspect_x10 = 10\n"),
