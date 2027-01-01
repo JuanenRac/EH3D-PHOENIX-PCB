@@ -178,6 +178,30 @@ fn a_clean_schematic_has_nothing_to_report() {
 }
 
 #[test]
+fn references_of_another_case_nets_of_one_name_and_a_lost_symbol_are_told() {
+    let mut b = Builder::new();
+    let (r, pins) = b.symbol(
+        "R",
+        &[("1", Some(PinKind::Passive)), ("2", Some(PinKind::Passive))],
+    );
+    let u1 = b.part("u1", "10k", r, true);
+    let u2 = b.part("U1", "10k", r, true);
+    let lost = b.id();
+    b.part("X9", "10k", lost, true);
+    b.net("SIG", &[(u1, pins[0]), (u2, pins[0])]);
+    b.net("SIG", &[(u1, pins[1]), (u2, pins[1])]);
+    let report = run(&b);
+    assert_eq!(at(&report, DUPLICATE_REFDES), ["U1 / u1"]);
+    let places: Vec<&str> = report
+        .inconclusive
+        .iter()
+        .map(|f| f.location.as_str())
+        .collect();
+    assert!(places.contains(&"X9"), "{places:?}");
+    assert!(places.contains(&"net SIG"), "{places:?}");
+}
+
+#[test]
 fn pins_on_no_net_are_found_and_a_pin_meant_to_stay_open_is_not() {
     let mut b = Builder::new();
     let (s, pins) = b.symbol(

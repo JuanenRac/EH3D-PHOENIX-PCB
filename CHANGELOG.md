@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The rule check took `u1` and `U1` for two different references (fix, changes results):** they are now one reference used twice, and both forms are shown.
+- **The rule check passed without a word two separate nets with one name and a part whose symbol is missing (fix, changes results):** both are now listed as not judged.
 - **A matched load was offered a short-circuited stub of length zero, which shorts the line (fix, changes results):** the stubs that only disappear as a quarter wave now have 90 degrees.
 - **A line of a parts CSV with a minimum quantity or a currency and no price was taken without a word (fix, changes results):** it is now an error of that line.
 - **The panel plan counted as plated a hole on copper that the pad says is not plated (fix, changes results):** the summary and the view now follow the pad.
