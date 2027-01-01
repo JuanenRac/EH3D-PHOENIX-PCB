@@ -30,9 +30,11 @@ mod tests {
 
     fn frame(ctx: &egui::Context, value: &mut f64) -> egui::Id {
         let mut id = egui::Id::NULL;
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             id = ui.add(egui::DragValue::new(value).speed(0.01).exact(3)).id;
         });
+        // nothing paints here: the texture changes of the frame are dropped on purpose
+        output.textures_delta.clear();
         id
     }
 
