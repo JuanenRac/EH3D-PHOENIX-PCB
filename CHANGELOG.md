@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Entering and leaving a field with a measure rounded it to the decimals shown (fix, changes results):** sizes, grid, track width and arc angles keep every decimal
 - **A bad setting of the 3D view stopped the whole save of a board into a project (fix):** the board is saved without the outline for enclosures and the window says why
 - **IPC-2581 export left out the copper of net ties without a word (fix):** it warns; the nets they join are still apart in the file
 - **A rule check of a schematic with a cut list could pass with errors (fix):** an error now takes the place of a finding of a lower level when the list is full

@@ -10,6 +10,7 @@
 //! workspace (`Workspace::replace_board`) so that the findings, the ratsnest and the saving work
 //! on what was edited. This file has not been seen on a screen and has not been used with a mouse.
 
+use crate::measure_field::Exact;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use eh3d_dock::controls::{self, Big, Tint};
 use eh3d_dock::icons::Icon;
@@ -599,7 +600,7 @@ pub(crate) fn ribbon(ui: &mut egui::Ui, st: &mut BoardEditUi, lang: Lang) {
                         egui::DragValue::new(&mut grid_mm)
                             .speed(0.01)
                             .range(0.01..=25.4)
-                            .fixed_decimals(3),
+                            .exact(3),
                     )
                     .changed()
                 {
@@ -1598,7 +1599,7 @@ pub fn tools_panel(
                         egui::DragValue::new(&mut st.target_mm)
                             .speed(0.1)
                             .range(0.0..=5000.0)
-                            .fixed_decimals(3),
+                            .exact(3),
                     )
                     .changed()
                 {

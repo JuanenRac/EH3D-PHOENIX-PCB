@@ -11,6 +11,7 @@
 //! can be decided without a screen is decided in [`LibrarySession`], in code that is tested; this
 //! file only draws it and passes on what the person does. It has not been seen on a screen.
 
+use crate::measure_field::Exact;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -378,7 +379,7 @@ fn tools_section(ui: &mut egui::Ui, s: &mut LibrarySession, lang: Lang) {
                 egui::DragValue::new(&mut grid_mm)
                     .speed(0.005)
                     .range(0.001..=10.0)
-                    .fixed_decimals(3),
+                    .exact(3),
             )
             .changed()
         {
@@ -561,7 +562,7 @@ fn nm_row(ui: &mut egui::Ui, label: &str, value: &mut i64) -> bool {
     let changed = ui
         .horizontal(|ui| {
             ui.label(dim(label));
-            ui.add(egui::DragValue::new(&mut mm).speed(0.01).fixed_decimals(3))
+            ui.add(egui::DragValue::new(&mut mm).speed(0.01).exact(3))
                 .changed()
         })
         .inner;
@@ -689,7 +690,7 @@ fn edit_item(ui: &mut egui::Ui, item: &mut Item, lang: Lang) -> bool {
                         egui::DragValue::new(&mut degrees)
                             .speed(1.0)
                             .range(-359.0..=359.0)
-                            .fixed_decimals(1),
+                            .exact(1),
                     )
                     .changed()
                 })
@@ -834,12 +835,12 @@ fn group_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState,
         ui.add(
             egui::DragValue::new(&mut state.group_dx)
                 .speed(0.05)
-                .fixed_decimals(3),
+                .exact(3),
         );
         ui.add(
             egui::DragValue::new(&mut state.group_dy)
                 .speed(0.05)
-                .fixed_decimals(3),
+                .exact(3),
         );
     });
     let (dx, dy) = (
@@ -870,7 +871,7 @@ fn group_section(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState,
             egui::DragValue::new(&mut state.group_width)
                 .speed(0.01)
                 .range(0.0..=10.0)
-                .fixed_decimals(3),
+                .exact(3),
         );
         if ui.button(LibText::Set.tr(lang)).clicked() {
             s.set_selection_width((state.group_width * 1e6).round() as i64);
@@ -946,7 +947,7 @@ fn openings(ui: &mut egui::Ui, s: &mut LibrarySession, state: &mut UiState, lang
                 egui::DragValue::new(expansion)
                     .speed(0.005)
                     .range(-5.0..=5.0)
-                    .fixed_decimals(3),
+                    .exact(3),
             );
             let nm = (*expansion * 1e6).round() as i64;
             if ui.small_button(LibText::Set.tr(lang)).clicked() {

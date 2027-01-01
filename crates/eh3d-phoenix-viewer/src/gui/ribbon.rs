@@ -8,6 +8,7 @@
 //! manufacturing, all the commands, what does not exist yet (shown off) and the view. A button does
 //! what the entry of the menus or of the panel does. This file has not been seen on a screen.
 
+use crate::measure_field::Exact;
 use eframe::egui::{self, Vec2};
 use eh3d_dock::controls::{self, Big, Tint, NOT_AVAILABLE};
 use eh3d_dock::icons::Icon;
@@ -780,7 +781,7 @@ impl App {
                         egui::DragValue::new(&mut workspace.active_width_mm)
                             .speed(0.01)
                             .range(0.02..=10.0)
-                            .fixed_decimals(3),
+                            .exact(3),
                     )
                     .on_hover_text(EditMsg::ActiveWidth.tr(lang));
                     ui.checkbox(&mut workspace.show_ratsnest, EditMsg::ShowRatsnest.tr(lang));
