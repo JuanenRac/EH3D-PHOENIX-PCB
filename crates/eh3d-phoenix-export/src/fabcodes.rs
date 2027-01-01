@@ -642,7 +642,7 @@ mod tests {
             .iter()
             .filter(|(code, _)| code.starts_with("PHOENIX-PCBPNP-"))
             .count();
-        assert_eq!(own, 11);
+        assert_eq!(own, 12);
         for (code, _) in TITLES {
             assert!(!code.starts_with("PHOENIX-PNP-"), "{code}");
         }
