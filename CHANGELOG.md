@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Several options that write a file did not refuse reserved or remote paths (fix):** they are checked like `--out`.
+- **The confirmation code of `ai ask` stayed the same when the arguments of the provider program changed (fix, changes results):** they are part of the code, and `preview` shows the program and its arguments.
 - **Tidying tracks with only a part or a via selected tidied the whole board (fix, changes results):** it takes the nets of what is selected, and does nothing when there are none.
 - **The comparison of two boards missed pin changes of a reference with a point in it, and kept one net of pads that share a number (fix, changes results):** both are compared.
 - **A part not fitted that is only in the schematic had no value and no footprint in the assembly list (fix):** they are taken from the schematic.

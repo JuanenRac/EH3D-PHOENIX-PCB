@@ -372,10 +372,13 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// The confirmation code of an operation: the start of the SHA-256 of the provider and the data.
+/// The confirmation code of an operation: the start of the SHA-256 of the provider, the program,
+/// each of its arguments and the data.
 fn confirmation_code(settings: &Settings, payload: &str) -> String {
+    // the list is written as JSON, so that no two lists of arguments read the same
+    let args = serde_json::to_string(&settings.args).unwrap_or_default();
     let basis = format!(
-        "{}\n{}\n{payload}",
+        "{}\n{}\n{args}\n{payload}",
         settings.provider.label(),
         settings.command
     );
@@ -729,8 +732,16 @@ fn status_text(settings: &Settings, lang: Lang) -> String {
 
 fn preview_text(settings: &Settings, payload: &str, lang: Lang) -> String {
     let c = column(lang);
+    // the program and its arguments decide where the data goes: they are shown with it
+    let mut program = String::new();
+    if settings.provider == ProviderKind::Command {
+        program.push_str(&format!("command = {}\n", settings.command));
+        for arg in &settings.args {
+            program.push_str(&format!("arg = {arg}\n"));
+        }
+    }
     format!(
-        "{}\n{}\n\nprovider = {}\n{payload}\n\n{}\n{}\n",
+        "{}\n{}\n\nprovider = {}\n{program}{payload}\n\n{}\n{}\n",
         NOTHING_SENT[c],
         LEAVES[c],
         settings.provider.label(),
@@ -1048,6 +1059,20 @@ mod tests {
             a,
             confirmation_code(&command_settings(), &payload_of("one", None))
         );
+    }
+
+    #[test]
+    fn the_code_changes_with_the_arguments_and_the_preview_shows_them() {
+        let settings = command_settings();
+        let mut other = command_settings();
+        other.args.push("--url=elsewhere".to_owned());
+        let payload = payload_of("one", None);
+        assert_ne!(
+            confirmation_code(&settings, &payload),
+            confirmation_code(&other, &payload)
+        );
+        let text = preview_text(&other, &payload, Lang::En);
+        assert!(text.contains("arg = --url=elsewhere\n"), "{text}");
     }
 
     #[test]

@@ -804,7 +804,7 @@ phoenix --limits FILE <command> ...  |  phoenix <command> ... --limits FILE
 ";
 
 /// The options whose value is a path that a command writes to (or a folder it writes in).
-pub const OUTPUT_OPTIONS: [&str; 10] = [
+pub const OUTPUT_OPTIONS: [&str; 20] = [
     "--out",
     "--dir",
     "--into",
@@ -815,6 +815,16 @@ pub const OUTPUT_OPTIONS: [&str; 10] = [
     "--assembler-file",
     "--to-board",
     "--stackup-out",
+    "--to-schematic",
+    "--to-lbr",
+    "--board-out",
+    "--zones-out",
+    "--poured-out",
+    "--ses-out",
+    "--json-file",
+    "--glb",
+    "--obj",
+    "--eh3dproj",
 ];
 
 /// The message for the first value of an output option that is not an acceptable path to write
