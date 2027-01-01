@@ -33,7 +33,7 @@ use eh3d_phoenix_sync::{
     HIERARCHY_NOT_EXPANDED,
 };
 
-use crate::check::{id_source, read_text};
+use crate::check::{id_source, read_text, settings_file};
 
 pub(crate) const USAGE: &str = "\
 phoenix erc [--config FILE] [--json] [--lang CODE] [--advanced] [--severity RULE=LEVEL]
@@ -354,7 +354,8 @@ pub(crate) fn erc(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
         [s, b] => (s, Some(b)),
         _ => return usage(err),
     };
-    let config = match &options.config {
+    let found = settings_file(options.config.as_deref(), "config/erc.cfg", err);
+    let config = match &found {
         Some(path) => match read_text(path)
             .and_then(|text| ErcConfig::parse(&text).map_err(|e| format!("{path}: {e}")))
         {
@@ -447,7 +448,8 @@ pub(crate) fn sync(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i
             return fail(err, "--out exists already; give a new file");
         }
     }
-    let settings = match &options.config {
+    let found = settings_file(options.config.as_deref(), "config/sync.cfg", err);
+    let settings = match &found {
         Some(path) => match read_text(path)
             .and_then(|text| SyncSettings::parse(&text).map_err(|e| format!("{path}: {e}")))
         {

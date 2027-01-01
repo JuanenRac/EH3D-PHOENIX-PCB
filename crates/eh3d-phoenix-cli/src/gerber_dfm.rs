@@ -232,8 +232,9 @@ pub(crate) fn check_gerber_dfm(args: &[&str], out: &mut dyn Write, err: &mut dyn
             return 1;
         }
     };
+    let found = crate::check::settings_file(options.config, "config/gerber_dfm.cfg", err);
     let run = |options: &Options| -> Result<(String, bool), String> {
-        let settings = match options.config {
+        let settings = match found.as_deref() {
             Some(file) => GeoSettings::parse(&small_text(file)?)?,
             None => GeoSettings::standard(),
         };

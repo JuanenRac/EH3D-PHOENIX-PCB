@@ -94,3 +94,7 @@ A rule file of the format `phoenix-rules/2` is a rule file of the first format w
 ## What is not done
 
 Hierarchical sheets are checked drawn out (`docs/HIERARCHY.md`: `phoenix erc` runs on the expansion, with references such as `U1/R1`, and the rules that look at the letters of a reference use the reference on the sheet), and buses are objects with their own checks (`docs/BUSES.md`); global labels as a kind of their own, power flags as symbols (a net name in the settings does the same work), a type chosen per part instead of per pin, net ties, the assignment of a class to a net in the schematic, the clearance between nets of different classes and the comparison of any of this with the reference tool are listed in `NOT_YET.md`.
+
+`erc` without `--config` reads `config/erc.cfg` under the folder where the program runs when that file is there, and says so.
+
+`sync` without `--config` reads `config/sync.cfg` under the folder where the program runs when that file is there, and says so.

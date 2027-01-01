@@ -115,3 +115,5 @@ The key `advanced_drc` of `config/boardedit.cfg` (off by default) adds the prove
 * A neck inside a zone, or along a track between two obstacles.
 * Voltages by net class or from the schematic; the voltage is a list of names in the settings file.
 * A check of the IPC-2221 figures against the standard, and of the whole set against a manufacturer's rules or another tool.
+
+`check --advanced` without `--drc-config` reads `config/drc_advanced.cfg` under the folder where the program runs when that file is there, and says so; else it uses the values built into the program.
