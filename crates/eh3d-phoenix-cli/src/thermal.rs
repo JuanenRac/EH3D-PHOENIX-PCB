@@ -250,6 +250,20 @@ fn chord(start: (i64, i64), end: (i64, i64)) -> f64 {
     dx.hypot(dy)
 }
 
+/// The length of a segment of a track: that of an arc is longer than its chord by half its
+/// angle over the sine of it.
+fn segment_length(segment: &eh3d_phoenix_board::Segment) -> f64 {
+    let (a, b) = (segment.start(), segment.end());
+    let mut length = chord((a.x_nm.get(), a.y_nm.get()), (b.x_nm.get(), b.y_nm.get()));
+    if let eh3d_phoenix_board::Segment::Arc { sweep, .. } = segment {
+        let half = (sweep.get() as f64 / 1_000_000.0).to_radians().abs() / 2.0;
+        if half.sin() > 1e-9 {
+            length *= half / half.sin();
+        }
+    }
+    length
+}
+
 struct Report {
     nets: Vec<NetHeat>,
     findings: Vec<Finding>,
@@ -267,8 +281,7 @@ fn analyse(
     for track in board.tracks.values() {
         let mut sum = 0.0;
         for segment in &track.path {
-            let (a, b) = (segment.start(), segment.end());
-            sum += chord((a.x_nm.get(), a.y_nm.get()), (b.x_nm.get(), b.y_nm.get()));
+            sum += segment_length(segment);
         }
         *lengths
             .entry((track.net, track.layer, track.width.get()))
@@ -295,6 +308,10 @@ fn analyse(
             .find(|(_, net)| &net.name == name)
             .map(|(id, _)| *id)
         else {
+            // the only net asked for: nothing at all would be checked
+            if only.is_some() {
+                return Err(bad(format!("the net {name} is not on the board")));
+            }
             report.findings.push(Finding {
                 code: HEAT_NET_UNKNOWN,
                 severity: "warning",
@@ -638,6 +655,19 @@ mod tests {
         assert_eq!(layers.known["in1"], (17_500, Placement::Internal));
         assert_eq!(layers.known["bottom"], (35_000, Placement::External));
         assert!(layers_of(None).known.is_empty());
+    }
+
+    #[test]
+    fn a_track_in_an_arc_is_measured_along_the_arc() {
+        let point = |x, y| eh3d_phoenix_model::Point::from_nm(x, y).unwrap();
+        // a quarter of a circle of 10 mm of radius
+        let quarter = eh3d_phoenix_board::Segment::Arc {
+            start: point(10_000_000, 0),
+            end: point(0, 10_000_000),
+            sweep: eh3d_phoenix_model::Udeg::new(90_000_000).unwrap(),
+        };
+        let length = segment_length(&quarter);
+        assert!((length - 15_707_963.3).abs() < 1.0, "{length}");
     }
 
     #[test]
