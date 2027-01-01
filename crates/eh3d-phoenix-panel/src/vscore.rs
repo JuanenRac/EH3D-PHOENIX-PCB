@@ -14,7 +14,7 @@
 use eh3d_phoenix_board::connectivity::pad_position;
 use eh3d_phoenix_board::{placed_tie_copper, Board, LayerKind, PadRef, PadShape, Segment};
 
-use crate::codes::{PanelError, VSCORE_NEAR_COPPER};
+use crate::codes::{PanelError, LOCAL_MARK_DOESNT_FIT, VSCORE_NEAR_COPPER};
 use crate::files::mm;
 use crate::layout::PanelPlan;
 
@@ -162,6 +162,36 @@ fn copper_boxes(board: &Board) -> Vec<CopperBox> {
     boxes
 }
 
+/// Checks the marks of the boards of `plan` against the copper of `board` (the board of the panel
+/// without its marks): no pad, via or track may come inside the mask opening of a mark, or the
+/// mark would join the nets there and leave them bare. Zones are not looked at, they are held in
+/// a box that is far larger than their copper.
+pub(crate) fn check_local_marks(board: &Board, plan: &PanelPlan) -> Result<(), PanelError> {
+    if plan.local_fiducials.is_empty() {
+        return Ok(());
+    }
+    let boxes = copper_boxes(board);
+    for mark in &plan.local_fiducials {
+        let radius = i128::from((mark.mask_diameter + 1) / 2);
+        for b in boxes.iter().filter(|b| b.what != "a zone") {
+            let dx = i128::from((b.x0 - mark.at.x).max(mark.at.x - b.x1).max(0));
+            let dy = i128::from((b.y0 - mark.at.y).max(mark.at.y - b.y1).max(0));
+            if dx * dx + dy * dy < radius * radius {
+                return Err(PanelError::new(
+                    LOCAL_MARK_DOESNT_FIT,
+                    format!(
+                        "the mark of a board at ({}, {}) mm would lie over {}",
+                        mm(mark.at.x),
+                        mm(mark.at.y),
+                        b.what
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Checks the V-score lines of `plan` against the copper of `board` (the board of the panel).
 /// A clearance of 0 turns the check off. The error names the first line that is too close.
 pub fn check_v_score(board: &Board, plan: &PanelPlan, clearance_nm: i64) -> Result<(), PanelError> {
@@ -255,6 +285,22 @@ mod tests {
             to: Pt { x, y: 20_000_000 },
         }];
         plan
+    }
+
+    #[test]
+    fn a_mark_of_a_board_over_copper_is_refused() {
+        let mut plan = plan_with_line_at(10_000_000);
+        plan.local_fiducials = vec![crate::layout::Mark {
+            at: Pt {
+                x: 3_000_000,
+                y: 5_000_000,
+            },
+            copper_diameter: 1_000_000,
+            mask_diameter: 2_000_000,
+        }];
+        let e = check_local_marks(&board_with_via(3_500_000), &plan).unwrap_err();
+        assert_eq!(e.code, LOCAL_MARK_DOESNT_FIT);
+        assert!(check_local_marks(&board_with_via(8_000_000), &plan).is_ok());
     }
 
     #[test]
