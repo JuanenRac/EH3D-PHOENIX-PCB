@@ -266,12 +266,13 @@ impl BoardShape {
                     },
                 );
                 let Some(at) = at else { continue };
-                let plated = pad.layers.iter().any(|l| {
-                    board
-                        .layers
-                        .get(l)
-                        .is_some_and(|layer| layer.kind == LayerKind::Copper)
-                });
+                let plated = pad.plated
+                    && pad.layers.iter().any(|l| {
+                        board
+                            .layers
+                            .get(l)
+                            .is_some_and(|layer| layer.kind == LayerKind::Copper)
+                    });
                 holes.push((
                     plated,
                     Pt {

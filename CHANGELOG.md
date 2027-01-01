@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A matched load was offered a short-circuited stub of length zero, which shorts the line (fix, changes results):** the stubs that only disappear as a quarter wave now have 90 degrees.
+- **A line of a parts CSV with a minimum quantity or a currency and no price was taken without a word (fix, changes results):** it is now an error of that line.
+- **The panel plan counted as plated a hole on copper that the pad says is not plated (fix, changes results):** the summary and the view now follow the pad.
+- **The editor settings took a via whose drill is as large as the via or larger (fix, changes results):** the file is refused when it is read.
 - **The threat model described as not implemented the sandbox of ULP programs and the limits of the 3D model reader, which exist (fix, documentation):** the rows are brought up to date with the code.
 - **The autorouter reported a differential pair as coupled after it had taken its tracks up, or after the final rules had left one of its nets out (fix):** the pair is then routed as two ordinary nets and the report says so.
 - **`check --advanced`, `erc`, `sync` and `check --gerber-dfm` did not read the limits edited in `config/` (fix, changes results):** without `--config` or `--drc-config` the file of `config/` is now read when it is there, as other commands do, and a note says so.

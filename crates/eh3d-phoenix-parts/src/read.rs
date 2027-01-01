@@ -431,8 +431,12 @@ pub fn parse_csv(text: &str, file: &str, s: &PartsSettings) -> Result<Vec<Part>,
                 part.offers.len() - 1
             }
         };
-        if !price.is_empty() {
-            let tier = make_tier(&get("min_qty"), &price, get("currency")).map_err(fail)?;
+        if price.is_empty() {
+            if !get("min_qty").is_empty() || !get("currency").is_empty() {
+                return Err(fail("min_qty or currency needs a unit_price".to_owned()));
+            }
+        } else {
+            let tier =make_tier(&get("min_qty"), &price, get("currency")).map_err(fail)?;
             let offer = &mut part.offers[at];
             if offer.tiers.len() >= s.max_tiers {
                 return Err(limit(format!(
@@ -669,7 +673,15 @@ r-10k,,R0603,,active,r-10k-b,,Shop B,B-1,1,0.02,EUR\n\
                 "id,supplier,min_qty,unit_price\na,S,0,1\n",
                 "line 2: min_qty",
             ),
-            ("id\n\"a\n", "line 2: a quoted cell is not closed"),
+            (
+                "id,supplier,min_qty,unit_price\na,S,abc,\n",
+                "line 2: min_qty or currency needs a unit_price",
+            ),
+            (
+                "id,supplier,currency,unit_price\na,S,EUR,\n",
+                "line 2: min_qty or currency needs a unit_price",
+            ),
+            ("id\n\"a\n","line 2: a quoted cell is not closed"),
         ] {
             let e = parse_csv(text, "base.csv", &s).unwrap_err();
             assert_eq!(e.code, FORMAT_INVALID, "{text}");
