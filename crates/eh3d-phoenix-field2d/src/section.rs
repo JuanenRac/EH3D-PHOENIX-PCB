@@ -221,6 +221,20 @@ pub fn section_from_stackup(
             let height = total(&up.slabs) + t_m + total(&down.slabs);
             let half = span / 2.0 + factor * (height + span);
             let y_below = stack(down.slabs.iter().rev(), 0.0, half, &mut blocks);
+            // the resin of the thinner of the two dielectrics beside the track (the prepreg, as
+            // a rule) fills the height of the copper: there is no air inside a board
+            if let (Some(above), Some(below)) = (up.slabs.first(), down.slabs.first()) {
+                let resin = if above.h_m <= below.h_m {
+                    above
+                } else {
+                    below
+                };
+                blocks.push(Block {
+                    rect: Rect::new(-half, half, y_below, y_below + t_m),
+                    eps_r: resin.eps_r,
+                    tan_d: resin.tan_d,
+                });
+            }
             let y_top = stack(up.slabs.iter(), y_below + t_m, half, &mut blocks);
             (Rect::new(-half, half, 0.0, y_top), y_below)
         }
@@ -440,7 +454,11 @@ mod tests {
             section_from_stackup(&four_layer(), &materials, &spec, 300_000, 1.0, &settings())
                 .unwrap();
         let shape = &section.shape;
-        assert_eq!(shape.blocks.len(), 2);
+        // the two dielectrics and the resin beside the track
+        assert_eq!(shape.blocks.len(), 3);
+        assert!(shape.blocks.iter().any(|b| {
+            (b.rect.y0 - 0.8e-3).abs() < 1.0e-12 && (b.rect.y1 - 0.8175e-3).abs() < 1.0e-12
+        }));
         // 0.2 mm above the track, 0.8 mm below it, the track 17.5 um thick
         let e = shape.electrodes[0].rect;
         assert!((e.y0 - 0.8e-3).abs() < 1.0e-12, "{}", e.y0);
