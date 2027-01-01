@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A board with no test point at all passed when uncovered nets are errors (fix, changes results)**
+- **A via with far too much current passed the thermal check when `limit_basis` was `larger` or `convection` (fix, changes results):** vias are judged by the IPC-2221 fit with every basis
 - **Saving and loading a project on the server (fix):** the same notes of an unsafe link are shown as when a job is sent, and an `https` address with no certificate fingerprint is refused
 - **A job of the server that failed, was cancelled or had not ended could end as passed (fix, changes results):** only a finished job passes
 - **`boarddiff` said two boards were the same when track widths, via drills or layers, pads, the order of the copper layers, zone rules or an arc of the outline differed (fix, changes results)**

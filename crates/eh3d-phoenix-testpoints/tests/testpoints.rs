@@ -679,3 +679,20 @@ fn the_text_says_it_in_the_language_asked_for() {
     assert!(report_text(&r, Lang::De).contains("Ein Bauteil liegt zu nah am Testpunkt"));
     assert!(report_json(&r).contains("PHOENIX-TP-014"));
 }
+
+#[test]
+fn a_board_with_no_test_point_fails_when_an_uncovered_net_is_an_error() {
+    let mut b = board();
+    for n in 30..=34 {
+        b.components.remove(&id(n));
+    }
+    b.pad_nets
+        .retain(|p| !(30..=34).any(|n| id(n) == p.component));
+    let settings = TestPointSettings {
+        uncovered_severity: Severity::Error,
+        ..TestPointSettings::default()
+    };
+    let r = analyse(&b, &settings).unwrap();
+    assert!(r.nets_asked > 0);
+    assert!(r.has_errors());
+}
