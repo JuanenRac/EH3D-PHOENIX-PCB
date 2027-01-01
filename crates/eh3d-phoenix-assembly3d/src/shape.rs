@@ -113,6 +113,8 @@ pub fn note_details(model: &Model) -> (Vec<String>, Vec<String>) {
     let mut left_out = Vec::new();
     let mut unverified = Vec::new();
     for note in &model.notes {
+        // some versions of the model library have more kinds of notes: they are told by name, not dropped
+        #[allow(unreachable_patterns)]
         match note.kind {
             NoteKind::SkippedNode => left_out.push(format!("node {}", note.detail)),
             NoteKind::TextureIgnored => left_out.push("textures".to_owned()),
@@ -126,6 +128,7 @@ pub fn note_details(model: &Model) -> (Vec<String>, Vec<String>) {
                 unverified.push("places of the parts of the assembly".to_owned())
             }
             NoteKind::SweptSurfaceUnverified => unverified.push("swept surfaces".to_owned()),
+            other => unverified.push(format!("{other:?} {}", note.detail)),
         }
     }
     (left_out, unverified)
