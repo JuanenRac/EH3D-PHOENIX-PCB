@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The design rule check passed copper that was far outside the board or inside an opening of it (fix, changes results):** tracks, vias and pours that are not on the board are told by the edge clearance rule
 - - **The READMEs and the status page stated fewer tests than the code has (fix):** the count includes the new tests
 - **`ipc2581 --json` said nothing of the warnings of the export, such as a board without outline (fix):** they are written to the error output
 - **The comparison of board makers did not say that the profiles check different limits (fix):** the text says it above the profiles with the fewest errors

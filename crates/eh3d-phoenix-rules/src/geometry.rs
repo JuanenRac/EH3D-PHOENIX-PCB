@@ -151,6 +151,24 @@ pub(crate) fn inside_polygon(p: Point, polygon: &[Point]) -> bool {
     inside
 }
 
+/// The outline of a board (first) and its openings, arcs taken as their chords.
+pub(crate) fn board_rings(board: &Board) -> Vec<Vec<Point>> {
+    let settings = ArcSettings::current();
+    let mut rings = vec![board.outline_polygon(&settings)];
+    rings.extend(board.cutout_polygons(&settings));
+    rings
+}
+
+/// True when a point is outside the outline or inside one of its openings.
+pub(crate) fn off_board(p: Point, rings: &[Vec<Point>]) -> bool {
+    match rings.split_first() {
+        Some((outline, cutouts)) if outline.len() >= 3 => {
+            !inside_polygon(p, outline) || cutouts.iter().any(|c| inside_polygon(p, c))
+        }
+        _ => false,
+    }
+}
+
 /// True when two polygons share a point.
 pub(crate) fn polygons_touch(a: &[Point], b: &[Point]) -> bool {
     if a.len() < 3 || b.len() < 3 {
