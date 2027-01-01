@@ -346,7 +346,11 @@ pub fn import_cam(name: &str, text: &str, settings: &ScriptSettings) -> Result<C
                     } else if both {
                         profile.drill.mixed = true;
                         profile.drill.mixed_file = wanted.clone();
-                        profile.drill.plated_file = wanted.clone();
+                        // the names of the two separate files are not written in this mode (the
+                        // plated one still names the blind and buried files), and no two names
+                        // of a profile may be the same
+                        profile.drill.plated_file = format!("pth-{wanted}");
+                        profile.drill.non_plated_file = format!("npth-{wanted}");
                         // the tools of a mixed file are told apart by an aperture attribute
                         profile.gerber.x2.level = X2Level::Aperture;
                         (plated_named, non_plated_named) = (true, true);
@@ -621,7 +625,9 @@ Layers=1
         assert_eq!(job.count(Status::Adapted), 4);
         assert_eq!(job.count(Status::Pending), 1);
         assert_eq!(job.profile.gerber.extension, "cmp");
-        assert_eq!(job.profile.drill.plated_file, "board.drd");
+        assert!(job.profile.drill.mixed);
+        assert_eq!(job.profile.drill.mixed_file, "board.drd");
+        assert_eq!(job.profile.drill.plated_file, "pth-board.drd");
         assert_eq!(job.profile.drill.style, DrillStyle::Decimal);
         assert_eq!(job.description, "Two layer boards, Gerber and drill");
         let codes: Vec<Option<&str>> = job.entries.iter().map(|e| e.code).collect();
