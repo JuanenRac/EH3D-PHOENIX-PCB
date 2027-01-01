@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The help of `schedit` and `ulp` promised exit statuses and limits that the commands do not have (fix):** the texts now say what the commands do.
 - **`corpus run` with a filter that matched no piece ended as a success (fix):** it now says so and ends with status 1.
 - **A pin joined to several pads (`pad="1 2"`) was reported as a broken connection in an EAGLE library (fix, changes results):** each pad of the list is now looked for on its own.
 - **The paste stencil drew rounded pads with sharp corners, outside the copper (fix, changes results):** an opening now keeps the corner radius of its pad, or `corner_radius_mm` where that is larger.

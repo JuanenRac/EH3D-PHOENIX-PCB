@@ -19,6 +19,20 @@ fn pt(x: i64, y: i64) -> Point {
     Point::from_nm(x, y).unwrap()
 }
 
+#[test]
+fn the_help_says_the_exit_status_of_an_unusable_input() {
+    let (code, _, err) = call(&["schedit"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("1 too when the input"), "{err}");
+    let (code, _, _) = call(&[
+        "schedit",
+        "no-such-file.json",
+        "--apply",
+        "no-such-ops.json",
+    ]);
+    assert_eq!(code, 1);
+}
+
 fn call(list: &[&str]) -> (i32, String, String) {
     let args: Vec<String> = list.iter().map(|s| s.to_string()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
