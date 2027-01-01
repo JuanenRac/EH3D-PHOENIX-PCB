@@ -59,6 +59,10 @@ pub const RANGE_MALFORMED: &str = "PHOENIX-BOM-022";
 pub const RANGE_INVERTED: &str = "PHOENIX-BOM-023";
 /// A range of references in an imported bill names more parts than the limit allows.
 pub const RANGE_TOO_LARGE: &str = "PHOENIX-BOM-024";
+/// A line of an imported bill names a part and no reference.
+pub const IMPORT_NO_REFERENCE: &str = "PHOENIX-BOM-025";
+/// A cell of the columns that say what is not fitted holds a mark that is not known.
+pub const IMPORT_MARK_UNKNOWN: &str = "PHOENIX-BOM-026";
 
 /// Code, then the title in English, Spanish, German, French, Italian, Japanese, Chinese and
 /// European Portuguese.
@@ -373,6 +377,32 @@ pub const TITLES: &[(&str, [&str; 8])] = &[
             "インポートした部品表の参照範囲が指す部品が多すぎます",
             "导入的物料清单中的位号范围包含的元件过多",
             "Um intervalo de referências da lista importada nomeia demasiadas peças",
+        ],
+    ),
+    (
+        IMPORT_NO_REFERENCE,
+        [
+            "A line of the imported bill has no reference and is left out",
+            "Una línea de la lista importada no tiene referencia y se deja fuera",
+            "Eine Zeile der importierten Stückliste hat keine Referenz und wird weggelassen",
+            "Une ligne de la nomenclature importée n'a pas de référence et est écartée",
+            "Una riga della distinta importata non ha riferimenti ed è esclusa",
+            "インポートした部品表の行に参照がないため除外されます",
+            "导入的物料清单中有一行没有位号，已略过",
+            "Uma linha da lista importada não tem referência e fica de fora",
+        ],
+    ),
+    (
+        IMPORT_MARK_UNKNOWN,
+        [
+            "A mark of the imported bill is not known; the part counts as fitted",
+            "No se conoce una marca de la lista importada; la pieza cuenta como montada",
+            "Eine Markierung der importierten Stückliste ist unbekannt; das Bauteil gilt als bestückt",
+            "Une marque de la nomenclature importée est inconnue ; le composant compte comme monté",
+            "Un contrassegno della distinta importata è sconosciuto; il componente risulta montato",
+            "インポートした部品表の印が不明です。部品は実装扱いになります",
+            "导入的物料清单中有无法识别的标记，该元件按已贴装处理",
+            "Uma marca da lista importada não é conhecida; a peça conta como montada",
         ],
     ),
 ];

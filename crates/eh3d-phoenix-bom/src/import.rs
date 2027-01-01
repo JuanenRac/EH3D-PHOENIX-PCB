@@ -20,8 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::bom::natural_key;
 use crate::codes::{
-    BomError, Finding, Severity, IMPORT_DISAGREES, IMPORT_DUPLICATE, IMPORT_QUANTITY,
-    LIMIT_EXCEEDED, PARTS_INVALID, RANGE_MALFORMED, SETTINGS_INVALID,
+    BomError, Finding, Severity, IMPORT_DISAGREES, IMPORT_DUPLICATE, IMPORT_MARK_UNKNOWN,
+    IMPORT_NO_REFERENCE, IMPORT_QUANTITY, LIMIT_EXCEEDED, PARTS_INVALID, RANGE_MALFORMED,
+    SETTINGS_INVALID,
 };
 use crate::parts::{PartData, PartsFile};
 use crate::range::{collapse_dashes, expand_noted};
@@ -322,6 +323,18 @@ pub fn bill_from_table(table: &Table, map: &ImportMap) -> Result<ImportedBill, B
             references.extend(parts);
         }
         if references.is_empty() {
+            let named = [&value_col, &maker_col, &mpn_col, &qty_col]
+                .into_iter()
+                .map(|cols| cell(cols.as_slice()))
+                .find(|text| !text.is_empty());
+            if let Some(named) = named {
+                findings.push(Finding::new(
+                    IMPORT_NO_REFERENCE,
+                    Severity::Warning,
+                    Some(&named),
+                    format!("line {line}"),
+                ));
+            }
             continue;
         }
         let quantity = match cell(&qty_col[..qty_col.len().min(1)]).trim() {
@@ -332,6 +345,30 @@ pub fn bill_from_table(table: &Table, map: &ImportMap) -> Result<ImportedBill, B
                 ))
             })?),
         };
+        // a mark that is not in the list that says "not fitted" nor in the usual one that says
+        // "fitted" is told: it may be another way of saying not to fit the part
+        for (cols, known, usual) in [
+            (
+                &fitted_col,
+                &map.not_fitted_values,
+                ["yes", "y", "true", "1", "x", "fitted"],
+            ),
+            (
+                &dnp_col,
+                &map.dnp_values,
+                ["no", "n", "false", "0", "-", "fitted"],
+            ),
+        ] {
+            let mark = cell(&cols[..cols.len().min(1)]).to_ascii_lowercase();
+            if !mark.is_empty() && !known.contains(&mark) && !usual.contains(&mark.as_str()) {
+                findings.push(Finding::new(
+                    IMPORT_MARK_UNKNOWN,
+                    Severity::Warning,
+                    Some(&references.join(", ")),
+                    format!("line {line}: {mark}"),
+                ));
+            }
+        }
         let mut fitted = true;
         if !fitted_col.is_empty()
             && map
@@ -575,6 +612,25 @@ R3;10k;R0603;1;;;x\n";
         // what is written is read back by the reader of part data
         let again = PartsFile::parse(&bill.parts_csv(), 100).unwrap();
         assert_eq!(again.by_reference, file.by_reference);
+    }
+
+    #[test]
+    fn a_line_with_no_reference_and_an_unknown_mark_are_findings() {
+        let bill = import_bill(
+            "references,mpn,dnp\n,M3X8,\nR1,RC0603,not fitted\nR2,RC0603,no\n,,\n",
+            &ImportMap::default(),
+        )
+        .unwrap();
+        let codes: Vec<&str> = bill.findings.iter().map(|f| f.code).collect();
+        assert_eq!(
+            codes,
+            vec![
+                crate::codes::IMPORT_NO_REFERENCE,
+                crate::codes::IMPORT_MARK_UNKNOWN
+            ]
+        );
+        assert_eq!(bill.findings[0].subject.as_deref(), Some("M3X8"));
+        assert!(bill.findings[1].detail.contains("line 3: not fitted"));
     }
 
     #[test]

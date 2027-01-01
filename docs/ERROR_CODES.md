@@ -1394,6 +1394,8 @@ The titles of these codes also exist in the eight languages of the suite (`TITLE
 | PHOENIX-BOM-022 | A range of references in the imported bill is badly formed | `phoenix bom --import`: a range such as `R1-` with no end, `R1-C5` with two prefixes, or a number of more than nine digits; the import stops (the detail gives the line). As a warning: a dash after a part name whose end is neither a number nor a reference (`C1-A`, `J1-B`), which is kept as one reference |
 | PHOENIX-BOM-023 | A range of references in the imported bill ends below its start | `phoenix bom --import`: a range such as `R5-R1`; the import stops |
 | PHOENIX-BOM-024 | A range of references in the imported bill names too many parts | `phoenix bom --import`: a range of more than `max_range` parts of `config/bom_import.cfg` (1000 by default); the import stops |
+| PHOENIX-BOM-025 | A line of the imported bill has no reference and is left out | `phoenix bom --import`: a line with a value, a maker, a part number or a quantity and no reference |
+| PHOENIX-BOM-026 | A mark of the imported bill is not known; the part counts as fitted | `phoenix bom --import`: a cell of the fitted or DNP column that is neither a usual yes or no nor listed in `config/bom_import.cfg` |
 
 ## Parts base (`eh3d-phoenix-parts`, `src/codes.rs`)
 
