@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Saving and loading a project on the server (fix):** the same notes of an unsafe link are shown as when a job is sent, and an `https` address with no certificate fingerprint is refused
+- **A job of the server that failed, was cancelled or had not ended could end as passed (fix, changes results):** only a finished job passes
 - **`boarddiff` said two boards were the same when track widths, via drills or layers, pads, the order of the copper layers, zone rules or an arc of the outline differed (fix, changes results)**
 - **Connections lost reading an EAGLE board (fix):** a pad of a net, a via, a pour or a part that is not read is a warning, and a lost connection names its net, part and pad
 - **STEP models in inches (fix, changes results):** the unit is the one the model names, no longer the millimetre the inch is made of; spaced `SI_UNIT` is accepted
