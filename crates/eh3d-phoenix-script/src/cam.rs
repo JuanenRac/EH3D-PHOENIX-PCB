@@ -15,7 +15,7 @@
 //! layers in one file, or uses different extensions, is translated with a difference that is named.
 //! Nothing is written unless the caller asks for the profile file, and nothing is run.
 
-use eh3d_phoenix_export::profile::{DrillStyle, Profile};
+use eh3d_phoenix_export::profile::{DrillStyle, Profile, X2Level};
 use eh3d_phoenix_rules::Lang;
 use serde_json::{json, Value};
 
@@ -214,7 +214,9 @@ pub fn import_cam(name: &str, text: &str, settings: &ScriptSettings) -> Result<C
     };
     let mut files = Vec::new();
     let mut entries: Vec<CamEntry> = Vec::new();
-    let (mut gerber_ext_set, mut drills) = (false, 0usize);
+    let mut gerber_ext_set = false;
+    // which of the two drill files of the profile a section has named
+    let (mut plated_named, mut non_plated_named) = (false, false);
     for (index, sec) in sections
         .iter()
         .filter(|s| s.get("device").is_some())
@@ -322,31 +324,70 @@ pub fn import_cam(name: &str, text: &str, settings: &ScriptSettings) -> Result<C
                         Some(CAM_OPTION),
                         format!("the file name {pattern} is not a plain name; the default stays"),
                     );
-                } else if drills == 0 {
-                    profile.drill.plated_file = wanted.clone();
-                    add(
-                        "file",
-                        Status::Equivalent,
-                        None,
-                        format!("the plated drill file is {wanted}"),
-                    );
-                } else if drills == 1 {
-                    profile.drill.non_plated_file = wanted.clone();
-                    add(
-                        "file",
-                        Status::Equivalent,
-                        None,
-                        format!("the drill file of the holes that are not plated is {wanted}"),
-                    );
                 } else {
-                    add(
-                        "file",
-                        Status::Adapted,
-                        Some(CAM_OPTION),
-                        format!("the profile has two drill files; {wanted} is not used"),
-                    );
+                    // the layers of the section say which holes it holds: 44 the plated ones
+                    // (Drills), 45 the ones that are not (Holes); the order says nothing
+                    let drills = layers.iter().any(|l| l == "44");
+                    let holes = layers.iter().any(|l| l == "45");
+                    let both = drills && holes;
+                    let unsaid = !drills && !holes;
+                    let taken = profile.drill.mixed
+                        || (both && (plated_named || non_plated_named))
+                        || (drills && !holes && plated_named)
+                        || (holes && !drills && non_plated_named)
+                        || (plated_named && non_plated_named);
+                    if taken {
+                        add(
+                            "file",
+                            Status::Adapted,
+                            Some(CAM_OPTION),
+                            format!("the drill files are already named; {wanted} is not used"),
+                        );
+                    } else if both {
+                        profile.drill.mixed = true;
+                        profile.drill.mixed_file = wanted.clone();
+                        // the names of the two separate files are not written in this mode (the
+                        // plated one still names the blind and buried files), and no two names
+                        // of a profile may be the same
+                        profile.drill.plated_file = format!("pth-{wanted}");
+                        profile.drill.non_plated_file = format!("npth-{wanted}");
+                        // the tools of a mixed file are told apart by an aperture attribute
+                        profile.gerber.x2.level = X2Level::Aperture;
+                        (plated_named, non_plated_named) = (true, true);
+                        add(
+                            "file",
+                            Status::Equivalent,
+                            None,
+                            format!("one drill file, {wanted}, holds the plated holes and the ones that are not (mixed, with the X2 level aperture)"),
+                        );
+                    } else if holes || (unsaid && plated_named) {
+                        profile.drill.non_plated_file = wanted.clone();
+                        non_plated_named = true;
+                        add(
+                            "file",
+                            if unsaid {
+                                Status::Adapted
+                            } else {
+                                Status::Equivalent
+                            },
+                            unsaid.then_some(CAM_OPTION),
+                            format!("the drill file of the holes that are not plated is {wanted}"),
+                        );
+                    } else {
+                        profile.drill.plated_file = wanted.clone();
+                        plated_named = true;
+                        add(
+                            "file",
+                            if unsaid {
+                                Status::Adapted
+                            } else {
+                                Status::Equivalent
+                            },
+                            unsaid.then_some(CAM_OPTION),
+                            format!("the plated drill file is {wanted}"),
+                        );
+                    }
                 }
-                drills += 1;
                 add("layers", Status::Equivalent, None, layers.join(", "));
             }
             _ => {
@@ -498,7 +539,7 @@ impl CamImport {
             DrillStyle::Decimal => "decimal",
             DrillStyle::Fixed => "fixed",
         };
-        let value = json!({
+        let mut value = json!({
             "format": "phoenix-export/1",
             "profiles": [{
                 "name": p.name,
@@ -521,6 +562,12 @@ impl CamImport {
                 },
             }],
         });
+        if p.drill.mixed {
+            let written = &mut value["profiles"][0];
+            written["drill"]["mixed"] = json!(true);
+            written["drill"]["mixed_file"] = json!(p.drill.mixed_file);
+            written["gerber"]["x2"] = json!({ "level": "aperture" });
+        }
         let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
         text.push('\n');
         text
@@ -578,7 +625,9 @@ Layers=1
         assert_eq!(job.count(Status::Adapted), 4);
         assert_eq!(job.count(Status::Pending), 1);
         assert_eq!(job.profile.gerber.extension, "cmp");
-        assert_eq!(job.profile.drill.plated_file, "board.drd");
+        assert!(job.profile.drill.mixed);
+        assert_eq!(job.profile.drill.mixed_file, "board.drd");
+        assert_eq!(job.profile.drill.plated_file, "pth-board.drd");
         assert_eq!(job.profile.drill.style, DrillStyle::Decimal);
         assert_eq!(job.description, "Two layer boards, Gerber and drill");
         let codes: Vec<Option<&str>> = job.entries.iter().map(|e| e.code).collect();

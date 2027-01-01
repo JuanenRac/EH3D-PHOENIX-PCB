@@ -1342,6 +1342,18 @@ pub fn export(board: &Board, settings: &Ipc2581Settings) -> Result<Ipc2581, Ipc2
         0,
         Finding::new(LEFT_OUT, Severity::Info, None, left.join(", ")),
     );
+    if board
+        .layers
+        .values()
+        .any(|l| matches!(l.kind, LayerKind::SolderMask | LayerKind::Paste))
+    {
+        findings.push(Finding::new(
+            LEFT_OUT,
+            Severity::Warning,
+            None,
+            "the openings of the solder mask and of the paste: their layers are declared with nothing on them, so take them from the Gerber files".to_owned(),
+        ));
+    }
 
     counts.bytes = xml.len();
     Ok(Ipc2581 {

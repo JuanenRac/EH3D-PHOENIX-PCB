@@ -248,6 +248,14 @@ impl OdbBoard {
     }
 }
 
+/// The pads of one copper layer: its place in the stack, the diameters of the round ones by place
+/// and the places of all of them.
+type LayerPads = (
+    Option<usize>,
+    BTreeMap<(i64, i64), i64>,
+    BTreeMap<(i64, i64), ()>,
+);
+
 /// What a symbol is as a pad of the board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PadSymbol {
@@ -1281,9 +1289,16 @@ impl<'a> Converter<'a> {
             (Some(&top), Some(&bottom)) if top != bottom => Some((top, bottom)),
             _ => None,
         };
-        let mut rings: BTreeMap<(i64, i64), i64> = BTreeMap::new();
-        if let Some(index) = self.first_copper {
-            if let Some(f) = &job.step.layers[index].features {
+        // the pads of every copper layer, by layer of the stack: the round ones and all of them
+        let mut pads_of: Vec<LayerPads> = Vec::new();
+        for &index in &self.copper_order {
+            let (Some(data), Some(plan)) = (job.step.layers.get(index), self.plans.get(index))
+            else {
+                continue;
+            };
+            let mut round = BTreeMap::new();
+            let mut any = BTreeMap::new();
+            if let (true, Some(f)) = (plan.positive, &data.features) {
                 for feature in &f.features {
                     if let OdbFeature::Pad {
                         at,
@@ -1292,14 +1307,17 @@ impl<'a> Converter<'a> {
                         ..
                     } = feature
                     {
+                        any.insert((at.x, at.y), ());
                         if let Some(OdbSymbolShape::Round { diameter }) =
                             f.symbol(*symbol).map(|s| &s.shape)
                         {
-                            rings.insert((at.x, at.y), *diameter);
+                            round.insert((at.x, at.y), *diameter);
                         }
                     }
                 }
             }
+            let place = self.copper_ids.iter().position(|c| Some(*c) == plan.id);
+            pads_of.push((place, round, any));
         }
         let mut drill_layers = 0usize;
         let mut unspanned = 0usize;
@@ -1315,18 +1333,27 @@ impl<'a> Converter<'a> {
             if span.is_none() {
                 unspanned += 1;
             }
-            self.skip_n("a slot of a drill layer", f.slots().len());
-            for hole in f.holes() {
-                let kind = data
+            let (holes, slots) = (f.holes(), f.slots().len());
+            self.skip_n("a slot of a drill layer", slots);
+            self.skip_n(
+                "a record of a drill layer that is not a round hole or a round slot (no hole is made)",
+                f.features.len().saturating_sub(holes.len() + slots),
+            );
+            let mut shared = 0usize;
+            for hole in holes {
+                let mut kinds = data
                     .tools
-                    .as_ref()
-                    .and_then(|t| {
-                        t.tools.iter().find(|tool| {
-                            tool.finish_size == Some(hole.diameter)
-                                || tool.drill_size == Some(hole.diameter)
-                        })
+                    .iter()
+                    .flat_map(|t| t.tools.iter())
+                    .filter(|tool| {
+                        tool.finish_size == Some(hole.diameter)
+                            || tool.drill_size == Some(hole.diameter)
                     })
-                    .and_then(|tool| tool.kind.as_ref());
+                    .map(|tool| tool.kind.as_ref());
+                let kind = kinds.next().flatten();
+                if kinds.any(|other| other != kind) {
+                    shared += 1;
+                }
                 if !matches!(kind, Some(OdbToolKind::Via)) {
                     // the hole of a pad or a mounting hole: see `parts`
                     continue;
@@ -1336,9 +1363,21 @@ impl<'a> Converter<'a> {
                     continue;
                 };
                 let drill = self.nm(hole.diameter)?;
-                let found = parts::near(&rings, (hole.at.x, hole.at.y))
-                    .map(|(_, d)| *d)
-                    .filter(|d| *d > hole.diameter);
+                let (from_layer, to_layer) = span.unwrap_or((top, bottom));
+                let place_of = |id: Id| self.copper_ids.iter().position(|c| *c == id);
+                let (a, b) = (place_of(from_layer), place_of(to_layer));
+                let spanned = pads_of
+                    .iter()
+                    .filter(|(place, _, _)| *place >= a.min(b) && *place <= a.max(b));
+                let key = (hole.at.x, hole.at.y);
+                let found = spanned
+                    .clone()
+                    .filter_map(|(_, round, _)| parts::near(round, key).map(|(_, d)| *d))
+                    .filter(|d| *d > hole.diameter)
+                    .max();
+                let padded = spanned
+                    .clone()
+                    .any(|(_, _, any)| parts::near(any, key).is_some());
                 let ring = found.unwrap_or_else(|| {
                     hole.diameter
                         .saturating_add(self.lim.via_ring_nm.saturating_mul(2))
@@ -1347,8 +1386,7 @@ impl<'a> Converter<'a> {
                 let at = self.pt(&hole.at)?;
                 let net = self.no_net()?;
                 let id = self.ids.next()?;
-                let (from_layer, to_layer) = span.unwrap_or((top, bottom));
-                if found.is_none() {
+                if !padded {
                     self.added_rings.push(AddedRing {
                         of: "via".to_owned(),
                         at,
@@ -1373,6 +1411,10 @@ impl<'a> Converter<'a> {
                     },
                 );
             }
+            self.skip_n(
+                "a hole whose size is shared by drill tools of different kinds (the first one was taken)",
+                shared,
+            );
         }
         if drill_layers > 1 && unspanned > 0 {
             self.approximate(
@@ -1410,6 +1452,18 @@ impl<'a> Converter<'a> {
             return Err(GbrError::new(ODB_BOARD_INVALID, errors.join("; ")));
         }
         let mut notes = Vec::new();
+        if !job.step.repeated.is_empty() {
+            notes.push(Finding::new(
+                ODB_BOARD_SKIPPED,
+                Severity::Warning,
+                0,
+                format!(
+                    "the step {} repeats other steps ({}): nothing of them is in the board; convert one of those steps instead",
+                    job.step.name,
+                    job.step.repeated.join(", ")
+                ),
+            ));
+        }
         for f in &job.findings {
             notes.push(Finding::new(
                 f.error.code,

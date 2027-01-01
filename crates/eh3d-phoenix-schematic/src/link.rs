@@ -170,7 +170,7 @@ pub fn check_consistency(schematic: &Schematic, board: &Board) -> LinkReport {
     let mut schematic_net_of_pad: BTreeMap<PadRef, Id> = BTreeMap::new();
     for (net_id, net) in &schematic.nets {
         let mut board_nets: BTreeSet<Option<Id>> = BTreeSet::new();
-        let mut pads_seen = 0usize;
+        let mut pins_seen = 0usize;
         for pin in &net.pins {
             let (Some(cid), Some(number)) =
                 (component_of.get(&pin.part), schematic.pin_number(*pin))
@@ -178,29 +178,22 @@ pub fn check_consistency(schematic: &Schematic, board: &Board) -> LinkReport {
                 continue; // the missing part is already reported
             };
             let component = &board.components[cid];
-            let pad = board.footprints.get(&component.footprint).and_then(|f| {
-                f.pads
-                    .iter()
-                    .find(|(_, pad)| pad.number == number)
-                    .map(|(pid, _)| *pid)
-            });
-            let Some(pad) = pad else {
+            let pads = pads_of_pin(schematic, board, &component_of, *pin);
+            if pads.is_empty() {
                 report.errors.push(make(
                     PIN_WITHOUT_PAD,
                     Severity::Error,
                     format!("{} pin {number}", component.refdes),
                 ));
                 continue;
-            };
-            let pad_ref = PadRef {
-                component: *cid,
-                pad,
-            };
-            schematic_net_of_pad.insert(pad_ref, *net_id);
-            board_nets.insert(board.net_of(pad_ref));
-            pads_seen += 1;
+            }
+            for pad_ref in pads {
+                schematic_net_of_pad.insert(pad_ref, *net_id);
+                board_nets.insert(board.net_of(pad_ref));
+            }
+            pins_seen += 1;
         }
-        if pads_seen >= 2 && (board_nets.len() > 1 || board_nets.contains(&None)) {
+        if board_nets.len() > 1 || (pins_seen >= 2 && board_nets.contains(&None)) {
             report.errors.push(make(
                 NET_DIFFERS,
                 Severity::Error,
@@ -239,22 +232,34 @@ pub fn check_consistency(schematic: &Schematic, board: &Board) -> LinkReport {
     report
 }
 
-/// The pad of the component made from a part that a pin goes to, by the number of the pin.
-fn pad_of_pin(
+/// The pads of the component made from a part that a pin goes to: all those with its number.
+fn pads_of_pin(
     schematic: &Schematic,
     board: &Board,
     component_of: &BTreeMap<Id, Id>,
     pin: NetPin,
-) -> Option<PadRef> {
-    let cid = component_of.get(&pin.part)?;
-    let number = schematic.pin_number(pin)?;
-    let component = board.components.get(cid)?;
-    let footprint = board.footprints.get(&component.footprint)?;
-    let (pad, _) = footprint.pads.iter().find(|(_, p)| p.number == number)?;
-    Some(PadRef {
-        component: *cid,
-        pad: *pad,
-    })
+) -> Vec<PadRef> {
+    let Some(&cid) = component_of.get(&pin.part) else {
+        return Vec::new();
+    };
+    let (Some(number), Some(footprint)) = (
+        schematic.pin_number(pin),
+        board
+            .components
+            .get(&cid)
+            .and_then(|c| board.footprints.get(&c.footprint)),
+    ) else {
+        return Vec::new();
+    };
+    footprint
+        .pads
+        .iter()
+        .filter(|(_, p)| p.number == number)
+        .map(|(pad, _)| PadRef {
+            component: cid,
+            pad: *pad,
+        })
+        .collect()
 }
 
 /// Compares what the wires of the drawing join with the nets of the board.
@@ -277,14 +282,19 @@ pub fn check_drawn_against_board(schematic: &Schematic, board: &Board) -> LinkRe
     for (index, group) in drawn.groups.iter().enumerate() {
         let pads: Vec<(NetPin, PadRef)> = group
             .iter()
-            .filter_map(|p| Some((*p, pad_of_pin(schematic, board, &component_of, *p)?)))
+            .flat_map(|p| {
+                pads_of_pin(schematic, board, &component_of, *p)
+                    .into_iter()
+                    .map(|pad| (*p, pad))
+            })
             .collect();
         for (_, pad) in &pads {
             group_of_pad.insert(*pad, index);
         }
         let nets: BTreeSet<Option<Id>> = pads.iter().map(|(_, pad)| board.net_of(*pad)).collect();
-        if pads.len() >= 2 && (nets.len() > 1 || nets.contains(&None)) {
-            let names: Vec<String> = pads
+        let pins: BTreeSet<NetPin> = pads.iter().map(|(pin, _)| *pin).collect();
+        if nets.len() > 1 || (pins.len() >= 2 && nets.contains(&None)) {
+            let mut names: Vec<String> = pads
                 .iter()
                 .filter_map(|(pin, _)| {
                     let part = schematic.parts.get(&pin.part)?;
@@ -295,6 +305,8 @@ pub fn check_drawn_against_board(schematic: &Schematic, board: &Board) -> LinkRe
                     ))
                 })
                 .collect();
+            // the pads of one pin are next to each other: the pin is named once
+            names.dedup();
             report.errors.push(make(
                 DRAWN_JOINS_OTHER_NETS,
                 Severity::Error,

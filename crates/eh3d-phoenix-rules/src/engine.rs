@@ -455,7 +455,7 @@ impl Run<'_> {
                         .values(drill.get(), r.min_drill.get()),
                 );
             }
-            if on(r.min_annular_ring) {
+            if pad.plated && on(r.min_annular_ring) {
                 let ring2 = pad.ring2.unwrap_or(0);
                 if ring2 < 2 * i128::from(r.min_annular_ring.get()) {
                     self.report.confirmed.push(

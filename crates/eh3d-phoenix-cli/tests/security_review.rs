@@ -120,7 +120,7 @@ fn allowed() -> Vec<(&'static str, &'static str)> {
         ),
         (
             "crates/eh3d-phoenix-viewer/src/session.rs",
-            "the save of a file that the window saved before, after a copy of it",
+            "the save of a file that the window saved before, into a side file that is renamed over it, after a copy of it",
         ),
         (
             "crates/eh3d-phoenix-viewer/src/suite_menu.rs",

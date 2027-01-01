@@ -711,9 +711,9 @@ fn graphic_node(item: &Item) -> Option<Sx> {
     })
 }
 
-/// The pad number of every pin of a unit: that of a device that connects it, else the number the
-/// pin had in the file (found by its name, then by its place), else its name when that is a free
-/// number, else the next free number.
+/// The pad numbers of every pin of a unit: those of the pads a device connects it to, else the
+/// number the pin had in the file (found by its name, then by its place), else its name when that
+/// is a free number, else the next free number.
 fn pin_numbers(
     set: Option<&DeviceSet>,
     gate: Option<&str>,
@@ -721,21 +721,30 @@ fn pin_numbers(
     original: Option<(&Symbol, &[RawPin])>,
     used: &mut BTreeSet<String>,
     notes: &mut Vec<String>,
-) -> Vec<(String, Option<RawPin>)> {
+) -> Vec<(Vec<String>, Option<RawPin>)> {
     let olds: Vec<(&Pin, &RawPin)> = original
         .map(|(s, raws)| s.pins().map(|(_, p)| p).zip(raws.iter()).collect())
         .unwrap_or_default();
-    let connected = |pin: &str| -> Option<String> {
-        let set = set?;
-        set.devices
-            .iter()
-            .flat_map(|d| &d.connects)
-            .find(|c| Some(c.gate.as_str()) == gate && c.pin == pin)
-            .and_then(|c| c.pad.split_whitespace().next())
-            .map(str::to_owned)
+    // the pads of the pin in every device that connects it
+    let connected = |pin: &str| -> Vec<Vec<String>> {
+        set.into_iter()
+            .flat_map(|s| &s.devices)
+            .filter_map(|d| {
+                d.connects
+                    .iter()
+                    .find(|c| Some(c.gate.as_str()) == gate && c.pin == pin)
+            })
+            .map(|c| {
+                c.pad
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .filter(|pads| !pads.is_empty())
+            .collect()
     };
     let pins: Vec<&Pin> = symbol.pins().map(|(_, p)| p).collect();
-    let mut found: Vec<Option<(String, Option<RawPin>)>> = pins
+    let mut found: Vec<Option<(Vec<String>, Option<RawPin>)>> = pins
         .iter()
         .map(|pin| {
             let old = olds
@@ -743,16 +752,26 @@ fn pin_numbers(
                 .find(|(p, _)| p.name == pin.name)
                 .or_else(|| olds.iter().find(|(p, _)| (p.x, p.y) == (pin.x, pin.y)))
                 .map(|(_, raw)| (*raw).clone());
-            let number = connected(&pin.name).or_else(|| old.as_ref().map(|r| r.number.clone()))?;
-            Some((number, old))
+            let variants = connected(&pin.name);
+            if variants.windows(2).any(|w| w[0] != w[1]) {
+                notes.push(format!(
+                    "symbol {}: pin {} has other pads in other devices and takes those of the first",
+                    symbol.name, pin.name
+                ));
+            }
+            let numbers = variants
+                .into_iter()
+                .next()
+                .or_else(|| old.as_ref().map(|r| vec![r.number.clone()]))?;
+            Some((numbers, old))
         })
         .collect();
-    used.extend(found.iter().flatten().map(|(n, _)| n.clone()));
+    used.extend(found.iter().flatten().flat_map(|(n, _)| n.iter().cloned()));
     // a pin named as a number takes that number before any other pin takes a free one
     for (slot, pin) in found.iter_mut().zip(&pins) {
         let digits = !pin.name.is_empty() && pin.name.chars().all(|c| c.is_ascii_digit());
         if slot.is_none() && digits && used.insert(pin.name.clone()) {
-            *slot = Some((pin.name.clone(), None));
+            *slot = Some((vec![pin.name.clone()], None));
         }
     }
     let mut next = 1u32;
@@ -769,7 +788,7 @@ fn pin_numbers(
             symbol.name, pin.name
         ));
         used.insert(number.clone());
-        *slot = Some((number, None));
+        *slot = Some((vec![number], None));
     }
     found.into_iter().flatten().collect()
 }
@@ -913,13 +932,22 @@ fn property_nodes(plan: &Plan<'_>, original: Option<&Node>) -> Vec<Sx> {
     out
 }
 
+/// The properties of a symbol other than the reference and the value.
+fn other_properties(node: &Node) -> Vec<Sx> {
+    node.children("property")
+        .filter(|p| !matches!(p.arg_text(0), Some("Reference" | "Value")))
+        .map(verbatim)
+        .collect()
+}
+
 fn symbol_node(
     plan: &Plan<'_>,
     original: Option<(&Node, Option<&Node>, &Converted)>,
+    carry_properties: bool,
     notes: &mut Vec<String>,
 ) -> Sx {
     let name = &plan.name;
-    let own = original.map(|(n, _, _)| n);
+    let own = original.map(|(n, _, _)| n).filter(|_| carry_properties);
     let body = original.map(|(n, parent, _)| parent.unwrap_or(n));
     let pins: Vec<&Pin> = plan
         .units
@@ -1016,12 +1044,13 @@ fn symbol_node(
             .filter(|d| !common.contains(d))
             .cloned()
             .collect();
-        elements.extend(
-            symbol
-                .pins()
-                .zip(numbers)
-                .map(|((_, pin), (number, raw))| pin_node(pin, &number, raw.as_ref())),
-        );
+        // a pin that goes to several pads is written once for each, one on top of the other
+        for ((_, pin), (pads, raw)) in symbol.pins().zip(numbers) {
+            elements.extend(
+                pads.iter()
+                    .map(|number| pin_node(pin, number, raw.as_ref())),
+            );
+        }
         items.push(sub(format!("{name}_{}_1", index + 1), elements));
         if symbol.items.iter().any(|i| {
             matches!(
@@ -1086,20 +1115,46 @@ pub fn write_kicad_sym(lib: &Library) -> (String, Vec<String>) {
         })
         .map(|p| p.name.as_str())
         .collect();
+    let planned_names: BTreeSet<&str> = planned.iter().map(|p| p.name.as_str()).collect();
     for plan in &planned {
+        let mut carry = true;
         let original = originals
             .iter()
             .find(|(_, _, was)| was.name == plan.name)
             .or_else(|| {
-                // a symbol that was renamed: the same drawing under another name
-                originals.iter().find(|(_, _, was)| {
-                    was.symbols.len() == plan.units.len()
-                        && was
-                            .symbols
-                            .iter()
-                            .zip(&plan.units)
-                            .all(|(w, (_, s))| w.items == s.items)
-                })
+                // a symbol that was renamed or copied: the same drawing under another name, first
+                // among those whose name is gone
+                let same: Vec<_> = originals
+                    .iter()
+                    .filter(|(_, _, was)| {
+                        was.symbols.len() == plan.units.len()
+                            && was
+                                .symbols
+                                .iter()
+                                .zip(&plan.units)
+                                .all(|(w, (_, s))| w.items == s.items)
+                    })
+                    .collect();
+                let gone: Vec<_> = same
+                    .iter()
+                    .copied()
+                    .filter(|(_, _, was)| !planned_names.contains(was.name.as_str()))
+                    .collect();
+                let choice = if gone.is_empty() { same } else { gone };
+                let first = choice.first().copied()?;
+                // symbols that share a drawing (derived ones) differ only in their properties:
+                // when it cannot be told which one this was, none of them is given to it
+                if choice
+                    .iter()
+                    .any(|o| other_properties(o.0) != other_properties(first.0))
+                {
+                    carry = false;
+                    notes.push(format!(
+                        "symbol {}: several symbols have its drawing, so it takes the footprint, the datasheet and the other properties of none",
+                        plan.name
+                    ));
+                }
+                Some(first)
             });
         match original {
             Some((node, parent, was))
@@ -1111,6 +1166,7 @@ pub fn write_kicad_sym(lib: &Library) -> (String, Vec<String>) {
             other => items.push(symbol_node(
                 plan,
                 other.map(|(n, p, was)| (*n, *p, was)),
+                carry,
                 &mut notes,
             )),
         }
@@ -1153,6 +1209,8 @@ fn essence(symbol: &Symbol) -> Vec<String> {
         })
         .collect();
     out.sort();
+    // the pins written one on top of the other for the pads of one pin are that pin
+    out.dedup_by(|a, b| a == b && a.starts_with("pin "));
     out
 }
 

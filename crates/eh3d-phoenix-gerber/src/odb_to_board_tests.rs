@@ -1317,3 +1317,65 @@ fn the_parts_come_out_the_same_every_time() {
     assert_eq!(a, convert(&job).board.to_bytes().unwrap());
     assert_eq!(Board::from_bytes(&a).unwrap().to_bytes().unwrap(), a);
 }
+
+/// True when a note of the conversion says `words`.
+fn said(made: &crate::odb_to_board::OdbBoard, words: &str) -> bool {
+    made.notes.iter().any(|n| n.detail.contains(words))
+}
+
+#[test]
+fn a_record_of_a_drill_layer_that_makes_no_hole_is_said() {
+    // a line drawn with a square symbol is neither a hole nor a round slot
+    let drill = "UNITS=MM\n$0 r300\n$1 s200\nP 3 3 0 P 0 0\nL 5 5 8 5 1 P 0\n";
+    let made = convert(&job_of(&replaced(files(), "drill/features", drill)));
+    assert!(
+        said(&made, "not a round hole or a round slot"),
+        "{:?}",
+        made.notes
+    );
+}
+
+#[test]
+fn a_hole_size_shared_by_tools_of_two_kinds_is_said() {
+    let tools = "UNITS=MM\nTOOLS {\n NUM=1\n TYPE=VIA\n DRILL_SIZE=300\n}\nTOOLS {\n NUM=2\n TYPE=PLATED\n DRILL_SIZE=300\n}\n";
+    let made = convert(&job_of(&replaced(files(), "drill/tools", tools)));
+    assert!(
+        said(&made, "drill tools of different kinds"),
+        "{:?}",
+        made.notes
+    );
+}
+
+#[test]
+fn a_via_takes_the_ring_of_a_pad_on_any_of_its_layers() {
+    let top = "UNITS=MM\n$0 r150\nL 1 1 5 1 0 P 0\n";
+    let bottom = "UNITS=MM\n$0 r600\nP 3 3 0 P 0 0\n";
+    let list = replaced(
+        replaced(files(), "top/features", top),
+        "bottom/features",
+        bottom,
+    );
+    let made = convert(&job_of(&list));
+    let via = made.board.vias.values().next().unwrap();
+    assert_eq!(via.diameter.get(), 600_000);
+    assert!(made.added_rings.iter().all(|r| r.of != "via"));
+}
+
+#[test]
+fn two_pads_at_one_place_of_a_layer_are_said() {
+    let top = TOP.replace("P 10 10 0 P 0 0\n", "P 10 10 0 P 0 0\nP 10 10 1 P 0 0\n");
+    let made = convert(&job_of(&replaced(files(), "top/features", &top)));
+    assert!(said(&made, "on top of another pad"), "{:?}", made.notes);
+}
+
+#[test]
+fn a_step_that_repeats_other_steps_is_said() {
+    let header = "UNITS=MM\nSTEP-REPEAT {\n NAME=unit\n X=0\n Y=0\n DX=10\n DY=10\n NX=2\n NY=1\n ANGLE=0\n MIRROR=NO\n}\n";
+    let made = convert(&job_of(&replaced(files(), "pcb/stephdr", header)));
+    assert!(
+        said(&made, "repeats other steps (unit)"),
+        "{:?}",
+        made.notes
+    );
+    assert!(made.is_partial());
+}

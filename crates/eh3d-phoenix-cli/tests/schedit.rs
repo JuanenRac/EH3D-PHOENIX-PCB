@@ -235,3 +235,25 @@ fn an_eagle_file_can_be_the_output_and_bad_arguments_exit_2() {
     assert_eq!(code, 1);
     assert!(err.contains("cannot read"), "{err}");
 }
+
+#[test]
+fn an_eagle_output_says_which_parts_lose_their_package() {
+    let f = files();
+    let (mut s, _, _) = schematic();
+    for part in s.parts.values_mut() {
+        part.footprint = Some(part.symbol);
+    }
+    let input = f.dir.path().join("packaged.json");
+    std::fs::write(&input, s.to_bytes().unwrap()).unwrap();
+    let ops = write(f.dir.path(), "ops.json", "[]");
+    let eagle = f.dir.path().join("out.sch");
+    let (_, out, err) = call(&[
+        "schedit",
+        "--apply",
+        &ops,
+        "--out",
+        eagle.to_str().unwrap(),
+        input.to_str().unwrap(),
+    ]);
+    assert!(err.contains("lose their package"), "{out}{err}");
+}

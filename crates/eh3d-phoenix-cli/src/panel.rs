@@ -402,6 +402,9 @@ pub(crate) fn panel_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Wr
         .is_some_and(|(_, found)| found.iter().any(|f| f.severity == FabSeverity::Error));
     let text = if options.json {
         let mut value = summary_json(&built.plan, &settings, &built.files);
+        if let Some(map) = value.as_object_mut() {
+            map.insert("messages".to_owned(), serde_json::json!(built.messages));
+        }
         if let (Some((rules, findings)), Some(map)) = (&judged, value.as_object_mut()) {
             map.insert("fab_rules".to_owned(), fab_report_json(rules, findings));
         }

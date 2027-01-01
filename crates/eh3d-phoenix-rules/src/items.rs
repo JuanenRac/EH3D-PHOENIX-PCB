@@ -202,7 +202,12 @@ pub(crate) fn placed_pads(board: &Board) -> Vec<PlacedPad> {
                 shape: pad.envelope(),
                 drill: pad.drill,
                 hole: slot_ends(at, angle_udeg, pad),
-                ring2: pad.ring2_nm().map(i128::from),
+                // a hole that is not plated has no ring to be thin
+                ring2: if pad.is_npth() {
+                    None
+                } else {
+                    pad.ring2_nm().map(i128::from)
+                },
                 layers: pad.layers.clone(),
                 angle_udeg,
                 roundness: pad.roundness,

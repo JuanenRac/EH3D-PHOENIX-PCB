@@ -1037,3 +1037,17 @@ fn a_mounting_hole_is_written_in_a_drill_layer_and_comes_back_on_reading() {
     });
     assert!(back, "the mounting hole did not come back");
 }
+
+#[test]
+fn the_openings_of_mask_and_paste_that_are_not_written_are_warned_about() {
+    let mut board = board();
+    board.layers.insert(
+        id(90),
+        layer("Mask", LayerKind::SolderMask, Some(Side::Top)),
+    );
+    let out = export(&board, &Ipc2581Settings::default()).unwrap();
+    assert!(out
+        .findings
+        .iter()
+        .any(|f| f.code == LEFT_OUT && f.detail.contains("openings of the solder mask")));
+}
