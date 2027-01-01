@@ -1203,10 +1203,7 @@ pub(crate) fn chain_edge(pieces: Vec<Shape>, board: &mut Board, ctx: &mut Ctx) {
                     .filter(|s| s.get() != 0 && s.get().abs() < 360_000_000);
                 if let (true, true, Some(sweep)) = (alone, a != b, sweep) {
                     segments.push((a, b));
-                    bulges.insert(
-                        pair_key(&a, &b),
-                        (a, geometry.inner_points(steps).collect()),
-                    );
+                    bulges.insert(pair_key(&a, &b), (a, geometry.inner_points(steps)));
                     arcs.push(KeptArc {
                         from: a,
                         to: b,
