@@ -8,6 +8,7 @@
 //! left, so a field that shows fewer decimals than its value has rounds it without being changed.
 
 use eframe::egui;
+use std::ops::RangeInclusive;
 
 /// A millimetre holds six decimals: the model measures in nanometres.
 const EXACT: usize = 6;
@@ -20,8 +21,23 @@ pub(crate) trait Exact {
 
 impl Exact for egui::DragValue<'_> {
     fn exact(self, shown: usize) -> Self {
-        self.min_decimals(shown).max_decimals(EXACT)
+        self.min_decimals(shown)
+            .max_decimals(EXACT)
+            .custom_formatter(|value, decimals| text_of(value, decimals))
     }
+}
+
+/// The value with the fewest decimals of the range that read back as the same measure. The own
+/// formatting of the field compares in single precision, which drops decimals of a large value.
+fn text_of(value: f64, decimals: RangeInclusive<usize>) -> String {
+    let most = *decimals.end();
+    decimals
+        .map(|d| format!("{value:.d$}"))
+        .find(|text| {
+            text.parse::<f64>()
+                .is_ok_and(|read| (read - value).abs() < 1e-9)
+        })
+        .unwrap_or_else(|| format!("{value:.most$}"))
 }
 
 #[cfg(test)]
