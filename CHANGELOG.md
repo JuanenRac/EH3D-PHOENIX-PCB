@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A length group or pair with unrouted nets passed as matched (fix, changes results):** a net with no copper or pads left apart is the new error `PHOENIX-LEN-024`
 - **The Gerber check gave an annular ring error on blind and buried vias (fix, changes results):** a hole is checked only on the outer layers its span reaches
 - **A ULP program that could not write its file ended as successful (fix, changes results):** the file is named and the run does not pass unless the program asked `fileerror()`; a file is replaced only when the new one is complete
 - **Changing a footprint through `sync` left test point marks on pads that no longer exist (fix):** they move to the pad of the same number, and a lost one is told

@@ -26,8 +26,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::codes::{
     Finding, LengthError, Severity, FILE_INVALID, GROUP_DELAY_SPREAD, GROUP_MISMATCH, GROUP_OFFSET,
-    GROUP_TARGET, LIMIT_EXCEEDED, NET_NOT_FOUND, NET_NO_COPPER, NET_TOO_LONG, PAIR_DELAY_SKEW,
-    PAIR_GAP_LARGE, PAIR_GAP_SMALL, PAIR_NOT_COUPLED, PAIR_SKEW, PAIR_UNCOUPLED, PAIR_WIDTH,
+    GROUP_TARGET, LIMIT_EXCEEDED, NET_NOT_FOUND, NET_NOT_ROUTED, NET_NO_COPPER, NET_TOO_LONG,
+    PAIR_DELAY_SKEW, PAIR_GAP_LARGE, PAIR_GAP_SMALL, PAIR_NOT_COUPLED, PAIR_SKEW, PAIR_UNCOUPLED,
+    PAIR_WIDTH,
 };
 use crate::geom::{seg_dist, seg_len, P};
 use crate::measure::{measure_nets, NetLength};
@@ -360,6 +361,8 @@ fn coupling(p: &[Piece], n: &[Piece], range_nm: i64) -> (i64, Option<i64>, Optio
 struct Resolver<'a> {
     ids: BTreeMap<&'a str, Id>,
     by_net: BTreeMap<Id, &'a NetLength>,
+    /// The nets of the file whose copper is in more than one piece.
+    open: BTreeSet<Id>,
     told: BTreeSet<String>,
 }
 
@@ -372,8 +375,35 @@ impl<'a> Resolver<'a> {
         Resolver {
             ids,
             by_net: nets.iter().map(|n| (n.net, n)).collect(),
+            open: BTreeSet::new(),
             told: BTreeSet::new(),
         }
+    }
+
+    /// Looks for the nets among `names` that are still to be routed, in part or as a whole.
+    fn find_open<'n>(&mut self, board: &Board, names: impl Iterator<Item = &'n String>) {
+        let named: BTreeSet<Id> = names
+            .filter_map(|n| self.ids.get(n.as_str()).copied())
+            .collect();
+        self.open = board
+            .connectivity_of(&named)
+            .nets
+            .iter()
+            .filter(|n| n.islands.len() > 1)
+            .map(|n| n.net)
+            .collect();
+    }
+
+    /// The names among `names` whose length cannot be judged: no copper, or pads left apart.
+    fn unrouted<'n>(&self, names: impl IntoIterator<Item = &'n String>) -> Vec<&'n String> {
+        names
+            .into_iter()
+            .filter(|name| {
+                self.ids
+                    .get(name.as_str())
+                    .is_some_and(|id| !self.by_net.contains_key(id) || self.open.contains(id))
+            })
+            .collect()
     }
 
     /// The id, the length and the delay of a net by its name; `None` when the board has no such
@@ -517,6 +547,15 @@ fn judge_group(
             ));
         }
     }
+    for name in resolver.unrouted(&g.nets) {
+        ok = false;
+        findings.push(Finding::new(
+            NET_NOT_ROUTED,
+            Severity::Error,
+            Some(g.name.as_str()),
+            format!("{name} is not completely routed, the group cannot be judged"),
+        ));
+    }
     Some(GroupResult {
         name: g.name.clone(),
         nets,
@@ -653,6 +692,15 @@ fn judge_pair(
             ));
         }
     }
+    for name in resolver.unrouted([&p.positive, &p.negative]) {
+        ok = false;
+        findings.push(Finding::new(
+            NET_NOT_ROUTED,
+            Severity::Error,
+            subject,
+            format!("{name} is not completely routed, the pair cannot be judged"),
+        ));
+    }
     Some(PairResult {
         name: p.name.clone(),
         positive: p.positive.clone(),
@@ -690,6 +738,13 @@ pub fn analyse(
             ));
         }
         let mut resolver = Resolver::new(board, &nets);
+        resolver.find_open(
+            board,
+            file.groups
+                .iter()
+                .flat_map(|g| &g.nets)
+                .chain(file.pairs.iter().flat_map(|p| [&p.positive, &p.negative])),
+        );
         for g in &file.groups {
             if let Some(result) = judge_group(g, settings, &mut resolver, &mut findings) {
                 groups.push(result);

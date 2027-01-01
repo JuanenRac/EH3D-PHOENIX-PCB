@@ -30,6 +30,8 @@ A group may name a `reference` net (one of its nets) instead of a target, and `o
 
 A group may also give `max_delay_spread_fs`, the most the delays of its nets may differ (`PHOENIX-LEN-021`), which matches the nets in time and not in length when they run on layers of different speed, and `max_length_nm`, the longest any of its nets may be (`PHOENIX-LEN-022`). Both work with or without a target and are not judged when missing.
 
+A group or a pair with a net that has no copper, or whose copper does not join all its pads, cannot be judged: it is not ok and `PHOENIX-LEN-024` names the net.
+
 ## Pairs
 
 A pair names the positive and the negative net and may say:
@@ -77,7 +79,7 @@ Every delay, tolerance and limit is in `config/lengths.cfg`, which is also the b
 
 ## Codes
 
-`PHOENIX-LEN-001` to `PHOENIX-LEN-022`, with titles in the eight languages (`src/codes.rs`) and the table in `docs/ERROR_CODES.md`.
+`PHOENIX-LEN-001` to `PHOENIX-LEN-024`, with titles in the eight languages (`src/codes.rs`) and the table in `docs/ERROR_CODES.md`.
 
 ## Limits
 
