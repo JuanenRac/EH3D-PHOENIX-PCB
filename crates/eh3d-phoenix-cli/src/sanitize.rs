@@ -228,7 +228,12 @@ fn run_inner(
     if let Some(base) = &options.out {
         let paths = write_outputs(&report, Path::new(base), lang, &settings).map_err(fail)?;
         for p in &paths {
-            let _ = writeln!(out, "written: {}", p.display());
+            // with --json the standard output is only the JSON
+            if options.json {
+                let _ = writeln!(err, "written: {}", p.display());
+            } else {
+                let _ = writeln!(out, "written: {}", p.display());
+            }
         }
     }
     let text = if options.json {

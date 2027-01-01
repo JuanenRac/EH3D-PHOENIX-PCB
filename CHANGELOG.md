@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`sanitize`, `script report` and `cam-import` with `--json` and an output file wrote a line of text before the JSON (fix):** the line goes to the standard error.
 - **The comparison of a simulated filter left out a point whose error was not a number (fix, changes results):** it counts as the largest error.
 - **A simulation source with the value `3V3` was refused as unreadable (fix):** it is read as 3.3 V.
 - **`oracle run` and `oracle list` with the name of a suite that does not exist ran nothing and ended with 0 (fix, changes results):** it is a wrong use, with exit code 2.

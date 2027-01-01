@@ -799,7 +799,12 @@ fn report_command(args: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> i3
         if let Err(d) = write_new(Path::new(page), folder.to_html(lang).as_bytes()) {
             return fail(err, &d, lang);
         }
-        let _ = writeln!(out, "written: {page}");
+        // with --json the standard output is only the JSON
+        if options.json {
+            let _ = writeln!(err, "written: {page}");
+        } else {
+            let _ = writeln!(out, "written: {page}");
+        }
     }
     let text = if options.json {
         folder.to_json()
@@ -879,7 +884,11 @@ pub(crate) fn cam_import_command(args: &[&str], out: &mut dyn Write, err: &mut d
         if let Err(d) = write_new(Path::new(target), job.profile_json().as_bytes()) {
             return fail(err, &d, lang);
         }
-        let _ = writeln!(out, "written: {target}");
+        if options.json {
+            let _ = writeln!(err, "written: {target}");
+        } else {
+            let _ = writeln!(out, "written: {target}");
+        }
     }
     let text = if options.json {
         job.to_json()
