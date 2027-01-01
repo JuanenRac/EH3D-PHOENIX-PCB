@@ -516,6 +516,19 @@ pub const TITLES: [(&str, [&str; 8]); 34] = [
             "Não se sabe que camadas uma via liga",
         ],
     ),
+    (
+        "PHOENIX-EXPORT-035",
+        [
+            "Pad left without an opening",
+            "Pad sin abertura",
+            "Pad ohne Öffnung",
+            "Pastille sans ouverture",
+            "Pad senza apertura",
+            "開口のないパッド",
+            "焊盘没有开口",
+            "Pad sem abertura",
+        ],
+    ),
 ];
 /// The title of `code` in `lang`, or `"?"` for a code this crate does not have.
 pub fn title(code: &str, lang: Lang) -> &'static str {

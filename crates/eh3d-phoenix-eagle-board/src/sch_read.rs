@@ -5,7 +5,7 @@
 // =============================================================================
 //! Reading an EAGLE schematic file into a schematic, and the signature that proves the round trip.
 //!
-//! Read: the symbols (with their pins and positions) and the device sets of the embedded library,
+//! Read: the symbols (with their pins and positions) and the device sets of every embedded library,
 //! the parts, the sheets with their instances (the placement of each part), and the nets with their
 //! pin references and wires. A device is linked to a footprint of the board by the name of its
 //! package, through the map the caller gives. Sheets get the name `Sheet N` and the size of an A4

@@ -407,7 +407,8 @@ fn turn(x: i64, y: i64, udeg: i64) -> (i64, i64) {
 }
 
 /// The counter clockwise ring with every side moved `by` nanometres outwards (inwards when
-/// negative). A corner too sharp to keep its point is cut.
+/// negative). A corner too sharp to keep its point is cut. A shrink that turns the ring inside
+/// out leaves nothing: the ring given back is empty.
 pub fn grow_ring(ring: &[Point], by: i64) -> Vec<Point> {
     let n = ring.len();
     if n < 3 {
@@ -444,5 +445,42 @@ pub fn grow_ring(ring: &[Point], by: i64) -> Vec<Point> {
             }
         }
     }
+    if by < 0 {
+        // twice the signed area: positive for a counter clockwise ring
+        let area = |r: &[Point]| -> i128 {
+            r.iter()
+                .zip(r.iter().cycle().skip(1))
+                .map(|(a, b)| {
+                    i128::from(a.x_nm.get()) * i128::from(b.y_nm.get())
+                        - i128::from(b.x_nm.get()) * i128::from(a.y_nm.get())
+                })
+                .sum()
+        };
+        let left = area(&out);
+        if left <= 0 || left >= area(ring) {
+            return Vec::new();
+        }
+    }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shrink_that_turns_a_ring_inside_out_leaves_nothing() {
+        let at = |x: i64, y: i64| Point::from_nm(x, y).unwrap();
+        // an L with arms 150 um wide, counter clockwise
+        let ring = [
+            at(0, 0),
+            at(1_000_000, 0),
+            at(1_000_000, 150_000),
+            at(150_000, 150_000),
+            at(150_000, 1_000_000),
+            at(0, 1_000_000),
+        ];
+        assert_eq!(grow_ring(&ring, -50_000).len(), 6);
+        assert!(grow_ring(&ring, -100_000).is_empty());
+    }
 }
