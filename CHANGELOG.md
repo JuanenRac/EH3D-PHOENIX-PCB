@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The threat model described as not implemented the sandbox of ULP programs and the limits of the 3D model reader, which exist (fix, documentation):** the rows are brought up to date with the code.
 - **The autorouter reported a differential pair as coupled after it had taken its tracks up, or after the final rules had left one of its nets out (fix):** the pair is then routed as two ordinary nets and the report says so.
 - **`check --advanced`, `erc`, `sync` and `check --gerber-dfm` did not read the limits edited in `config/` (fix, changes results):** without `--config` or `--drc-config` the file of `config/` is now read when it is there, as other commands do, and a note says so.
 - **`kicad-relink --rules` did not check the net classes of the rule file (fix, changes results):** the errors of the classes are now counted before and after, and a board that gets worse by them is not written.
